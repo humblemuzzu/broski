@@ -6,7 +6,7 @@ import type { InteractionKind } from "../interactions";
 export type Feature = "thinking" | "usage" | "plan_proposal" | "children";
 
 /**
- * What the next run of a session must do (see the contract README, "Conformance"). `hold` and
+ * What the next run of a session must do (see the contract README, "Conformance"). `hold`, `background` and
  * `echo_model` wait at their hold until aborted or `release`d; the others end on their own.
  */
 export type Scenario =
@@ -15,6 +15,8 @@ export type Scenario =
 	| { kind: "hold" }
 	| { kind: "interaction"; interaction: InteractionKind }
 	| { kind: "feature"; feature: Feature }
+	/** Leaves two tasks running in the background, which go on until each is stopped, then holds. */
+	| { kind: "background" }
 	/** Two model requests, each answering with one text block that is exactly the id of the model it ran with. */
 	| { kind: "echo_model" };
 

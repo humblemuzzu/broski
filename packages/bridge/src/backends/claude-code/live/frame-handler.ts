@@ -78,8 +78,8 @@ export class FrameHandler {
 				this.system(frame);
 				return;
 			case "result":
-				this.deps.runs.noteTurn(this.deps.mapping.turnOutcome(frame));
-				break;
+				this.result(frame);
+				return;
 			case "assistant":
 			case "user":
 				if (frame.type === "user") this.userFrame(frame);
@@ -101,6 +101,17 @@ export class FrameHandler {
 				break;
 		}
 		this.show(frame);
+	}
+
+	/**
+	 * A Stop's turn ends its run at its result: a background task the Stop spared (`perTaskStopAffordance`, D9) keeps the
+	 * CLI from `idle` until it ends, and what the CLI does then is a turn of its own.
+	 */
+	private result(frame: Extract<SDKMessage, { type: "result" }>): void {
+		const outcome = this.deps.mapping.turnOutcome(frame);
+		this.deps.runs.noteTurn(outcome);
+		this.show(frame);
+		if (outcome.kind === "aborted" && this.deps.runs.current?.aborting) this.deps.endRun();
 	}
 
 	private system(frame: SystemFrame): void {

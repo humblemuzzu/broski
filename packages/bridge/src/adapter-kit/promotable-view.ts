@@ -35,7 +35,7 @@ export interface PromotableViewDeps<S extends object> {
 	readonly openWatch: (stored: S, sink: SessionSink) => Promise<OpenResult>;
 	readonly openHosted: (sink: SessionSink) => Promise<OpenResult>;
 	/** The optional controls a hosted session of this adapter has. */
-	readonly hostedMethods: { readonly compact: boolean; readonly cancelQueued: boolean };
+	readonly hostedMethods: { readonly compact: boolean; readonly cancelQueued: boolean; readonly stopTask: boolean };
 	readonly now: () => number;
 }
 
@@ -46,6 +46,7 @@ type Mode =
 
 const NO_INTERACTION = rejected("not_found", "no such interaction");
 const NO_QUEUED = rejected("not_found", "no such queued item");
+const NO_TASK = rejected("not_found", "no such background task");
 
 export async function openPromotableView<S extends object>(
 	deps: PromotableViewDeps<S>,
@@ -109,7 +110,12 @@ class PromotableView<S extends object> implements OpenSession {
 				compact: (instructions: string | undefined) =>
 					this.onHost((control) => control.compact?.(instructions) ?? Promise.resolve(CLOSED)),
 			}),
-			...(deps.hostedMethods.cancelQueued && { cancelQueued: (id: string) => this.cancelQueuedHosted(id) }),
+			...(deps.hostedMethods.cancelQueued && {
+				cancelQueued: (id: string) => this.itemOnHost(NO_QUEUED, (control) => control.cancelQueued?.(id)),
+			}),
+			...(deps.hostedMethods.stopTask && {
+				stopTask: (id: string) => this.itemOnHost(NO_TASK, (control) => control.stopTask?.(id)),
+			}),
 		};
 	}
 
@@ -214,11 +220,15 @@ class PromotableView<S extends object> implements OpenSession {
 			: CLOSED;
 	}
 
-	private async cancelQueuedHosted(id: string): Promise<ActionResult> {
+	/** An act on one item a hosted session lists: a dormant one lists none. */
+	private async itemOnHost(
+		missing: Rejected,
+		act: (control: SessionControl) => Promise<ActionResult> | undefined,
+	): Promise<ActionResult> {
 		if (this.closed) return CLOSED;
-		if (this.mode.kind === "dormant") return NO_QUEUED;
-		const cancel = this.mode.kind === "hosted" ? this.mode.view.control?.cancelQueued : undefined;
-		return cancel === undefined ? CLOSED : cancel(id);
+		if (this.mode.kind === "dormant") return missing;
+		const control = this.mode.kind === "hosted" ? this.mode.view.control : undefined;
+		return (control && act(control)) ?? CLOSED;
 	}
 
 	private reviveIfDormant(): Promise<Rejected | undefined> {

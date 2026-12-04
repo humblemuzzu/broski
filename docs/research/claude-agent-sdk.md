@@ -1,6 +1,7 @@
 # Claude Agent SDK and Claude Code CLI: an atlas for a phone remote
 
-- **Date:** 2026-12-04
+- **Snapshot of** 2026-12-04, taken before Broski moved its pin to 0.3.336; what the adapter does now is the
+  [Claude Code README](../architecture/backends/claude-code/README.md).
 - **Covers:** `@anthropic-ai/claude-agent-sdk` **0.3.336** (bundles Claude Code CLI **2.1.336**, built 2026-12-03,
   `manifest.json` commit `ad4c1fe`), compared with **0.3.330** / CLI **2.1.330**, the version Broski pins
   (`packages/bridge/package.json`, exact pin). The user's own `claude` is 2.1.336.

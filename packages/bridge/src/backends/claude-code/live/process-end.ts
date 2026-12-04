@@ -33,6 +33,7 @@ export function endText(lost: { readonly replaced: boolean } | undefined, error:
 export function processEnded(deps: ProcessEndDeps, stopped: boolean, message: string): void {
 	attempt(deps.live, "expiring the asks", () => deps.desk.expireAll());
 	if (!stopped) deps.live.emit({ type: "notice", level: "error", text: clip(message, MAX_TEXT_CHARS) });
+	if (deps.live.snapshot().backgroundTasks.length > 0) deps.live.emit({ type: "background_tasks_changed", tasks: [] });
 	const run = deps.runs.current;
 	if (run) {
 		deps.endRun(
@@ -41,6 +42,5 @@ export function processEnded(deps: ProcessEndDeps, stopped: boolean, message: st
 				: { kind: "error", error: { code: "backend_unavailable", message: clip(message, MAX_TEXT_CHARS) } },
 		);
 	}
-	if (deps.live.snapshot().backgroundTasks.length > 0) deps.live.emit({ type: "background_tasks_changed", tasks: [] });
 	returnQueued(deps.queue, deps.live);
 }

@@ -4,10 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import uniffi.broski_contract.BackendExtension
+import uniffi.broski_contract.ErrorCode
+import uniffi.broski_contract.ErrorInfo
 import uniffi.broski_contract.NoticeEvent
 import uniffi.broski_contract.NoticeLevel
 import uniffi.broski_contract.RateLimitStatus
 import uniffi.broski_contract.RateLimitUpdate
+import uniffi.broski_contract.RunErrored
+import uniffi.broski_contract.RunOutcome
 import uniffi.broski_core.SessionChange
 
 /** The notice cards a session's changes raise: the same words as the iOS chat. */
@@ -18,6 +22,14 @@ class ChatNoticesTest {
         )
 
     private fun said(change: SessionChange) = noticeOf(change) { "4:05 PM" }
+
+    @Test
+    fun aRunThatFailedForItsSignInIsACardInTheAgentsWordsAndAnyOtherFailureIsLeftToTheTranscript() {
+        val words = "Accept the updated Consumer Terms at https://claude.ai/legal/accept, then try again."
+        val failed = { code: ErrorCode -> SessionChange.OutcomeChanged(RunOutcome.Error(RunErrored(ErrorInfo(code, words)))) }
+        assertEquals(NoticeText(NoticeLevel.ERROR, words), said(failed(ErrorCode.AUTH)))
+        assertNull(said(failed(ErrorCode.NETWORK)))
+    }
 
     @Test
     fun aRefusedRequestSaysWhenTheLimitLiftsOrThatItWasReached() {

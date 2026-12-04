@@ -33,6 +33,7 @@ import {
 	transcriptPagesConcatenate,
 } from "./rules-sessions";
 import { compactionRuns, modelAndThinkingCanBeSet, modesCanBeSet } from "./rules-settings";
+import { backgroundTasksStopOneAtATime } from "./rules-tasks";
 import { watchedAsksAreAnsweredOnce } from "./rules-watched-asks";
 
 export interface ConformanceRule {
@@ -85,6 +86,10 @@ export const CONFORMANCE_RULES: readonly ConformanceRule[] = [
 	{
 		name: "a watched session that takes answers checks them and resolves its ask once",
 		check: watchedAsksAreAnsweredOnce,
+	},
+	{
+		name: "background tasks stop one at a time, and a Stop of the run leaves them running",
+		check: backgroundTasksStopOneAtATime,
 	},
 ];
 

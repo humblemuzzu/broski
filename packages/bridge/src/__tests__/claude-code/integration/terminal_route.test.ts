@@ -58,6 +58,8 @@ describe("a bridge with Claude Code wired", () => {
 				log: () => undefined,
 				planFile: join(claude.root, "claude-plan.json"),
 				hookTokenFile: join(claude.root, "hook-token.json"),
+				stateDir: join(claude.root, "state"),
+				holdersRoot: join(claude.root, "h"),
 			});
 			const bridge = await startBridge({ claudeCode: wiring });
 			try {
@@ -88,6 +90,8 @@ describe("a bridge with Claude Code wired", () => {
 			const settingsPath = join(claude.configDir, "settings.json");
 			const hookTokenFile = join(claude.root, "broski", "hook-token.json");
 			const planFile = join(claude.root, "broski", "claude-plan.json");
+			const stateDir = join(claude.root, "state");
+			const holdersRoot = join(claude.root, "h");
 			const wired = () =>
 				createClaudeCodeWiring({
 					settings: { terminalAsks: true },
@@ -96,6 +100,8 @@ describe("a bridge with Claude Code wired", () => {
 					log: () => undefined,
 					planFile,
 					hookTokenFile,
+					stateDir,
+					holdersRoot,
 				});
 			const first = await startBridge({ claudeCode: wired() });
 			await settingsWritten(settingsPath);
@@ -130,6 +136,8 @@ describe("a bridge with Claude Code wired", () => {
 					log: () => undefined,
 					planFile: join(claude.root, "broski", "claude-plan.json"),
 					hookTokenFile,
+					stateDir: join(claude.root, "state"),
+					holdersRoot: join(claude.root, "h"),
 				}),
 			});
 			try {

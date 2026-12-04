@@ -48,7 +48,7 @@ export function openWatched(deps: WatchDeps, stored: WatchedSession, sink: Sessi
 			dormantSnapshot: async () => emptySnapshot(),
 			openWatch: async (_found, watchSink) => watchOnly(deps, watchSink),
 			openHosted: deps.openHosted,
-			hostedMethods: { compact: true, cancelQueued: false },
+			hostedMethods: { compact: true, cancelQueued: false, stopTask: false },
 			now: deps.now,
 		},
 		stored,

@@ -1,6 +1,6 @@
 /** What a host is started with, what it asks of the registry, and the control its views share. */
 
-import type { ActionResult, QueueItemId, SessionControl, SessionId, SessionSnapshot } from "../../../contract";
+import type { ActionResult, QueueItemId, SessionControl, SessionId, SessionSnapshot, TaskId } from "../../../contract";
 import type { Held } from "./holder-starts";
 import type { SessionHost } from "./host";
 
@@ -35,7 +35,8 @@ export interface HostHooks {
 }
 
 /** `SessionControl` with the methods a session this bridge hosts always has. */
-export type HostControl = Omit<SessionControl, "compact" | "cancelQueued"> & {
+export type HostControl = Omit<SessionControl, "compact" | "cancelQueued" | "stopTask"> & {
 	compact(instructions: string | undefined): Promise<ActionResult>;
 	cancelQueued(id: QueueItemId): Promise<ActionResult>;
+	stopTask(id: TaskId): Promise<ActionResult>;
 };

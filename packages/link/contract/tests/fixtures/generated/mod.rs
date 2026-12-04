@@ -400,6 +400,9 @@ pub fn visit_types(visitor: &mut impl TypeVisitor) {
     visitor.plain::<StreamPosition>("StreamPosition");
     visitor.tagged::<StringField>("StringField");
     visitor.plain::<StringFormat>("StringFormat");
+    visitor.plain::<TaskId>("TaskId");
+    visitor.tagged::<TaskStopRequest>("TaskStopRequest");
+    visitor.tagged::<TaskStopResponse>("TaskStopResponse");
     visitor.tagged::<TermAttachRequest>("TermAttachRequest");
     visitor.tagged::<TermAttachResponse>("TermAttachResponse");
     visitor.plain::<TermAttachResult>("TermAttachResult");

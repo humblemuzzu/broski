@@ -39,6 +39,12 @@ struct ChatRequests {
         }
     }
 
+    func stopTask(_ session: SessionRef, id: String) async throws(ChatProblem) {
+        _ = try await ask(.taskStop(TaskStopRequest(requestId: "", session: session, taskId: id))) {
+            if case .taskStopResult(let answer) = $0 { answer.result } else { nil }
+        }
+    }
+
     func setModel(_ session: SessionRef, _ modelId: String) async throws(ChatProblem) {
         _ = try await ask(.modelSet(ModelSetRequest(requestId: "", session: session, modelId: modelId))) {
             if case .modelSetResult(let answer) = $0 { answer.result } else { nil }

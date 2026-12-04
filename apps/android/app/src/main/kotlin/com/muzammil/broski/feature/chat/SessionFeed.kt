@@ -2,6 +2,7 @@ package com.muzammil.broski.feature.chat
 
 import android.util.Log
 import com.muzammil.broski.feature.chat.transcript.PendingSend
+import com.muzammil.broski.feature.workspace.Requester
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -48,7 +49,7 @@ class SessionFeed(
     var session: SessionRef = route
         private set
 
-    val client = SessionClient(machine) { session }
+    val client = SessionClient(Requester { machine.request(it) }) { session }
     val live: StateFlow<LiveSession> = mutableLive.asStateFlow()
     val history: StateFlow<History> = mutableHistory.asStateFlow()
     val settled: StateFlow<List<TranscriptItem>> = mutableSettled.asStateFlow()

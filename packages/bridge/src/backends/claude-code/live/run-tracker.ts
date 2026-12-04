@@ -1,7 +1,8 @@
 /**
- * D8: `run_started` on a send or an unprompted turn, `run_finished` on `session_state_changed{idle}` only. The tracker
- * keeps the run's facts (the transcript cut, the outcomes of its turns, a Stop asked for); the host orders what must
- * close before `finish` (`run-end.ts`).
+ * D8: `run_started` on a send or an unprompted turn, `run_finished` on `session_state_changed{idle}`, or at the
+ * `result` of a turn a Stop interrupted (D9), or when the process ends. The tracker keeps the run's facts (the
+ * transcript cut, the outcomes of its turns, a Stop asked for); the host orders what must close before `finish`
+ * (`run-end.ts`).
  */
 
 import type { RunId, RunOutcome, RunTrigger } from "../../../contract";
@@ -27,10 +28,14 @@ export interface ActiveRun {
 export class RunTracker {
 	private active: ActiveRun | undefined;
 
-	/** `tail`: the newest chain entry now (null: none; undefined: not known). */
+	/**
+	 * `tail`: the newest chain entry now (null: none; undefined: not known). `adoptedStart`: when the run a holder's replay
+	 * begins started, which is the first run this tracker starts (D32).
+	 */
 	constructor(
 		private readonly live: SessionEmitter,
 		private tail: string | null | undefined,
+		private adoptedStart?: number,
 	) {}
 
 	get current(): ActiveRun | undefined {
@@ -70,7 +75,9 @@ export class RunTracker {
 			compactOnly,
 		};
 		this.active = run;
-		this.live.emit({ type: "run_started", runId: run.runId, trigger });
+		const at = this.adoptedStart;
+		this.adoptedStart = undefined;
+		this.live.emit({ type: "run_started", runId: run.runId, trigger }, undefined, at);
 		return run;
 	}
 

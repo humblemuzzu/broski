@@ -22,6 +22,7 @@ describe("the core's session streams", () => {
 			controllable: true,
 			compact: true,
 			cancelQueued: true,
+			stopTask: true,
 			answer: true,
 		});
 		expect(answer.sync).toMatchObject({ kind: "snapshot", lastSeq: 0 });

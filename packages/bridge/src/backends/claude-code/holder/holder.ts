@@ -29,7 +29,7 @@ export class Holder extends KitHolder {
 }
 
 function claudePlug(spec: HolderSpec, clock: HolderClock): HolderPlug {
-	const log = new ReplayLog(() => clock.now(), spec.sessionId);
+	const log = new ReplayLog(() => clock.now(), spec);
 	return {
 		version: HOLDER_VERSION,
 		log,
@@ -42,11 +42,11 @@ function claudePlug(spec: HolderSpec, clock: HolderClock): HolderPlug {
 				...(child?.pid !== undefined && { cliPid: child.pid }),
 				...(spec.mcpToken !== undefined && { mcpToken: spec.mcpToken }),
 				...(runPrompt !== undefined && { runPrompt }),
+				settings: log.settings,
 			};
 		},
 		meta: (child: HeldChild | undefined) => ({
 			...(child?.pid !== undefined && { cliPid: child.pid }),
-			sessionId: log.sessionId,
 			cwd: spec.cwd,
 			running: log.running,
 		}),

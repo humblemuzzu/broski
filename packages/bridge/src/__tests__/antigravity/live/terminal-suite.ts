@@ -99,6 +99,7 @@ export function terminalSuite(): void {
 					controllable: false,
 					compact: false,
 					cancelQueued: false,
+					stopTask: false,
 					answer: false,
 				});
 				await watched.waitFor("notice", (event) => event.text === WATCHING_NOTICE);

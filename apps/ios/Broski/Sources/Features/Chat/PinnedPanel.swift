@@ -30,8 +30,12 @@ struct PinnedPanel: View {
     private var cards: some View {
         VStack(spacing: Spacing.s) {
             if !chat.snapshot.backgroundTasks.isEmpty {
-                BackgroundTasksCard(tasks: chat.snapshot.backgroundTasks)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                BackgroundTasksCard(
+                    tasks: chat.snapshot.backgroundTasks, canStop: chat.state.capabilities?.stopTask ?? false
+                ) { task in
+                    Task { await chat.stopTask(task) }
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if let end = chat.viewEnd {
                 ViewEndCard(end: end) { chat.reattach() }
@@ -66,7 +70,7 @@ private struct ViewEndCard: View {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(message).font(.footnote).lineLimit(4)
                 if case .refused(let detail) = end, !detail.isEmpty {
-                    Text(detail).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(3).textSelection(.enabled)
+                    FormattedMessage(text: detail, role: .quiet)
                 }
             }
             Spacer(minLength: 0)

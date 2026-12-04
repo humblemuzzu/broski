@@ -24,9 +24,10 @@ export interface HostOptionsInput {
 
 /**
  * The server sent in the initialize request, so its token stays off the command line; always loaded, so tool search
- * never defers it; and its one tool allowed without a permission ask.
+ * never defers it; and its one tool allowed without a permission ask, by a flag-settings rule: a bare `allowedTools`
+ * name does the same but makes the SDK warn, at every launch, that it shadows `canUseTool` for that tool.
  */
-function mcpOptions(server: BridgeMcpServer): Pick<Options, "mcpServers" | "mcpServersDelivery" | "allowedTools"> {
+function mcpOptions(server: BridgeMcpServer): Pick<Options, "mcpServers" | "mcpServersDelivery" | "settings"> {
 	return {
 		mcpServers: {
 			[server.name]: {
@@ -37,7 +38,7 @@ function mcpOptions(server: BridgeMcpServer): Pick<Options, "mcpServers" | "mcpS
 			},
 		},
 		mcpServersDelivery: "initialize",
-		allowedTools: [`mcp__${server.name}__broski_notify`],
+		settings: { permissions: { allow: [`mcp__${server.name}__broski_notify`] } },
 	};
 }
 
@@ -61,6 +62,7 @@ export function hostOptions(input: HostOptionsInput): Options | Rejected {
 		},
 		canUseTool: input.canUseTool,
 		onElicitation: input.onElicitation,
+		perTaskStopAffordance: true,
 		...("sessionId" in input.start ? { sessionId: input.start.sessionId } : { resume: input.start.resume }),
 		...(input.model !== undefined && { model: input.model }),
 		...(input.effort !== undefined && { effort: input.effort }),

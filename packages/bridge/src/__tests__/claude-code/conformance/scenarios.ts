@@ -1,7 +1,8 @@
 /**
  * Each conformance `Scenario` as the model's side of the run, as the spike tests show the real CLI: Write in `default` mode asks
  * `tool_permission`; AskUserQuestion asks `questions`; plan mode's Write-then-ExitPlanMode asks `plan_approval`; the
- * elicitation server's tools ask `form` and `confirm`; an Agent call shows a child session.
+ * elicitation server's tools ask `form` and `confirm`; an Agent call shows a child session; a Bash call with
+ * `run_in_background` leaves its shell listed in the background until it is stopped.
  */
 
 import type { InteractionKind } from "../../../contract";
@@ -30,6 +31,11 @@ export function scenarioSteps(scenario: Scenario, context: ScenarioContext): Scr
 			return [readReadme(context), { text: ["The README names the magic word."] }];
 		case "hold":
 			return [{ text: ["Held answer."], gate: context.gate() }];
+		case "background":
+			return [
+				{ toolCalls: [napInTheBackground("first"), napInTheBackground("second")] },
+				{ text: ["Both are running."], gate: context.gate() },
+			];
 		case "interaction":
 			return interactionSteps(scenario.interaction);
 		case "feature":
@@ -42,6 +48,11 @@ export function scenarioSteps(scenario: Scenario, context: ScenarioContext): Scr
 			];
 		}
 	}
+}
+
+/** A shell the CLI runs in the background (`run_in_background`), listed until it is stopped. */
+function napInTheBackground(name: string) {
+	return { name: "Bash", args: { command: "sleep 60", description: `Nap ${name}`, run_in_background: true } };
 }
 
 function readReadme(context: ScenarioContext): ScriptedTurn {

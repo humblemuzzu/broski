@@ -4,7 +4,7 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { stopHolders } from "../../backends/pi/holder/holders";
+import { stopHolders } from "../../adapter-kit/holder/holders";
 import { useWatchdog } from "./helpers/use-watchdog";
 import { HostRig, pause, trackLongTimers, until } from "./host_rig";
 

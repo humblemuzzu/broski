@@ -25,7 +25,7 @@ import uniffi.broski_core.ViewEnd
 class LiveSessionTest {
     private val session = SessionRef(BackendIds.PI, "s1")
     private val started = LiveSession().apply(
-        SessionUpdate.Reset(session, SessionCapabilities(true, false, false, true), EmptySnapshot, SessionStatus.IDLE),
+        SessionUpdate.Reset(session, SessionCapabilities(true, false, false, false, true), EmptySnapshot, SessionStatus.IDLE),
     ).session
 
     @Test
@@ -64,9 +64,9 @@ class LiveSessionTest {
 
     @Test
     fun aResetAfterARunEndedWhileAwayEndsItAndTheFirstResetEndsNothing() {
-        val first = LiveSession().apply(SessionUpdate.Reset(session, SessionCapabilities(true, false, false, true), EmptySnapshot.copy(run = Items.run()), SessionStatus.RUNNING))
+        val first = LiveSession().apply(SessionUpdate.Reset(session, SessionCapabilities(true, false, false, false, true), EmptySnapshot.copy(run = Items.run()), SessionStatus.RUNNING))
         assertEquals(emptyList<Any>(), first.endedRuns)
-        val again = first.session.apply(SessionUpdate.Reset(session, SessionCapabilities(true, false, false, true), EmptySnapshot, SessionStatus.IDLE))
+        val again = first.session.apply(SessionUpdate.Reset(session, SessionCapabilities(true, false, false, false, true), EmptySnapshot, SessionStatus.IDLE))
         assertEquals(1, again.endedRuns.size)
     }
 

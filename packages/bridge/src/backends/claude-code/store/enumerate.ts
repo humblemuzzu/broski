@@ -1,6 +1,7 @@
 /**
  * Every session file of some project directories, newest first, from `readdir` and `stat` alone (no file is
- * opened), the way the SDK's own listing finds them (`sdk.mjs` `ig`): `<uuid>.jsonl`, ordered like `$we`.
+ * opened), the way the SDK's own `listSessions` finds them: each `<uuid>.jsonl`, newest mtime first, then the greater
+ * session id first.
  */
 
 import { readdir, stat } from "node:fs/promises";

@@ -25,7 +25,7 @@ The bridge finds `pi` from the config key `pi.cliPath`, else `pi` on the login s
 | Directory | What lives there |
 |---|---|
 | `rpc/` | The wire, on the adapter kit's `JsonlSplitter` (`adapter-kit/jsonl.ts`: LF-only records, CR stripped, 64 MiB cap) and `StdioChild` (`adapter-kit/stdio-child.ts`: its own process group, stderr tail, the stop ladder): `isRunDump` (`jsonl.ts`, Pi's `agent_end` among the oversized records), zod frames for responses, events and UI requests, `RpcClient` (request ids, deadlines, ordered delivery, backpressure), `PiProcess` (one `pi --mode rpc` on `StdioChild`). |
-| `holder/` | The holder of a hosted session's `pi` (§1.1), on the holder kit Claude Code's holder shares (`adapter-kit/holder/`: the process, the socket protocol and the bridge's end of it, the backlog watch, how long an unattached agent is kept, the replay's bounded buffer, discovery): Pi's plug into the kit (`holder.ts`, `main.ts`), what it keeps for the next bridge (`replay-log.ts`), Pi's spec and `holder.json` (`protocol.ts`, `holders.ts`); `link.ts` and `orphan-policy.ts` are the kit's. The holder process loads only `node:` built-ins, the kit, `adapter-kit/jsonl.ts`, `adapter-kit/stdio-child.ts`, `rpc/child.ts`, `rpc/jsonl.ts` and `contract/clip.ts`. |
+| `holder/` | The holder of a hosted session's `pi` (§1.1), on the holder kit Claude Code's holder shares (`adapter-kit/holder/`: the process, the socket protocol and the bridge's end of it, the backlog watch, how long an unattached agent is kept, the replay's bounded buffer, discovery): Pi's plug into the kit (`holder.ts`, `main.ts`), what it keeps for the next bridge (`replay-log.ts`), Pi's spec and `holder.json` (`protocol.ts`, `holders.ts`); the rest of Pi imports the kit's modules directly. The holder process loads only `node:` built-ins, the kit, `adapter-kit/jsonl.ts`, `adapter-kit/stdio-child.ts`, `rpc/child.ts`, `rpc/jsonl.ts` and `contract/clip.ts`. |
 | `live/` | A hosted session: `SessionHost` driving the parts `host-parts.ts` wires (a `PiChild`, the run tracker, prompt desk, queue mirror, settings, usage feed, the event bridge, the entry cursor), and `SessionHosts` (the registry with its locks, revive, idle end and the bound on hosts). |
 | `host/` | The bridge's own extension (`extension/{index,ask}.ts`), written into `~/.broski/pi/` and loaded with `-e`: the permission gate, the fallback `broski_ask` tool (registered `defaultActive: false`, additively enabled in new phone sessions unless a cooperating extension claims `broski:ask-tool`/`broski:probe-ask-tool`) and the `broski.*` records. `extension/` is agent code, read by the rest of the adapter only as text. |
 | `ui/` | Extension dialogs as interactions (`dialogs.ts`, `interactions.ts`) and permission asks (`permission-asks.ts`, `permission-request.ts`). |
@@ -92,11 +92,15 @@ its own, stdio ignored but for stdin, over which the bridge writes the launch sp
 environment, which holds secrets: never argv, never a file) and closes it. The holder runs with `PATH`, `HOME`,
 `TMPDIR` and `LANG` alone.
 
-- **Its directory** is `~/.broski/pi-hosts/<12 hex of sha256(session id)>/` (`0700`): `sock` (`0600`, short because
-  a unix socket path is at most 103 bytes on macOS) and `holder.json` (`holderVersion`, `pid`, `piPid`, `sessionId`,
-  `file`, `cwd`, `startedAt`, `extension`, the bridge extension's hash). The holder listens, writes `holder.json`,
-  then starts `pi` as `PiProcess` does (its own process group), and removes the directory when it ends. The bridge
-  never signals a pid it reads there: a directory nothing answers in is removed, nothing more.
+- **Its directory** is one no holder had before, `~/.broski/pi-hosts/<6 random characters>/` (`mkdtemp`, `0700`), so a
+  launch only ever reaches the holder it started; a session's holder is found by the `sessionId` its `holder.json`
+  names. In it: `sock` (`0600`, short because a unix socket path is at most 103 bytes on macOS; a holder never takes a
+  socket another left) and `holder.json` (`holderVersion`, `pid`, `sessionId`, `piPid`, `agentStart`, `file`, `cwd`,
+  `startedAt`, `extension`, the bridge extension's hash). The holder listens, writes `holder.json`, then starts `pi`
+  as `PiProcess` does (its own process group), notes how `ps` reads `pi`'s start (`agentStart`), and removes the
+  directory when it ends. A directory nothing answers in is removed; the only process ever signalled from it is the
+  `pi` it names by pid and start, when that `pi` outlived its holder (`adapter-kit/holder/left-agent.ts`: SIGTERM to
+  its group, then SIGKILL), so no second `pi` runs on the file.
 - **The protocol** is JSON lines. Pi's records pass through as Pi wrote them; the holder's start with `{"holder":`:
   `hello` (`version`, `sessionId`, `extension`, `replayed`, `truncated`), then the replay, then `live`, then Pi's
   records as they come; `exit` (`code`, `signal`, `error`, `stderr`) when `pi` ends; `replaced` to a bridge another

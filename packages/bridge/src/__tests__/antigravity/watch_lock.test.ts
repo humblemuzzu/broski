@@ -62,13 +62,25 @@ describe("a session a terminal agy holds", () => {
 		if (opened.status !== "accepted") throw new Error(opened.rejection.message);
 		const view = opened.session;
 		const capabilities = () => sessionCapabilities(view);
-		expect(capabilities()).toEqual({ controllable: false, compact: false, cancelQueued: false, answer: false });
+		expect(capabilities()).toEqual({
+			controllable: false,
+			compact: false,
+			cancelQueued: false,
+			stopTask: false,
+			answer: false,
+		});
 		await until(() => records.some((record) => record.event.type === "notice"));
 		expect(records.map((record) => record.event)).toEqual([{ type: "notice", level: "info", text: WATCHING_NOTICE }]);
 
 		await first.quit();
 		await until(() => capabilities().controllable);
-		expect(capabilities()).toEqual({ controllable: true, compact: true, cancelQueued: false, answer: true });
+		expect(capabilities()).toEqual({
+			controllable: true,
+			compact: true,
+			cancelQueued: false,
+			stopTask: false,
+			answer: true,
+		});
 		expect(records.slice(1).map((record) => record.event.type)).toEqual(["resynced", "session_replaced"]);
 
 		const again = await lockHolder(path);

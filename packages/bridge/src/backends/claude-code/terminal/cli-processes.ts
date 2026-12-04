@@ -8,11 +8,11 @@
  * is the session's in the list.
  */
 
-import { execFile } from "node:child_process";
 import { type FSWatcher, watch } from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { pidExists, processStart } from "../../../adapter-kit/process-identity";
 import type { SessionId, SessionStatus } from "../../../contract";
 import type { LiveRow } from "../ports/store";
 import type { Hosted } from "../ports/terminal";
@@ -55,26 +55,6 @@ export type ProcessTransition = "entered" | "updated" | "exited";
 
 /** How a process's start reads to `ps -o lstart=` in UTC, as the CLI wrote it into `procStart`; undefined when unknown. */
 export type StartOf = (pid: number) => Promise<string | undefined>;
-
-export function processStart(pid: number): Promise<string | undefined> {
-	return new Promise((resolve) => {
-		execFile(
-			"ps",
-			["-o", "lstart=", "-p", String(pid)],
-			{ timeout: 1_000, env: { ...process.env, LC_ALL: "C", TZ: "UTC" } },
-			(error, stdout) => resolve(error ? undefined : stdout.trim() || undefined),
-		);
-	});
-}
-
-function exists(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return error instanceof Error && "code" in error && error.code === "EPERM";
-	}
-}
 
 /** The file's text, or undefined when it is longer than an entry can be. */
 async function readBounded(path: string): Promise<string | undefined> {
@@ -232,7 +212,7 @@ export class CliProcesses {
 
 	/** The pid lives and, when the CLI noted its start, is still that process and not a later one given its number. */
 	private async alive(record: Entry, key: string): Promise<boolean> {
-		if (!exists(record.pid)) return false;
+		if (!pidExists(record.pid)) return false;
 		if (record.procStart === undefined) return true;
 		const known = this.verified.get(key);
 		if (known !== undefined) return known;

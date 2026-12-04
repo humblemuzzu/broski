@@ -12,6 +12,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { isRejected } from "../../../adapter-kit/rejections";
 import type { Rejected, SessionId, SessionSnapshot } from "../../../contract";
+import type { HeldSettings } from "../holder/records";
 import { DEFAULT_PERMISSION_MODE, isPermissionMode, PERMISSIONS_AXIS, permissionSettings } from "../permission-modes";
 import type { AskDesk } from "../ports/asks";
 import type { LiveDeps } from "../ports/deps";
@@ -74,6 +75,15 @@ export async function launchOptions(input: LaunchInput): Promise<Options | Rejec
 	});
 }
 
+function settingsOf(options: Options): HeldSettings {
+	const { permissionMode, model, effort } = options;
+	return {
+		...(permissionMode !== undefined && { permissionMode }),
+		...(model !== undefined && { model }),
+		...(effort !== undefined && { effort }),
+	};
+}
+
 /** What of the host its launches read. */
 export interface LaunchingHost {
 	readonly deps: LiveDeps;
@@ -92,6 +102,8 @@ export class HostLaunches {
 	/** The CLI an earlier bridge's holder kept, which the first process joins. */
 	private adoption: Held | undefined;
 	private interruptedTurn: boolean;
+	/** What the latest launch set the CLI to, which its holder keeps track of from there. */
+	private launchedWith: HeldSettings = {};
 
 	constructor(
 		private readonly host: LaunchingHost,
@@ -124,7 +136,7 @@ export class HostLaunches {
 		const mcpServer = await this.mcp.renew(() => host.sessionId, bridgeMcp, this.adoption?.hello.mcpToken);
 		const interruptedTurn = this.interruptedTurn;
 		this.interruptedTurn = false;
-		return launchOptions({
+		const options = await launchOptions({
 			services: host.deps.services,
 			cwd: host.cwd,
 			sessionId: host.sessionId,
@@ -135,6 +147,8 @@ export class HostLaunches {
 			mcpServer,
 			interruptedTurn,
 		});
+		if (!isRejected(options)) this.launchedWith = settingsOf(options);
+		return options;
 	}
 
 	/** The first process of a host taken over joins the CLI its holder kept; every other is a new holder's. */
@@ -143,7 +157,12 @@ export class HostLaunches {
 		this.adoption = undefined;
 		if (adoption) return { process: new HeldProcess(adopted(adoption)), adopted: true };
 		const { host } = this;
-		const session = () => ({ sessionId: host.sessionId, cwd: host.cwd, mcpToken: this.mcp.token });
+		const session = () => ({
+			sessionId: host.sessionId,
+			cwd: host.cwd,
+			mcpToken: this.mcp.token,
+			settings: this.launchedWith,
+		});
 		return { process: new HeldProcess(launching(host.deps.services.holders, session)), adopted: false };
 	}
 

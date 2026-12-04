@@ -95,6 +95,10 @@ async function forkEnd(
 	return position < limit ? { uuid } : rejected("invalid_input", "the item belongs to the run in progress");
 }
 
+/**
+ * The transcript goes to the Trash, then the session's directory (subagents, sidecars). Once the transcript is gone the
+ * session is too, so a directory that stays behind is reported, not undone.
+ */
 export async function removeStored(ctx: StoreContext, sessionId: SessionId): Promise<ActionResult> {
 	if (parseChildRef(sessionId) !== undefined) return rejected("unsupported", CHILD_REFUSAL);
 	const located = await locateSession(ctx, sessionId);
@@ -103,14 +107,16 @@ export async function removeStored(ctx: StoreContext, sessionId: SessionId): Pro
 	const target = servicesTrash(ctx.deps.services);
 	const moved = await moveToTrash([located.path], target);
 	if (isRejected(moved)) return moved;
-	if (await isDirectory(directory)) await moveToTrash([directory], target);
+	const leftOver = (await isDirectory(directory)) ? await moveToTrash([directory], target) : ACCEPTED;
 	ctx.index.drop(sessionId);
 	ctx.locator.forget(sessionId);
 	ctx.deps.catalog.emit({
 		type: "session_removed",
 		session: { backend: "claude-code", sessionId },
 	});
-	return ACCEPTED;
+	if (!isRejected(leftOver)) return ACCEPTED;
+	const why = leftOver.rejection.message;
+	return rejected("backend_error", `the session went to the Trash, but its folder ${directory} stayed: ${why}`);
 }
 
 async function isDirectory(path: string): Promise<boolean> {

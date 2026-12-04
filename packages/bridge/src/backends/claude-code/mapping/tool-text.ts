@@ -71,6 +71,7 @@ function shellText(output: Record<string, unknown>): string | undefined {
 	return stdout !== "" && stderr !== "" ? `${stdout}\n${stderr}` : `${stdout}${stderr}`;
 }
 
+/** CLI 2.1.336 still opens a subagent's report with it for the model (`fixtures/frames/subagent.jsonl`). */
 const TOOLS_USED_TAG = /^\s*<tools-used-before-summary>[\s\S]*?<\/tools-used-before-summary>\s*/;
 
 /** A subagent's final report: the tool's own `content`, without the harness tag that opens it for the model. */

@@ -716,9 +716,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
+          "$ref": "#/$defs/TaskId"
         },
         "kind": {
           "$ref": "#/$defs/BackgroundTaskKind"
@@ -1353,6 +1351,9 @@
         },
         {
           "$ref": "#/$defs/QueueCancelRequest"
+        },
+        {
+          "$ref": "#/$defs/TaskStopRequest"
         },
         {
           "$ref": "#/$defs/ModelSetRequest"
@@ -6713,6 +6714,9 @@
           "$ref": "#/$defs/QueueCancelResponse"
         },
         {
+          "$ref": "#/$defs/TaskStopResponse"
+        },
+        {
           "$ref": "#/$defs/ModelSetResponse"
         },
         {
@@ -6874,6 +6878,9 @@
         "cancelQueued": {
           "type": "boolean"
         },
+        "stopTask": {
+          "type": "boolean"
+        },
         "answer": {
           "type": "boolean"
         }
@@ -6882,6 +6889,7 @@
         "controllable",
         "compact",
         "cancelQueued",
+        "stopTask",
         "answer"
       ],
       "additionalProperties": false
@@ -8650,6 +8658,63 @@
         "date",
         "date-time"
       ]
+    },
+    "TaskId": {
+      "x-module": "ids",
+      "$id": "#/$defs/TaskId",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "TaskStopRequest": {
+      "x-module": "protocol",
+      "$id": "#/$defs/TaskStopRequest",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task.stop"
+        },
+        "requestId": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionRef"
+        },
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "required": [
+        "type",
+        "requestId",
+        "session",
+        "taskId"
+      ],
+      "additionalProperties": false
+    },
+    "TaskStopResponse": {
+      "x-module": "protocol",
+      "$id": "#/$defs/TaskStopResponse",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task.stop.result"
+        },
+        "requestId": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "result": {
+          "$ref": "#/$defs/ActionResult"
+        }
+      },
+      "required": [
+        "type",
+        "requestId",
+        "result"
+      ],
+      "additionalProperties": false
     },
     "TermAttachRequest": {
       "x-module": "protocol-workspace",

@@ -156,6 +156,7 @@
     <string name="chat_background_title">Running in the background</string>
     <string name="chat_background_show">Show what runs in the background</string>
     <string name="chat_background_hide">Hide what runs in the background</string>
+    <string name="chat_stop_task">Stop %1$s</string>
 
     <!-- Interactions -->
     <string name="card_needs_approval">Needs your approval</string>

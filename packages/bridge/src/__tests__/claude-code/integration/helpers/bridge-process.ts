@@ -2,8 +2,8 @@
  * A bridge's Claude Code backend in a process of its own, for a test to SIGKILL as a crash kills a bridge: nothing of it
  * is disposed. Built from the JSON config in argv, in the environment of the test's home (the CLI's and the SDK's).
  * Commands arrive on stdin, one JSON line each: `{"op":"open","modes"?}` answers `{"opened":sessionId}`,
- * `{"op":"prompt","text"}` answers `{"prompted":clientRequestId}`. Every event of the open session is printed as
- * `{"event":…}`.
+ * `{"op":"prompt","text"}` answers `{"prompted":clientRequestId}`, `{"op":"mode","value"}` answers `{"moded":status}`.
+ * Every event of the open session is printed as `{"event":…}`.
  */
 
 import type { HolderSetup } from "../../../../adapter-kit/holder/link";
@@ -30,7 +30,7 @@ const backend = await claudeCodeBackendFactory({
 const print = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
 let session: OpenSession | undefined;
 
-async function run(command: { op: string; text?: string; modes?: ModeSetting[] }): Promise<void> {
+async function run(command: { op: string; text?: string; value?: string; modes?: ModeSetting[] }): Promise<void> {
 	if (command.op === "open") {
 		const opened = await backend.open(
 			{ kind: "new", options: { cwd: config.cwd, ...(command.modes && { modes: command.modes }) } },
@@ -45,6 +45,10 @@ async function run(command: { op: string; text?: string; modes?: ModeSetting[] }
 		const clientRequestId = crypto.randomUUID();
 		await session.control.prompt({ clientRequestId, mode: "start", text: command.text ?? "", attachments: [] });
 		print({ prompted: clientRequestId });
+	}
+	if (command.op === "mode" && session?.control) {
+		const answered = await session.control.setMode?.("permissions", command.value ?? "");
+		print({ moded: answered?.status });
 	}
 }
 

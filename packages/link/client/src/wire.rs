@@ -26,6 +26,7 @@ pub(crate) fn stamped(mut message: ClientMessage, id: &str) -> ClientMessage {
         ClientMessage::Abort(request) => &mut request.request_id,
         ClientMessage::InteractionAnswer(request) => &mut request.request_id,
         ClientMessage::QueueCancel(request) => &mut request.request_id,
+        ClientMessage::TaskStop(request) => &mut request.request_id,
         ClientMessage::ModelSet(request) => &mut request.request_id,
         ClientMessage::ThinkingSet(request) => &mut request.request_id,
         ClientMessage::ModeSet(request) => &mut request.request_id,
@@ -114,6 +115,7 @@ pub(crate) fn repeatable(message: &ClientMessage) -> bool {
         | ClientMessage::Abort(_)
         | ClientMessage::InteractionAnswer(_)
         | ClientMessage::QueueCancel(_)
+        | ClientMessage::TaskStop(_)
         | ClientMessage::Compact(_)
         | ClientMessage::GitCommit(_)
         | ClientMessage::GitCheckout(_)
@@ -155,6 +157,7 @@ pub(crate) fn classify(message: ServerMessage) -> Incoming {
         ServerMessage::AbortResult(answer) => &answer.request_id,
         ServerMessage::InteractionAnswerResult(answer) => &answer.request_id,
         ServerMessage::QueueCancelResult(answer) => &answer.request_id,
+        ServerMessage::TaskStopResult(answer) => &answer.request_id,
         ServerMessage::ModelSetResult(answer) => &answer.request_id,
         ServerMessage::ThinkingSetResult(answer) => &answer.request_id,
         ServerMessage::ModeSetResult(answer) => &answer.request_id,

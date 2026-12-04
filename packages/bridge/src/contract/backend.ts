@@ -3,7 +3,7 @@ import type { Capabilities, SessionCapabilities } from "./capabilities";
 import type { CatalogEvent } from "./catalog-events";
 import type { ImageVariant } from "./content";
 import type { EventEnvelope } from "./events";
-import type { AttachmentId, BackendId, ModelId, QueueItemId, SessionRef } from "./ids";
+import type { AttachmentId, BackendId, ModelId, QueueItemId, SessionRef, TaskId } from "./ids";
 import type { ActionResult, PromptInput, PromptResult } from "./input";
 import type { InteractionAnswer } from "./interaction-replies";
 import type { ModeAxisId } from "./modes";
@@ -126,6 +126,12 @@ export interface SessionControl {
 	setMode(axis: ModeAxisId, value: string): Promise<ActionResult>;
 	compact?(instructions: string | undefined): Promise<ActionResult>;
 	cancelQueued?(id: QueueItemId): Promise<ActionResult>;
+	/**
+	 * Stops one task of `SessionSnapshot.backgroundTasks`, which leaves the list once it has stopped; rejected `not_found`
+	 * for one the session does not list. A session that has it leaves its background tasks running when `abort` ends
+	 * the run: each is stopped on its own.
+	 */
+	stopTask?(id: TaskId): Promise<ActionResult>;
 }
 
 export function backendCapabilities(backend: AgentBackend): Capabilities {
@@ -161,6 +167,7 @@ export function sessionCapabilities(session: OpenSession): SessionCapabilities {
 		controllable: session.control !== undefined,
 		compact: session.control?.compact !== undefined,
 		cancelQueued: session.control?.cancelQueued !== undefined,
+		stopTask: session.control?.stopTask !== undefined,
 		answer: sessionAnswerer(session) !== undefined,
 	};
 }

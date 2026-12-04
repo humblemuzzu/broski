@@ -3,7 +3,7 @@ import { Capabilities, SessionCapabilities } from "./capabilities";
 import { CatalogEvent } from "./catalog-events";
 import { ImageVariant } from "./content";
 import { EventEnvelope } from "./events";
-import { AttachmentId, BackendId, ModelId, QueueItemId, SessionRef } from "./ids";
+import { AttachmentId, BackendId, ModelId, QueueItemId, SessionRef, TaskId } from "./ids";
 import { ActionResult, PromptInput, PromptResult } from "./input";
 import { InteractionAnswer } from "./interaction-replies";
 import { MAX_BACKENDS, MAX_ID_CHARS, MAX_NAME_CHARS, MAX_TEXT_CHARS } from "./limits";
@@ -141,11 +141,7 @@ export type SnapshotSync = z.infer<typeof SnapshotSync>;
  * any further replacement). The client is attached to neither session; the answer's `capabilities`
  * are those of `session`, which the client attaches to next.
  */
-export const ReplacedSync = z.strictObject({
-	kind: z.literal("replaced"),
-	epoch: StreamEpoch,
-	session: SessionRef,
-});
+export const ReplacedSync = z.strictObject({ kind: z.literal("replaced"), epoch: StreamEpoch, session: SessionRef });
 export type ReplacedSync = z.infer<typeof ReplacedSync>;
 
 export const AttachSync = z.discriminatedUnion("kind", [ReplaySync, SnapshotSync, ReplacedSync]);
@@ -197,6 +193,7 @@ export const InteractionAnswerRequest = request("interaction.answer", {
 	answer: InteractionAnswer,
 });
 export const QueueCancelRequest = request("queue.cancel", { session: SessionRef, queueItemId: QueueItemId });
+export const TaskStopRequest = request("task.stop", { session: SessionRef, taskId: TaskId });
 export const ModelSetRequest = request("model.set", { session: SessionRef, modelId: ModelId });
 export const ThinkingSetRequest = request("thinking.set", {
 	session: SessionRef,
@@ -242,6 +239,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
 	AbortRequest,
 	InteractionAnswerRequest,
 	QueueCancelRequest,
+	TaskStopRequest,
 	ModelSetRequest,
 	ThinkingSetRequest,
 	ModeSetRequest,
@@ -299,6 +297,7 @@ export const PromptResponse = response("prompt", { result: PromptResult });
 export const AbortResponse = response("abort", { result: ActionResult });
 export const InteractionAnswerResponse = response("interaction.answer", { result: ActionResult });
 export const QueueCancelResponse = response("queue.cancel", { result: ActionResult });
+export const TaskStopResponse = response("task.stop", { result: ActionResult });
 export const ModelSetResponse = response("model.set", { result: ActionResult });
 export const ThinkingSetResponse = response("thinking.set", { result: ActionResult });
 export const ModeSetResponse = response("mode.set", { result: ActionResult });
@@ -359,6 +358,7 @@ export const ServerMessage = z.discriminatedUnion("type", [
 	AbortResponse,
 	InteractionAnswerResponse,
 	QueueCancelResponse,
+	TaskStopResponse,
 	ModelSetResponse,
 	ThinkingSetResponse,
 	ModeSetResponse,

@@ -1,6 +1,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import packageMeta from "../package.json";
+import * as claudeHolders from "./backends/claude-code/holder/holders";
+import * as piHolders from "./backends/pi/holder/holders";
 import type { CliOptions } from "./cli";
 import type { BroskiConfig } from "./config";
 import { bindWithRetry, isAddressInUse } from "./lifecycle/port-retry";
@@ -74,7 +76,7 @@ async function bindBridgeServer(
 					linkSocket: cli.linkSocket,
 					linkKeyFile: cli.linkKeyFile,
 					bridgeLogger: logger,
-					contract: contractOptions({ ...wiring, log: logger.info }),
+					contract: contractOptions({ ...wiring, log: logger.info, piHoldersRoot: piHolders.defaultHoldersRoot() }),
 					claudeCode: wiring.claudeCode,
 					mcp: wiring.mcp,
 				}),
@@ -143,17 +145,7 @@ export async function runServe(cli: CliOptions, config: BroskiConfig): Promise<v
 		{ daemon: cli.daemon, linkSocket: cli.linkSocket },
 	);
 
-	const mcp = createBridgeMcp({ version, notify: config.bridgeTools.notify });
-	const claudeCode = createClaudeCodeWiring({
-		settings: config.claudeCode,
-		cli: () => resolveClaudeCliPath(defaultClaudeCliEnvironment(config.claudeCode.cliPath)),
-		version,
-		log: bridgeLogger.info,
-		appendSystemPrompt: phoneWriting(config.phoneWriting),
-		planFile: join(homedir(), ".broski", "usage", "claude.json"),
-		hookTokenFile: hookTokenFile(),
-		...(config.bridgeTools.notify && { mcp: mcp.issuer("claude-code") }),
-	});
+	const { claudeCode, mcp } = productionWiring(config, version, bridgeLogger.info);
 
 	daemonLog("[daemon] Loading auth token...");
 	daemonLog("[daemon] Creating bridge server...");
@@ -169,9 +161,34 @@ export async function runServe(cli: CliOptions, config: BroskiConfig): Promise<v
 		logDaemon("  Press Ctrl+C to shutdown");
 	}
 
+	startUpdateChecks(cli, config, version);
+}
+
+/** Claude Code and the bridge's MCP server as the bridge runs them, with every directory under `~/.broski`. */
+function productionWiring(
+	config: BroskiConfig,
+	version: string,
+	log: (message: string) => void,
+): { readonly claudeCode: ClaudeCodeWiring; readonly mcp: BridgeMcp } {
+	const mcp = createBridgeMcp({ version, notify: config.bridgeTools.notify });
+	const claudeCode = createClaudeCodeWiring({
+		settings: config.claudeCode,
+		cli: () => resolveClaudeCliPath(defaultClaudeCliEnvironment(config.claudeCode.cliPath)),
+		version,
+		log,
+		appendSystemPrompt: phoneWriting(config.phoneWriting),
+		planFile: join(homedir(), ".broski", "usage", "claude.json"),
+		hookTokenFile: hookTokenFile(),
+		stateDir: join(homedir(), ".broski", "claude-code"),
+		holdersRoot: claudeHolders.defaultHoldersRoot(),
+		...(config.bridgeTools.notify && { mcp: mcp.issuer("claude-code") }),
+	});
+	return { claudeCode, mcp };
+}
+
+function startUpdateChecks(cli: CliOptions, config: BroskiConfig, version: string): void {
 	const updateOptions = { enabled: config.updates.check };
 	void startupUpdateCheck(version, (msg) => logDaemon(msg), updateOptions);
-
 	if (cli.daemon) {
 		startPeriodicUpdateCheck(
 			version,

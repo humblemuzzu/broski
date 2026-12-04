@@ -7,8 +7,8 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { stopHolders } from "../../../adapter-kit/holder/holders";
 import { createPiParts, type PiParts, piBackendOf } from "../../../backends/pi/backend";
-import { stopHolders } from "../../../backends/pi/holder/holders";
 import { HOLDER_SUBCOMMAND } from "../../../backends/pi/holder/protocol";
 import type { TerminalLinkOptions } from "../../../backends/pi/terminal/link";
 import type { AgentBackend, BackendHost, SessionControl, SessionId, SessionSink } from "../../../contract";

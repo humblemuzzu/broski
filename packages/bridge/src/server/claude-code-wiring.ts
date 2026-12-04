@@ -41,6 +41,8 @@ export interface ClaudeCodeWiringDeps {
 	/** Where Claude's plan readings are kept across restarts: `~/.broski/usage/claude.json`. */
 	readonly planFile: string;
 	readonly hookTokenFile: string;
+	readonly stateDir: string;
+	readonly holdersRoot: string;
 }
 
 const NOT_YET = {
@@ -65,6 +67,8 @@ export function createClaudeCodeWiring(deps: ClaudeCodeWiringDeps): ClaudeCodeWi
 		backend: claudeCodeBackend({
 			cli: deps.cli,
 			version: deps.version,
+			stateDir: deps.stateDir,
+			holdersRoot: deps.holdersRoot,
 			hookAsks: receiver?.setHandler,
 			log: deps.log,
 			planReadings: plan.note,

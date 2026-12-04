@@ -104,6 +104,12 @@ export const queueCancel = controlled<"queue.cancel", ActionResult>(
 	({ ctx, request, live, control }) => ctx.fallbacks.cancelQueued(live, control, request.queueItemId),
 );
 
+export const taskStop = controlled<"task.stop", ActionResult>(
+	(request, result) => ({ type: "task.stop.result", requestId: request.requestId, result }),
+	async ({ request, control }) =>
+		control.stopTask ? control.stopTask(request.taskId) : unsupported("stop a background task"),
+);
+
 export const modelSet = controlled<"model.set", ActionResult>(
 	(request, result) => ({ type: "model.set.result", requestId: request.requestId, result }),
 	({ request, control }) => control.setModel(request.modelId),

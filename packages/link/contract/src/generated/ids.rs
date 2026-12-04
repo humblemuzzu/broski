@@ -33,6 +33,8 @@ pub struct SessionRef {
     pub session_id: SessionId,
 }
 
+pub type TaskId = String;
+
 pub type Timestamp = i64;
 
 pub type ToolCallId = String;

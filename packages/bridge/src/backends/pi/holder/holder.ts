@@ -18,8 +18,6 @@ import { isRunDump } from "../rpc/jsonl";
 import { HOLDER_VERSION, type HolderSpec } from "./protocol";
 import { ReplayLog } from "./replay-log";
 
-export type { HolderClock };
-
 export interface HolderOptions extends Omit<KitHolderOptions, "plug"> {
 	readonly spec: HolderSpec;
 }
@@ -41,7 +39,6 @@ function piPlug(spec: HolderSpec, clock: HolderClock): HolderPlug {
 		hello: () => ({ extension: spec.extension }),
 		meta: (child: HeldChild | undefined) => ({
 			...(child?.pid !== undefined && { piPid: child.pid }),
-			sessionId: spec.sessionId,
 			file: spec.file,
 			cwd: spec.cwd,
 			startedAt: Date.now(),

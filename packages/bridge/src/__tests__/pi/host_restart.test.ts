@@ -8,9 +8,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { holderDirFor } from "../../adapter-kit/holder/holders";
+import { metaOf, socketOf } from "../../adapter-kit/holder/protocol";
 import { createPiParts, piBackendOf } from "../../backends/pi/backend";
-import { holderDirOf, metaOf, socketOf } from "../../backends/pi/holder/protocol";
 import type { AgentEvent, SessionRef } from "../../contract";
 import { SessionRecorder } from "../../contract/testing/conformance-harness";
 import { validReply } from "../../contract/testing/example-replies";
@@ -242,7 +243,7 @@ describe("a holder directory", () => {
 		t = await LiveRig.create();
 		const sleeper = spawn("sleep", ["30"], { stdio: "ignore" });
 		try {
-			const dir = holderDirOf(t.world.holdersRoot, "a-gone-session");
+			const dir = join(t.world.holdersRoot, "gone");
 			mkdirSync(dir, { recursive: true });
 			writeFileSync(socketOf(dir), "");
 			const meta = { holderVersion: 1, pid: sleeper.pid, piPid: sleeper.pid, sessionId: "a-gone-session" };
@@ -263,13 +264,12 @@ describe("a holder directory", () => {
 		const live = await t.rig.openNew();
 		await t.rig.arrange(live.ref, { kind: "reply" });
 		await live.run("hello");
-		const meta = JSON.parse(readFileSync(metaOf(holderDirOf(t.world.holdersRoot, live.ref.sessionId)), "utf8"));
+		const dir = holderDirFor(t.world.holdersRoot, live.ref.sessionId) ?? "";
+		const meta = JSON.parse(readFileSync(metaOf(dir), "utf8"));
 		const argv = spawnSync("ps", ["-ww", "-o", "args=", "-p", String(meta.pid)], { encoding: "utf8" }).stdout;
 		expect(argv).toContain("__pi-holder");
 		expect(argv).not.toContain("sk-test-not-in-argv-4242");
-		expect(readFileSync(metaOf(holderDirOf(t.world.holdersRoot, live.ref.sessionId)), "utf8")).not.toContain(
-			"sk-test-not-in-argv-4242",
-		);
+		expect(readFileSync(metaOf(dir), "utf8")).not.toContain("sk-test-not-in-argv-4242");
 		delete process.env.BROSKI_TEST_SECRET;
 	});
 });

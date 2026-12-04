@@ -14,10 +14,13 @@ import type {
 import type { ChildPart } from "../ids";
 import type { LiveOverlay } from "./store";
 
-/** One open session's state (the kit's `LiveState`): every event goes through `emit`, so `snapshot()` stays exact. */
+/**
+ * One open session's state (the kit's `LiveState`): every event goes through `emit`, so `snapshot()` stays exact. `at`
+ * is when the event happened, if not now.
+ */
 export interface SessionEmitter {
 	snapshot(): SessionSnapshot;
-	emit(event: AgentEvent, native?: NativeIds): void;
+	emit(event: AgentEvent, native?: NativeIds, at?: number): void;
 }
 
 /**

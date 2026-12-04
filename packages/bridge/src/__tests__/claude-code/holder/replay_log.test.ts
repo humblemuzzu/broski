@@ -1,7 +1,8 @@
 /**
  * What a Claude Code holder keeps for the bridge that takes its CLI over (`holder/replay-log.ts`, adapter README D32):
  * the CLI's frames and the bridge's own sends since the session was last at rest, asks while the CLI waits on them, and
- * within its bound. The frames are the shapes CLI 2.1.336 writes (`spike` recordings).
+ * within its bound, and what the CLI is set to across every rest. The frames are the shapes CLI 2.1.336 writes (`spike`
+ * recordings).
  */
 
 import { describe, expect, test } from "bun:test";
@@ -27,8 +28,8 @@ const answer = (requestId: string) =>
 	line({ type: "control_response", response: { subtype: "success", request_id: requestId, response: {} } });
 const delta = (event: Record<string, unknown>) => line({ type: "stream_event", event, session_id: SESSION });
 
-function log(maxBytes?: number): ReplayLog {
-	return new ReplayLog(() => 0, SESSION, maxBytes);
+function log(maxBytes?: number, wallNow = () => 0): ReplayLog {
+	return new ReplayLog(() => 0, { sessionId: SESSION, settings: { permissionMode: "default" } }, maxBytes, wallNow);
 }
 
 describe("the replay", () => {
@@ -47,6 +48,18 @@ describe("the replay", () => {
 		replay.take(state("idle"));
 		expect(kindsOf(replay)).toEqual([]);
 		expect(replay.runPrompt()).toBeUndefined();
+	});
+
+	test("says when the run under way began, by the wall clock, and nothing once the session is at rest", () => {
+		let wall = 1_000;
+		const replay = log(undefined, () => wall);
+		expect(replay.replay().runStartedAt).toBeUndefined();
+		replay.take(state("running"));
+		wall = 5_000;
+		replay.take(state("requires_action"));
+		expect(replay.replay().runStartedAt).toBe(1_000);
+		replay.take(state("idle"));
+		expect(replay.replay().runStartedAt).toBeUndefined();
 	});
 
 	test("keeps across a rest a send the CLI has not finished, which the next turn begins with", () => {
@@ -111,5 +124,43 @@ describe("the bound", () => {
 		expect(replay.replay().truncated).toBe(true);
 		replay.take(state("idle"));
 		expect(replay.replay().truncated).toBe(false);
+	});
+});
+
+describe("what the CLI is set to", () => {
+	const control = (requestId: string, request: Record<string, unknown>) =>
+		line({ type: "control_request", request_id: requestId, request });
+	const reply = (requestId: string, response?: Record<string, unknown>) =>
+		line({ type: "control_response", response: { subtype: "success", request_id: requestId, response } });
+
+	test("starts as launched, follows what the CLI reports, and outlives the rest", () => {
+		const replay = log();
+		expect(replay.settings).toEqual({ permissionMode: "default" });
+		replay.take(
+			line({ type: "system", subtype: "init", permissionMode: "plan", model: "claude-haiku-4-5", session_id: SESSION }),
+		);
+		replay.take(
+			line({ type: "system", subtype: "status", status: null, permissionMode: "acceptEdits", session_id: SESSION }),
+		);
+		replay.take(state("idle"));
+		expect(replay.settings).toEqual({ permissionMode: "acceptEdits", model: "claude-haiku-4-5" });
+	});
+
+	test("takes a change the CLI said yes to, in the mode its answer names, and not one it refused", () => {
+		const replay = log();
+		replay.sent(control("m-1", { subtype: "set_permission_mode", mode: "auto" }));
+		replay.take(reply("m-1", { mode: "default" }));
+		replay.sent(control("m-2", { subtype: "set_permission_mode", mode: "bypassPermissions" }));
+		replay.take(line({ type: "control_response", response: { subtype: "error", request_id: "m-2", error: "no" } }));
+		replay.sent(control("e-1", { subtype: "apply_flag_settings", settings: { effortLevel: "high" } }));
+		replay.take(reply("e-1"));
+		replay.sent(control("s-1", { subtype: "set_model", model: "sonnet" }));
+		replay.take(reply("s-1"));
+		expect(replay.settings).toEqual({ permissionMode: "default", model: "sonnet", effort: "high" });
+		replay.sent(control("s-2", { subtype: "set_model" }));
+		replay.take(reply("s-2"));
+		replay.sent(control("e-2", { subtype: "apply_flag_settings", settings: { effortLevel: null } }));
+		replay.take(reply("e-2"));
+		expect(replay.settings).toEqual({ permissionMode: "default", model: "default" });
 	});
 });

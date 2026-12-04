@@ -18,7 +18,7 @@ function attachAnswer(snapshot: SessionSnapshot): ServerMessage {
 	return {
 		type: "session.attach.result",
 		requestId: "q",
-		capabilities: { controllable: true, compact: true, cancelQueued: true, answer: true },
+		capabilities: { controllable: true, compact: true, cancelQueued: true, stopTask: true, answer: true },
 		sync: { kind: "snapshot", epoch: "e", lastSeq: 3, snapshot },
 	};
 }

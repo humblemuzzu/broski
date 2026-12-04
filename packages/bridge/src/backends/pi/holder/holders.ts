@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { holderPids as holderPidsUnder, metaRecord } from "../../../adapter-kit/holder/holders";
 import { HOLDER_VERSION, type HolderMeta } from "./protocol";
 
-export { holderDirs, removeStale, stopHolders } from "../../../adapter-kit/holder/holders";
-
 /** `~/.broski/pi-hosts`. */
 export function defaultHoldersRoot(): string {
 	return join(homedir(), ".broski", "pi-hosts");
@@ -16,10 +14,20 @@ export function defaultHoldersRoot(): string {
 export function readMeta(dir: string): HolderMeta | undefined {
 	const value = metaRecord(dir);
 	if (value === undefined || value.holderVersion !== HOLDER_VERSION) return undefined;
-	const { pid, sessionId, file, cwd, startedAt, extension } = value;
+	const { pid, piPid, agentStart, sessionId, file, cwd, startedAt, extension } = value;
 	if (typeof sessionId !== "string" || typeof file !== "string" || typeof cwd !== "string") return undefined;
 	if (typeof pid !== "number" || typeof startedAt !== "number" || typeof extension !== "string") return undefined;
-	return { holderVersion: HOLDER_VERSION, pid, sessionId, file, cwd, startedAt, extension };
+	return {
+		holderVersion: HOLDER_VERSION,
+		pid,
+		...(typeof piPid === "number" && { piPid }),
+		...(typeof agentStart === "string" && { agentStart }),
+		sessionId,
+		file,
+		cwd,
+		startedAt,
+		extension,
+	};
 }
 
 /** What Pi's holders and their `pi` are, for a sweep to spare (`holderPids` of the kit). */

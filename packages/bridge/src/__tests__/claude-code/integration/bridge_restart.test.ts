@@ -1,8 +1,9 @@
 /**
  * Adapter README D32 on the real CLI: a bridge killed outright (SIGKILL, as a crash or the supervisor's last resort ends
  * it) leaves the CLI of a hosted session running under its holder, and the next bridge takes it over. The run goes on
- * where it was, under a new RunId carrying its prompt, and finishes there; an ask pending when the bridge died is raised
- * again and answered once.
+ * where it was, under a new RunId carrying its prompt and its start, and finishes there; an ask pending when the bridge
+ * died is raised again and answered once; a session at rest opens in the mode its CLI runs in. A CLI whose holder died
+ * alone is ended before another re-runs its turn.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -14,7 +15,7 @@ import { claudeCodeBackendFactory } from "../../../backends/claude-code/factory"
 import { readMeta } from "../../../backends/claude-code/holder/holders";
 import { IDLE_GRACE_MS } from "../../../backends/claude-code/live/shutdown";
 import type { Clock } from "../../../backends/claude-code/ports/time";
-import type { AgentBackend, AgentEvent, SessionRef } from "../../../contract";
+import type { AgentBackend, AgentEvent, SessionRef, SessionSnapshot } from "../../../contract";
 import { CatalogRecorder, SessionRecorder } from "../../../contract/testing/conformance-harness";
 import { validReply } from "../../../contract/testing/example-replies";
 import { type ClaudeHome, claudeTestEnv, createClaudeHome } from "../../helpers/claude-home";
@@ -88,6 +89,11 @@ class DyingBridge {
 		return String((await this.next((line) => line.prompted !== undefined)).prompted);
 	}
 
+	async mode(value: string): Promise<string> {
+		this.send({ op: "mode", value });
+		return String((await this.next((line) => line.moded !== undefined)).moded);
+	}
+
 	async saw(type: AgentEvent["type"]): Promise<void> {
 		await this.next(
 			(line) => typeof line.event === "object" && line.event !== null && Reflect.get(line.event, "type") === type,
@@ -140,22 +146,64 @@ async function reopen(backend: AgentBackend, sessionId: string) {
 	return { opened, recorder };
 }
 
-/** As a reboot leaves them: the holder and its CLI no longer run. */
+function alive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 async function gone(...pids: number[]): Promise<void> {
-	const alive = (pid: number) => {
-		try {
-			process.kill(pid, 0);
-			return true;
-		} catch {
-			return false;
-		}
-	};
 	const deadline = Date.now() + WAIT_MS;
 	while (pids.some(alive)) {
-		if (Date.now() > deadline) throw new Error("the holder or its CLI outlived SIGKILL");
+		if (Date.now() > deadline) throw new Error(`still running: ${pids.filter(alive).join(", ")}`);
 		await Bun.sleep(20);
 	}
 }
+
+/** A bridge SIGKILLed while its CLI naps in a 30 s tool, and the holder's and the CLI's pids its holder wrote. */
+async function killedMidNap(
+	w: World,
+): Promise<{ readonly sessionId: string; readonly holderPid: number; readonly cliPid: number }> {
+	const bridge = new DyingBridge(w);
+	const sessionId = await bridge.open([{ axis: "permissions", value: "bypassPermissions" }]);
+	await bridge.prompt("Do the slow thing.");
+	await bridge.saw("tool_started");
+	await Bun.sleep(500);
+	const [dir] = holderDirs(w.config.holders.root);
+	const meta = dir === undefined ? undefined : readMeta(dir);
+	if (meta?.cliPid === undefined) throw new Error("the holder said nothing of its CLI");
+	expect(meta.running).toBe(true);
+	await bridge.sigkill();
+	return { sessionId, holderPid: meta.pid, cliPid: meta.cliPid };
+}
+
+function napThenWake(gate: Promise<void>): ScriptedTurn[] {
+	return [
+		{ toolCalls: [{ name: "Bash", args: { command: "touch nap.txt && sleep 30", description: "nap" } }] },
+		{ text: ["Picked it up again."], gate },
+	];
+}
+
+async function rerunsTheTurn(w: World, sessionId: string, release: () => void): Promise<void> {
+	const { opened, recorder } = await reopen(await nextBridge(w), sessionId);
+	expect(processesOf(w.config.cli)).toHaveLength(1);
+	const trigger =
+		opened.snapshot.run?.trigger ??
+		(await recorder.waitFor((records) => {
+			const event = records.find((record) => record.event.type === "run_started")?.event;
+			return event?.type === "run_started" ? event.trigger : undefined;
+		}, "run_started"));
+	expect(trigger).toBe("system");
+	release();
+	expect(await finished(recorder)).toMatchObject({ outcome: { kind: "completed" } });
+	expect(JSON.stringify(recorder.items)).toContain("Picked it up again.");
+	expect(w.server.mainRequests()).toHaveLength(2);
+}
+
+const permissionsOf = (snapshot: SessionSnapshot) => snapshot.modes.find((mode) => mode.axis === "permissions")?.value;
 
 const finished = (recorder: SessionRecorder) =>
 	recorder.waitFor((records) => records.find((record) => record.event.type === "run_finished")?.event, "run_finished");
@@ -193,10 +241,12 @@ describe("a bridge SIGKILLed while its session runs", () => {
 			]);
 			const bridge = new DyingBridge(w);
 			const sessionId = await bridge.open([{ axis: "permissions", value: "bypassPermissions" }]);
+			const promptedAt = Date.now();
 			const sent = await bridge.prompt("Do the slow thing.");
 			await bridge.saw("tool_started");
 			await Bun.sleep(300);
 			await bridge.sigkill();
+			const killedAt = Date.now();
 			expect(holderDirs(w.config.holders.root)).toHaveLength(1);
 			expect(processesOf(w.config.cli).length).toBeGreaterThan(0);
 
@@ -204,6 +254,8 @@ describe("a bridge SIGKILLed while its session runs", () => {
 			const run = opened.snapshot.run;
 			if (run === undefined) throw new Error("the run did not survive the bridge");
 			expect(run.trigger).toBe("system");
+			expect(run.startedAt).toBeGreaterThanOrEqual(promptedAt);
+			expect(run.startedAt).toBeLessThanOrEqual(killedAt);
 			const prompt = run.items.find((item) => item.kind === "user_message");
 			expect(prompt?.kind === "user_message" && [prompt.text, prompt.clientRequestId]).toEqual([
 				"Do the slow thing.",
@@ -221,36 +273,49 @@ describe("a bridge SIGKILLed while its session runs", () => {
 		"with its holder killed too: the next bridge has the CLI re-run the interrupted turn, which finishes there",
 		async () => {
 			let release: () => void = () => undefined;
-			const gate = new Promise<void>((resolve) => (release = resolve));
-			const w = world([
-				{ toolCalls: [{ name: "Bash", args: { command: "touch nap.txt && sleep 30", description: "nap" } }] },
-				{ text: ["Picked it up again."], gate },
-			]);
-			const bridge = new DyingBridge(w);
-			const sessionId = await bridge.open([{ axis: "permissions", value: "bypassPermissions" }]);
-			await bridge.prompt("Do the slow thing.");
-			await bridge.saw("tool_started");
-			await Bun.sleep(500);
-			const [dir] = holderDirs(w.config.holders.root);
-			const meta = dir === undefined ? undefined : readMeta(dir);
-			if (meta?.cliPid === undefined) throw new Error("the holder said nothing of its CLI");
-			expect(meta.running).toBe(true);
-			await bridge.sigkill();
-			for (const pid of [meta.pid, meta.cliPid]) process.kill(pid, "SIGKILL");
-			await gone(meta.pid, meta.cliPid);
+			const w = world(napThenWake(new Promise<void>((resolve) => (release = resolve))));
+			const { sessionId, holderPid, cliPid } = await killedMidNap(w);
+			for (const pid of [holderPid, cliPid]) process.kill(pid, "SIGKILL");
+			await gone(holderPid, cliPid);
+			await rerunsTheTurn(w, sessionId, release);
+		},
+		CLI_TEST_MS,
+	);
 
-			const { opened, recorder } = await reopen(await nextBridge(w), sessionId);
-			const trigger =
-				opened.snapshot.run?.trigger ??
-				(await recorder.waitFor((records) => {
-					const event = records.find((record) => record.event.type === "run_started")?.event;
-					return event?.type === "run_started" ? event.trigger : undefined;
-				}, "run_started"));
-			expect(trigger).toBe("system");
-			release();
-			expect(await finished(recorder)).toMatchObject({ outcome: { kind: "completed" } });
-			expect(JSON.stringify(recorder.items)).toContain("Picked it up again.");
-			expect(w.server.mainRequests()).toHaveLength(2);
+	test(
+		"with only its holder killed: the next bridge ends the CLI that outlived it before a new one re-runs the turn",
+		async () => {
+			let release: () => void = () => undefined;
+			const w = world(napThenWake(new Promise<void>((resolve) => (release = resolve))));
+			const { sessionId, holderPid, cliPid } = await killedMidNap(w);
+			process.kill(holderPid, "SIGKILL");
+			await gone(holderPid);
+			expect(alive(cliPid)).toBe(true);
+			await rerunsTheTurn(w, sessionId, release);
+			expect(alive(cliPid)).toBe(false);
+		},
+		CLI_TEST_MS,
+	);
+
+	test(
+		"at rest: the next bridge shows the session in the mode its CLI runs in, launched or changed since",
+		async () => {
+			const w = world([{ text: ["Done."] }, { text: ["Done too."] }]);
+			const bypassed = new DyingBridge(w);
+			const first = await bypassed.open([{ axis: "permissions", value: "bypassPermissions" }]);
+			await bypassed.prompt("Say done.");
+			await bypassed.saw("run_finished");
+			await bypassed.sigkill();
+			const changed = new DyingBridge(w);
+			const second = await changed.open([{ axis: "permissions", value: "default" }]);
+			await changed.prompt("Say done too.");
+			await changed.saw("run_finished");
+			expect(await changed.mode("acceptEdits")).toBe("accepted");
+			await changed.sigkill();
+
+			const backend = await nextBridge(w);
+			expect(permissionsOf((await reopen(backend, first)).opened.snapshot)).toBe("bypassPermissions");
+			expect(permissionsOf((await reopen(backend, second)).opened.snapshot)).toBe("acceptEdits");
 		},
 		CLI_TEST_MS,
 	);

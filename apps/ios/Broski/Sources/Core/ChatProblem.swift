@@ -7,7 +7,13 @@ struct ChatProblem: Error, Equatable {
     /// The bridge's code when it refused the request; `nil` when no answer came.
     let code: RejectionCode?
 
+    /// A sign-in or terms refusal leads with the Mac's own words, which say what to do and link
+    /// where to do it.
     init(_ rejection: Rejection) {
+        if rejection.code == .auth, !rejection.message.isEmpty {
+            self.init(message: rejection.message, code: .auth)
+            return
+        }
         let message: String
         switch rejection.code {
         case .busy: message = "The agent is busy with a run. Send it as a queued message, or stop the run."

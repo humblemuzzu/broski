@@ -4,7 +4,7 @@ The contract backend for Claude Code (`packages/bridge/src/backends/claude-code/
 (`src/contract/backend.ts`, [contract README](../../contract/README.md) §5) on `@anthropic-ai/claude-agent-sdk`
 **0.3.336** (exact pin), whose package names the CLI it was released with: `claudeCodeVersion` **2.1.336**. It drives
 the `claude` the user installed; the bridge carries no Claude Code binary. It is registered in every bridge
-(`server/contract-backends.ts`) and passes all 29 conformance rules against the real CLI
+(`server/contract-backends.ts`) and passes all 30 conformance rules against the real CLI
 (`src/__tests__/claude-code/conformance/`).
 
 It serves no ops, custom tools, hook activities or prompt suggestions: the phone is not where those are managed.
@@ -33,9 +33,10 @@ backends/claude-code/
   process/          the CLI's env, a host's options, the open inbox, the probe, the wait on initialize, the version
                     check, the bypass rule
   models/           the catalogue: models, startup refusals, the cache, the config watch, broski_notify's issues
-  holder/           the process that keeps a hosted session's claude across bridge restarts, its replay log (D32)
-  live/             one host per hosted session: the CLI process and its holder, runs, queue, Stop, settings,
-                    children, taking over what an earlier bridge's holders kept (D32)
+  holder/           the process that keeps a hosted session's claude across bridge restarts, its replay log and
+                    what it keeps of the CLI's settings (D32)
+  live/             one host per hosted session: the CLI process and its holder, runs, queue, Stop and stopping
+                    one background task, settings, children, taking over what an earlier bridge's holders kept (D32)
   mapping/          SDK frames → contract events
   ui/               the ask desk: permissions, questions, forms, plan approval
   store/            sessions, history, forks and titles read from the CLI's files
@@ -93,8 +94,9 @@ environment (`platform/shell-env.ts`) before it builds the Claude Code wiring, a
 the backend starts. The answer is a value (`CliLocation`): no binary is an `error` issue in `status()` with
 `usable: false` and a fix text, and every read that needs the CLI is rejected `backend_error`; nothing throws. The
 doctor runs the same resolver and `claude --version` in a scratch home. The SDK spawns `pathToClaudeCodeExecutable`
-directly unless it ends in `.js`/`.mjs`/`.ts`/`.tsx`/`.jsx` (`sdk.mjs` `Qtt`), so a native binary, a symlink to one
-(the native installer's `~/.local/bin/claude`) and an npm shim all run as the terminal runs them.
+directly unless it ends in `.js`/`.mjs`/`.ts`/`.tsx`/`.jsx` (which it runs with a JavaScript runtime), so a native
+binary, a symlink to one (the native installer's `~/.local/bin/claude`) and an npm shim all run as the terminal runs
+them.
 
 `EXPECTED_CLAUDE_CLI_VERSION` is the SDK package's `claudeCodeVersion`. The CLI's `initialize` answer names its own
 version, and a different one is a `warning` issue in `status()` that names both (`process/version-check.ts`); the
@@ -116,14 +118,18 @@ inherited from a terminal `claude`, so the SDK stamps its own (`process/env.ts`)
 not `default`), `includePartialMessages` (text and thinking deltas), `forwardSubagentText` (a subagent's text, D20),
 `agentProgressSummaries`, `systemPrompt: {type: "preset", preset: "claude_code"}` (the CLI's own prompt, as the terminal
 has it), `canUseTool` and `onElicitation` (D15), `sessionId` or `resume` (D2), and `model` / `effort` when the person
-chose them. `allowDangerouslySkipPermissions` is passed only where neither the uid nor the settings turn bypass off
+chose them, and `perTaskStopAffordance: true` (Stop spares background tasks, each stopped from its row, D9).
+`allowDangerouslySkipPermissions` is passed only where neither the uid nor the settings turn bypass off
 (D13). When `bridgeTools.notify` is enabled and the installed CLI is at least `MIN_CLI_INITIALIZE_MCP` (2.1.326,
 `process/version-check.ts`: 0.3.336 `sdk.d.ts` `Options.mcpServersDelivery`, "Requires Claude Code 2.1.326 or newer"; an
 older one started with servers fails at startup), each host also attaches Broski's loopback HTTP MCP server
-(`server/claude-code-mcp.ts`, `live/mcp-hold.ts`) via `mcpServers` + `mcpServersDelivery: "initialize"` + `allowedTools:
-["mcp__broski__broski_notify"]` (exposing only `broski_notify`, never duplicating native `AskUserQuestion` or
-`ExitPlanMode`, and rebinding its lease across `conversation_reset`). `spawnClaudeCodeProcess` hands the spawn to the
-session's holder (D32). Never set: `settingSources` (the user's settings load as in the terminal), `persistSession:
+(`server/claude-code-mcp.ts`, `live/mcp-hold.ts`) via `mcpServers` + `mcpServersDelivery: "initialize"`, exposing
+only `broski_notify` (never duplicating native `AskUserQuestion` or `ExitPlanMode`) and rebinding its lease across
+`conversation_reset`. The tool runs unasked by a flag-settings rule, `settings: {permissions: {allow:
+["mcp__broski__broski_notify"]}}`: a bare `allowedTools` entry does the same, but then the SDK warns at every launch
+that it shadows `canUseTool` (`CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`, which it raises for bare `allowedTools` names and
+for `bypassPermissions`, and not for settings rules; `integration/mcp_notify.test.ts` runs the tool unasked).
+`spawnClaudeCodeProcess` hands the spawn to the session's holder (D32). Never set: `settingSources` (the user's settings load as in the terminal), `persistSession:
 false`, `sessionStore`, `permissionPrompts`, `hooks`.
 
 The bridge's own server never breaks a session. Managed settings that set `disableSideloadFlags` (honoured from managed
@@ -203,10 +209,14 @@ replay buffer, discovery); Claude Code adds its spec, its replay log and its tak
   `bun <entry> __cc-holder`, `server/holder-command.ts`), detached into a session of its own with `PATH`, `HOME`,
   `TMPDIR` and `LANG` alone. The bridge writes its spec once on its stdin (`holder/records.ts`): the command,
   arguments, folder and environment the SDK would have spawned `claude` with, the session id, and the MCP token the
-  CLI is given (D5); never argv, never a file. Its directory is `~/.broski/cc-hosts/<12 hex of sha256(session id)>/`
-  (`0700`): `sock` and `holder.json` (`holderVersion`, `pid`, `cliPid`, `sessionId`, `cwd`, `running`), rewritten when
-  the session the CLI holds changes (`/clear`, the `init` that follows) or a turn starts or ends. A session's holder is
-  found by what `holder.json` says the CLI holds now.
+  CLI is given (D5), and the mode, model and effort the CLI is launched with; never argv, never a file. Its directory
+  is one no holder had before, `~/.broski/cc-hosts/<6 random characters>/` (`mkdtemp`, `0700`), so a launch only ever
+  reaches the holder it started, and a holder never takes a socket another left: `/clear` moves the session a CLI
+  holds while its holder stays where it is, and the session it left is then launched in a holder of its own
+  (`live/clear.test.ts`). In it: `sock` and `holder.json` (`holderVersion`, `pid`, `sessionId`, `cliPid`,
+  `agentStart` (how `ps` reads the CLI's start), `cwd`, `running`), rewritten when the session the CLI holds changes
+  (`/clear`, the `init` that follows) or a turn starts or ends. A session's holder is found by the `sessionId` its
+  `holder.json` names.
 - **The seam** is `Options.spawnClaudeCodeProcess` (`sdk.d.ts` "Custom function to spawn the Claude Code process"):
   it returns `live/held-process.ts`, a `SpawnedProcess` whose stdin goes over the holder's socket and whose stdout is
   what the CLI writes. The SDK's own close (`sdk.mjs` `ProcessTransport.close`: stdin's end, 2 s, SIGTERM, 5 s,
@@ -219,7 +229,13 @@ replay buffer, discovery); Claude Code adds its spec, its replay log and its tak
   the dead bridge's control requests, which only it could match, and `keep_alive`. An ask (`control_request`) stays
   until a bridge answers it or the CLI withdraws it (`control_cancel_request`); at rest only a send the CLI has not
   finished (`command_lifecycle`) stays. Past 64 MiB the stream deltas of a message whose `assistant` frame is in go
-  first, then all but the asks, and the replay says it is truncated.
+  first, then all but the asks, and the replay says it is truncated: the host taken over then shows a warning that what
+  the run did before shows once it has ended (Pi's words, `adapter-kit/holder/protocol.ts`). The hello also says when
+  the run under way began (`runStartedAt`), which the run taken over keeps as its `startedAt`, and what the CLI is set
+  to (`holder/cli-settings.ts`): the mode, model and effort it was launched with, then each one it reports
+  (`system/init`, `system/status`) or accepts (the answer to a bridge's `set_permission_mode`, `set_model`,
+  `apply_flag_settings`). A session at rest replays nothing that says them, so the host's snapshot starts from them
+  (`live/stored-start.ts`).
 - **Taking over** (`live/registry.ts`): at start the backend takes over every holder under its root, each under its
   session's lock; every open waits for that, and an open of a session whose holder runs takes the holder over rather
   than start a second CLI. The host's first `query()` joins the CLI the holder runs (`live/holder-starts.ts`): the SDK
@@ -240,7 +256,11 @@ replay buffer, discovery); Claude Code adds its spec, its replay log and its tak
   over again in a new host, which replays the session's state. `replaced` (another bridge took it): the host ends its
   run saying so and lets the session be (`live/process-end.ts` `endText`).
 - **The register** (D28): the CLI's pid comes in the hello, so its entry is the bridge's own whatever session it names.
-- **A holder that is gone** (a reboot, a kill): when its `holder.json` says a turn was under way, the next bridge
+- **A holder that is gone** (a reboot, a kill): a holder killed on its own leaves its CLI running with no stdin and
+  nobody reading it, and a CLI in the middle of a turn goes on running tools. So before anything else starts on the
+  session, the next bridge ends that CLI, the process `holder.json` names by `cliPid` and `agentStart` and no other, as
+  the SDK's close would (SIGTERM to its group, 5 s, SIGKILL; `adapter-kit/holder/left-agent.ts`); no pipe of it can be
+  reached again, so it cannot be taken over. Then, when `holder.json` says a turn was under way, the next bridge
   resumes the session at start with `CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1`, `CLAUDE_CODE_RESUME_REASON=bridge_restart`
   and `CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS` of 4 h, the time a holder itself keeps an unattended run
   (`process/env.ts`; read in the 2.1.336 binary: unset, no age limit). The CLI re-runs the interrupted turn (its frames
@@ -251,12 +271,18 @@ replay buffer, discovery); Claude Code adds its spec, its replay log and its tak
   `scripts/dev-daemon.sh` spare them (`--all` stops them).
 
 `integration/bridge_restart.test.ts` runs a bridge's backend in a process of its own and SIGKILLs it: at rest, the
-next backend takes the CLI over and ends it after the idle grace (D1), as it does any host nobody views; mid-tool, the
-next backend shows the run under a new RunId with its prompt and it finishes there, one model request per turn (the
-same test on the code before this decision reopened the session with no run); with an ask pending, it is raised again
-and its answer is the only one; with the holder and its CLI killed too, the CLI re-runs the turn. The conformance
-driver declares `runsSurviveRestart: true` and passes `sessionsSurviveARestart` on the real CLI
-(`conformance/driver.ts`). `holder/replay_log.test.ts` holds the replay's rules.
+next backend takes the CLI over and ends it after the idle grace (D1), as it does any host nobody views, and shows the
+session in the mode its CLI runs in, the one it was launched in or one set since; mid-tool, the next backend shows the
+run under a new RunId with its prompt and its start, and it finishes there, one model request per turn (the same test
+on the code before this decision reopened the session with no run); with an ask pending, it is raised again and its
+answer is the only one; with the holder and its CLI killed too, the CLI re-runs the turn; with only the holder killed,
+its CLI is ended before a new one re-runs the turn, one CLI at a time. The conformance driver declares
+`runsSurviveRestart: true` and passes `sessionsSurviveARestart` on the real CLI (`conformance/driver.ts`).
+`holder/replay_log.test.ts` holds the replay's rules and what the holder keeps of the CLI's settings; the kit's
+launch, one holder per launch, is `pi/holder_process.test.ts`'s.
+
+The production roots (`~/.broski/cc-hosts`, `~/.broski/claude-code`) are passed by `serve.ts` alone; a test's backend,
+which takes over every holder under its root when it starts, is always given a temp one.
 
 ## 3. Runs and input
 
@@ -264,10 +290,11 @@ driver declares `runsSurviveRestart: true` and passes `sessionsSurviveARestart` 
 
 A run starts when the adapter dispatches a prompt, or when a frame of a turn arrives with no send pending
 (`session_state_changed: running`, trigger `system`: a background agent's wake-up turn). It ends on
-`session_state_changed: idle` and on nothing else: `idle` comes after the last `result`, not between turns the CLI
-chains without a send, and it waits for background agents (`spike/subagent.test.ts`). It also ends when the process
-ends (aborted after a Stop, else an `error` outcome `backend_unavailable`), and when a Stop cancelled the only send
-before the CLI began it.
+`session_state_changed: idle` and, for a run being stopped, at its interrupted turn's `result` (D9): `idle` comes after
+the last `result`, not between turns the CLI chains without a send, and it waits for background agents
+(`spike/subagent.test.ts`), so a Stop that spares one would otherwise leave its run open until the agent ends. It
+also ends when the process ends (aborted after a Stop, else an `error` outcome `backend_unavailable`), and when a Stop
+cancelled the only send before the CLI began it.
 
 A turn's outcome (`mapping/outcome.ts`) reads `terminal_reason` first: `aborted_streaming`/`aborted_tools` are
 `aborted` although the subtype is `error_during_execution` and `is_error` is true; `max_turns`, `budget_exhausted`
@@ -292,10 +319,30 @@ sends one item per run once the previous run settled: the CLI's own `later` queu
 cannot show or cancel them one by one (`spike/queue.test.ts`).
 
 Stop (`live/abort.ts`) sends `interrupt` with `cancelQueued: true` (the runtime takes it; `sdk.d.ts` declares no
-argument, so `sdk/interrupt.ts` types it), which also kills background agents; the CLI has 5 s to answer, then the
-process is ended. A Stop that reached the CLI before the message it was meant for (the receipt lists nothing) is
-sent again once the turn begins. Everything queued or steered and not yet delivered goes back to the person as one
-`input_returned`, steering first.
+argument, so `sdk/interrupt.ts` types it); the CLI has 5 s to answer, then the process is ended. A Stop that reached
+the CLI before the message it was meant for (the receipt lists nothing) is sent again once the turn begins. Everything
+queued or steered and not yet delivered goes back to the person as one `input_returned`, steering first. "Deny and
+stop" (`ui/desk.ts` `stopsRun`) is the same Stop.
+
+Stop ends the turn and spares the background tasks. Every host declares `perTaskStopAffordance` (0.3.336 `sdk.d.ts`
+`Options.perTaskStopAffordance`: "When declared, an interrupt on an open-input (interactive stream-json) session spares
+running background agents/workflows — Stop only aborts the current turn, and tasks are stopped one at a time through
+the consumer's own affordance … The CLI also fails closed on absence: without the declaration, an interrupt kills
+background tasks"; the SDK sends it in `initialize`, where the first client's declaration holds for the process, so a
+host that takes a holder's CLI over keeps it). Measured on CLI 2.1.336: without it an interrupt kills a background
+agent (`task_updated` `killed`, `task_notification` `stopped`), with it the agent runs on; a background shell
+(`run_in_background`) survives an interrupt either way. A spared agent keeps the CLI from `idle`, so the run being
+stopped ends at its interrupted turn's `result` (an `aborted` outcome, `live/frame-handler.ts`), the agent's child
+session keeps its own run (D20), and the turn the CLI runs once the agent ends is a run of its own (trigger `system`,
+D8).
+
+`SessionControl.stopTask(id)` (`live/stop-task.ts`) is `Query.stopTask` (`sdk.d.ts`: "Stop a running task. A
+task_notification with status 'stopped' will be emitted"; the `stop_task` control request) for a task the session's
+`backgroundTasks` lists (`BackgroundTask.id` is the CLI's `task_id`), and `not_found` for any other. The CLI's frames
+end it: `task_notification` `stopped` (an `activity`, D22) and `background_tasks_changed` without it
+(`integration/background_stop_real.test.ts`: Stop ends the run and spares a background agent whose child keeps its
+run, and the agent stops from its row; the conformance rule stops two background shells one at a time, the run going
+on, and a Stop leaves the second listed).
 
 ### D10. A prompt's send uuid is its `clientRequestId`
 
@@ -340,7 +387,8 @@ refusal is `invalid_input` in its own words: the SDK rejects with an `Error` car
 (`init`, `status.permissionMode`, a plan approval's `setMode`) is shown as `mode_changed`, so a session the CLI moves
 out of `auto` with a model that lacks it (agent-sdk docs, permissions) shows `default` from the `status` frame
 (`live/frames.test.ts`). When the phone does not specify a mode, new and resumed sessions inherit the user's configured
-`permissions.defaultMode`.
+`permissions.defaultMode`. A session taken over from its holder opens in the mode, model and effort its CLI runs with,
+which the holder keeps (D32), not in the configured default.
 
 One in-process settings read decides the default and the disabled modes (`permission-modes.ts` `permissionSettings`):
 `sdk.resolveSettings` + `sdk.filterEscalatingDefaultMode` for the default (falling back to `default` when unset,
@@ -495,6 +543,8 @@ A subagent is the child session `<sessionId>/<agentId>` with `parent{kind: "suba
 `tool_updated{child_session}`; the subagent's frames (`forwardSubagentText`) go to the child's own stream when it is
 open, as a run of its own, and are nested in the parent's run (`parentToolCallId`) only while the parent's call is
 open. A background agent's call ends first, so its work reaches the child alone (`integration/children_real.test.ts`).
+A child's run ends with its task (`task_notification`) or with its parent's run, unless the agent still runs in the
+background then (a Stop spared it, D9): its run goes on until the task ends.
 
 ### D21. Ids
 
@@ -697,8 +747,8 @@ host and whichever decides first applies.
 and confirm, `thinking`, `children`, `usage`, `extensions: ["rate_limit"]`; `planProposals` false (the todo tools are
 off on the CLI's current models unless a launch opts in, and a plan reaches the phone as a `plan_approval`) and
 `externalLive` false (D28). `fork`, `rename` and `delete` follow from the methods. Session capabilities: `compact` (a
-`/compact` prompt) and `cancelQueued` for a hosted session; a terminal's session is watch-only and takes answers when
-the hook is installed.
+`/compact` prompt), `cancelQueued` and `stopTask` (D9) for a hosted session; a terminal's session is watch-only and
+takes answers when the hook is installed.
 
 ## 9. Tests
 
@@ -711,15 +761,16 @@ none. No test reads or writes the real `~/.claude`. The CLI is the SDK's own pla
 pin was released with; `BROSKI_TEST_CLAUDE_CLI` points the suite at another, such as the user's. Unit tests drive a
 scripted `Query` (`helpers/fake-query.ts`).
 
-- `conformance/`: the 29 rules on the real CLI, one script per session routed by its `X-Claude-Code-Session-Id`;
+- `conformance/`: the 30 rules on the real CLI, one script per session routed by its `X-Claude-Code-Session-Id`;
   the watched-ask rule runs a second real `claude`, a REPL in a terminal on the native PTY
   (`helpers/terminal-repl.ts`), whose Write asks through the installed hook over TLS (D29).
 - `integration/core_smoke.test.ts`: a phone through the core end to end; `children_real.test.ts`,
   `hosted_hook.test.ts`, `own_writes.test.ts`, `ids_three_ways.test.ts`, `register_writers.test.ts` (a REPL in a
   terminal on the bridge's native PTY, `claude -p` and an SDK app, each held mid-turn), `plan_usage.test.ts` (the
-  scripted endpoint's `anthropic-ratelimit-unified-*` headers to the plan meter).
+  scripted endpoint's `anthropic-ratelimit-unified-*` headers to the plan meter), `background_stop_real.test.ts` (a
+  Stop that spares a background agent, which then stops from its row, D9), `mcp_notify.test.ts`.
 - `integration/bridge_restart.test.ts`: a bridge's backend in its own process, SIGKILLed mid-run (D32); `holder/`:
-  the holder's replay log.
+  the holder's replay log and the CLI settings it keeps.
 - `spike/`: the real CLI's behaviour the adapter relies on, the regression suite for every pin bump; the frame
   fixtures (`fixtures/frames/`) are re-recorded with `CC_SPIKE_RECORD=1` after a bump and the diff reviewed.
 - One directory per part: `catalogue/`, `live/`, `mapping/`, `asks/`, `store/`, `terminal/`, `foundation/`.
@@ -737,16 +788,32 @@ scripted `Query` (`helpers/fake-query.ts`).
 - The plan meter shows what hosted sessions reported: with no session run from the phone since a window reset, that
   window is not shown, and the plan's tier name is not known (D14). A terminal's own turns do not feed it.
 - The terminal tail reads a refusal from its wording alone; history and live read the CLI's record of it (D18).
+- History titles a slash command's printed result "Command output" (D26). CLI 2.1.336 also writes `commandRun`
+  (`command`, `args`) on such a `system/local_command` entry, which `sdk.d.ts` does not declare; the result's text
+  still comes from its `<local-command-stdout>` or `<local-command-stderr>` tags, so reading it would add an
+  undeclared field and remove no parsing, and older transcripts lack it.
 - `canUseTool` with `bypassPermissions` logs the SDK's `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED` warning when such a session
-  starts: in that mode the CLI asks nothing, which is what the person chose.
+  starts: in that mode the CLI asks nothing, which is what the person chose, and the callback stays for a mode set
+  later, since a launch's options are fixed (D5).
 - `disableSideloadFlags` is proven with the SDK's own policy tier (`managedSettings`, given to every CLI and settings
   read of a test home): the managed-settings file the CLI reads on macOS is in `/Library/Application
   Support/ClaudeCode/`, which no test writes, so that read path is the SDK's (`resolveSettings` "matches CLI startup"),
   not run. A CLI that answers `mcp_servers_applied: false` is covered by unit tests only: no offline launch was found
   that makes one.
 - Across a bridge restart (D32), input queued in the bridge (not yet sent to the CLI) is lost with it; a run taken
-  over is a `system` run; a run whose replay passed 64 MiB is taken over truncated (its asks kept). A lost socket ends
-  the run the phone sees and starts a new view of the same CLI. A CLI that re-runs a turn after its holder died is a
-  run after history, its prompt not repeated in it.
+  over is a `system` run; a run whose replay passed 64 MiB is taken over truncated (its asks kept, a warning shown),
+  which is proven by `holder/replay_log.test.ts` and the code path, not by a 64 MiB run of the real CLI. A lost
+  socket ends the run the phone sees and starts a new view of the same CLI. A CLI that re-runs a turn after its holder
+  died is a run after history, its prompt not repeated in it.
 - A session moved out of `auto` by a model without it is shown from the `status` frame (D13), proven on frames, not on
   the real CLI: every model CLI 2.1.336 lists supports `auto`.
+- A background agent's progress (`task_progress`: what it runs, then a summary about every 30 s) maps to its Agent
+  call, which ended when the agent went to the background, so the parent's background row shows the agent's title
+  alone; what it does shows in its child session, which streams its tool calls (checked on CLI 2.1.336, a phone opening
+  mid-run). The contract's `BackgroundTask` has no progress field. A long Bash call of the main thread shows its
+  `description` from its first heartbeat, 30 s in; a subagent's tool gets no heartbeat.
+- `prewarm()` (`@alpha`) is not used. Measured on CLI 2.1.336: from starting a session to its first text delta, against
+  the scripted endpoint (ten runs each), a cold `query()` took a median of 178 ms and a claimed spare 80 ms; with the
+  user's own signed-in configuration (five runs each), to the CLI's `initialize` answer, 187 ms cold and 40 ms from a
+  spare. A gain of 100 to 150 ms does not pay for parked processes of 230 to 260 MB each
+  (`sdk.d.ts`) and a spare per set of host options.

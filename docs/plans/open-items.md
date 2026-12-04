@@ -19,7 +19,9 @@ A Claude Code session the bridge hosts used to stop mid-run whenever the bridge 
 
 The conformance driver declares `runsSurviveRestart: true` and passes `sessionsSurviveARestart` on the real CLI;
 `integration/bridge_restart.test.ts` SIGKILLs a bridge running in a process of its own mid-tool and sees the run
-finish on the next, with an ask pending across it, and with the holder killed too.
+finish on the next, with an ask pending across it, with the holder killed too, and with the holder killed alone (its
+`claude` is ended before another re-runs the turn). A holder lives in a directory of its own, so `/clear` and reopening
+the session it left never share one; a session taken over at rest opens in the mode, model and effort its CLI runs.
 
 What is left: the same live check under launchd as §2 asks for Pi (`__cc-holder` and its `claude` alive after
 `launchctl kickstart -k`, the phone showing the run going on).
@@ -33,3 +35,11 @@ installed services it is reasoned, not run:
   holder leaves the bridge's group with `setsid`, so it should survive. Verify: `broski install`, start a
   hosted run from the phone, `launchctl kickstart -k gui/$UID/com.broski.link`, check the
   `__pi-holder` process and its `pi` are still alive and the phone shows the run going on.
+
+## 3. A background agent's progress on its row
+
+Claude Code reports what a background agent does (`task_progress`: the tool it runs, then a summary about every 30 s)
+on its Agent call, which ended when the agent went to the background, so the phone's background row shows the agent's
+title alone (Claude Code README §10). The contract's `BackgroundTask` has no field for it; the child session streams the
+agent's work meanwhile. Showing it on the row is a contract change (a `BackgroundTask.progress`, through the reducer,
+`broski-contract` and both apps' rows), to make only if people ask what a background agent is doing without opening it.

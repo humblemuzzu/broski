@@ -1,4 +1,7 @@
-/** The holders under one root, as a bridge finds them at start and as `broski stop` ends them all. */
+/**
+ * The holders under one root, as a bridge finds them at start and as `broski stop` ends them all. Each lives in a
+ * directory of its own (`HolderLink.launch`), and a session's holder is the one whose `holder.json` names the session.
+ */
 
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -23,6 +26,11 @@ export function metaRecord(dir: string): Readonly<Record<string, unknown>> | und
 	} catch {
 		return undefined;
 	}
+}
+
+/** The directory of the holder whose agent holds `sessionId` now, by what each `holder.json` says. */
+export function holderDirFor(root: string, sessionId: string): string | undefined {
+	return holderDirs(root).find((dir) => metaRecord(dir)?.sessionId === sessionId);
 }
 
 /**

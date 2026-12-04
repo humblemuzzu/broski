@@ -237,10 +237,11 @@ Keep files under 400 lines and functions under 50; a new concern gets a new file
 
 ## SDK notes
 
-- **Claude Code** (`@anthropic-ai/claude-agent-sdk` 0.3.336, exact pin, released with CLI 2.1.336). The SDK's
-  JavaScript spawns `claude`; the bridge embeds no binary and runs the user's installed one, found from the
-  `claudeCode.cliPath` config key or the login shell's `PATH` (`server/claude-cli-path.ts`); a different version is a
-  status warning. Tests run the SDK's own platform package (`testClaudeBinary()`; `BROSKI_TEST_CLAUDE_CLI` names
+- **Claude Code** (`@anthropic-ai/claude-agent-sdk` 0.3.336, exact pin, released with CLI 2.1.336). The SDK
+  hands each hosted `claude` it would spawn to a holder (`Options.spawnClaudeCodeProcess`, adapter README D32), which
+  starts it and keeps it through a bridge restart; the bridge embeds no binary and runs the user's installed one,
+  found from the `claudeCode.cliPath` config key or the login shell's `PATH` (`server/claude-cli-path.ts`); a different
+  version is a status warning. Tests run the SDK's own platform package (`testClaudeBinary()`; `BROSKI_TEST_CLAUDE_CLI` names
   another, such as the user's) against a scripted endpoint in a temp home, with an SDK bound to that home
   (`isolatedClaudeSdk`), and never touch the real `~/.claude`. After a pin bump, re-record the frame fixtures
   (`CC_SPIKE_RECORD=1`). The installed `.d.ts` wins over any doc.

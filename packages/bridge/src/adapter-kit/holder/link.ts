@@ -6,11 +6,12 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
+import { sep } from "node:path";
 import { type JsonlItem, JsonlSplitter } from "../jsonl";
 import { type ChildExit, STOP_BUDGET_MS } from "../stdio-child";
-import { controlLine, controlOf, type HelloFrame, type HolderSignal, holderDirOf, socketOf } from "./protocol";
+import { controlLine, controlOf, type HelloFrame, type HolderSignal, socketOf } from "./protocol";
 
 /** Where holders live, and the command that starts one: the bridge binary with the backend's holder subcommand. */
 export interface HolderSetup {
@@ -79,13 +80,14 @@ export class HolderLink {
 		return link.connected ? "silent" : "absent";
 	}
 
-	/** Starts a holder for `spec` and attaches to it; a string says why it could not. */
-	static async launch<Spec extends { readonly sessionId: string }>(
-		setup: HolderSetup,
-		spec: Spec,
-	): Promise<{ link: HolderLink; hello: HelloFrame } | string> {
-		const dir = holderDirOf(setup.root, spec.sessionId);
+	/**
+	 * Starts a holder for `spec` and attaches to it; a string says why it could not. The holder gets a directory no holder
+	 * ever had, so whatever answers there is the holder this launch started: a session's id names no directory, since
+	 * `/clear` moves the session an agent holds while its holder stays where it is.
+	 */
+	static async launch(setup: HolderSetup, spec: object): Promise<{ link: HolderLink; hello: HelloFrame } | string> {
 		mkdirSync(setup.root, { recursive: true, mode: 0o700 });
+		const dir = mkdtempSync(`${setup.root}${sep}`);
 		const [command = "", ...args] = setup.command;
 		const env: Record<string, string> = {};
 		for (const name of HOLDER_ENV) if (process.env[name] !== undefined) env[name] = process.env[name] ?? "";

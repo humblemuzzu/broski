@@ -33,5 +33,6 @@ pub struct SessionCapabilities {
     pub controllable: bool,
     pub compact: bool,
     pub cancel_queued: bool,
+    pub stop_task: bool,
     pub answer: bool,
 }

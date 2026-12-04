@@ -42,6 +42,7 @@ import { RunTracker } from "./run-tracker";
 import { SerialLock } from "./serial";
 import { startNewConversation } from "./session-reset";
 import { SessionSettings } from "./settings";
+import { stopTask } from "./stop-task";
 
 export class SessionHost {
 	readonly cwd: string;
@@ -83,33 +84,11 @@ export class SessionHost {
 		);
 		this.state = new LiveState(start.snapshot, now);
 		this.live = new HostEmitter(this.state, () => this.reviewIdle());
-		this.runs = new RunTracker(this.live, start.tail);
+		this.runs = new RunTracker(this.live, start.tail, start.held?.hello.runStartedAt);
 		this.queue = new InputQueue(this.live);
 		this.children = new ChildRouter({ parentId: () => this.id, now });
-		const paths = { cwd: this.cwd, home: deps.services.cliEnv.HOME };
-		this.routing = new MappedRouting(
-			{
-				mapping: deps.mapping,
-				live: this.live,
-				runs: this.runs,
-				children: this.children,
-				paths,
-				ownership: deps.ownership,
-			},
-			this.id,
-		);
-		this.settings = new SessionSettings(
-			{
-				live: this.live,
-				catalogue: deps.catalogue,
-				cwd: this.cwd,
-				query: () => this.slot.query,
-				ensureProcess: () => this.ensureProcess(),
-				locked: (work) => this.lock.run(work),
-				closed: () => this.finished,
-			},
-			{ model: start.model },
-		);
+		this.routing = this.mappedRouting();
+		this.settings = this.sessionSettings(start);
 		this.launches = new HostLaunches(this, start);
 		this.slot = this.processSlot();
 		this.desk = deps.createDesk({
@@ -159,6 +138,8 @@ export class SessionHost {
 			setMode: (axis, value) => this.settings.setMode(axis, value),
 			compact: (instructions) => startCompaction(this.prompts, instructions),
 			cancelQueued: async (id) => (this.finished ? CLOSED : this.queue.cancel(id)),
+			stopTask: (id) =>
+				stopTask({ live: this.live, query: () => this.slot.alive?.query, closed: () => this.finished }, id),
 		};
 	}
 
@@ -297,6 +278,33 @@ export class SessionHost {
 			kill: () => this.slot.close(),
 			closed: () => this.finished,
 		});
+	}
+
+	private mappedRouting(): MappedRouting {
+		const { deps } = this;
+		const paths = { cwd: this.cwd, home: deps.services.cliEnv.HOME };
+		const routed = {
+			mapping: deps.mapping,
+			live: this.live,
+			runs: this.runs,
+			children: this.children,
+			paths,
+			ownership: deps.ownership,
+		};
+		return new MappedRouting(routed, this.id);
+	}
+
+	private sessionSettings(start: HostStart): SessionSettings {
+		const settings = {
+			live: this.live,
+			catalogue: this.deps.catalogue,
+			cwd: this.cwd,
+			query: () => this.slot.query,
+			ensureProcess: () => this.ensureProcess(),
+			locked: <T>(work: () => Promise<T>) => this.lock.run(work),
+			closed: () => this.finished,
+		};
+		return new SessionSettings(settings, { model: start.model });
 	}
 
 	private processSlot(): ProcessSlot {

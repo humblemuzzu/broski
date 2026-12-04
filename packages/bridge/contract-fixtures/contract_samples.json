@@ -2382,6 +2382,15 @@
       "queueItemId": "x"
     },
     {
+      "type": "task.stop",
+      "requestId": "x",
+      "session": {
+        "backend": "x",
+        "sessionId": "x"
+      },
+      "taskId": "x"
+    },
+    {
       "type": "model.set",
       "requestId": "x",
       "session": {
@@ -7878,6 +7887,7 @@
         "controllable": true,
         "compact": true,
         "cancelQueued": true,
+        "stopTask": true,
         "answer": true
       },
       "sync": {
@@ -7893,6 +7903,7 @@
         "controllable": false,
         "compact": false,
         "cancelQueued": false,
+        "stopTask": false,
         "answer": false
       },
       "sync": {
@@ -8019,6 +8030,13 @@
     },
     {
       "type": "queue.cancel.result",
+      "requestId": "x",
+      "result": {
+        "status": "accepted"
+      }
+    },
+    {
+      "type": "task.stop.result",
       "requestId": "x",
       "result": {
         "status": "accepted"
@@ -9090,6 +9108,7 @@
         "controllable": true,
         "compact": true,
         "cancelQueued": true,
+        "stopTask": true,
         "answer": true
       },
       "sync": {
@@ -9105,6 +9124,7 @@
         "controllable": false,
         "compact": false,
         "cancelQueued": false,
+        "stopTask": false,
         "answer": false
       },
       "sync": {
@@ -9119,12 +9139,14 @@
       "controllable": true,
       "compact": true,
       "cancelQueued": true,
+      "stopTask": true,
       "answer": true
     },
     {
       "controllable": false,
       "compact": false,
       "cancelQueued": false,
+      "stopTask": false,
       "answer": false
     }
   ],
@@ -11799,6 +11821,29 @@
     "uri",
     "date",
     "date-time"
+  ],
+  "TaskId": [
+    "x"
+  ],
+  "TaskStopRequest": [
+    {
+      "type": "task.stop",
+      "requestId": "x",
+      "session": {
+        "backend": "x",
+        "sessionId": "x"
+      },
+      "taskId": "x"
+    }
+  ],
+  "TaskStopResponse": [
+    {
+      "type": "task.stop.result",
+      "requestId": "x",
+      "result": {
+        "status": "accepted"
+      }
+    }
   ],
   "TermAttachRequest": [
     {

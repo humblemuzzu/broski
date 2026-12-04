@@ -228,6 +228,8 @@ pub enum ClientMessage {
     InteractionAnswer(InteractionAnswerRequest),
     #[serde(rename = "queue.cancel")]
     QueueCancel(QueueCancelRequest),
+    #[serde(rename = "task.stop")]
+    TaskStop(TaskStopRequest),
     #[serde(rename = "model.set")]
     ModelSet(ModelSetRequest),
     #[serde(rename = "thinking.set")]
@@ -727,6 +729,8 @@ pub enum ServerMessage {
     InteractionAnswerResult(InteractionAnswerResponse),
     #[serde(rename = "queue.cancel.result")]
     QueueCancelResult(QueueCancelResponse),
+    #[serde(rename = "task.stop.result")]
+    TaskStopResult(TaskStopResponse),
     #[serde(rename = "model.set.result")]
     ModelSetResult(ModelSetResponse),
     #[serde(rename = "thinking.set.result")]
@@ -1066,6 +1070,33 @@ pub type StreamEpoch = String;
 pub struct StreamPosition {
     pub epoch: StreamEpoch,
     pub seq: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TaskStopRequest {
+    pub request_id: RequestId,
+    pub session: SessionRef,
+    pub task_id: TaskId,
+}
+
+impl crate::Tagged for TaskStopRequest {
+    const KEY: &'static str = "type";
+    const TAG: &'static str = "task.stop";
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TaskStopResponse {
+    pub request_id: RequestId,
+    pub result: ActionResult,
+}
+
+impl crate::Tagged for TaskStopResponse {
+    const KEY: &'static str = "type";
+    const TAG: &'static str = "task.stop.result";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

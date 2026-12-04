@@ -24,6 +24,7 @@ import uniffi.broski_contract.NewSessionResult
 import uniffi.broski_contract.PromptDisposition
 import uniffi.broski_contract.PromptMode
 import uniffi.broski_contract.PromptResult
+import uniffi.broski_contract.Rejection
 import uniffi.broski_contract.RejectionCode
 import uniffi.broski_core.ClientException
 
@@ -85,7 +86,7 @@ class ChatActions(
                 is PromptResult.Rejected -> {
                     model.feed.withdrawn(id)
                     model.composer.restore(outgoing)
-                    events.emit(ChatEvent.Refused(result.v1.rejection.code, result.v1.rejection.message))
+                    refused(result.v1.rejection)
                 }
             }
         }
@@ -106,12 +107,14 @@ class ChatActions(
             mutableAnswers.update { if (stale) it + (interactionId to AnswerState.Stale) else it - interactionId }
             when {
                 stale -> events.emit(ChatEvent.AnsweredElsewhere)
-                result is ActionResult.Rejected -> events.emit(ChatEvent.Refused(result.v1.rejection.code, result.v1.rejection.message))
+                result is ActionResult.Rejected -> refused(result.v1.rejection)
             }
         }
     }
 
     fun cancelQueued(queueItemId: String) = act { client.cancelQueued(queueItemId) }
+
+    fun stopTask(taskId: String) = act { client.stopTask(taskId) }
 
     /** The model, then the level when one is given: a level is checked against the model the session runs. */
     fun setModel(modelId: String, thinking: String?) = change(Picked(modelId = modelId, thinking = thinking)) {
@@ -136,7 +139,7 @@ class ChatActions(
         scope.launch {
             when (val result = request { client.fork() }) {
                 is NewSessionResult.Accepted -> events.emit(ChatEvent.OpenSession(result.v1.session))
-                is NewSessionResult.Rejected -> events.emit(ChatEvent.Refused(result.v1.rejection.code, result.v1.rejection.message))
+                is NewSessionResult.Rejected -> refused(result.v1.rejection)
                 null -> Unit
             }
         }
@@ -164,7 +167,7 @@ class ChatActions(
             val result = settingLock.withLock { request(send) }
             when (result) {
                 is ActionResult.Accepted -> delay(SETTLE_MS)
-                is ActionResult.Rejected -> events.emit(ChatEvent.Refused(result.v1.rejection.code, result.v1.rejection.message))
+                is ActionResult.Rejected -> refused(result.v1.rejection)
                 null -> Unit
             }
             if (settingSeq == seq) mutablePicked.value = null
@@ -175,10 +178,16 @@ class ChatActions(
         scope.launch {
             when (val result = request(request)) {
                 is ActionResult.Accepted -> onAccepted()
-                is ActionResult.Rejected -> events.emit(ChatEvent.Refused(result.v1.rejection.code, result.v1.rejection.message))
+                is ActionResult.Rejected -> refused(result.v1.rejection)
                 null -> Unit
             }
         }
+    }
+
+    /** A sign-in or terms refusal stays as a card in the Mac's own words, with their link; any other is said in passing. */
+    private suspend fun refused(rejection: Rejection) {
+        if (rejection.code == RejectionCode.AUTH && rejection.message.isNotEmpty()) model.showError(rejection.message)
+        else events.emit(ChatEvent.Refused(rejection.code, rejection.message))
     }
 
     /** The answer, or `null` once the failure to get one is said. */

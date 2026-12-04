@@ -34,7 +34,7 @@ export function subagentsDir(transcriptPath: string, sessionId: string): string 
 	return join(dirname(transcriptPath), sessionId, "subagents");
 }
 
-/** Every `agent-<id>.jsonl` under `dir`, nested layouts included (`sdk.mjs` `OF`), bounded. */
+/** Every `agent-<id>.jsonl` under `dir`, nested layouts included as the SDK's `listSubagents` finds them, bounded. */
 export async function scanSubagents(dir: string): Promise<Map<string, SubagentFile>> {
 	const found = new Map<string, SubagentFile>();
 	await visit(dir, 0, found);

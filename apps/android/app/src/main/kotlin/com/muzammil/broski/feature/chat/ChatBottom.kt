@@ -59,6 +59,7 @@ import com.muzammil.broski.feature.chat.interactions.AskPill
 import com.muzammil.broski.feature.chat.interactions.CardContext
 import com.muzammil.broski.feature.chat.interactions.InteractionPanel
 import uniffi.broski_contract.AttachmentKind
+import uniffi.broski_contract.BackgroundTask
 import uniffi.broski_contract.FileChange
 import uniffi.broski_contract.FileKind
 import uniffi.broski_contract.PromptMode
@@ -87,7 +88,10 @@ fun ChatBottom(model: ChatViewModel, openDiff: (FileChange) -> Unit, openVoiceSe
                 Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (bottom.backgroundTasks.isNotEmpty()) BackgroundTasksBar(bottom.backgroundTasks)
+                if (bottom.backgroundTasks.isNotEmpty()) {
+                    val onStop = if (capabilities?.stopTask == true) ({ task: BackgroundTask -> model.actions.stopTask(task.id) }) else null
+                    BackgroundTasksBar(bottom.backgroundTasks, onStop)
+                }
                 bottom.ended?.let { end -> ViewEndCard(end, onRetry = model.feed::reattach) }
                 notices.forEach { notice -> NoticeCard(notice, onDismiss = { model.dismiss(notice) }) }
                 bottom.queue.forEach { item ->

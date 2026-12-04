@@ -7,6 +7,7 @@
 
 import { errorText } from "../../../adapter-kit/error-text";
 import { adoptLeftHolders } from "../../../adapter-kit/holder/holders";
+import type { HolderSetup } from "../../../adapter-kit/holder/link";
 import { CLOSED, rejected } from "../../../adapter-kit/rejections";
 import type {
 	ActionResult,
@@ -19,7 +20,6 @@ import type {
 } from "../../../contract";
 import type { CatalogFeed } from "../catalog-feed";
 import { readMeta } from "../holder/holders";
-import type { HolderSetup } from "../holder/link";
 import { type ChildSessionPart, parseChildSessionId } from "../ids";
 import { isDirectory } from "../is-directory";
 import type { ModelCatalogue } from "../models/catalogue";

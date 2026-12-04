@@ -53,6 +53,7 @@ describe("a session that can only be watched but takes answers", () => {
 			controllable: false,
 			compact: false,
 			cancelQueued: false,
+			stopTask: false,
 			answer: true,
 		});
 		const interaction = await pendingFor(phone, session);

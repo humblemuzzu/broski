@@ -16,8 +16,9 @@ import {
 import { createConnection, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { HolderClock } from "../../../backends/pi/holder/holder";
-import { HOLDER_VERSION, type HolderSpec, holderDirOf, socketOf } from "../../../backends/pi/holder/protocol";
+import type { HolderClock } from "../../../adapter-kit/holder/holder";
+import { socketOf } from "../../../adapter-kit/holder/protocol";
+import { HOLDER_VERSION, type HolderSpec } from "../../../backends/pi/holder/protocol";
 
 const FAKE_PI = resolve(import.meta.dir, "fake-pi.ts");
 
@@ -49,7 +50,7 @@ export function holderWorld(): HolderWorld {
 		holders,
 		piDir,
 		sessionId,
-		dir: holderDirOf(holders, sessionId),
+		dir: join(holders, "held"),
 		spec: (start = [], cliPath = cli) => ({
 			version: HOLDER_VERSION,
 			sessionId,

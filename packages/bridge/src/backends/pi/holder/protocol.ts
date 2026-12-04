@@ -6,8 +6,6 @@
 
 import { isRecord } from "../../../adapter-kit/holder/protocol";
 
-export { holderDirOf, metaOf, socketOf } from "../../../adapter-kit/holder/protocol";
-
 export const HOLDER_VERSION = 1;
 
 /** The argument a bridge binary is started with to be a holder; the holder's directory follows it. */
@@ -31,6 +29,8 @@ export interface HolderMeta {
 	readonly holderVersion: number;
 	readonly pid: number;
 	readonly piPid?: number;
+	/** How `ps` read the start of `pi`, which tells it from a later process given its pid. */
+	readonly agentStart?: string;
 	readonly sessionId: string;
 	readonly file: string;
 	readonly cwd: string;

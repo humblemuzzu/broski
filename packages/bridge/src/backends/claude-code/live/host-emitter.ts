@@ -13,8 +13,8 @@ export class HostEmitter implements SessionEmitter {
 		return this.state.snapshot();
 	}
 
-	emit(event: AgentEvent, native?: NativeIds): void {
-		this.state.emit(event, native);
+	emit(event: AgentEvent, native?: NativeIds, at?: number): void {
+		this.state.emit(event, native, at);
 		this.after();
 	}
 }

@@ -30,6 +30,8 @@ function wiring(terminalAsks: boolean) {
 		log: () => undefined,
 		planFile: join(tmpdir(), "broski-server-hooks", "claude-plan.json"),
 		hookTokenFile: join(tmpdir(), "broski-server-hooks", "hook-token.json"),
+		stateDir: join(tmpdir(), "broski-server-hooks", "state"),
+		holdersRoot: join(tmpdir(), "broski-server-hooks", "h"),
 	});
 }
 

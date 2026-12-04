@@ -1,6 +1,7 @@
 package com.muzammil.broski.feature.chat
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -65,7 +66,10 @@ fun ViewEndCard(end: ViewEnd, onRetry: () -> Unit, modifier: Modifier = Modifier
                 ViewEnd.Closed -> stringResource(R.string.chat_view_closed)
                 ViewEnd.Revoked -> stringResource(R.string.chat_view_revoked)
             }
-            Text(words, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+            Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(words, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                if (end is ViewEnd.Refused && end.message.isNotEmpty()) FormattedMessage(end.message, role = FormatRole.Quiet)
+            }
             if (end is ViewEnd.Refused) TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_view_retry)) }
         }
     }

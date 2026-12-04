@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { SessionRef, Timestamp } from "./ids";
-import { MAX_ID_CHARS, MAX_NAME_CHARS, MAX_TEXT_CHARS } from "./limits";
+import { SessionRef, TaskId, Timestamp } from "./ids";
+import { MAX_NAME_CHARS, MAX_TEXT_CHARS } from "./limits";
 
 /**
  * `task`: background work the agent started (a shell, a monitor, a workflow). `agent`: a subagent. `command`: a
@@ -45,7 +45,7 @@ export type BackgroundTaskKind = z.infer<typeof BackgroundTaskKind>;
 
 /** Work the agent left running in the background, which reports back as an `activity` when it ends. */
 export const BackgroundTask = z.strictObject({
-	id: z.string().min(1).max(MAX_ID_CHARS),
+	id: TaskId,
 	kind: BackgroundTaskKind,
 	title: z.string().min(1).max(MAX_NAME_CHARS),
 	command: z.string().max(MAX_TEXT_CHARS).optional(),

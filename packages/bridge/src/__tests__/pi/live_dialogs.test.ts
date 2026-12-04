@@ -7,8 +7,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { stopHolders } from "../../adapter-kit/holder/holders";
 import { EXIT_AFTER_EOF_MS } from "../../adapter-kit/stdio-child";
-import { stopHolders } from "../../backends/pi/holder/holders";
 import { SETTLE_DEADLINE_MS } from "../../backends/pi/live/session-host";
 import { type Interaction, type InteractionReply, sessionStatus } from "../../contract";
 import type { LiveSession } from "../../contract/testing/conformance-harness";

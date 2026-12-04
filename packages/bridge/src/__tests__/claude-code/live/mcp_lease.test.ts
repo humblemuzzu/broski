@@ -145,7 +145,8 @@ describe("which CLI gets the server", () => {
 	])("%s gets it through the initialize request", async (_name, version) => {
 		const { registry, rig, options } = await launched(version);
 		expect(options?.mcpServersDelivery).toBe("initialize");
-		expect(options?.allowedTools).toEqual(["mcp__broski__broski_notify"]);
+		expect(options?.settings).toEqual({ permissions: { allow: ["mcp__broski__broski_notify"] } });
+		expect(options).not.toHaveProperty("allowedTools");
 		expect(registry.lookup(tokenOf(options))).toBeDefined();
 		expect(rig.catalogue.observed.map((seen) => seen.mcpSent)).toEqual([true]);
 		await rig.dispose();
@@ -159,7 +160,7 @@ describe("which CLI gets the server", () => {
 		const { registry, rig, live, options } = await launched(version);
 		expect(options).not.toHaveProperty("mcpServers");
 		expect(options).not.toHaveProperty("mcpServersDelivery");
-		expect(options).not.toHaveProperty("allowedTools");
+		expect(options).not.toHaveProperty("settings");
 		expect(registry.size).toBe(0);
 		expect((await live.control.prompt(promptOf("go"))).status).toBe("accepted");
 		await rig.dispose();

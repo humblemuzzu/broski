@@ -5,6 +5,7 @@
  */
 
 import { adoptLeftHolders, holderDirs } from "../../../adapter-kit/holder/holders";
+import { REPLAY_TRUNCATED_NOTICE } from "../../../adapter-kit/holder/protocol";
 import { CLOSED, isRejected, rejected } from "../../../adapter-kit/rejections";
 import {
 	emptySnapshot,
@@ -21,6 +22,7 @@ import { clip } from "../bounds";
 import { readMeta } from "../holder/holders";
 import type { HolderMeta } from "../holder/records";
 import { type ChildPart, isUuid, parseChildRef } from "../ids";
+import { noticeEvent } from "../mapping/notices";
 import type { LiveDeps } from "../ports/deps";
 import type { LiveSessions } from "../ports/live";
 import type { LiveOverlay, LiveRow } from "../ports/store";
@@ -169,7 +171,10 @@ class Registry implements LiveSessions, LiveOverlay {
 		return isRejected(start) ? start : this.hostAndAttach(start, sink);
 	}
 
-	/** A holder an earlier bridge left: taken over, or, when it died with its CLI mid-turn, the turn re-run (D32). */
+	/**
+	 * A holder an earlier bridge left: taken over, or, when it is gone mid-turn, the turn re-run by a new CLI once the old
+	 * one no longer runs (D32).
+	 */
 	private async adoptLeft(meta: HolderMeta): Promise<void> {
 		try {
 			await this.locks.run(meta.sessionId, async () => {
@@ -208,9 +213,12 @@ class Registry implements LiveSessions, LiveOverlay {
 		const host = new SessionHost(this.deps, this, start, this.hooks);
 		this.hosts.set(host.sessionId, host);
 		const failure = await host.begin();
-		if (!failure && !this.disposing) return host;
-		host.release();
-		return failure ?? CLOSED;
+		if (failure || this.disposing) {
+			host.release();
+			return failure ?? CLOSED;
+		}
+		if (held.hello.truncated) host.live.emit(noticeEvent("warning", REPLAY_TRUNCATED_NOTICE));
+		return host;
 	}
 
 	private async hostAndAttach(start: HostStart, sink: SessionSink): Promise<OpenResult> {

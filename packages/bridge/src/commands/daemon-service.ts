@@ -263,55 +263,50 @@ export async function runRestart(): Promise<void> {
 
 	console.log("Stopping service...");
 	await stopDaemon();
-
-	for (let i = 0; i < 5; i++) {
-		const proc = await getProcessOnPort(port);
-		if (!proc) break;
-		killProcess(proc.pid);
-		await Bun.sleep(300);
-	}
-
-	const held = heldPids();
-	const orphans = findBroskiServers().filter((pid) => !held.has(pid));
-	for (const pid of orphans) {
-		killProcess(pid);
-	}
-	await Bun.sleep(500);
-
-	let portFree = false;
-	for (let i = 0; i < 6; i++) {
-		if (!(await checkPortInUse(port))) {
-			portFree = true;
-			break;
-		}
-		await Bun.sleep(500);
-	}
-
-	if (!portFree) {
+	if (!(await freePort(port))) {
 		console.log(`  Failed to free port. Try: ${getKillPortHint(port)}`);
 		return;
 	}
 
 	console.log("Starting service...");
 	await restartDaemon();
-
-	let ready = false;
-	process.stdout.write("Waiting for bridge");
-	for (let i = 0; i < 60; i++) {
-		await Bun.sleep(500);
-		process.stdout.write(".");
-		if (await checkPortInUse(port)) {
-			ready = true;
-			break;
-		}
-	}
-	console.log("");
-
-	if (ready) {
+	if (await listening(port)) {
 		console.log("  Bridge restarted successfully");
 		console.log(`  Listening on port ${port}`);
 	} else {
 		console.log("   Service started but port not yet listening");
 		console.log(`   Check: ${getTailLogsHint()}`);
+	}
+}
+
+/** Ends what holds the port and every stray bridge, sparing the holders and their agents; whether the port is free. */
+async function freePort(port: number): Promise<boolean> {
+	for (let i = 0; i < 5; i++) {
+		const proc = await getProcessOnPort(port);
+		if (!proc) break;
+		killProcess(proc.pid);
+		await Bun.sleep(300);
+	}
+	const held = heldPids();
+	for (const pid of findBroskiServers().filter((pid) => !held.has(pid))) killProcess(pid);
+	await Bun.sleep(500);
+	for (let i = 0; i < 6; i++) {
+		if (!(await checkPortInUse(port))) return true;
+		await Bun.sleep(500);
+	}
+	return false;
+}
+
+async function listening(port: number): Promise<boolean> {
+	process.stdout.write("Waiting for bridge");
+	try {
+		for (let i = 0; i < 60; i++) {
+			await Bun.sleep(500);
+			process.stdout.write(".");
+			if (await checkPortInUse(port)) return true;
+		}
+		return false;
+	} finally {
+		console.log("");
 	}
 }

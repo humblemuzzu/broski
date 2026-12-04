@@ -5,8 +5,8 @@
  * Every event of the open session is printed as `{"event":…}`.
  */
 
+import type { HolderSetup } from "../../../adapter-kit/holder/link";
 import { createPiParts, piBackendOf } from "../../../backends/pi/backend";
-import type { HolderSetup } from "../../../backends/pi/holder/link";
 import type { ModeSetting, OpenSession } from "../../../contract";
 
 export interface BridgeProcessConfig {

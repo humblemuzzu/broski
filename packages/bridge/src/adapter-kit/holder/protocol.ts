@@ -5,7 +5,6 @@
  * bridge's code, so each backend versions its holders, and a bridge talks only to a holder of its own version.
  */
 
-import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 export const SOCKET_FILE = "sock";
@@ -25,6 +24,10 @@ export interface HelloFrame {
 	/** The frame as it came, for the fields a backend's holder adds. */
 	readonly frame: Readonly<Record<string, unknown>>;
 }
+
+/** A warning for the phone when a hello says `truncated`: the run's history shows the rest once the run has ended. */
+export const REPLAY_TRUNCATED_NOTICE =
+	"This bridge restarted during a run too long to replay: the run goes on, and what it did before shows once it has ended.";
 
 export interface ExitFrame {
 	readonly holder: "exit";
@@ -56,14 +59,6 @@ export const CONTROL_PREFIX = '{"holder":';
 
 export function controlLine(frame: HolderFrame | BridgeControl): string {
 	return `${JSON.stringify(frame)}\n`;
-}
-
-/**
- * Short and hashed: a unix socket path is at most 103 bytes on macOS, and the directory sits under `~/.broski` or a
- * test's temp dir.
- */
-export function holderDirOf(root: string, sessionId: string): string {
-	return join(root, createHash("sha256").update(sessionId).digest("hex").slice(0, 12));
 }
 
 export function socketOf(dir: string): string {

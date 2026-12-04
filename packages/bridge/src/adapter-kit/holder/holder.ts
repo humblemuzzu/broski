@@ -7,10 +7,11 @@
  * backend's (`HolderPlug`); the rest is the same for every backend.
  */
 
-import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import type { Clock } from "../clock";
 import { type JsonlItem, JsonlSplitter } from "../jsonl";
+import { processStart } from "../process-identity";
 import type { ChildExit, RecordSink } from "../stdio-child";
 import { BACKLOG_LIMITS, type BacklogLimits, BacklogWatch } from "./backlog";
 import { type HeldState, ORPHAN_LIMITS, type OrphanLimits, orphanDeadline } from "./orphan-policy";
@@ -56,7 +57,7 @@ export interface HolderPlug {
 	start(records: RecordSink): HeldChild;
 	/** What `hello` carries beside the holder's own fields. */
 	hello(child: HeldChild | undefined): Readonly<Record<string, unknown>>;
-	/** What `holder.json` carries beside `holderVersion` and the holder's `pid`. */
+	/** What `holder.json` carries beside `holderVersion`, the holder's `pid`, `sessionId` and the agent's start. */
 	meta(child: HeldChild | undefined): Readonly<Record<string, unknown>>;
 	/** What of `meta` may change while the agent runs: `holder.json` is written again whenever it does. */
 	metaKey(): string;
@@ -97,6 +98,8 @@ export class Holder {
 	private cancelOrphan: (() => void) | undefined;
 	private watch: ReturnType<typeof setInterval> | undefined;
 	private metaKey: string | undefined;
+	/** How `ps` reads the agent's start (`process-identity.ts`), so a later bridge knows the agent by more than its pid. */
+	private agentStart: string | undefined;
 	private stopping = false;
 	private ending = false;
 
@@ -114,13 +117,15 @@ export class Holder {
 		return this.finished.promise;
 	}
 
-	/** Listens first, so a bridge can reach the holder whatever the agent does; then `holder.json`, then the agent. */
+	/**
+	 * Listens first, so a bridge can reach the holder whatever the agent does; then `holder.json`, then the agent. A socket
+	 * already in the directory is another holder's, which this one never takes: listening then fails.
+	 */
 	async start(): Promise<void> {
 		const { dir } = this.options;
 		mkdirSync(dir, { recursive: true, mode: 0o700 });
 		chmodSync(dir, 0o700);
 		const socket = socketOf(dir);
-		if (existsSync(socket)) unlinkSync(socket);
 		await new Promise<void>((resolve, reject) => {
 			this.server.once("error", reject);
 			this.server.listen(socket, () => resolve());
@@ -130,6 +135,7 @@ export class Holder {
 		const child = this.plug.start((item) => this.fromChild(item));
 		this.child = child;
 		this.writeMeta();
+		if (child.pid !== undefined) void this.noteAgentStart(child.pid);
 		void child.exited.then((exit) => this.childEnded({ holder: "exit", ...exit, stderr: child.stderrTail() }));
 		this.review();
 		this.watch = setInterval(() => {
@@ -271,10 +277,21 @@ export class Holder {
 		this.cancelOrphan = this.clock.after(Math.max(0, deadline - this.clock.now()), () => this.stop());
 	}
 
+	private async noteAgentStart(pid: number): Promise<void> {
+		this.agentStart = await processStart(pid);
+		if (this.agentStart !== undefined && !this.ending) this.rewriteMeta();
+	}
+
 	private writeMeta(): void {
 		const { dir } = this.options;
 		this.metaKey = this.plug.metaKey();
-		const meta = { holderVersion: this.plug.version, pid: process.pid, ...this.plug.meta(this.child) };
+		const meta = {
+			holderVersion: this.plug.version,
+			pid: process.pid,
+			sessionId: this.plug.sessionId(),
+			...this.plug.meta(this.child),
+			...(this.agentStart !== undefined && { agentStart: this.agentStart }),
+		};
 		const temporary = `${metaOf(dir)}.tmp`;
 		writeFileSync(temporary, JSON.stringify(meta), { mode: 0o600 });
 		renameSync(temporary, metaOf(dir));

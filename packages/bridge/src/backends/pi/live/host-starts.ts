@@ -3,12 +3,15 @@
  * 1.5.2 `docs/cli.md`) and the bridge's extension (`-e`), or the holder an earlier bridge left running, taken over.
  */
 
-import { attachHolder as attachTo } from "../../../adapter-kit/holder/holders";
+import { attachHolder as attachTo, holderDirFor } from "../../../adapter-kit/holder/holders";
+import { endLeftAgent } from "../../../adapter-kit/holder/left-agent";
+import { HolderLink, type HolderSetup } from "../../../adapter-kit/holder/link";
 import type { HelloFrame } from "../../../adapter-kit/holder/protocol";
 import { rejected } from "../../../adapter-kit/rejections";
+import { EXIT_AFTER_TERM_MS } from "../../../adapter-kit/stdio-child";
 import type { Rejected, SessionId } from "../../../contract";
-import { HolderLink, type HolderSetup } from "../holder/link";
-import { HOLDER_VERSION, holderDirOf } from "../holder/protocol";
+import { readMeta } from "../holder/holders";
+import { HOLDER_VERSION } from "../holder/protocol";
 import { ensureHostExtension, PROMPT_NOTE_FLAG } from "../host/install";
 import { childEnv, type PiInstall } from "../pi-install";
 import type { SessionStore } from "../ports";
@@ -71,16 +74,22 @@ export function hostArgs(install: PiInstall, file: string, extension: string): s
 }
 
 /**
- * The holder of `sessionId`, attached; undefined when none runs (`attachHolder` of the kit). One that does not greet
- * may still run `pi` on the file, so the session is refused rather than started a second time.
+ * The holder of `sessionId`, attached; undefined when none runs (`attachHolder` of the kit), its `pi` ended if it
+ * outlived its holder (`endLeftAgent`). One that does not greet may still run `pi` on the file, so the session is
+ * refused rather than started a second time.
  */
 export async function attachHolder(
 	holders: HolderSetup,
 	sessionId: SessionId,
 ): Promise<Attached | Rejected | undefined> {
-	const dir = holderDirOf(holders.root, sessionId);
+	const dir = holderDirFor(holders.root, sessionId);
+	if (dir === undefined) return undefined;
+	const left = readMeta(dir);
 	const attached = await attachTo(dir, (hello) => hello.version === HOLDER_VERSION && hello.sessionId === sessionId);
 	if (attached === "silent") return rejected("busy", "the session's Pi is running but not answering yet; try again");
+	if (attached === undefined && left?.piPid !== undefined && left.agentStart !== undefined) {
+		await endLeftAgent(left.piPid, left.agentStart, EXIT_AFTER_TERM_MS);
+	}
 	return attached;
 }
 

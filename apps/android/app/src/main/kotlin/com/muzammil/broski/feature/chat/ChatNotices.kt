@@ -1,9 +1,11 @@
 package com.muzammil.broski.feature.chat
 
 import uniffi.broski_contract.BackendExtension
+import uniffi.broski_contract.ErrorCode
 import uniffi.broski_contract.NoticeLevel
 import uniffi.broski_contract.RateLimitStatus
 import uniffi.broski_contract.RateLimitUpdate
+import uniffi.broski_contract.RunOutcome
 import uniffi.broski_core.SessionChange
 import java.time.Instant
 import java.time.ZoneId
@@ -18,9 +20,14 @@ data class NoticeText(val level: NoticeLevel, val text: String)
 fun noticeOf(change: SessionChange, clock: (Long) -> String = ::shortTime): NoticeText? = when (change) {
     is SessionChange.NoticeShown -> NoticeText(change.notice.level, change.notice.text)
     is SessionChange.ErrorShown -> NoticeText(NoticeLevel.ERROR, change.error.error.message)
+    is SessionChange.OutcomeChanged -> signInFailure(change.outcome)?.let { NoticeText(NoticeLevel.ERROR, it) }
     is SessionChange.ExtensionReceived -> (change.extension as? BackendExtension.RateLimit)?.let { rateLimitNotice(it.v1, clock) }
     else -> null
 }
+
+/** A run that failed for its sign-in or terms: the agent's words say what to do and link where; the transcript keeps the rest. */
+private fun signInFailure(outcome: RunOutcome?): String? =
+    ((outcome as? RunOutcome.Error)?.v1?.error)?.takeIf { it.code == ErrorCode.AUTH && it.message.isNotEmpty() }?.message
 
 /**
  * A rate limit worth saying, in the words the iOS chat uses: a warning, or a refusal with when it lifts, which extra

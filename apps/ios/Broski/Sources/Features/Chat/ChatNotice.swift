@@ -36,7 +36,7 @@ struct ChatNotice: Identifiable, Equatable {
     }
 
     init(_ error: ErrorEvent) {
-        self.init(tone: .error, message: error.error.code.sentence, detail: error.error.message.isEmpty ? nil : error.error.message)
+        self.init(failure: error.error)
     }
 
     init(_ problem: ChatProblem) {
@@ -48,9 +48,19 @@ struct ChatNotice: Identifiable, Equatable {
         switch outcome {
         case .completed, .deferred, .aborted: return nil
         case .error(let failed):
-            self.init(tone: .error, message: failed.error.code.sentence, detail: failed.error.message.isEmpty ? nil : failed.error.message)
+            self.init(failure: failed.error)
         case .limit(let limited):
             self.init(tone: .warning, message: limited.limit.sentence)
+        }
+    }
+
+    /// A sign-in or terms failure leads with the agent's own words, which say what to do and link
+    /// where to do it; any other failure is our sentence with those words beneath.
+    private init(failure: ErrorInfo) {
+        if failure.code == .auth, !failure.message.isEmpty {
+            self.init(tone: .error, message: failure.message)
+        } else {
+            self.init(tone: .error, message: failure.code.sentence, detail: failure.message.isEmpty ? nil : failure.message)
         }
     }
 

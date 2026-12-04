@@ -5,6 +5,7 @@
 
 import { stat } from "node:fs/promises";
 import { CliVersion } from "../../adapter-kit/cli-version";
+import type { HolderSetup } from "../../adapter-kit/holder/link";
 import { imageRead } from "../../adapter-kit/image-read";
 import { rejected } from "../../adapter-kit/rejections";
 import type { AgentBackend, BackendHost, CommandsListResult, Rejected, SessionRef } from "../../contract";
@@ -12,7 +13,6 @@ import { PiCatalogs } from "./catalog/catalogs";
 import { CatalogFeed } from "./catalog-feed";
 import { commandSummaries } from "./commands";
 import { ConfigWatch } from "./config-watch";
-import type { HolderSetup } from "./holder/link";
 import { parseChildSessionId } from "./ids";
 import { openChildSession } from "./live/child-open";
 import { LiveImageCache } from "./live/image-cache";

@@ -6,7 +6,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { processStart } from "../../../backends/claude-code/terminal/cli-processes";
+import { processStart } from "../../../adapter-kit/process-identity";
 
 export interface StandInClaude {
 	readonly pid: number;
