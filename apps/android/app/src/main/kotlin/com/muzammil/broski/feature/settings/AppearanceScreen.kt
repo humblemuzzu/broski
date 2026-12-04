@@ -30,7 +30,6 @@ import com.muzammil.broski.design.Grouped
 import com.muzammil.broski.design.chatCanvas
 import com.muzammil.broski.design.format.FormattedText
 import com.muzammil.broski.design.format.LocalReading
-import com.muzammil.broski.feature.usage.Segments
 
 private val SAMPLE = """
 ## Fixed the reconnect test
@@ -76,13 +75,7 @@ private fun LazyListScope.display(settings: AppSettings, viewModel: SettingsView
     item(key = "display") {
         val reading = settings.reading
         FormRow(0, 3) {
-            Segments(
-                Appearance.entries.toList(),
-                settings.appearance,
-                label = { stringResource(it.label) },
-                onSelect = viewModel::setAppearance,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            AppearancePicker(settings.appearance, label = { stringResource(it.label) }, onSelect = viewModel::setAppearance)
         }
         FormMenuRow(
             1, 3, stringResource(R.string.settings_dark_canvas), DarkCanvas.entries.toList(), reading.darkCanvas,

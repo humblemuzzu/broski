@@ -55,7 +55,7 @@ fun LazyListScope.machineSection(
         val count = 2 + listOfNotNull(lastSeen, machine.bridgeVersion).size + machine.agents.size +
             (if (showDialogs) 1 else 0) + (if (showScreen) 1 else 0) + (if (restart) 1 else 0)
         var index = 0
-        FormHeader(machine.name)
+        FormHeader(machine.name, prominent = false)
         FormRow(index++, count) {
             StatusIcon(machine.health)
             Text(machine.health.label(machine.name), style = IosText.body, modifier = Modifier.weight(1f))
@@ -122,7 +122,7 @@ private fun pairedDay(epochMs: Long): String {
 /** The pairings this phone can no longer read, each with its short id and a way to forget it. */
 fun LazyListScope.unreadableSection(ids: List<String>, onForget: (String) -> Unit) {
     item(key = "unreadable") {
-        FormHeader(stringResource(R.string.machines_unreadable_header))
+        FormHeader(stringResource(R.string.machines_unreadable_header), prominent = false)
         ids.forEachIndexed { index, id ->
             FormRow(index, ids.size) {
                 Text(

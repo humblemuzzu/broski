@@ -189,6 +189,10 @@
     <string name="settings_version_label">Version %1$s (%2$d)</string>
     <string name="settings_notify_footer">Needs you is an approval, a question or a plan. Failed is a run that stopped with an error or at a limit, or a Mac that went offline. A muted session never alerts.</string>
     <string name="settings_live_updates_footer">Shows the agents that are working on your status bar and lock screen.</string>
+    <string name="settings_report">Report a Problem</string>
+    <string name="settings_copy_version">Copy Version Info</string>
+    <string name="settings_copy_debug">Copy Debug Info</string>
+    <string name="settings_report_footer">Paste version info into a report. Debug info adds each Mac\'s bridge and how this phone reaches it; it stays on your clipboard until you paste it.</string>
     <string name="settings_privacy">Everything between this phone and your Mac is end-to-end encrypted. The relay can\'t read it.</string>
 
     <!-- Remote Screen -->

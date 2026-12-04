@@ -73,14 +73,19 @@ object Form {
     val separatorInset = 20.dp
 }
 
-/** A section's title over its card. */
+/**
+ * A section's title over its card: bold and full ink on Settings' own pages, as iOS sets an increased
+ * prominence header; quiet where the card itself carries the weight, as each Mac on Machines.
+ */
 @Composable
-fun FormHeader(text: String) {
+fun FormHeader(text: String, prominent: Boolean = true) {
     Text(
         text,
-        style = IosText.body.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 36.dp, end = 36.dp, top = 24.dp, bottom = 10.dp).semantics { heading() },
+        style = if (prominent) IosText.title3.copy(fontWeight = FontWeight.Bold) else IosText.body.copy(fontWeight = FontWeight.SemiBold),
+        color = if (prominent) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(start = 36.dp, end = 36.dp, top = 24.dp, bottom = if (prominent) 8.dp else 10.dp)
+            .semantics { heading() },
     )
 }
 

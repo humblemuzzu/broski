@@ -1,5 +1,7 @@
 package com.muzammil.broski.feature.settings
 
+import android.content.ClipData
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,17 +35,28 @@ import com.muzammil.broski.BuildConfig
 import com.muzammil.broski.R
 import com.muzammil.broski.core.PhoneSession
 import com.muzammil.broski.design.IosText
+import com.muzammil.broski.design.label
+import kotlinx.coroutines.launch
 import uniffi.broski_core.coreVersion
 
 private const val SOURCE_URL = "https://github.com/humblemuzzu/broski"
 
-/** Settings › About: the version, where the source lives, its licence, protocol versions, and how the link is kept private. */
+/**
+ * Settings › About: the version, where the source lives, its licence, protocol versions, how the link is
+ * kept private, and the version and debug details to paste into a report.
+ */
 @Composable
 fun AboutScreen(phone: PhoneSession, onBack: () -> Unit) {
     val uri = LocalUriHandler.current
     val machines by phone.machines.collectAsStateWithLifecycle()
     val core = remember { coreVersion() }
     val coreDescription = stringResource(R.string.settings_core_version, core.library, core.protocol.major, core.protocol.minor)
+    val versionInfo = "Broski ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · $coreDescription · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}"
+    val macLines = machines.map { machine ->
+        val bridge = machine.bridgeVersion?.let { "bridge $it" } ?: "no bridge"
+        "- ${machine.name}: $bridge · ${machine.health.label(machine.name)}"
+    }
+    val debugInfo = (listOf(versionInfo, "Macs:") + macLines.ifEmpty { listOf("- none paired") }).joinToString("\n")
     SettingsPage(stringResource(R.string.settings_about), onBack) {
         item(key = "app") { AppMark() }
         item(key = "source") {
@@ -74,7 +92,29 @@ fun AboutScreen(phone: PhoneSession, onBack: () -> Unit) {
                 )
             }
         }
+        item(key = "report") { ReportSection(versionInfo, debugInfo) }
     }
+}
+
+@Composable
+private fun ReportSection(versionInfo: String, debugInfo: String) {
+    val clipboard = LocalClipboard.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val copy = { text: String ->
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Broski", text))) }
+        Unit
+    }
+    FormHeader(stringResource(R.string.settings_report))
+    FormButtonRow(0, 2, stringResource(R.string.settings_copy_version), { copy(versionInfo) }, leading = { ReportIcon(R.drawable.ic_info) })
+    FormButtonRow(1, 2, stringResource(R.string.settings_copy_debug), { copy(debugInfo) }, leading = { ReportIcon(R.drawable.ic_content_copy) })
+    FormFooter(stringResource(R.string.settings_report_footer))
+}
+
+@Composable
+private fun ReportIcon(icon: Int) {
+    Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
 }
 
 @Composable
