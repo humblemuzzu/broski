@@ -210,7 +210,8 @@ packages/bridge/src/
                  live sessions, short jobs for reads; `acp/` is an agent-neutral ACP v1 client)
   server/        wiring: listeners, the contract seam, the link feed, the Claude Code hook receiver
   mcp/           the bridge's loopback HTTP MCP server at `/mcp` (`broski_ask`, `broski_notify`,
-                 `broski_propose_plan`), mounted on the loopback listener (`server.ts`, `docs/bridge-mcp.md`)
+                 `broski_propose_plan`), mounted on the loopback listener (`server.ts`, `docs/bridge-mcp.md`), and the
+                 stdio relay to it an agent starts as `<bridge> __mcp-relay` (`stdio-relay.ts`)
   workspace/     files, git and terminals over the contract, behind the core's WorkspaceHost port (workspace-host.ts)
   usage/         plan usage readers and sampling (Claude; Antigravity via `agy usage --json`) behind the core's UsageReader port
   transport/     send queue and frame limits
@@ -252,12 +253,13 @@ Keep files under 400 lines and functions under 50; a new concern gets a new file
   cleanup); production code imports no package of agy's (`BACKEND_SDKS` has no `antigravity` entry, so `check:layers`
   proves it). Models, thinking levels, modes and commands come from agy itself (its config options and
   `available_commands_update`). Under Google's December 1, 2026 Terms update (`antigravity-cli#2065`), running the
-  unmodified `agy` binary via ACP, headless CLI subcommands, MCP (`broski_notify` over loopback HTTPS via
-  `SSL_CERT_FILE`), and supported prompt extensions (`_meta.antigravity.systemPrompt.append` for `PHONE_WRITING`) on the
-  user's own sign-in is explicitly permitted; Broski never touches Google's internal endpoints or agy's OAuth tokens.
-  Its facts were verified on agy 1.5.24; after an update, re-record the frames (`BROSKI_AGY_RECORD=1`) and run the live
-  suite (`BROSKI_TEST_AGY=1`) in an isolated temp profile on the user's own sign-in
-  ([`docs/architecture/backends/antigravity/README.md`](docs/architecture/backends/antigravity/README.md)).
+  unmodified `agy` binary via ACP, headless CLI subcommands, MCP (`broski_notify` as a stdio MCP server: the bridge
+  binary as a relay to its loopback HTTPS `/mcp`, `mcp/stdio-relay.ts`, agy's own environment left untouched), and
+  supported prompt extensions (`_meta.antigravity.systemPrompt.append` for `PHONE_WRITING`) on the user's own sign-in is
+  explicitly permitted; Broski never touches Google's internal endpoints or agy's OAuth tokens. Its facts are of agy
+  1.5.24, the backend README marking each one recorded, run, documented or older; after an update, re-record the frames
+  (`BROSKI_AGY_RECORD=1`) and run the live suite (`BROSKI_TEST_AGY=1`) in an isolated temp profile on the user's own
+  sign-in ([`docs/architecture/backends/antigravity/README.md`](docs/architecture/backends/antigravity/README.md)).
 - Use the SDK's exported types (Pi's RPC frames: the zod schemas in `backends/pi/rpc/`; Antigravity's ACP payloads:
   `backends/antigravity/acp/frames.ts`); never `as any`. Do not keep fallbacks for an agent's old response shapes.
 

@@ -1,9 +1,9 @@
 /**
- * A live session's turns: one `session/prompt` in flight at a time, as a run or as the phone's compaction. `agy`
- * ends the first turn the moment a second prompt arrives and gives the second everything streamed after it, so a prompt
- * while a turn is under way is refused `busy` (the bridge's own queue and steer send it once the run has finished;
- * agy's own docs call a mid-turn prompt a steer, which is not what agy does). A run starts as its prompt is sent and
- * finishes when agy answers it, with what agy streamed in between, the chunks it still sends after a cancel included.
+ * A live session's turns: one `session/prompt` in flight at a time, as a run or as the phone's compaction. A prompt
+ * while a turn is under way is refused `busy`, and the bridge's own queue and steer send it once the run has finished:
+ * agy steers a turn with a second prompt (its ACP guide), but what agy 1.5.24 sends then is not recorded, so no run is
+ * built on it. A run starts as its prompt is sent and finishes when agy answers it, with what agy streamed in between,
+ * the chunks it still sends after a cancel included. What agy sends while no prompt runs is shown nowhere.
  */
 
 import { phoneText } from "../../../adapter-kit/phone-text";
@@ -112,10 +112,13 @@ export class Turns {
 		return ACCEPTED;
 	}
 
-	/** `session/cancel`, and every open ask answered as a stopped turn's; the turn ends when agy answers its prompt. */
+	/**
+	 * `session/cancel`, and every open ask answered as a stopped turn's; the turn ends when agy answers its prompt. A
+	 * repeated stop sends `session/cancel` again, since a prompt has no deadline and only the person ends the wait.
+	 */
 	abort(): ActionResult {
 		const turn = this.turn;
-		if (turn === undefined || turn.aborting) return ACCEPTED;
+		if (turn === undefined) return ACCEPTED;
 		turn.aborting = true;
 		this.deps.cancel();
 		this.deps.asks.cancelAll();

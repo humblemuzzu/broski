@@ -1,45 +1,43 @@
-import type { AgyMcpLease, AgyMcpServers } from "../backends/antigravity/live/session-params";
-import type { BroskiMcpIssuer } from "./bridge-mcp";
+/**
+ * `broski_notify` for Antigravity: a stdio MCP server, the bridge's own relay (`mcp/stdio-relay.ts`), which agy starts
+ * for a session it is given in `session/new` or `session/load`. ACP requires every agent to take stdio servers, and
+ * agy's environment is left as the bridge's: agy is Go, whose `SSL_CERT_FILE` would replace the user's trust store for
+ * every request agy and its commands make. The relay alone trusts the listener's certificate.
+ */
 
-const CA_ENV = "SSL_CERT_FILE";
+import type { AgyMcpLease, AgyMcpServers } from "../backends/antigravity/live/session-params";
+import { isCompiledBinary } from "../compiled-binary";
+import { MCP_RELAY_SUBCOMMAND, RELAY_CA_ENV, RELAY_TOKEN_ENV, RELAY_URL_ENV } from "../mcp/relay-names";
+import type { BroskiMcpIssuer, McpLease } from "./bridge-mcp";
+
 const SERVER_NAME = "broski";
 const NOTIFY_ONLY = { ask: false, plan: false, notify: true } as const;
 
-export interface AntigravityMcp {
-	readonly env: Readonly<Record<string, string>>;
-	readonly servers: AgyMcpServers;
+type RelayCommand = readonly [executable: string, ...args: string[]];
+
+/** The bridge started again as the relay: the compiled binary, or from source the entry this bridge started from. */
+export function relayCommand(): RelayCommand {
+	return isCompiledBinary()
+		? [process.execPath, MCP_RELAY_SUBCOMMAND]
+		: [process.execPath, Bun.main, MCP_RELAY_SUBCOMMAND];
 }
 
-/** Undefined when the listener is not bound yet, or `SSL_CERT_FILE` already names another certificate. */
-export function antigravityMcp(
-	issuer: BroskiMcpIssuer,
-	env: Readonly<Record<string, string>>,
-	log: (message: string) => void,
-): AntigravityMcp | undefined {
-	const endpoint = issuer.endpoint();
-	if (endpoint === undefined) return undefined;
-	const trusting = trustingEnv(env, endpoint.caCertPath);
-	if (trusting === undefined) {
-		log(`[antigravity mcp] ${CA_ENV} names ${env[CA_ENV]}, so Antigravity is not given broski_notify`);
-		return undefined;
-	}
-	return { env: trusting, servers: (sessionId) => leaseOf(issuer.issue(sessionId, NOTIFY_ONLY)) };
+/** Each session's lease: none before the listener is bound or when the config offers no `broski_notify`. */
+export function antigravityMcp(issuer: BroskiMcpIssuer, command: RelayCommand = relayCommand()): AgyMcpServers {
+	return (sessionId) => {
+		const lease = issuer.issue(sessionId, NOTIFY_ONLY);
+		return lease === undefined ? undefined : leaseOf(lease, command);
+	};
 }
 
-function trustingEnv(
-	env: Readonly<Record<string, string>>,
-	caCertPath: string | undefined,
-): Readonly<Record<string, string>> | undefined {
-	if (caCertPath === undefined) return env;
-	const current = env[CA_ENV];
-	if (current !== undefined && current !== "" && current !== caCertPath) return undefined;
-	return { ...env, [CA_ENV]: caCertPath };
-}
-
-function leaseOf(lease: ReturnType<BroskiMcpIssuer["issue"]>): AgyMcpLease | undefined {
-	if (lease === undefined) return undefined;
+function leaseOf(lease: McpLease, [command, ...args]: RelayCommand): AgyMcpLease {
+	const env = [
+		{ name: RELAY_URL_ENV, value: lease.url },
+		{ name: RELAY_TOKEN_ENV, value: lease.token },
+		...(lease.caCertPath === undefined ? [] : [{ name: RELAY_CA_ENV, value: lease.caCertPath }]),
+	];
 	return {
-		server: { name: SERVER_NAME, url: lease.url, token: lease.token },
+		server: { name: SERVER_NAME, command, args, env },
 		rebind: lease.rebind,
 		release: lease.revoke,
 	};

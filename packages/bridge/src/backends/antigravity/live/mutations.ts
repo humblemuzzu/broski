@@ -8,7 +8,8 @@ import type {
 	SessionRef,
 } from "../../../contract";
 import { AnyResult, AUTH_REQUIRED, ForkSessionResult, isOffered, RESOURCE_NOT_FOUND } from "../acp/frames";
-import type { RpcFailure } from "../acp/rpc";
+import type { RpcFailure, RpcResult } from "../acp/rpc";
+import type { AgyProcess } from "../agy-process";
 import type { ConversationCleaner } from "../cli-ops";
 import type { ShortJobs } from "../jobs";
 import { summaryOf, unstoredRow } from "../store/list";
@@ -42,22 +43,12 @@ export async function forkSession(
 		return rejected("unsupported", "Antigravity only supports forking from the end of a session");
 	}
 	const { sessionId } = ref;
-	const source = await locateForFork(deps, sessionId);
+	const hosted = deps.hosts.host(sessionId);
+	if (hosted !== undefined && !hosted.idle()) return rejected("busy", "the session has work under way");
+	const source = hosted === undefined ? await locateForFork(deps, sessionId) : { rpcCwd: hosted.cwd ?? deps.voidDir };
 	if ("rejection" in source) return source;
-	const forked = await deps.jobs.run(async ({ acp, agent }) => {
-		if (!isOffered(agent.agentCapabilities?.sessionCapabilities?.fork)) {
-			return { ok: false, failure: { code: METHOD_NOT_FOUND, message: "this agy does not support session/fork" } };
-		}
-		const result = await acp.rpc.request(
-			"session/fork",
-			{ sessionId, cwd: source.rpcCwd, mcpServers: [] },
-			ForkSessionResult,
-		);
-		if (result.ok && isOffered(agent.agentCapabilities?.sessionCapabilities?.close)) {
-			await acp.rpc.request("session/close", { sessionId: result.result.sessionId }, AnyResult);
-		}
-		return result;
-	});
+	const fork = (agy: AgyProcess) => forkOn(agy, sessionId, source.rpcCwd);
+	const forked = hosted === undefined ? await deps.jobs.run(fork) : await hosted.busyWith(fork);
 	if (!forked.ok) return forkFailure(sessionId, forked.failure);
 	const forkedId = forked.result.sessionId;
 	const parent: SessionParent = { kind: "fork", session: ref };
@@ -105,9 +96,23 @@ export async function deleteSession(deps: MutationsDeps, ref: SessionRef): Promi
 	return ACCEPTED;
 }
 
+/**
+ * `session/fork` and `session/close` of the fork, on the process that holds the source: the front's for a session the
+ * bridge hosts, since a second `agy` may replay a held conversation without its latest turn.
+ */
+async function forkOn(agy: AgyProcess, sessionId: string, cwd: string): Promise<RpcResult<ForkSessionResult>> {
+	const sessions = agy.agent.agentCapabilities?.sessionCapabilities;
+	if (!isOffered(sessions?.fork)) {
+		return { ok: false, failure: { code: METHOD_NOT_FOUND, message: "this agy does not support session/fork" } };
+	}
+	const result = await agy.acp.rpc.request("session/fork", { sessionId, cwd, mcpServers: [] }, ForkSessionResult);
+	if (result.ok && isOffered(sessions?.close)) {
+		await agy.acp.rpc.request("session/close", { sessionId: result.result.sessionId }, AnyResult);
+	}
+	return result;
+}
+
 async function locateForFork(deps: MutationsDeps, sessionId: string) {
-	const hosted = deps.hosts.host(sessionId);
-	if (hosted !== undefined) return { rpcCwd: hosted.cwd ?? deps.voidDir };
 	const found = await deps.sessions.locate(sessionId);
 	if (!found.ok) return rejected("backend_error", `Antigravity could not list its sessions: ${found.failure.message}`);
 	if (found.result === undefined || found.result.unstored !== undefined) return notFound(sessionId);

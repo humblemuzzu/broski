@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { AGY_USAGE_KEEP_MS, AGY_USAGE_TIMEOUT_MS, antigravitySource } from "../usage/antigravity-usage";
-import type { UsageSystem } from "../usage/system";
+import { machineSystem, type UsageSystem } from "../usage/system";
 import { usageReader } from "../usage/usage-reader";
 
 const START = Date.parse("2026-12-04T06:20:00Z");
@@ -147,5 +150,23 @@ describe("Antigravity's plan usage, from official `agy usage --json`", () => {
 		const broken = await source.read();
 		expect(runs).toBe(2);
 		expect(broken).toMatchObject({ problem: expect.stringContaining("could not parse"), tier: "Google AI Ultra" });
+	});
+});
+
+describe("a usage command past its timeout", () => {
+	test("ends with everything it started, so a child holding its output open cannot keep the read waiting", async () => {
+		const dir = mkdtempSync(join(realpathSync(tmpdir()), "broski-usage-run-"));
+		try {
+			const pidFile = join(dir, "child.pid");
+			const system = machineSystem(dir, { PATH: process.env.PATH ?? "" });
+			const started = performance.now();
+			const script = `sleep 30 & echo $! > ${pidFile}; wait`;
+			expect(await system.run(["/bin/sh", "-c", script], 300)).toBeUndefined();
+			expect(performance.now() - started).toBeLessThan(10_000);
+			const child = Number(readFileSync(pidFile, "utf8").trim());
+			expect(() => process.kill(child, 0)).toThrow();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

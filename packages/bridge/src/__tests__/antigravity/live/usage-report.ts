@@ -1,9 +1,10 @@
 /**
  * What agy reported of two like turns' tokens, side by side, for a person to judge `backends/antigravity/live/usage.ts`
- * by: whether a turn's counts are its own or the session's so far (two like turns then report about the same output,
- * or the second about twice the first), and whether `inputTokens` already holds the cached reads (agy's `totalTokens`
- * then equals input + output + thought). The checks are only what holds either way: each turn carried its counts, the
- * context fill is agy's last `usage_update`, and the cache window is one of the two readings of the last turn.
+ * by: whether a turn's counts are its own or the session's so far (two like turns then report about the same output, or
+ * the second about twice the first), and whether `inputTokens` already holds the cached reads (agy's `totalTokens` then
+ * equals input + output; agy 1.5.24's is input + output + cached reads, its thoughts inside the output). The checks are
+ * only what holds either way: each turn carried its counts, the context fill is agy's last `usage_update`, and the
+ * cache window is one of the two readings of the last turn.
  */
 
 import { isRecord } from "../../../adapter-kit/bounded-json";
@@ -46,9 +47,13 @@ function tokensOf(exchange: Exchange): TurnTokens | undefined {
 function line(label: string, tokens: TurnTokens | undefined): string {
 	if (tokens === undefined) return `${label}: no usage`;
 	const { input, output, thought, cachedRead, total } = tokens;
-	const sum = (input ?? 0) + (output ?? 0) + (thought ?? 0);
+	const sum = (input ?? 0) + (output ?? 0) + (cachedRead ?? 0);
 	const holds =
-		total === undefined ? "no total" : total === sum ? "total = in+out+thought" : `total ≠ in+out+thought (${sum})`;
+		total === undefined
+			? "no total"
+			: total === sum
+				? "total = in+out+cachedRead"
+				: `total ≠ in+out+cachedRead (${sum})`;
 	return `${label}: in ${input} out ${output} thought ${thought} cachedRead ${cachedRead} total ${total}; ${holds}`;
 }
 

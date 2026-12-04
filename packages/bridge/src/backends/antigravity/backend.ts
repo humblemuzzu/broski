@@ -129,6 +129,7 @@ function partsOf(options: AntigravityBackendOptions, host: BackendHost): Parts {
 		log: options.log,
 		stamp,
 		...(options.mcpServer !== undefined && { mcpServer: options.mcpServer }),
+		...(cleaner !== undefined && { cleanup: cleaner }),
 	});
 	const mutations: MutationsDeps = {
 		jobs,

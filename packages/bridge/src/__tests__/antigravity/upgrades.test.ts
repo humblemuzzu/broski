@@ -1,30 +1,16 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type AntigravityBackendOptions, antigravityBackendOf } from "../../backends/antigravity/backend";
 import { catalogProbes } from "../../backends/antigravity/catalog/probe";
 import { ShortJobs } from "../../backends/antigravity/jobs";
 import type { AgyMcpLease } from "../../backends/antigravity/live/session-params";
+import { getDefaultConfig } from "../../config/defaults";
 import type { CatalogEvent, SessionRef } from "../../contract";
-import { fileLock } from "../../platform/file-lock";
-import { fitImageBase64 } from "../../platform/image-fit";
-import { antigravityMcp } from "../../server/antigravity-mcp";
 import type { BroskiMcpIssuer } from "../../server/bridge-mcp";
-import { journalsIn } from "../../server/json-lines-journal";
+import { antigravityOptions, antigravityUsageCli } from "../../server/contract-backends";
 import { AnsweringAgy } from "./answering-agy";
+import { INIT_1_5_24, makeBackend, SINK, tempRoot } from "./backend-rig";
 import { lockHolder } from "./lock-holder";
-
-const INIT_1_5_24 = {
-	result: {
-		protocolVersion: 1,
-		agentCapabilities: {
-			loadSession: true,
-			sessionCapabilities: { list: {}, close: {}, fork: {}, resume: {} },
-			_meta: { antigravity: { tier: true, systemPrompt: { append: true } } },
-		},
-	},
-};
 
 const INIT_NO_FORK = {
 	result: {
@@ -32,57 +18,6 @@ const INIT_NO_FORK = {
 		agentCapabilities: { loadSession: true, sessionCapabilities: { list: {}, close: {} } },
 	},
 };
-
-const SINK = { emit: () => undefined };
-const dirs: string[] = [];
-
-afterEach(() => {
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
-function tempRoot() {
-	const root = realpathSync(mkdtempSync(join(tmpdir(), "broski-agy-upgrades-")));
-	dirs.push(root);
-	const cwd = join(root, "project");
-	mkdirSync(cwd);
-	return {
-		root,
-		cwd,
-		journals: join(root, "antigravity"),
-		presenceDir: join(root, "presence"),
-		voidDir: join(root, "void"),
-	};
-}
-
-function makeBackend(
-	paths: ReturnType<typeof tempRoot>,
-	launch: AnsweringAgy["launch"],
-	extra: Partial<Omit<AntigravityBackendOptions, "install">> & {
-		readonly appendSystemPrompt?: string;
-		readonly onCatalog?: (event: CatalogEvent) => void;
-	} = {},
-) {
-	const { appendSystemPrompt, onCatalog, ...rest } = extra;
-	return antigravityBackendOf(
-		{
-			install: {
-				cli: { found: false, reason: "test" },
-				env: {},
-				voidDir: paths.voidDir,
-				presenceDir: paths.presenceDir,
-				...(appendSystemPrompt !== undefined && { appendSystemPrompt }),
-			},
-			bridgeVersion: "0.0.0-test",
-			fileLock,
-			fitImage: fitImageBase64,
-			journal: journalsIn(paths.journals, () => undefined),
-			launch,
-			log: () => undefined,
-			...rest,
-		},
-		{ catalog: { emit: (event) => onCatalog?.(event) } },
-	);
-}
 
 describe("Antigravity 1.5.24 upgrades", () => {
 	test("native session/fork sets parent, rejects ForkPoint, survives restart, and keeps parent when opened", async () => {
@@ -230,11 +165,17 @@ describe("Antigravity 1.5.24 upgrades", () => {
 		}
 	});
 
-	test("sends _meta.antigravity.systemPrompt.append and HTTP MCP servers on session/new and rebinds/releases leases", async () => {
+	test("sends _meta.antigravity.systemPrompt.append and the stdio broski server on session/new, and rebinds and releases its lease", async () => {
 		const paths = tempRoot();
 		const sessionId = "sess_mcp_001";
 		const rebound: string[] = [];
 		let released = 0;
+		const server = {
+			name: "broski",
+			command: "/opt/broski/broski-bridge",
+			args: ["__mcp-relay"],
+			env: [{ name: "BROSKI_MCP_TOKEN", value: "tok_123" }],
+		};
 		const agy = new AnsweringAgy(
 			{ initialize: [INIT_1_5_24], "session/new": [{ result: { sessionId } }], "session/close": [{ result: {} }] },
 			{},
@@ -242,7 +183,7 @@ describe("Antigravity 1.5.24 upgrades", () => {
 		const backend = makeBackend(paths, agy.launch, {
 			appendSystemPrompt: "Write for a phone.",
 			mcpServer: (): AgyMcpLease => ({
-				server: { name: "broski", url: "https://127.0.0.1:18274/mcp", token: "tok_123" },
+				server,
 				rebind: (id) => rebound.push(id),
 				release: () => {
 					released += 1;
@@ -254,14 +195,7 @@ describe("Antigravity 1.5.24 upgrades", () => {
 			if (opened.status !== "accepted") throw new Error("expected open");
 			expect(agy.written[0]?.params).toEqual({
 				cwd: paths.cwd,
-				mcpServers: [
-					{
-						type: "http",
-						name: "broski",
-						url: "https://127.0.0.1:18274/mcp",
-						headers: [{ name: "Authorization", value: "Bearer tok_123" }],
-					},
-				],
+				mcpServers: [server],
 				_meta: { antigravity: { systemPrompt: { append: "Write for a phone." } } },
 			});
 			expect(rebound).toEqual([sessionId]);
@@ -326,27 +260,52 @@ describe("Antigravity 1.5.24 upgrades", () => {
 		}
 	});
 
-	test("antigravityMcp sets SSL_CERT_FILE when absent and skips MCP if user set a different SSL_CERT_FILE", () => {
-		const logs: string[] = [];
+	test("the production wiring runs agy with the bridge's environment alone and offers broski_notify as a stdio server", () => {
+		const env = { PATH: "/usr/bin:/bin", HOME: "/Users/me" };
 		const issuer: BroskiMcpIssuer = {
-			endpoint: () => ({ url: "https://127.0.0.1:18274/mcp", caCertPath: "/broski/ca.pem" }),
+			endpoint: () => ({ url: "https://127.0.0.1:18274/mcp", caCertPath: "/Users/me/.broski/tls/server.cert.pem" }),
 			issue: () => ({
 				url: "https://127.0.0.1:18274/mcp",
-				caCertPath: "/broski/ca.pem",
-				token: "tok",
+				caCertPath: "/Users/me/.broski/tls/server.cert.pem",
+				token: "a".repeat(64),
 				tools: ["notify"],
 				rebind: () => undefined,
 				revoke: () => undefined,
 			}),
 		};
-		const wired = antigravityMcp(issuer, { PATH: "/usr/bin" }, (msg) => logs.push(msg));
-		expect(wired?.env.SSL_CERT_FILE).toBe("/broski/ca.pem");
-		expect(wired?.servers("s1")?.server).toEqual({
+		const options = antigravityOptions(
+			getDefaultConfig(),
+			env,
+			() => undefined,
+			() => undefined,
+			issuer,
+		);
+		expect(options.install.env).toEqual(env);
+		expect(options.mcpServer?.("s1")?.server).toEqual({
 			name: "broski",
-			url: "https://127.0.0.1:18274/mcp",
-			token: "tok",
+			command: process.execPath,
+			args: [Bun.main, "__mcp-relay"],
+			env: [
+				{ name: "BROSKI_MCP_URL", value: "https://127.0.0.1:18274/mcp" },
+				{ name: "BROSKI_MCP_TOKEN", value: "a".repeat(64) },
+				{ name: "BROSKI_MCP_CA", value: "/Users/me/.broski/tls/server.cert.pem" },
+			],
 		});
-		expect(antigravityMcp(issuer, { SSL_CERT_FILE: "/custom/ca.pem" }, (msg) => logs.push(msg))).toBeUndefined();
-		expect(logs[0]).toContain("SSL_CERT_FILE");
+	});
+
+	test("samples agy usage only for a person who chose Antigravity or used it through the bridge", () => {
+		const config = getDefaultConfig();
+		const chosen = {
+			...config,
+			agents: { ...config.agents, antigravity: true },
+			antigravity: { cliPath: process.execPath },
+		};
+		const unchosen = { ...chosen, agents: { ...chosen.agents, antigravity: false } };
+		let used = false;
+		expect(antigravityUsageCli(chosen, () => used)()).toBe(process.execPath);
+		const sampled = antigravityUsageCli(unchosen, () => used);
+		expect(sampled()).toBeUndefined();
+		used = true;
+		expect(sampled()).toBe(process.execPath);
 	});
 });

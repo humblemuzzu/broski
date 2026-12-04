@@ -46,6 +46,7 @@ export interface ProbeFacts extends CommandFacts {
 export const COMMANDS_MS = 5_000;
 
 class Sightings {
+	/** The model a context size agy reports now is that of: the one being selected, while agy has not answered yet. */
 	selected: string | undefined;
 	readonly contextSizes = new Map<string, number>();
 	private commands: readonly AvailableCommand[] | undefined;
@@ -84,20 +85,28 @@ export interface CatalogProbes {
 
 export type ProbeCleanup = (sessionId: string) => unknown;
 
-export function catalogProbes(jobs: ShortJobs, cleanup?: ProbeCleanup): CatalogProbes {
+export function catalogProbes(jobs: Pick<ShortJobs, "run">, cleanup?: ProbeCleanup): CatalogProbes {
 	return {
 		catalog: (cwd) => probeCatalog(jobs, cwd, cleanup),
 		commands: (cwd) => probeCommands(jobs, cwd, cleanup),
 	};
 }
 
-function probeCatalog(jobs: ShortJobs, cwd: string, cleanup?: ProbeCleanup): Promise<RpcResult<ProbeFacts>> {
+function probeCatalog(
+	jobs: Pick<ShortJobs, "run">,
+	cwd: string,
+	cleanup?: ProbeCleanup,
+): Promise<RpcResult<ProbeFacts>> {
 	return jobs.run((context) =>
 		inProbeSession(context, cwd, (created) => catalogFacts(context.acp.rpc, created), cleanup),
 	);
 }
 
-function probeCommands(jobs: ShortJobs, cwd: string, cleanup?: ProbeCleanup): Promise<RpcResult<CommandFacts>> {
+function probeCommands(
+	jobs: Pick<ShortJobs, "run">,
+	cwd: string,
+	cleanup?: ProbeCleanup,
+): Promise<RpcResult<CommandFacts>> {
 	return jobs.run((context) =>
 		inProbeSession(
 			context,
@@ -188,14 +197,18 @@ async function modelFacts(
 	if (model === undefined) return { ok: true, result: facts };
 	const started = sightings.selected;
 	let moved = false;
-	const select = (value: string) =>
-		rpc.request("session/set_config_option", { sessionId, configId: model.id, value }, SetConfigOptionResult);
+	const select = async (value: string) => {
+		sightings.selected = value;
+		const params = { sessionId, configId: model.id, value };
+		const selected = await rpc.request("session/set_config_option", params, SetConfigOptionResult);
+		sightings.selected = undefined;
+		return selected;
+	};
 	for (const { value } of selectValues(model)) {
 		if (value === started) {
 			facts.set(value, { thought: configOption(options, "thought_level") });
 			continue;
 		}
-		sightings.selected = value;
 		moved = true;
 		const selected = await select(value);
 		if (!selected.ok && selected.failure.code === undefined) return selected;

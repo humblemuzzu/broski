@@ -90,7 +90,8 @@ describe("agy's recorded turns, on the bridge's host", () => {
 				thinking,
 			});
 			const fill = fillOf(front);
-			const { inputTokens = 0, cachedReadTokens = 0 } = promptUsage(front);
+			const { inputTokens = 0, outputTokens = 0, cachedReadTokens = 0, totalTokens } = promptUsage(front);
+			expect(totalTokens).toBe(inputTokens + outputTokens + cachedReadTokens);
 			const snapshot = rig.host.snapshot();
 			expect(snapshot).toMatchObject({
 				modelId,
@@ -103,7 +104,7 @@ describe("agy's recorded turns, on the bridge's host", () => {
 				},
 				lastOutcome: { kind: "completed" },
 			});
-			expect([inputTokens, inputTokens + cachedReadTokens]).toContain(snapshot.usage?.cache?.promptTokens ?? -1);
+			expect(snapshot.usage?.cache?.promptTokens).toBe(inputTokens + cachedReadTokens);
 			expect(rig.host.summary().title).toEqual({ text: titleOf(front), source: "generated" });
 			expect(rig.commands.at(-1)).toContain("compact");
 			expect(rig.host.commandList()?.map((command) => command.name)).toEqual(rig.commands.at(-1));
@@ -114,6 +115,13 @@ describe("agy's recorded turns, on the bridge's host", () => {
 	test("a command agy ran shows its row, its output and the exit code agy sent; a denied one fails in agy's words", async () => {
 		const ran = await hostedReplay("permission-allow", allow);
 		await ran.asRecorded();
+		const { inputTokens = 0, outputTokens = 0, cachedReadTokens = 0, totalTokens } = promptUsage(ran.front);
+		expect(cachedReadTokens).toBeGreaterThan(0);
+		expect(totalTokens).toBe(inputTokens + outputTokens + cachedReadTokens);
+		expect(ran.host.snapshot().usage?.cache).toMatchObject({
+			cachedTokens: cachedReadTokens,
+			promptTokens: inputTokens + cachedReadTokens,
+		});
 		const command = toolInput(ran.front, "run_command");
 		expect(tools(ran.events())).toEqual([
 			{

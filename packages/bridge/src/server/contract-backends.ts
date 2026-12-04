@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import packageMeta from "../../package.json";
-import { antigravityBackendFactory } from "../backends/antigravity/factory";
+import { type AntigravityBackendOptions, antigravityBackendFactory } from "../backends/antigravity/factory";
 import { presenceDirOf, voidDirOf } from "../backends/antigravity/install";
 import { piBackendFactory } from "../backends/pi/factory";
 import { defaultHoldersRoot } from "../backends/pi/holder/holders";
@@ -49,37 +49,57 @@ const piBackend: ReturnType<typeof piBackendFactory> = async (host) => {
 };
 
 /**
- * The user's `agy`, with the bridge's environment, started in an empty folder the bridge owns (`antigravity/install.ts`),
- * the sessions the bridge made kept beside it.
+ * The user's `agy`, with the bridge's environment and nothing added to it, started in an empty folder the bridge owns
+ * (`antigravity/install.ts`), the sessions the bridge made kept beside it.
  */
+export function antigravityOptions(
+	config: BroskiConfig,
+	env: Readonly<Record<string, string>>,
+	log: (message: string) => void,
+	planSeen: (plan: string) => void,
+	mcpIssuer?: BroskiMcpIssuer,
+): AntigravityBackendOptions {
+	const agyLog = (message: string) => log(`[antigravity] ${message}`);
+	const appendSystemPrompt = phoneWriting(config.phoneWriting);
+	return {
+		install: {
+			cli: resolveAgyCli(config.antigravity.cliPath),
+			env,
+			voidDir: voidDirOf(),
+			presenceDir: presenceDirOf(env),
+			...(appendSystemPrompt !== undefined && { appendSystemPrompt }),
+		},
+		bridgeVersion: packageMeta.version,
+		fileLock,
+		fitImage: fitImageBase64,
+		journal: journalsIn(join(homedir(), ".broski", "antigravity"), agyLog),
+		...(config.antigravity.maxSessions !== undefined && { maxSessions: config.antigravity.maxSessions }),
+		...(mcpIssuer !== undefined && { mcpServer: antigravityMcp(mcpIssuer) }),
+		log: agyLog,
+		planSeen,
+	};
+}
+
 function antigravityBackend(
 	log: (message: string) => void,
 	planSeen: (plan: string) => void,
 	mcpIssuer?: BroskiMcpIssuer,
 ): BackendFactory {
-	return async (host) => {
-		const config = await readConfig();
-		const baseEnv = bridgeEnv();
-		const agyLog = (message: string) => log(`[antigravity] ${message}`);
-		const mcp = mcpIssuer && antigravityMcp(mcpIssuer, baseEnv, agyLog);
-		const appendSystemPrompt = phoneWriting(config.phoneWriting);
-		return antigravityBackendFactory({
-			install: {
-				cli: resolveAgyCli(config.antigravity.cliPath),
-				env: mcp?.env ?? baseEnv,
-				voidDir: voidDirOf(),
-				presenceDir: presenceDirOf(baseEnv),
-				...(appendSystemPrompt !== undefined && { appendSystemPrompt }),
-			},
-			bridgeVersion: packageMeta.version,
-			fileLock,
-			fitImage: fitImageBase64,
-			journal: journalsIn(join(homedir(), ".broski", "antigravity"), agyLog),
-			...(config.antigravity.maxSessions !== undefined && { maxSessions: config.antigravity.maxSessions }),
-			...(mcp !== undefined && { mcpServer: mcp.servers }),
-			log: agyLog,
-			planSeen,
-		})(host);
+	return async (host) =>
+		antigravityBackendFactory(antigravityOptions(await readConfig(), bridgeEnv(), log, planSeen, mcpIssuer))(host);
+}
+
+/**
+ * The `agy` whose `agy usage --json` the Usage tab samples, every 15 minutes in the background, each run starting the
+ * user's MCP servers: none unless the person uses Antigravity, having chosen it (`agents.antigravity`) or opened it
+ * through the bridge (`used`, agy having named their plan). A config written before Antigravity was offered has no
+ * choice of it, and the backend is registered whatever the key says.
+ */
+export function antigravityUsageCli(config: BroskiConfig, used: () => boolean): () => string | undefined {
+	return () => {
+		if (!config.agents.antigravity && !used()) return undefined;
+		const resolved = resolveAgyCli(config.antigravity.cliPath);
+		return resolved.found ? resolved.path : undefined;
 	};
 }
 
@@ -117,17 +137,13 @@ export function contractOptions(deps: ContractBackendsDeps): ContractOptions {
 		backends: [...builtIn, ...plugins],
 		usage: (log) => {
 			const env = bridgeEnv();
-			const cliPath = () => {
-				const resolved = resolveAgyCli(deps.config.antigravity.cliPath);
-				return resolved.found ? resolved.path : undefined;
-			};
 			return machineUsage(
 				machineSystem(agentDirOf(env), env),
 				join(homedir(), ".broski"),
 				log,
 				() => antigravityPlan,
 				[],
-				cliPath,
+				antigravityUsageCli(deps.config, () => antigravityPlan !== undefined),
 			);
 		},
 		stats: (log) => machineStats(agentDirOf(process.env), join(homedir(), ".broski"), log),

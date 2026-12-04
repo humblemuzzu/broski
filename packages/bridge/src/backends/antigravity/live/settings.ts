@@ -96,6 +96,12 @@ export function modeChoice(options: readonly ConfigOption[], axis: string, value
 	return choice ?? rejected("invalid_input", `Antigravity has no mode ${axis}=${value}`);
 }
 
+/** `options` with the category's option now at `value`, as agy reports a change it made itself. */
+export function withCurrentValue(options: readonly ConfigOption[], category: string, value: string): ConfigOption[] {
+	const changed = configOption(options, category);
+	return options.map((option) => (option === changed ? { ...option, currentValue: value } : option));
+}
+
 /** The values a category offers, as one key: a change means the lists the phone has are stale. */
 export function offeredKey(options: readonly ConfigOption[], category: string): string {
 	const option = configOption(options, category);

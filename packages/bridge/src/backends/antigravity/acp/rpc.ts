@@ -1,8 +1,10 @@
 /**
  * JSON-RPC 2.0 over JSONL records, both ways. Ids may be strings or numbers in either direction. A request of ours
  * ends with the agent's answer, its error (a value, never a throw), its deadline, or the connection's end; only one
- * sent without a deadline waits as long as the agent takes. An answer the client cannot read ends its request too, with
- * what was wrong. What the agent sends about a session goes to the route attached for that session, in the order it
+ * sent without a deadline waits as long as the agent takes. At its deadline a request is taken back with
+ * `$/cancel_request`, which ACP leaves the agent free to honour, and an answer that still comes goes to the request's
+ * `late` when it has one. An answer the client cannot read ends its request too, with what was wrong. A blank line is
+ * no message. What the agent sends about a session goes to the route attached for that session, in the order it
  * was written; what arrives before the route is attached waits for it, a bounded number of records deep. An agent
  * request the agent takes back (`$/cancel_request`) is answered `Request cancelled`, as ACP requires of its receiver,
  * and its call's `withdrawn` signal aborts. Every record that breaks the protocol is reported to `onFault`.
@@ -10,7 +12,13 @@
 
 import type { z } from "zod";
 import type { JsonlItem } from "../../../adapter-kit/jsonl";
-import { CancelRequest, ElicitationRequest, PermissionRequest, type SessionUpdate } from "./frames";
+import {
+	CancelRequest,
+	type ElicitationRequest,
+	PermissionRequest,
+	ScopedElicitation,
+	type SessionUpdate,
+} from "./frames";
 import { type Inbound, parseInbound, type Reply, type SessionRecord, sessionRecordOf } from "./inbound";
 
 export type RpcFailure = {
@@ -55,6 +63,8 @@ const REQUEST_CANCELLED = -32800;
 
 interface Pending {
 	readonly method: string;
+	/** The session the request is about, which an ask the agent scopes to the request belongs to. */
+	readonly sessionId?: string;
 	readonly settle: (result: RpcResult<unknown>) => void;
 }
 
@@ -84,6 +94,7 @@ export class JsonRpc {
 		params: unknown,
 		schema: z.ZodType<T>,
 		deadlineMs = REQUEST_DEADLINE_MS,
+		late?: (result: T) => void,
 	): Promise<RpcResult<T>> {
 		if (this.closed !== undefined) return Promise.resolve({ ok: false, failure: { message: this.closed } });
 		const id = ++this.nextId;
@@ -91,20 +102,36 @@ export class JsonRpc {
 			const timer = Number.isFinite(deadlineMs)
 				? setTimeout(() => {
 						this.pending.delete(String(id));
+						this.notify("$/cancel_request", { requestId: id });
+						if (late !== undefined) this.awaitLate(id, method, schema, late);
 						resolve({
 							ok: false,
 							failure: { message: `${this.who} did not answer ${method} within ${deadlineMs / 1000} s` },
 						});
 					}, deadlineMs)
 				: undefined;
+			const sessionId = sessionOf(params);
 			this.pending.set(String(id), {
 				method,
+				...(sessionId !== undefined && { sessionId }),
 				settle: (result) => {
 					clearTimeout(timer);
 					resolve(result.ok ? this.read(method, result.result, schema) : result);
 				},
 			});
 			this.send({ id, method, params });
+		});
+	}
+
+	/** A result that comes after the request's deadline, read as its answer would have been; any other end is dropped. */
+	private awaitLate<T>(id: number, method: string, schema: z.ZodType<T>, late: (result: T) => void): void {
+		this.pending.set(String(id), {
+			method,
+			settle: (result) => {
+				if (!result.ok) return;
+				const read = this.read(method, result.result, schema);
+				if (read.ok) late(read.result);
+			},
 		});
 	}
 
@@ -128,6 +155,7 @@ export class JsonRpc {
 			this.onFault(`${this.who} sent a record of ${item.bytes} bytes, past what the bridge reads`);
 			return;
 		}
+		if (item.text.trim() === "") return;
 		const inbound = parseInbound(item.text);
 		if (inbound.kind === "invalid") this.onFault(`${this.who} sent ${inbound.reason}`);
 		else this.dispatch(inbound);
@@ -186,9 +214,9 @@ export class JsonRpc {
 	private agentRequest(id: string | number, method: string, params: unknown): void {
 		const withdrawn = new AbortController();
 		const answer = this.answerTo(id, withdrawn);
-		const call = callOf(method, params, { answer, withdrawn: withdrawn.signal });
+		const call = callOf(method, params, { answer, withdrawn: withdrawn.signal }, (id) => this.pending.get(String(id)));
 		if (call === "unknown") answer.error(METHOD_NOT_FOUND, `the client does not offer ${method}`);
-		else if (call === undefined) answer.error(INVALID_PARAMS, `the client cannot read ${method}'s params`);
+		else if (typeof call === "string") answer.error(INVALID_PARAMS, call);
 		else {
 			const dropped = () => answer.error(INTERNAL_ERROR, `no session of this client took ${method}`);
 			this.toSession(call.params.sessionId, (route) => route.call(call), dropped);
@@ -265,14 +293,37 @@ function issueText(issue: z.core.$ZodIssue): string {
 	return at === "" ? issue.message : `${at}: ${issue.message}`;
 }
 
-function callOf(method: string, params: unknown, parts: CallParts): AgentCall | "unknown" | undefined {
+/**
+ * An agent request the client takes, `unknown`, or why its params are refused: they do not read, an elicitation's mode
+ * is one the client does not offer (`initialize` offers forms alone), or it is scoped to a request of the client's that
+ * is about no session.
+ */
+function callOf(
+	method: string,
+	params: unknown,
+	parts: CallParts,
+	request: (id: string | number) => Pending | undefined,
+): AgentCall | "unknown" | string {
+	const unread = `the client cannot read ${method}'s params`;
 	if (method === "session/request_permission") {
 		const parsed = PermissionRequest.safeParse(params);
-		return parsed.success ? { method, params: parsed.data, ...parts } : undefined;
+		return parsed.success ? { method, params: parsed.data, ...parts } : unread;
 	}
 	if (method === "elicitation/create") {
-		const parsed = ElicitationRequest.safeParse(params);
-		return parsed.success ? { method, params: parsed.data, ...parts } : undefined;
+		const parsed = ScopedElicitation.safeParse(params);
+		if (!parsed.success) return unread;
+		if (parsed.data.mode !== "form") return `the client offers no ${parsed.data.mode} elicitation`;
+		if ("sessionId" in parsed.data) return { method, params: parsed.data, ...parts };
+		const { requestId, ...fields } = parsed.data;
+		const sessionId = request(requestId)?.sessionId;
+		if (sessionId === undefined)
+			return `${method} names request ${requestId}, which is about no session of the client's`;
+		return { method, params: { sessionId, ...fields }, ...parts };
 	}
 	return "unknown";
+}
+
+function sessionOf(params: unknown): string | undefined {
+	if (typeof params !== "object" || params === null || !("sessionId" in params)) return undefined;
+	return typeof params.sessionId === "string" ? params.sessionId : undefined;
 }

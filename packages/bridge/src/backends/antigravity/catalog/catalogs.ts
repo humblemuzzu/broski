@@ -6,8 +6,8 @@
  * probe's session was offered in the folder it ran in, else a commands probe's in the folder asked, kept as long, or
  * until a hosted session there is announced others (`announced`). Callers asking while a probe runs share it; a failed
  * probe is not kept, nor is a wait in which agy announced no commands, which reads nothing and is answered as a failure.
- * Each probe also says whether agy is signed in, which `status()` reports and never finds out itself, and the name of
- * the plan agy says the account is on, which the bridge's Usage tab shows.
+ * Each probe, and each session the live front opens or loads, also says whether agy is signed in, which `status()`
+ * reports and never finds out itself, and the name of the plan agy says the account is on, which the Usage tab shows.
  */
 
 import { isRecord } from "../../../adapter-kit/bounded-json";
@@ -96,6 +96,15 @@ export class AgyCatalogs {
 
 	lastSignIn(): SignIn {
 		return this.signIn;
+	}
+
+	/**
+	 * The live front's answer to a `session/new` or `session/load`: its plan, or its `auth_required`. Any other failure
+	 * is the session's, and says nothing of the sign-in.
+	 */
+	frontAnswered(opened: RpcResult<{ readonly _meta?: Readonly<Record<string, unknown>> }>): void {
+		const signIn = signInOf(opened.ok ? { ok: true, result: { meta: opened.result._meta } } : opened);
+		if (signIn.kind === "signed_in" || signIn.kind === "signed_out") this.note(signIn);
 	}
 
 	private note(signIn: SignIn): void {

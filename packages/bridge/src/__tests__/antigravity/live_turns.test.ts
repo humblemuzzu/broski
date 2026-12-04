@@ -41,7 +41,7 @@ describe("a live session's turns", () => {
 		expect(turns.prompt(start("next"))).toEqual({ status: "accepted", disposition: "started" });
 	});
 
-	test("a stop cancels the turn, answers its asks cancelled, and keeps what agy streams until the turn ends", async () => {
+	test("a stop cancels the turn, answers its asks cancelled, keeps what agy streams until the turn ends, and a stop again cancels again", async () => {
 		const { turns, live, sent, counts, agy, ends, records, violations } = session();
 		turns.prompt(start("Analyze it"));
 		agy(CHUNK);
@@ -59,6 +59,9 @@ describe("a live session's turns", () => {
 		expect(live.snapshot().blocks.map((block) => block.text)).toEqual([
 			"I'll analyze your code for potential issues. Let me examine it...",
 		]);
+		expect(turns.abort()).toEqual({ status: "accepted" });
+		expect(counts.cancels).toBe(2);
+		expect(sent).toHaveLength(1);
 		await ends("cancelled");
 		expect(live.snapshot().lastOutcome).toEqual({ kind: "aborted" });
 		expect(live.snapshot().blocks).toEqual([]);

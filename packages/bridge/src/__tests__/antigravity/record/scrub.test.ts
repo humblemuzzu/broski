@@ -1,9 +1,9 @@
 /**
  * The recorder's scrubber on frames built here, shaped as agy's but holding the run's home folder and this Mac's user
  * and host names: a listing row that is not the recording's keeps only its shape whichever of its optional fields it
- * carries, everything agy sends under `_meta.antigravity` is redacted whatever its type while outbound bridge `_meta`
- * stays intact, the home folder and the name of each temp folder are replaced wherever and however they are spelled,
- * and a time written with a UTC offset is the same instant in UTC.
+ * carries, everything agy sends under `_meta.antigravity` but its `systemPrompt` offer is redacted whatever its type
+ * while outbound bridge `_meta` stays intact, the home folder and the name of each temp folder are replaced wherever
+ * and however they are spelled, and a time written with a UTC offset is the same instant in UTC.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -85,11 +85,15 @@ describe("the recorder's scrubber", () => {
 		expect(leaks(JSON.stringify(frame))).toEqual([]);
 	});
 
-	test("everything agy says under _meta.antigravity is redacted whatever its type, and a null stays null", () => {
-		const [object, text, none] = scrub(
+	test("what agy says under _meta.antigravity is redacted whatever its type, but its systemPrompt offer; a null stays null", () => {
+		const [object, text, none, offer] = scrub(
 			{ id: 2, result: { sessionId: OURS, _meta: { antigravity: { tier: { name: "Pro plan", id: 7 }, quota: 3 } } } },
 			{ id: 3, result: { _meta: { antigravity: { tier: "plan-x", plans: ["Pro plan"] } } } },
 			{ id: 4, result: { _meta: { antigravity: { tier: null } } } },
+			{
+				id: 1,
+				result: { agentCapabilities: { _meta: { antigravity: { tier: true, systemPrompt: { append: true } } } } },
+			},
 		);
 		expect(object?.result).toEqual({
 			sessionId: expect.any(String),
@@ -97,7 +101,10 @@ describe("the recorder's scrubber", () => {
 		});
 		expect(text?.result).toEqual({ _meta: { antigravity: { tier: "<REDACTED>", plans: "<REDACTED>" } } });
 		expect(none?.result).toEqual({ _meta: { antigravity: { tier: null } } });
-		expect(leaks(JSON.stringify([object, text, none]))).toEqual([]);
+		expect(offer?.result).toEqual({
+			agentCapabilities: { _meta: { antigravity: { tier: "<REDACTED>", systemPrompt: { append: true } } } },
+		});
+		expect(leaks(JSON.stringify([object, text, none, offer]))).toEqual([]);
 	});
 
 	test("outbound client _meta.antigravity stays intact for replay while paths inside it are still scrubbed", () => {

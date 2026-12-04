@@ -11,6 +11,11 @@ export function conversationCleaner(cli: AgyCli, env: Readonly<Record<string, st
 	return (sessionId) => cleanConversation(cli, env, sessionId);
 }
 
+/** A conversation agy says it does not have is as gone as one it deleted: agy 1.5.24 then exits 1 with this alone. */
+function notFound(sessionId: string, stderr: string): boolean {
+	return stderr.trim() === `Error: conversation "${sessionId}" not found`;
+}
+
 export function cleanConversation(
 	cli: AgyCli,
 	env: Readonly<Record<string, string>>,
@@ -23,7 +28,7 @@ export function cleanConversation(
 			["conversations", "clean", "--yes", sessionId],
 			{ env, timeout: CLEAN_TIMEOUT_MS, maxBuffer: 64 * 1024 },
 			(error, _stdout, stderr) => {
-				if (error === null) {
+				if (error === null || (error.code === 1 && notFound(sessionId, stderr))) {
 					resolve({ ok: true });
 					return;
 				}

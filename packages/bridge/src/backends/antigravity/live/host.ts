@@ -10,21 +10,19 @@
 import type { z } from "zod";
 import { LiveState } from "../../../adapter-kit/live-state";
 import type { LockFile } from "../../../adapter-kit/ports";
-import { ACCEPTED, rejected } from "../../../adapter-kit/rejections";
-import {
-	type ActionResult,
-	type AgentEvent,
-	type CatalogSink,
-	type CommandSummary,
-	type InteractionAnswer,
-	MAX_NAME_CHARS,
-	type NativeIds,
-	type PromptInput,
-	type PromptResult,
-	type SessionSink,
-	type SessionSnapshot,
-	type SessionSummary,
-	type TranscriptItem,
+import type {
+	ActionResult,
+	AgentEvent,
+	CatalogSink,
+	CommandSummary,
+	InteractionAnswer,
+	NativeIds,
+	PromptInput,
+	PromptResult,
+	SessionSink,
+	SessionSnapshot,
+	SessionSummary,
+	TranscriptItem,
 } from "../../../contract";
 import {
 	AnyResult,
@@ -33,34 +31,23 @@ import {
 	isOffered,
 	PromptResult as PromptAnswer,
 	type SessionUpdate,
-	SetConfigOptionResult,
 	type TurnUsage,
 } from "../acp/frames";
-import { NO_DEADLINE, type RpcResult, type SessionRoute } from "../acp/rpc";
+import { type AgentCall, NO_DEADLINE, type RpcResult, type SessionRoute } from "../acp/rpc";
 import type { AgyProcess } from "../agy-process";
 import { commandSummaries } from "../catalog/commands";
-import { MODE_AXIS_ID } from "../catalog/modes";
 import type { ListedSession } from "../store/list";
 import type { ChosenSettings } from "../store/made";
 import { AgyAsks } from "./asks";
 import type { Evictable } from "./cap";
 import { HostHistory } from "./history";
 import { HostRow, type RowFacts } from "./host-row";
+import { HostSettings } from "./host-settings";
 import { isWorkerLoss } from "./outcomes";
 import type { PhonePrompts } from "./phone-prompts";
 import type { AgyMcpLease } from "./session-params";
-import {
-	type Choice,
-	chosenAgain,
-	modeChoice,
-	modelChoice,
-	offeredKey,
-	settingEvents,
-	settingsOf,
-	snapshotOf,
-	thinkingChoice,
-} from "./settings";
-import { LoadSettle, type SettleBounds } from "./settle";
+import { settingsOf, snapshotOf } from "./settings";
+import { LoadSettle, type Settling } from "./settle";
 import { Turns } from "./turns";
 import { withContext, withTurnCache } from "./usage";
 
@@ -85,7 +72,7 @@ export interface HostDeps {
 	readonly prompted: (host: AgyHost, text: string) => ListedSession | undefined;
 	readonly viewChanged: (host: AgyHost) => void;
 	readonly ended: (host: AgyHost) => void;
-	readonly settle?: SettleBounds;
+	readonly settle?: Settling;
 	readonly mcpLease?: AgyMcpLease;
 }
 
@@ -102,7 +89,7 @@ export class AgyHost implements Evictable {
 	private readonly asks: AgyAsks;
 	private readonly turns: Turns;
 	private readonly load: LoadSettle;
-	private options: readonly ConfigOption[];
+	private readonly config: HostSettings;
 	private commands: readonly AvailableCommand[] | undefined;
 	private calls = 0;
 	private done = false;
@@ -114,7 +101,6 @@ export class AgyHost implements Evictable {
 	) {
 		this.sessionId = facts.listed.sessionId;
 		this.cwd = facts.cwd;
-		this.options = facts.options;
 		this.load = new LoadSettle(deps.settle);
 		this.lastUsedAt = deps.now();
 		this.live = new LiveState(snapshotOf(settingsOf(facts.options)), deps.now);
@@ -126,6 +112,14 @@ export class AgyHost implements Evictable {
 			now: deps.now,
 		});
 		this.turns = this.turnsOf();
+		this.config = new HostSettings(facts.options, {
+			sessionId: this.sessionId,
+			emit: (event) => this.emit(event),
+			snapshot: () => this.live.snapshot(),
+			request: (method, params, schema) => this.request(method, params, schema),
+			catalog: deps.catalog,
+			catalogChanged: deps.catalogChanged,
+		});
 		this.detachRoute = deps.agy.acp.rpc.attach(this.sessionId, this.route());
 	}
 
@@ -200,15 +194,30 @@ export class AgyHost implements Evictable {
 	}
 
 	setModel(modelId: string): Promise<ActionResult> {
-		return this.choose(modelChoice(this.options, modelId));
+		return this.config.setModel(modelId);
 	}
 
 	setThinking(value: string): Promise<ActionResult> {
-		return this.choose(thinkingChoice(this.options, value));
+		return this.config.setThinking(value);
 	}
 
 	setMode(axis: string, value: string): Promise<ActionResult> {
-		return this.choose(modeChoice(this.options, axis, value));
+		return this.config.setMode(axis, value);
+	}
+
+	/** `work` on the session's process, the host busy until it ends, so nothing closes it meanwhile. */
+	async busyWith<T>(work: (agy: AgyProcess) => Promise<T>): Promise<T> {
+		this.calls += 1;
+		try {
+			return await work(this.deps.agy);
+		} finally {
+			this.calls -= 1;
+		}
+	}
+
+	/** The asks agy raised as it loaded the session: open in it as any other. */
+	asked(calls: readonly AgentCall[]): void {
+		for (const call of calls) this.turns.call(call);
 	}
 
 	/** What a load replays of the session beyond its history: its context fill, commands and title. */
@@ -309,35 +318,19 @@ export class AgyHost implements Evictable {
 				this.row.titled(update.title);
 				return;
 			case "available_commands_update":
-				this.commands = update.availableCommands;
-				this.deps.commandsAnnounced(this.cwd, commandSummaries(update.availableCommands));
-				this.deps.catalog.emit({ type: "catalog_invalidated", scope: "commands" });
+				this.commandsAnnounced(update.availableCommands);
 				return;
 			case "config_option_update":
-				this.optionsChanged(update.configOptions);
+				this.config.reported(update.configOptions);
 				return;
 			case "current_mode_update":
-				this.modeChanged(update.currentModeId);
+				this.config.modeReported(update.currentModeId);
 				return;
 			case "user_message_chunk":
 				return;
 			default:
 				this.turns.update(update);
 		}
-	}
-
-	/** One `session/set_config_option`; its answer holds every option as it now is. */
-	private async choose(choice: Choice | ActionResult): Promise<ActionResult> {
-		if ("status" in choice) return choice;
-		if (this.options.some((option) => option.id === choice.configId && option.currentValue === choice.value)) {
-			this.emit(chosenAgain(this.live.snapshot(), this.options, choice));
-			return ACCEPTED;
-		}
-		const { sessionId } = this;
-		const set = await this.request("session/set_config_option", { sessionId, ...choice }, SetConfigOptionResult);
-		if (!set.ok) return rejected("backend_error", `Antigravity did not take the setting: ${set.failure.message}`);
-		this.optionsChanged(set.result.configOptions);
-		return ACCEPTED;
 	}
 
 	/** Every request of the session's, so a worker that went is seen whichever request meets it first. */
@@ -350,24 +343,12 @@ export class AgyHost implements Evictable {
 		return result;
 	}
 
-	private optionsChanged(options: readonly ConfigOption[]): void {
-		const before = this.options;
-		this.options = options;
-		for (const event of settingEvents(this.live.snapshot(), settingsOf(options))) this.emit(event);
-		const sameModel = settingsOf(before).modelId === settingsOf(options).modelId;
-		const models =
-			offeredKey(before, "model") !== offeredKey(options, "model") ||
-			(sameModel && offeredKey(before, "thought_level") !== offeredKey(options, "thought_level"));
-		const modes = offeredKey(before, MODE_AXIS_ID) !== offeredKey(options, MODE_AXIS_ID);
-		if (models || modes) this.deps.catalogChanged();
-		if (models) this.deps.catalog.emit({ type: "catalog_invalidated", scope: "models" });
-		if (modes) this.deps.catalog.emit({ type: "catalog_invalidated", scope: "modes" });
-	}
-
-	private modeChanged(value: string): void {
-		const current = this.live.snapshot().modes.find((setting) => setting.axis === MODE_AXIS_ID)?.value;
-		if (value === current || value === "" || value.length > MAX_NAME_CHARS) return;
-		this.emit({ type: "mode_changed", axis: MODE_AXIS_ID, value });
+	/** agy announces the commands again after every turn: only a list that changed is news to the phones. */
+	private commandsAnnounced(commands: readonly AvailableCommand[]): void {
+		const changed = this.commands === undefined || JSON.stringify(this.commands) !== JSON.stringify(commands);
+		this.commands = commands;
+		this.deps.commandsAnnounced(this.cwd, commandSummaries(commands));
+		if (changed) this.deps.catalog.emit({ type: "catalog_invalidated", scope: "commands" });
 	}
 
 	private contextReported(used: number, size: number): void {

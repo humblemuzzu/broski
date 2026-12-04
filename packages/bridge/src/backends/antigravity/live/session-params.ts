@@ -9,10 +9,12 @@ import type { AgySessions } from "../store/sessions";
 import { type AgyFront, isStaleBinaryError } from "./front";
 import type { AgyHost, HostFacts } from "./host";
 
+/** ACP's stdio MCP server (`McpServerStdio`): every field required, `env` as name and value pairs. */
 export interface AgyMcpServer {
 	readonly name: string;
-	readonly url: string;
-	readonly token: string;
+	readonly command: string;
+	readonly args: readonly string[];
+	readonly env: ReadonlyArray<{ readonly name: string; readonly value: string }>;
 }
 
 export interface AgyMcpLease {
@@ -23,23 +25,8 @@ export interface AgyMcpLease {
 
 export type AgyMcpServers = (sessionId: string) => AgyMcpLease | undefined;
 
-export interface AcpHttpMcpServer {
-	readonly type: "http";
-	readonly name: string;
-	readonly url: string;
-	readonly headers: ReadonlyArray<{ readonly name: string; readonly value: string }>;
-}
-
-export function acpMcpServers(lease: AgyMcpLease | undefined): readonly AcpHttpMcpServer[] {
-	if (lease === undefined) return [];
-	return [
-		{
-			type: "http",
-			name: lease.server.name,
-			url: lease.server.url,
-			headers: [{ name: "Authorization", value: `Bearer ${lease.server.token}` }],
-		},
-	];
+export function acpMcpServers(lease: AgyMcpLease | undefined): readonly AgyMcpServer[] {
+	return lease === undefined ? [] : [lease.server];
 }
 
 export function sessionMeta(

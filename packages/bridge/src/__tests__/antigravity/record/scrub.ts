@@ -8,8 +8,9 @@
  * and however agy spelled them (percent-encoded or not). A time
  * with a UTC offset (`2026-11-27T17:15:30+05:30`, as agy writes a command's times) becomes the same instant in UTC
  * (`2026-11-27T11:45:30Z`), as the offset is the Mac's time zone. A field that names an account, and everything agy
- * sends under `_meta.antigravity` (the plan's `tier`, of whatever type), become `<REDACTED>`; a `null` stays `null`,
- * since it says no account is there, and the bridge's own outbound `_meta.antigravity` stays intact for replay. Every
+ * sends under `_meta.antigravity` (the plan's `tier`, of whatever type) but its offer of a system prompt addition
+ * (`systemPrompt`, which says nothing of the account), become `<REDACTED>`; a `null` stays `null`, since it says no
+ * account is there, and the bridge's own outbound `_meta.antigravity` stays intact for replay. Every
  * session id and every other UUID becomes a placeholder UUID, the same one for
  * the same id across a scenario, so references between frames survive. A row of a `sessions` list that is not one of
  * the recording's conversations keeps only its shape, whichever fields it carries: its title numbered, its folder a
@@ -95,6 +96,8 @@ function replacements(paths: ScrubPaths): Array<[RegExp, string]> {
 }
 
 const REDACTED = "<REDACTED>";
+/** What agy says under `_meta.antigravity` that names no account: its `initialize` offer `systemPrompt: {append}`. */
+const AGY_META_KEPT = new Set(["systemPrompt"]);
 
 /** What reveals nothing stays (`null`, an absent value); anything else, of whatever type, is redacted. */
 function redacted(value: unknown): unknown {
@@ -164,7 +167,8 @@ class Scrubber {
 
 	/** Redacts agy's inbound `_meta.antigravity` account fields; outbound client `_meta` stays intact for replay. */
 	private agyMeta(meta: unknown): unknown {
-		return isRecord(meta) ? mapFields(meta, (_field, item) => redacted(item)) : redacted(meta);
+		if (!isRecord(meta)) return redacted(meta);
+		return mapFields(meta, (field, item) => (AGY_META_KEPT.has(field) ? this.value(item, field) : redacted(item)));
 	}
 
 	private isOurs(row: unknown): boolean {

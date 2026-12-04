@@ -12,7 +12,8 @@ import type {
 	SessionSummary,
 	TranscriptItem,
 } from "../../../contract";
-import { NewSessionResult, RESOURCE_NOT_FOUND } from "../acp/frames";
+import { RESOURCE_NOT_FOUND } from "../acp/frames";
+import type { RpcFailure } from "../acp/rpc";
 import type { AgyLauncher, AgyProcess } from "../agy-process";
 import type { AgyCatalogs } from "../catalog/catalogs";
 import type { AgyInstall } from "../install";
@@ -22,22 +23,20 @@ import type { AgySessions, HostedRows } from "../store/sessions";
 import type { AgyTranscripts, HostedHistories } from "../store/transcript";
 import { capacityRefusal, evictionCandidate } from "./cap";
 import { AgyFront } from "./front";
+import { deleteConversation, dropSession, type FrontOpener, loadOnFront, newOnFront } from "./front-open";
 import { AgyHost, type HostFacts } from "./host";
-import { loadSession } from "./load";
-import { isLockableId, POLL_MS, PresenceLocks } from "./lock";
+import { refuseAsks } from "./load";
+import { isLockableId, POLL_MS, PresenceLocks, type Taken } from "./lock";
 import type { PhonePrompts } from "./phone-prompts";
 import {
 	type AgyMcpLease,
 	type AgyMcpServers,
-	callOnFront,
 	chosenSettings,
-	closeIfOffered,
 	type LocatedSession,
 	locateSession,
 	refusalOf,
-	sessionOpenParams,
 } from "./session-params";
-import { LOAD_SETTLE, type SettleBounds } from "./settle";
+import { LOAD_SETTLE, type Settling } from "./settle";
 import { UnviewedHosts } from "./unviewed";
 import { AgyView, type Reopened } from "./view";
 import { openWatched, WATCHING_NOTICE, type WatchDeps } from "./watch";
@@ -58,8 +57,11 @@ export interface HostsDeps {
 	readonly log: (message: string) => void;
 	readonly stamp?: () => Promise<string>;
 	readonly mcpServer?: AgyMcpServers;
+	/** Deletes the conversation agy made on disk for a session nobody prompted. */
+	readonly cleanup?: (sessionId: string) => unknown;
 }
 
+type TakenLock = Extract<Taken, { readonly kind: "taken" }>;
 type Loaded = AgyHost | Rejected | "held";
 type Hosted = Reopened | Rejected | "held";
 
@@ -70,6 +72,7 @@ export class AgyHosts implements HostedRows, HostedHistories {
 	private readonly unviewed: UnviewedHosts;
 	private readonly locks: PresenceLocks;
 	private readonly front: AgyFront;
+	private readonly opener: FrontOpener;
 	private readonly shutdown = new AbortController();
 	private readonly now: () => number;
 	private opening = 0;
@@ -89,6 +92,13 @@ export class AgyHosts implements HostedRows, HostedHistories {
 				}
 			},
 		});
+		this.opener = {
+			front: this.front,
+			idle: () => this.hosts.size === 0,
+			install: deps.install,
+			catalogs: deps.catalogs,
+			...(deps.cleanup !== undefined && { cleanup: deps.cleanup }),
+		};
 	}
 
 	async openNew(options: NewSessionOptions, sink: SessionSink): Promise<OpenResult> {
@@ -143,40 +153,17 @@ export class AgyHosts implements HostedRows, HostedHistories {
 
 	private async created(options: NewSessionOptions, replaces?: string): Promise<AgyHost | Rejected> {
 		const mcpLease = this.deps.mcpServer?.(crypto.randomUUID());
-		const opened = await callOnFront(
-			this.front,
-			() => this.hosts.size === 0,
-			(front) =>
-				front.acp.rpc.request(
-					"session/new",
-					sessionOpenParams(front.agent, options.cwd, mcpLease, this.deps.install.appendSystemPrompt),
-					NewSessionResult,
-				),
-			(result) => result,
-		);
+		const opened = await newOnFront(this.opener, options.cwd, mcpLease);
 		if (isRejected(opened)) {
 			mcpLease?.release();
 			return opened;
 		}
-		if (!opened.result.ok) {
-			mcpLease?.release();
-			return refusalOf("could not open a session", opened.result.failure);
-		}
-		return this.mountCreated(opened.front, opened.result.result, options, replaces, mcpLease);
-	}
-
-	private async mountCreated(
-		front: AgyProcess,
-		created: NewSessionResult,
-		options: NewSessionOptions,
-		replaces: string | undefined,
-		mcpLease: AgyMcpLease | undefined,
-	): Promise<AgyHost | Rejected> {
+		const { front, created } = opened;
 		const { sessionId } = created;
 		const taken = isLockableId(sessionId) ? this.locks.take(sessionId) : undefined;
 		if (taken?.kind !== "taken") {
 			mcpLease?.release();
-			await closeIfOffered(front, sessionId);
+			await dropSession(this.opener, front, sessionId);
 			return rejected(
 				"backend_error",
 				taken?.kind === "failed" ? taken.message : `agy named the session ${sessionId}, which it cannot lock`,
@@ -190,16 +177,18 @@ export class AgyHosts implements HostedRows, HostedHistories {
 			options,
 			...(handedBack !== undefined && { firstPrompt: handedBack }),
 		});
-		const host = this.hostOf(
-			front,
-			taken.lock,
-			{ listed, origin: "broski", cwd: options.cwd, options: created.configOptions ?? [], history: [] },
-			undefined,
-			mcpLease,
-		);
+		const facts = {
+			listed,
+			origin: "broski" as const,
+			cwd: options.cwd,
+			options: created.configOptions ?? [],
+			history: [],
+		};
+		const host = this.hostOf(front, taken.lock, facts, undefined, mcpLease);
 		const chosen = await chosenSettings(host, options);
 		if (chosen !== undefined) {
 			await host.close();
+			deleteConversation(this.opener, sessionId);
 			return chosen;
 		}
 		this.deps.made.note(sessionId, options, at, replaces);
@@ -245,43 +234,35 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		if (taken.kind !== "taken") return taken.kind === "held" ? "held" : rejected("backend_error", taken.message);
 		const mcpLease = this.deps.mcpServer?.(sessionId);
 		const cwd = facts.cwd ?? this.deps.install.voidDir;
-		const opened = await callOnFront(
-			this.front,
-			() => this.hosts.size === 0,
-			(front) =>
-				loadSession(front.acp.rpc, {
-					sessionId,
-					...sessionOpenParams(front.agent, cwd, mcpLease, this.deps.install.appendSystemPrompt),
-				}),
-			(r) => r.loaded,
-		);
+		const unhosted = () => this.host(sessionId) === undefined && !this.loading.has(sessionId);
+		const opened = await loadOnFront(this.opener, sessionId, cwd, mcpLease, unhosted);
 		if (isRejected(opened)) {
 			mcpLease?.release();
 			taken.lock.release();
 			return opened;
 		}
-		const { front, result } = opened;
-		const { loaded, facts: replayed, history } = result;
-		if (!loaded.ok) {
+		const { front, loaded } = opened;
+		if (!loaded.loaded.ok) {
 			mcpLease?.release();
-			const missing = loaded.failure.code === RESOURCE_NOT_FOUND || /not found/i.test(loaded.failure.message);
-			if (missing) {
-				taken.discard();
-				return rejected("not_found", `no Antigravity session ${sessionId}`);
-			}
-			taken.lock.release();
-			return refusalOf("could not load the session", loaded.failure);
+			refuseAsks(loaded.asked);
+			return this.loadRefused(sessionId, loaded.loaded.failure, taken);
 		}
-		const stored = this.deps.prompts.restored(sessionId, history.items(sessionId, facts.listed.updatedAt));
-		const host = this.hostOf(
-			front,
-			taken.lock,
-			{ ...facts, options: loaded.result.configOptions ?? [], history: stored },
-			LOAD_SETTLE,
-			mcpLease,
-		);
-		for (const update of replayed) host.replayed(update);
+		const stored = this.deps.prompts.restored(sessionId, loaded.history.items(sessionId, facts.listed.updatedAt));
+		const options = loaded.loaded.result.configOptions ?? [];
+		const settle = { bounds: LOAD_SETTLE, clock: this.deps.clock };
+		const host = this.hostOf(front, taken.lock, { ...facts, options, history: stored }, settle, mcpLease);
+		for (const update of loaded.facts) host.replayed(update);
+		host.asked(loaded.asked);
 		return host;
+	}
+
+	private loadRefused(sessionId: string, failure: RpcFailure, taken: TakenLock): Rejected {
+		if (failure.code === RESOURCE_NOT_FOUND || /not found/i.test(failure.message)) {
+			taken.discard();
+			return rejected("not_found", `no Antigravity session ${sessionId}`);
+		}
+		taken.lock.release();
+		return refusalOf("could not load the session", failure);
 	}
 
 	private async withRoom<T extends AgyHost | "held">(open: () => Promise<T | Rejected>): Promise<T | Rejected> {
@@ -332,7 +313,7 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		agy: AgyProcess,
 		lock: LockFile,
 		facts: HostFacts,
-		settle?: SettleBounds,
+		settle?: Settling,
 		mcpLease?: AgyMcpLease,
 	): AgyHost {
 		return new AgyHost(

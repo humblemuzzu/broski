@@ -23,6 +23,7 @@ import { LoadSettle } from "../../backends/antigravity/live/settle";
 import { withContext, withTurnCache } from "../../backends/antigravity/live/usage";
 import { toolState } from "../../backends/antigravity/mapping/tools";
 import type { PromptInput, TranscriptItem } from "../../contract";
+import { ManualClock } from "../helpers/core-rig";
 import { CHUNK } from "./live-rig";
 
 describe("making room for a session", () => {
@@ -53,15 +54,20 @@ describe("a prompt to a session agy has just loaded", () => {
 	const chunk = SessionUpdate.parse(CHUNK.params.update);
 	const usage = SessionUpdate.parse({ sessionUpdate: "usage_update", used: 53000, size: 200000 });
 	const sent = () => Promise.resolve("sent");
+	const settling = (quietMs: number, longestMs: number) => {
+		const clock = new ManualClock();
+		return { clock, settle: new LoadSettle({ bounds: { quietMs, longestMs }, clock }) };
+	};
 
 	test("waits for agy's own step to end, which no run shows, and goes at its usage update", async () => {
-		const settle = new LoadSettle({ quietMs: 20, longestMs: 5_000 });
+		const { clock, settle } = settling(20, 5_000);
 		const outcome = { at: "held" };
 		void settle.send(sent, "stopped").then((at) => {
 			outcome.at = at;
 		});
 		expect(settle.own(chunk)).toBe(true);
-		await Bun.sleep(40);
+		clock.advance(40);
+		await Bun.sleep(0);
 		expect(outcome.at).toBe("held");
 		expect(settle.own(usage)).toBe(false);
 		await Bun.sleep(0);
@@ -70,16 +76,26 @@ describe("a prompt to a session agy has just loaded", () => {
 	});
 
 	test("goes once agy has shown nothing of its own for a while, or once its own step has run too long", async () => {
-		expect(await new LoadSettle({ quietMs: 20, longestMs: 5_000 }).send(sent, "stopped")).toBe("sent");
-		const endless = new LoadSettle({ quietMs: 20, longestMs: 60 });
-		endless.own(chunk);
-		const started = performance.now();
-		expect(await endless.send(sent, "stopped")).toBe("sent");
-		expect(performance.now() - started).toBeGreaterThanOrEqual(50);
+		const quiet = settling(20, 5_000);
+		const quietly = quiet.settle.send(sent, "stopped");
+		quiet.clock.advance(20);
+		expect(await quietly).toBe("sent");
+		const endless = settling(20, 60);
+		endless.settle.own(chunk);
+		const outcome = { at: "held" };
+		void endless.settle.send(sent, "stopped").then((at) => {
+			outcome.at = at;
+		});
+		endless.clock.advance(59);
+		await Bun.sleep(0);
+		expect(outcome.at).toBe("held");
+		endless.clock.advance(1);
+		await Bun.sleep(0);
+		expect(outcome.at).toBe("sent");
 	});
 
 	test("a stop drops the held prompt unsent; a session agy did not just load holds nothing", async () => {
-		const settle = new LoadSettle({ quietMs: 5_000, longestMs: 10_000 });
+		const { clock, settle } = settling(5_000, 10_000);
 		let sends = 0;
 		const held = settle.send(async () => {
 			sends += 1;
@@ -88,6 +104,7 @@ describe("a prompt to a session agy has just loaded", () => {
 		expect(settle.stop()).toBe(true);
 		expect(await held).toBe("stopped");
 		settle.end();
+		expect(clock.pending()).toBe(0);
 		expect(sends).toBe(0);
 		const made = new LoadSettle(undefined);
 		expect(made.stop()).toBe(false);
@@ -99,25 +116,27 @@ describe("a prompt to a session agy has just loaded", () => {
 describe("a turn's token counts", () => {
 	const at = 5_000;
 
-	test("are the cache window of that turn, its prompt counted once whether or not the input holds the reads", () => {
+	test("are the cache window of that turn, its prompt the input and the cached reads agy leaves out of it", () => {
 		const apart = withTurnCache(undefined, { inputTokens: 200, cachedReadTokens: 800, outputTokens: 50 }, at);
 		expect(apart?.cache).toEqual({ lastTouchAt: at, confidence: "exact", cachedTokens: 800, promptTokens: 1_000 });
-		const counted = {
-			totalTokens: 1_060,
-			inputTokens: 1_000,
-			cachedReadTokens: 800,
-			outputTokens: 50,
-			thoughtTokens: 10,
+		const recorded = {
+			inputTokens: 6_584,
+			outputTokens: 310,
+			cachedReadTokens: 23_039,
+			thoughtTokens: 148,
+			totalTokens: 29_933,
 		};
-		expect(withTurnCache(undefined, counted, at)?.cache?.promptTokens).toBe(1_000);
-		const summed = {
-			totalTokens: 1_860,
+		expect(withTurnCache(undefined, recorded, at)?.cache?.promptTokens).toBe(6_584 + 23_039);
+		const thoughtsAsManyAsReads = {
 			inputTokens: 1_000,
-			cachedReadTokens: 800,
-			outputTokens: 50,
+			outputTokens: 60,
+			cachedReadTokens: 10,
 			thoughtTokens: 10,
+			totalTokens: 1_070,
 		};
-		expect(withTurnCache(undefined, summed, at)?.cache?.promptTokens).toBe(1_800);
+		expect(withTurnCache(undefined, thoughtsAsManyAsReads, at)?.cache?.promptTokens).toBe(1_010);
+		const inputHoldsReads = { inputTokens: 1_000, outputTokens: 60, cachedReadTokens: 800, totalTokens: 1_060 };
+		expect(withTurnCache(undefined, inputHoldsReads, at)?.cache?.promptTokens).toBe(1_000);
 	});
 
 	test("say nothing of the cache without a cache read, and leave the session totals unset", () => {

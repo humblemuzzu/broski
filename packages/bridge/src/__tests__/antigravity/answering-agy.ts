@@ -16,9 +16,13 @@ import { answerTo } from "./replay/recorded";
 import { frontOf, jobOf, recording } from "./replay/recordings";
 import { isAnswer } from "./replay/replay";
 
-/** A JSON-RPC answer's body, its `result` or its `error`, and the params of the `session/update`s written before it. */
+/**
+ * A JSON-RPC answer's body, its `result` or its `error`, the params of the `session/update`s written before it, and the
+ * requests agy makes of the client before it (each given an id of agy's).
+ */
 export type Answer = ({ readonly result: unknown } | { readonly error: unknown }) & {
 	readonly updates?: readonly unknown[];
+	readonly requests?: ReadonlyArray<{ readonly method: string; readonly params: unknown }>;
 };
 
 /** Per method, the answers its requests get, in turn. */
@@ -71,6 +75,8 @@ export function recordedFrontInitialize(): Answer {
 
 export class AnsweringAgy {
 	readonly written: Written[] = [];
+	/** What the bridge answered agy's own requests, in order. */
+	readonly replies: Array<Readonly<Record<string, unknown>>> = [];
 	private readonly left: Map<string, Answer[]>[];
 	private readonly unanswered: Array<{ readonly method: string; readonly reply: (answer: Answer) => void }> = [];
 
@@ -110,14 +116,19 @@ export class AnsweringAgy {
 			"agy",
 			(record) => {
 				const message: unknown = JSON.parse(record);
+				if (isRecord(message) && message.method === undefined) this.replies.push(message);
 				if (!isRecord(message) || typeof message.method !== "string") return;
 				const { id, method, params } = message;
 				this.written.push({ front, method, params: isRecord(params) ? params : {} });
 				if (id === undefined) return;
-				const reply = ({ updates = [], ...answer }: Answer) =>
+				const reply = ({ updates = [], requests = [], ...answer }: Answer) =>
 					setTimeout(() => {
 						for (const params of updates) {
 							rpc.receive({ kind: "line", text: JSON.stringify({ jsonrpc: "2.0", method: "session/update", params }) });
+						}
+						for (const [n, request] of requests.entries()) {
+							const asked = { jsonrpc: "2.0", id: `agy-${String(id)}-${n}`, ...request };
+							rpc.receive({ kind: "line", text: JSON.stringify(asked) });
 						}
 						rpc.receive({ kind: "line", text: JSON.stringify({ jsonrpc: "2.0", id, ...answer }) });
 					}, 0);

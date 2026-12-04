@@ -9,6 +9,7 @@
  * streams before the person's prompt has gone is not the person's run.
  */
 
+import type { Clock } from "../../../adapter-kit/clock";
 import type { SessionUpdate } from "../acp/frames";
 
 export interface SettleBounds {
@@ -19,6 +20,12 @@ export interface SettleBounds {
 }
 
 export const LOAD_SETTLE: SettleBounds = { quietMs: 3_000, longestMs: 60_000 };
+
+/** The bounds a host waits within, on the clock it reads. */
+export interface Settling {
+	readonly bounds: SettleBounds;
+	readonly clock: Clock;
+}
 
 const OWN_OUTPUT = new Set(["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update"]);
 
@@ -31,16 +38,20 @@ export class LoadSettle {
 	private settled = false;
 	private ownStep = false;
 	private held: Held | undefined;
-	private timer: ReturnType<typeof setTimeout> | undefined;
+	private cancelWait: () => void = () => undefined;
 
-	/** `bounds` for a session agy has just loaded; none for one it has not, which is never held. */
-	constructor(bounds: SettleBounds | undefined) {
-		if (bounds === undefined) {
+	/** `settling` for a session agy has just loaded; none for one it has not, which is never held. */
+	constructor(settling: Settling | undefined) {
+		if (settling === undefined) {
 			this.settled = true;
 			return;
 		}
-		this.wait(bounds.quietMs, () => {
-			if (this.ownStep) this.wait(bounds.longestMs - bounds.quietMs, () => this.settle());
+		const { bounds, clock } = settling;
+		const wait = (ms: number, then: () => void) => {
+			this.cancelWait = clock.after(ms, then);
+		};
+		wait(bounds.quietMs, () => {
+			if (this.ownStep) wait(bounds.longestMs - bounds.quietMs, () => this.settle());
 			else this.settle();
 		});
 	}
@@ -76,18 +87,13 @@ export class LoadSettle {
 	end(): void {
 		this.stop();
 		this.settled = true;
-		clearTimeout(this.timer);
-	}
-
-	private wait(ms: number, then: () => void): void {
-		this.timer = setTimeout(then, ms);
-		this.timer.unref();
+		this.cancelWait();
 	}
 
 	private settle(): void {
 		if (this.settled) return;
 		this.settled = true;
-		clearTimeout(this.timer);
+		this.cancelWait();
 		const held = this.held;
 		this.held = undefined;
 		held?.send();

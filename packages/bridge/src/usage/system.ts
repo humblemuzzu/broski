@@ -42,17 +42,27 @@ async function run(
 			stdin: "ignore",
 			stdout: "pipe",
 			stderr: "ignore",
+			detached: true,
 			...(env !== undefined && { env }),
 		});
 	} catch {
 		return undefined;
 	}
-	const timer = setTimeout(() => proc.kill(), timeoutMs);
+	const timer = setTimeout(() => killGroup(proc), timeoutMs);
 	try {
 		const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
 		return code === 0 ? stdout : undefined;
 	} finally {
 		clearTimeout(timer);
+	}
+}
+
+/** The command and whatever it started (`agy usage` starts the user's MCP servers), as it leads a group of its own. */
+function killGroup(proc: Bun.Subprocess): void {
+	try {
+		process.kill(-proc.pid, "SIGKILL");
+	} catch {
+		proc.kill("SIGKILL");
 	}
 }
 

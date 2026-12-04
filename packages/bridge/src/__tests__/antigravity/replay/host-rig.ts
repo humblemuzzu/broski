@@ -10,6 +10,7 @@
 
 import { expect } from "bun:test";
 import { z } from "zod";
+import { SYSTEM_CLOCK } from "../../../adapter-kit/clock";
 import { InitializeResult, NewSessionResult } from "../../../backends/antigravity/acp/frames";
 import { AgyHost, type HostDeps } from "../../../backends/antigravity/live/host";
 import { loadSession } from "../../../backends/antigravity/live/load";
@@ -86,7 +87,7 @@ export async function hostedReplay(scenario: string, phone: Phone = {}, settle?:
 			catalog: { emit: (event) => catalog.push(event) },
 			commandsAnnounced: (_cwd, announced) => commands.push(announced.map((command) => command.name)),
 			log: (message) => replay.faults.push(message),
-			...(facts !== undefined && settle !== undefined && { settle }),
+			...(facts !== undefined && settle !== undefined && { settle: { bounds: settle, clock: SYSTEM_CLOCK } }),
 		},
 		{ listed: { sessionId, cwd, updatedAt: NOW }, origin: "broski", cwd, options, history },
 	);

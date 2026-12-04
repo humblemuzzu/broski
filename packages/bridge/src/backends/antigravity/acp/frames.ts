@@ -42,9 +42,7 @@ export const InitializeResult = z.object({
 	agentCapabilities: optional(
 		z.object({
 			loadSession: optional(z.boolean()),
-			sessionCapabilities: optional(
-				z.object({ list: Capability, close: Capability, fork: Capability, resume: Capability }),
-			),
+			sessionCapabilities: optional(z.object({ list: Capability, close: Capability, fork: Capability })),
 			_meta: Meta,
 		}),
 	),
@@ -78,7 +76,7 @@ export type ForkSessionResult = NewSessionResult;
 export const SetConfigOptionResult = z.object({ configOptions: listOf(ConfigOption) });
 export type SetConfigOptionResult = z.infer<typeof SetConfigOptionResult>;
 
-export const LoadSessionResult = z.object({ configOptions: optional(listOf(ConfigOption)) });
+export const LoadSessionResult = z.object({ configOptions: optional(listOf(ConfigOption)), _meta: Meta });
 
 /** The schema requires `cwd`; a row without one is read as a session whose folder agy did not keep. */
 const SessionInfo = z.object({
@@ -105,7 +103,6 @@ export const PromptResult = z.object({
 			inputTokens: TokenCount,
 			outputTokens: TokenCount,
 			cachedReadTokens: TokenCount,
-			thoughtTokens: TokenCount,
 		}),
 	),
 });
@@ -190,9 +187,7 @@ export const PermissionRequest = z.object({
 });
 export type PermissionRequest = z.infer<typeof PermissionRequest>;
 
-/** A form's `requestedSchema` is kept as JSON: which property shapes a question takes is the reader's to decide. */
-export const ElicitationRequest = z.object({
-	sessionId: z.string(),
+const ElicitationFields = {
 	toolCallId: optional(z.string()),
 	mode: z.string(),
 	message: z.string(),
@@ -202,18 +197,30 @@ export const ElicitationRequest = z.object({
 			required: optional(z.array(z.string())),
 		}),
 	),
-});
+};
+
+/** A form's `requestedSchema` is kept as JSON: which property shapes a question takes is the reader's to decide. */
+export const ElicitationRequest = z.object({ sessionId: z.string(), ...ElicitationFields });
 export type ElicitationRequest = z.infer<typeof ElicitationRequest>;
+
+/**
+ * An elicitation as the agent may scope it: to a session, or to a request of the client's (`ElicitationRequestScope`),
+ * which a client ties to the session that request is about.
+ */
+export const ScopedElicitation = z.union([
+	ElicitationRequest,
+	z.object({ requestId: z.union([z.string(), z.number()]), ...ElicitationFields }),
+]);
 
 export function isOffered(capability: object | undefined): capability is object {
 	return capability !== undefined;
 }
 
+/** `agentCapabilities._meta.antigravity.systemPrompt.append`, agy's own offer of a system prompt addition. */
+const SystemPromptAppend = z.object({ antigravity: z.object({ systemPrompt: z.object({ append: z.literal(true) }) }) });
+
 export function supportsSystemPromptAppend(agent: InitializeResult): boolean {
-	const antigravity = agent.agentCapabilities?._meta?.antigravity;
-	if (typeof antigravity !== "object" || antigravity === null) return false;
-	const prompt = (antigravity as Record<string, unknown>).systemPrompt;
-	return typeof prompt === "object" && prompt !== null && (prompt as Record<string, unknown>).append === true;
+	return SystemPromptAppend.safeParse(agent.agentCapabilities?._meta).success;
 }
 
 /** A select option's values, a grouped list flattened in order with each value's group name. */

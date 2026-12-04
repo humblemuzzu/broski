@@ -25,13 +25,13 @@ export function withContext(usage: Usage | undefined, used: number, size: number
 /**
  * The turn's cache window, or `usage` as it was when the turn named no cache read. The schema leaves open whether
  * `inputTokens` holds the cached reads (Gemini's prompt count does, Anthropic's does not); its `totalTokens` is "the sum
- * of all token types", so a total that the input, output and thought counts already make means the input holds them.
+ * of all token types", and a total that input and output alone make means the input holds them. agy counts thoughts
+ * inside `outputTokens` and leaves cached reads out of `inputTokens`: its total is input, output and cached reads.
  */
 export function withTurnCache(usage: Usage | undefined, turn: TurnUsage, at: number): Usage | undefined {
 	const { inputTokens, cachedReadTokens } = turn;
 	if (inputTokens === undefined || cachedReadTokens === undefined) return usage;
-	const withoutCache = inputTokens + (turn.outputTokens ?? 0) + (turn.thoughtTokens ?? 0);
-	const inputHoldsCache = turn.totalTokens !== undefined && turn.totalTokens === withoutCache;
+	const inputHoldsCache = turn.totalTokens !== undefined && turn.totalTokens === inputTokens + (turn.outputTokens ?? 0);
 	const promptTokens = inputHoldsCache ? inputTokens : inputTokens + cachedReadTokens;
 	return {
 		...usage,
