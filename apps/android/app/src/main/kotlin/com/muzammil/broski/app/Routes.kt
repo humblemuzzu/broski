@@ -43,6 +43,26 @@ data object NotificationSettingsRoute : Route
 @Serializable
 data object AppearanceRoute : Route
 
+/** Settings › Terminal: the font, size, cursor and theme terminals are drawn with, previewed live. */
+@Serializable
+data object TerminalSettingsRoute : Route
+
+/** Settings › Terminal › Theme: every theme as its light and dark palette. */
+@Serializable
+data object TerminalThemeRoute : Route
+
+/** Settings › Terminal › Key Bar: the bar's keys, labels, haptics and the arrow pad's timing. */
+@Serializable
+data object KeyBarSettingsRoute : Route
+
+/** Settings › Terminal › Key Bar › Layout: which keys show, and the sections' order. */
+@Serializable
+data object KeyBarLayoutRoute : Route
+
+/** Settings › Terminal › Key Bar › Layout › Characters: the characters group's keys. */
+@Serializable
+data object KeyBarCharactersRoute : Route
+
 /** Settings › Experimental: opt-in features that stay off on both phone and Mac until turned on. */
 @Serializable
 data object ExperimentalRoute : Route

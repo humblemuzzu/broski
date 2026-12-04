@@ -140,6 +140,30 @@ JNIEXPORT void JNICALL FN(setColors)(JNIEnv *env, jclass cls, jlong handle, jint
   ghostty_terminal_set(v->terminal, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, &c);
 }
 
+// The first colours of the 256-colour palette (a theme's sixteen), the rest left as they are.
+JNIEXPORT void JNICALL FN(setPalette)(JNIEnv *env, jclass cls, jlong handle, jintArray colors) {
+  (void)cls;
+  Vt *v = vt(handle);
+  GhosttyColorRgb palette[256];
+  if (ghostty_terminal_get(v->terminal, GHOSTTY_TERMINAL_DATA_COLOR_PALETTE_DEFAULT, palette) != GHOSTTY_SUCCESS) return;
+  jsize count = (*env)->GetArrayLength(env, colors);
+  if (count > 256) count = 256;
+  jint values[256];
+  (*env)->GetIntArrayRegion(env, colors, 0, count, values);
+  for (jsize i = 0; i < count; i++) palette[i] = rgb(values[i]);
+  ghostty_terminal_set(v->terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, palette);
+}
+
+// The cursor a program gets until it asks for another, and again when it resets its own (CSI 0 q).
+JNIEXPORT void JNICALL FN(setCursorDefault)(JNIEnv *env, jclass cls, jlong handle, jint style, jboolean blink) {
+  (void)env; (void)cls;
+  Vt *v = vt(handle);
+  GhosttyCursorStyle cursor = (GhosttyCursorStyle)style;
+  bool blinks = blink == JNI_TRUE;
+  ghostty_terminal_set(v->terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, &cursor);
+  ghostty_terminal_set(v->terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &blinks);
+}
+
 static jint cell_attrs(GhosttyRenderStateRowCells cells, jint *fg, jint *bg) {
   GhosttyStyle style = {0};
   GhosttyColorRgb color;

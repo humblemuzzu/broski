@@ -2,6 +2,8 @@ package com.muzammil.broski.feature.settings
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,14 +48,6 @@ import com.muzammil.broski.design.SoftTopBar
 import com.muzammil.broski.design.IosText
 import com.muzammil.broski.feature.usage.ScreenTitleBar
 import com.muzammil.broski.feature.usage.titleBarInset
-
-/** The tiles' colours as iOS's system colours: red, blue, orange and grey, a step lighter on black. */
-object TileTint {
-    val Notifications: Color @Composable get() = if (isDark()) Color(0xFFFF453A) else Color(0xFFFF3B30)
-    val Appearance: Color @Composable get() = if (isDark()) Color(0xFF0A84FF) else Color(0xFF007AFF)
-    val Voice: Color @Composable get() = if (isDark()) Color(0xFFFF9F0A) else Color(0xFFFF9500)
-    val Neutral: Color @Composable get() = Color(0xFF8E8E93)
-}
 
 @Composable
 private fun isDark() = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -106,11 +100,22 @@ private fun PushedBar(title: String, onBack: () -> Unit, action: (@Composable ()
     }
 }
 
-/** A white symbol on a rounded-square tile of its colour, as the system's Settings draws its rows. */
+/**
+ * A white symbol on a rounded-square tile of graphite, lit from above by a hairline: every row the
+ * same neutral, so the symbols tell them apart and colour stays for what needs it.
+ */
 @Composable
-fun SettingsTile(@DrawableRes icon: Int, tint: Color) {
-    Box(Modifier.size(30.dp).background(tint, RoundedCornerShape(7.8.dp)), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+fun SettingsTile(@DrawableRes icon: Int) {
+    val shape = RoundedCornerShape(7.8.dp)
+    val graphite = if (isDark()) listOf(Color(0xFF6B6B6B), Color(0xFF474747)) else listOf(Color(0xFF8F8F8F), Color(0xFF666666))
+    Box(
+        Modifier
+            .size(30.dp)
+            .background(Brush.verticalGradient(graphite), shape)
+            .border(0.5.dp, Color.White.copy(alpha = if (isDark()) 0.14f else 0.22f), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -121,7 +126,6 @@ fun SettingsLink(
     count: Int,
     title: String,
     @DrawableRes icon: Int,
-    tint: Color,
     onClick: () -> Unit,
     value: String? = null,
     card: Color = Grouped.card,
@@ -132,7 +136,7 @@ fun SettingsLink(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SettingsTile(icon, tint)
+            SettingsTile(icon)
             Text(title, style = IosText.body, modifier = Modifier.weight(1f))
             value?.let { Text(it, style = IosText.body, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
             Icon(

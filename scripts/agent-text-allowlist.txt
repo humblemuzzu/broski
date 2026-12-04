@@ -29,3 +29,4 @@ apps/android/app/src/main/kotlin/com/muzammil/broski/feature/chat/work/TextSheet
 apps/ios/Broski/Sources/Features/Settings/Terminal/TerminalThemeScreen.swift | Text(choice.title) | the app's own terminal theme names (TerminalThemeChoice)
 apps/ios/Broski/Sources/Features/Settings/Terminal/KeyBarLayoutScreen.swift | Text(KeyBarKey.characters.title) | the app's own key bar key names (KeyBarKey)
 apps/ios/Broski/Sources/Features/Workspace/Terminal/TerminalMenus.swift | Text("\(chord.title) | the app's own control chord names (ControlChord)
+apps/android/app/src/main/kotlin/com/muzammil/broski/feature/settings/terminal/TerminalThemeScreen.kt | Text(theme.title, | the app's own terminal theme names (TerminalThemeChoice)

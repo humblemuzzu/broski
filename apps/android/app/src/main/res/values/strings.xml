@@ -187,13 +187,12 @@
     <string name="settings_license">License</string>
     <string name="settings_license_mit">MIT</string>
     <string name="settings_version_label">Version %1$s (%2$d)</string>
-    <string name="settings_version_footer">Broski %1$s</string>
     <string name="settings_notify_footer">Needs you is an approval, a question or a plan. Failed is a run that stopped with an error or at a limit, or a Mac that went offline. A muted session never alerts.</string>
     <string name="settings_live_updates_footer">Shows the agents that are working on your status bar and lock screen.</string>
     <string name="settings_privacy">Everything between this phone and your Mac is end-to-end encrypted. The relay can\'t read it.</string>
 
-    <!-- Experimental -->
-    <string name="settings_experimental">Experimental</string>
+    <!-- Remote Screen -->
+    <string name="settings_remote_screen">Remote Screen</string>
     <string name="settings_remote_screen_title">Remote Mac Screen</string>
     <string name="settings_remote_screen_footer">Off by default on both your phone and Mac. Requires macOS Screen Sharing enabled in System Settings → General → Sharing and your Mac login.</string>
 

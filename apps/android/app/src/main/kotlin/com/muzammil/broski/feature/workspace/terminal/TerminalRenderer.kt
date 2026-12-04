@@ -11,8 +11,11 @@ import com.muzammil.broski.terminal.Cell
 import com.muzammil.broski.terminal.CursorStyle
 import com.muzammil.broski.terminal.Screen
 
-/** The app's colours for what a program leaves to the terminal, ARGB. */
-data class TerminalColors(val selection: Int, val onSelection: Int, val cursor: Int)
+/**
+ * The theme's colours for what a program leaves to the terminal, ARGB, and whether text a program
+ * colours too close to its background is pushed to the nearer of black or white.
+ */
+data class TerminalColors(val selection: Int, val onSelection: Int, val cursor: Int, val cursorText: Int, val improvesContrast: Boolean)
 
 /** JetBrains Mono at one size: the paints for each face, the cell they make, and which codepoints the font draws. */
 class TerminalFont(base: Typeface, sizePx: Float) {
@@ -68,7 +71,8 @@ class TerminalRenderer(private val font: TerminalFont, private val colors: Termi
     private val fill = Paint()
     private val runText = StringBuilder()
 
-    fun draw(canvas: Canvas, screen: Screen) {
+    /** `cursorLit` is false in the dark half of a blinking cursor's beat. */
+    fun draw(canvas: Canvas, screen: Screen, cursorLit: Boolean = true) {
         val repaint = screen.foreground != foreground || screen.background != background
         if (screen.rows != pictures.size || screen.cols != cols || repaint) {
             pictures = arrayOfNulls(screen.rows)
@@ -86,7 +90,7 @@ class TerminalRenderer(private val font: TerminalFont, private val colors: Termi
             }
             canvas.withTranslation(0f, row * height) { drawPicture(picture) }
         }
-        drawCursor(canvas, screen)
+        if (cursorLit || !screen.cursor.blinking) drawCursor(canvas, screen)
     }
 
     private fun record(screen: Screen, row: Int): Picture {
@@ -118,6 +122,7 @@ class TerminalRenderer(private val font: TerminalFont, private val colors: Termi
             foreground = swapped
         }
         if (attrs and Cell.SELECTED != 0) return colors.onSelection to colors.selection
+        if (colors.improvesContrast) foreground = Contrast.readable(foreground, background ?: screen.background)
         if (attrs and Cell.FAINT != 0) foreground = (foreground and 0x00FFFFFF) or (FAINT_ALPHA shl 24)
         return foreground to background
     }
@@ -191,7 +196,7 @@ class TerminalRenderer(private val font: TerminalFont, private val colors: Termi
             val text = screen.text(cursor.col, cursor.row)
             if (text.isNotEmpty()) {
                 val paint = font.paint(screen.attrs(cursor.col, cursor.row))
-                paint.color = screen.background
+                paint.color = if (cursor.color == null) colors.cursorText else screen.background
                 canvas.drawText(text, left, top + metrics.baseline, paint)
             }
         }

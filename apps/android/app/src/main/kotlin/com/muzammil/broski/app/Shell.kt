@@ -42,6 +42,11 @@ import com.muzammil.broski.feature.settings.ExperimentalSettingsScreen
 import com.muzammil.broski.feature.settings.NotificationSettingsScreen
 import com.muzammil.broski.feature.settings.SettingsScreen
 import com.muzammil.broski.feature.settings.VoiceSettingsScreen
+import com.muzammil.broski.feature.settings.terminal.KeyBarCharactersScreen
+import com.muzammil.broski.feature.settings.terminal.KeyBarLayoutScreen
+import com.muzammil.broski.feature.settings.terminal.KeyBarSettingsScreen
+import com.muzammil.broski.feature.settings.terminal.TerminalSettingsScreen
+import com.muzammil.broski.feature.settings.terminal.TerminalThemeScreen
 import com.muzammil.broski.feature.usage.UsageScreen
 import com.muzammil.broski.feature.workspace.workspaceEntries
 import uniffi.broski_core.InboxState
@@ -202,6 +207,11 @@ private fun EntryProviderScope<Route>.shellEntries(
     entry<NotificationSettingsRoute> { NotificationSettingsScreen(core = core, onBack = navigator::back) }
     entry<AppearanceRoute> { AppearanceScreen(core = core, onBack = navigator::back) }
     entry<ExperimentalRoute> { ExperimentalSettingsScreen(core = core, onBack = navigator::back) }
+    entry<TerminalSettingsRoute> { TerminalSettingsScreen(open = navigator::open, onBack = navigator::back) }
+    entry<TerminalThemeRoute> { TerminalThemeScreen(onBack = navigator::back) }
+    entry<KeyBarSettingsRoute> { KeyBarSettingsScreen(open = navigator::open, onBack = navigator::back) }
+    entry<KeyBarLayoutRoute> { KeyBarLayoutScreen(open = navigator::open, onBack = navigator::back) }
+    entry<KeyBarCharactersRoute> { KeyBarCharactersScreen(onBack = navigator::back) }
     entry<AboutRoute> { AboutScreen(phone = phone, onBack = navigator::back) }
     entry<VoiceRoute> { VoiceSettingsScreen(core = core, onBack = navigator::back) }
     features.session?.let { session -> entry<SessionRoute> { route -> context.session(route) } }

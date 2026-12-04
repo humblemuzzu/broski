@@ -18,6 +18,10 @@ internal object Native {
 
     @JvmStatic external fun setColors(handle: Long, foreground: Int, background: Int, cursor: Int)
 
+    @JvmStatic external fun setPalette(handle: Long, colors: IntArray)
+
+    @JvmStatic external fun setCursorDefault(handle: Long, style: Int, blink: Boolean)
+
     @JvmStatic external fun update(handle: Long, frame: Frame, cells: IntArray, dirty: IntArray, meta: IntArray): Boolean
 
     @JvmStatic external fun encodeKey(handle: Long, key: Int, mods: Int, text: String?, unshifted: Int): ByteArray

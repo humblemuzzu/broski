@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -129,17 +130,34 @@ fun FormValueRow(index: Int, count: Int, title: String, value: String, onClick: 
     }
 }
 
-/** A title and a switch: `Toggle`. The switch alone flips it, with the system's tick. */
+/** A title, an optional line under it, and a switch: `Toggle`. The switch alone flips it, with the system's tick. */
 @Composable
-fun FormToggle(index: Int, count: Int, title: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+fun FormToggle(index: Int, count: Int, title: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, detail: String? = null) {
     FormRow(index, count) {
-        Text(
-            title,
-            style = IosText.body,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
+        TitleAndDetail(title, detail, enabled, Modifier.weight(1f))
         IosSwitch(checked, enabled, onChange)
+    }
+}
+
+/** A row that opens a screen: its title, an optional line under it, its value in grey and a chevron. */
+@Composable
+fun FormLinkRow(index: Int, count: Int, title: String, onClick: () -> Unit, value: String? = null, detail: String? = null) {
+    FormRow(index, count, onClick) {
+        TitleAndDetail(title, detail, enabled = true, Modifier.weight(1f))
+        value?.let { Text(it, style = IosText.body, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+        Icon(
+            painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        )
+    }
+}
+
+@Composable
+private fun TitleAndDetail(title: String, detail: String?, enabled: Boolean, modifier: Modifier) {
+    Column(modifier.padding(vertical = if (detail == null) 0.dp else 4.dp)) {
+        Text(title, style = IosText.body, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+        detail?.let { Text(it, style = IosText.footnote.copy(lineHeight = 18.sp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

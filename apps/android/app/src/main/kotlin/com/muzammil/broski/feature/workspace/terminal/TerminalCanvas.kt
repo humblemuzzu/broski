@@ -54,9 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muzammil.broski.design.mono
 import com.muzammil.broski.terminal.Screen
-
-/** The terminal's font size range, in sp, that pinching moves through. */
-val TerminalFontSizes = 8f..28f
+import kotlinx.coroutines.delay
 
 /** What the terminal canvas reports back to its screen. */
 class TerminalCanvasCallbacks(val onFontSize: (Float) -> Unit, val onSelected: () -> Unit)
@@ -71,17 +69,17 @@ fun TerminalCanvas(
     terminal: TerminalViewModel,
     keyboard: TerminalKeyboard,
     typeface: Typeface,
-    fontSize: Float,
-    focus: FocusRequester,
+    settings: TerminalSettings,
     callbacks: TerminalCanvasCallbacks,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val fontSize = settings.fontSize
     val font = remember(typeface, fontSize, density) { TerminalFont(typeface, with(density) { fontSize.sp.toPx() }) }
-    val renderer = rememberRenderer(terminal, font)
+    val renderer = rememberRenderer(terminal, font, settings)
     val screen = terminal.screen.collectAsStateWithLifecycle()
+    val cursorLit = rememberCursorBeat(screen.value.cursor.blinking, screen.value)
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
-    var showRequests by remember { mutableIntStateOf(0) }
     LaunchedEffect(viewSize, font) {
         if (viewSize == IntSize.Zero) return@LaunchedEffect
         val grid = font.metrics.grid(viewSize.width, viewSize.height)
@@ -97,36 +95,55 @@ fun TerminalCanvas(
                 contentDescription = label
                 text = AnnotatedString(screen.value.visibleText())
             }
-            .terminalInput(keyboard, showRequests)
-            .focusRequester(focus)
+            .terminalInput(keyboard, keyboard.showRequests)
+            .focusRequester(keyboard.focus)
             .hardwareKeys(keyboard)
             .focusable()
             .pointerInput(font) {
-                detectTapGestures(onLongPress = {}) {
-                    focus.requestFocus()
-                    showRequests++
-                }
+                detectTapGestures(onLongPress = {}) { keyboard.showKeyboard() }
             }
             .selection(terminal, font.metrics, screen, haptics, callbacks.onSelected)
             .scrollable(scroll, Orientation.Vertical)
             .pinch { scale -> callbacks.onFontSize((fontSize * scale).coerceIn(TerminalFontSizes)) },
     ) {
-        Box(Modifier.fillMaxSize().drawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas, screen.value) } })
+        Box(Modifier.fillMaxSize().drawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas, screen.value, cursorLit.value) } })
         Composing(keyboard.composing, screen.value, font.metrics)
     }
 }
 
 @Composable
-private fun rememberRenderer(terminal: TerminalViewModel, font: TerminalFont): TerminalRenderer {
-    val scheme = MaterialTheme.colorScheme
-    val palette = TerminalPalette.current
-    val foreground = palette.foreground.toArgb()
-    val background = palette.background.toArgb()
-    val cursor = palette.cursor.toArgb()
-    LaunchedEffect(foreground, background, cursor) { terminal.setColors(foreground, background, cursor) }
-    val colors = TerminalColors(selection = scheme.primaryContainer.toArgb(), onSelection = scheme.onPrimaryContainer.toArgb(), cursor = cursor)
+private fun rememberRenderer(terminal: TerminalViewModel, font: TerminalFont, settings: TerminalSettings): TerminalRenderer {
+    val theme = settings.theme.current()
+    LaunchedEffect(theme) { terminal.setTheme(theme) }
+    LaunchedEffect(settings.cursor, settings.cursorBlinks) { terminal.setCursor(settings.cursor, settings.cursorBlinks) }
+    val colors = TerminalColors(
+        selection = theme.selection,
+        onSelection = theme.onSelection,
+        cursor = theme.cursor,
+        cursorText = theme.cursorText,
+        improvesContrast = settings.improvesContrast,
+    )
     return remember(font, colors) { TerminalRenderer(font, colors) }
 }
+
+/**
+ * A blinking cursor's beat: lit, then dark, every [BLINK_MS]; any change on screen (a key, output)
+ * starts it lit again, as a desktop terminal does.
+ */
+@Composable
+private fun rememberCursorBeat(blinking: Boolean, screen: Screen): State<Boolean> {
+    val lit = remember { mutableStateOf(true) }
+    LaunchedEffect(blinking, screen) {
+        lit.value = true
+        while (blinking) {
+            delay(BLINK_MS)
+            lit.value = !lit.value
+        }
+    }
+    return lit
+}
+
+private const val BLINK_MS = 530L
 
 /** A drag through the scrollback a whole row at a time, with fling; up the screen is back in time. */
 @Composable

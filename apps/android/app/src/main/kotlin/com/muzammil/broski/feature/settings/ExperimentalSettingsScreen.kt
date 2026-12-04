@@ -13,7 +13,7 @@ import com.muzammil.broski.core.AppCore
 fun ExperimentalSettingsScreen(core: AppCore, onBack: () -> Unit) {
     val viewModel = viewModel { SettingsViewModel(core.settingsStore, core.settings) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    SettingsPage(stringResource(R.string.settings_experimental), onBack) {
+    SettingsPage(stringResource(R.string.settings_remote_screen), onBack) {
         item(key = "remote-screen") {
             FormToggle(
                 index = 0,

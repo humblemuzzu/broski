@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The key bar's keys -->
+    <string name="terminal_key_option">Option</string>
+    <string name="terminal_key_characters">Characters</string>
+    <string name="terminal_key_control_keys">Control Keys</string>
+    <string name="terminal_key_function_keys">Function Keys</string>
+    <string name="terminal_key_home">Home</string>
+    <string name="terminal_key_end">End</string>
+    <string name="terminal_key_page_up">Page Up</string>
+    <string name="terminal_key_page_down">Page Down</string>
+    <string name="terminal_key_backspace">Backspace</string>
+    <string name="terminal_key_delete">Delete</string>
+    <string name="terminal_key_return">Return</string>
+    <string name="terminal_key_alt_hint">Applies Option to the next key. Tap twice to keep it on.</string>
+    <string name="terminal_arrow_pad">Arrow Keys</string>
+    <string name="terminal_arrow_pad_hint">Drag in a direction to move the cursor. Hold to repeat.</string>
+    <string name="terminal_show_keyboard">Show Keyboard</string>
+    <string name="terminal_hide_keyboard">Hide Keyboard</string>
+    <string name="terminal_commands">Terminal Commands</string>
+    <string name="terminal_compose">Compose</string>
+
+    <!-- The key bar's sections -->
+    <string name="terminal_section_primary">Primary</string>
+    <string name="terminal_section_arrows">Arrows</string>
+    <string name="terminal_section_groups">Shortcut Groups</string>
+    <string name="terminal_section_navigation">Navigation</string>
+    <string name="terminal_section_editing">Editing</string>
+
+    <!-- Control chords -->
+    <string name="terminal_chord_interrupt">Interrupt</string>
+    <string name="terminal_chord_end_of_input">End of Input</string>
+    <string name="terminal_chord_suspend">Suspend</string>
+    <string name="terminal_chord_search_history">Search History</string>
+    <string name="terminal_chord_clear">Clear</string>
+    <string name="terminal_chord_line_start">Line Start</string>
+    <string name="terminal_chord_line_end">Line End</string>
+    <string name="terminal_chord_delete_word">Delete Word</string>
+    <string name="terminal_chord_delete_line">Delete Line</string>
+    <string name="terminal_chord_delete_to_end">Delete to End</string>
+
+    <!-- The commands menu -->
+    <string name="terminal_clear_screen">Clear Screen</string>
+    <string name="terminal_scroll_to_bottom">Scroll to Bottom</string>
+    <string name="terminal_text_smaller">Smaller</string>
+    <string name="terminal_text_standard">Standard</string>
+    <string name="terminal_text_bigger">Bigger</string>
+    <string name="terminal_reset">Reset Terminal</string>
+    <string name="terminal_settings">Terminal Settings</string>
+
+    <!-- Compose -->
+    <string name="terminal_compose_placeholder" translatable="false" tools:ignore="TypographyDashes">git log --oneline -20</string>
+    <string name="terminal_compose_return">Press Return</string>
+    <string name="terminal_compose_footer">Sent as a paste, so a script of several lines arrives whole. Without Return it waits at the prompt for you to check it.</string>
+    <string name="terminal_compose_recent">Recent</string>
+    <string name="terminal_compose_send">Send</string>
+
+    <!-- Settings › Terminal -->
+    <string name="terminal_settings_typography">Typography</string>
+    <string name="terminal_settings_font">Font</string>
+    <string name="terminal_settings_font_size">Font Size</string>
+    <string name="terminal_settings_font_size_value">%1$d sp</string>
+    <string name="terminal_settings_pinch">Pinch a terminal to change its size; the next one opens at that size too.</string>
+    <string name="terminal_settings_colors">Colors</string>
+    <string name="terminal_settings_theme">Theme</string>
+    <string name="terminal_settings_contrast">Improve Text Contrast</string>
+    <string name="terminal_settings_contrast_detail">Lightens or darkens text a program colours too close to its background.</string>
+    <string name="terminal_settings_cursor">Cursor</string>
+    <string name="terminal_settings_cursor_style">Cursor Style</string>
+    <string name="terminal_settings_blink">Blink</string>
+    <string name="terminal_settings_cursor_footer">A program can still ask for another shape, as editors do in insert mode.</string>
+    <string name="terminal_settings_keyboard">Keyboard</string>
+    <string name="terminal_settings_key_bar">Key Bar</string>
+    <string name="terminal_settings_key_bar_detail">Keys, arrow pad and haptics</string>
+    <string name="terminal_settings_preview">Preview of the terminal with these settings</string>
+    <string name="terminal_typeface_jetbrains" translatable="false">JetBrains Mono</string>
+    <string name="terminal_typeface_system">System Mono</string>
+    <string name="terminal_typeface_typewriter">Typewriter</string>
+    <string name="terminal_cursor_block">Block</string>
+    <string name="terminal_cursor_bar">Bar</string>
+    <string name="terminal_cursor_underline">Underline</string>
+    <string name="terminal_theme_footer">Light or dark follows Appearance. Palettes come from Ghostty\'s theme catalog.</string>
+
+    <!-- Settings › Terminal › Key Bar -->
+    <string name="key_bar_layout">Layout</string>
+    <plurals name="key_bar_layout_detail">
+        <item quantity="one">%1$d key · arrange and hide</item>
+        <item quantity="other">%1$d keys · arrange and hide</item>
+    </plurals>
+    <string name="key_bar_symbols">Use Symbols</string>
+    <string name="key_bar_haptics">Haptic Feedback</string>
+    <string name="key_bar_symbols_footer">Symbols draw esc, ctrl, alt and tab as pictures; off, they\'re spelled out.</string>
+    <string name="key_bar_arrow_pad">Arrow Pad</string>
+    <string name="key_bar_repeat_delay">Repeat Delay</string>
+    <string name="key_bar_vertical">Up and Down</string>
+    <string name="key_bar_horizontal">Left and Right</string>
+    <string name="key_bar_seconds">%1$.2f s</string>
+    <string name="key_bar_arrow_pad_footer">Drag the pad toward an arrow to press it; keep holding and it repeats. Up and down repeat slower, for menus and history.</string>
+    <string name="key_bar_note_modifiers">Tap ctrl or alt, then a key, to send the pair. It lets go after one key; tap it twice to keep it on.</string>
+    <string name="key_bar_note_commands">The first key holds the terminal\'s commands: clear, text size, reset, settings and close.</string>
+    <string name="key_bar_note_compose">Compose writes a long command or a script in peace, then sends it whole.</string>
+    <string name="key_bar_note_keyboard">The last key shows and hides the keyboard; the bar stays either way.</string>
+    <string name="key_bar_order">Order</string>
+    <string name="key_bar_order_footer">Touch and hold a section, then drag it to change the order of the bar\'s sections, left to right.</string>
+    <string name="key_bar_reset">Reset Layout</string>
+    <string name="key_bar_reset_title">Reset the key bar?</string>
+    <string name="key_bar_reset_body">Its keys, their order and its characters go back to how they came.</string>
+    <string name="key_bar_characters_hidden">Hidden</string>
+    <string name="key_bar_characters_expanded">%1$d of %2$d · each its own key</string>
+    <string name="key_bar_characters_menu">%1$d of %2$d · in one menu</string>
+    <string name="key_bar_characters_show">Show in Key Bar</string>
+    <string name="key_bar_characters_expand">Expand Group</string>
+    <string name="key_bar_characters_expand_detail">Each character is its own key, instead of one key that opens them all.</string>
+</resources>

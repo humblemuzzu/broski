@@ -44,34 +44,6 @@ import com.muzammil.broski.design.mono
 import com.muzammil.broski.feature.workspace.WorkspaceType
 
 @Composable
-fun TerminalMenu(onCopyAll: () -> Unit, onClose: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(painterResource(R.drawable.ic_more_horiz), contentDescription = stringResource(R.string.files_more))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.terminal_copy_all)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_content_copy), contentDescription = null) },
-                onClick = {
-                    open = false
-                    onCopyAll()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.terminal_close)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_close), contentDescription = null) },
-                onClick = {
-                    open = false
-                    onClose()
-                },
-            )
-        }
-    }
-}
-
-@Composable
 fun CloseTerminalDialog(onClose: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,

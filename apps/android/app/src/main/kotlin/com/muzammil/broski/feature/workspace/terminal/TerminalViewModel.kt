@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.muzammil.broski.terminal.Key
+import com.muzammil.broski.terminal.Mods
 import com.muzammil.broski.terminal.Screen
 import com.muzammil.broski.terminal.VtTerminal
 import kotlinx.coroutines.CoroutineScope
@@ -80,11 +81,18 @@ class TerminalViewModel(open: () -> TerminalView) : ViewModel() {
         }
     }
 
-    /** New defaults change how every row looks, not only the rows the program touched: a whole new frame. */
-    fun setColors(foreground: Int, background: Int, cursor: Int) = onEngine {
-        vt.setColors(foreground, background, cursor)
+    /** A new theme changes how every row looks, not only the rows the program touched: a whole new frame. */
+    fun setTheme(colors: TerminalThemeColors) = onEngine {
+        vt.setColors(colors.foreground, colors.background, colors.cursor)
+        vt.setPalette(colors.palette)
         vt.update()
         mutableScreen.value = vt.screen()
+    }
+
+    /** The cursor programs get until they ask for another. */
+    fun setCursor(cursor: TerminalCursor, blinks: Boolean) = onEngine {
+        vt.setCursorDefault(cursor.style, blinks)
+        redraw.trySend(Unit)
     }
 
     fun resize(next: TerminalSize) {
@@ -128,6 +136,18 @@ class TerminalViewModel(open: () -> TerminalView) : ViewModel() {
             vt.clearSelection()
             redraw.trySend(Unit)
         }
+    }
+
+    /** Empties the screen and scrollback the phone shows, then asks the program to draw itself again (⌃L). */
+    fun clearScreen() = onEngine {
+        vt.write(CLEAR_ALL.toByteArray())
+        emit(vt.encode(Key.L, Mods.CTRL))
+    }
+
+    /** Starts the phone's emulator over, as if new, then asks the program to draw itself again (⌃L). */
+    fun resetScreen() = onEngine {
+        vt.reset()
+        emit(vt.encode(Key.L, Mods.CTRL))
     }
 
     fun scrollToBottom() = onEngine {
@@ -227,6 +247,9 @@ class TerminalViewModel(open: () -> TerminalView) : ViewModel() {
 
     private companion object {
         const val TAG = "Terminal"
+
+        /** Home, erase the screen, erase the scrollback. */
+        const val CLEAR_ALL = "\u001b[H\u001b[2J\u001b[3J"
         const val INITIAL_COLS = 80
         const val INITIAL_ROWS = 24
         const val FRAME_MS = 16L

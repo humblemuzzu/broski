@@ -21,7 +21,7 @@ struct ExperimentalSettingsScreen: View {
                 Text("View and control your Mac's screen and answer macOS password or permission prompts over your encrypted Broski link. Off by default on both your phone and Mac. Requires macOS Screen Sharing enabled in System Settings → General → Sharing and your Mac login.")
             }
         }
-        .navigationTitle("Experimental")
+        .navigationTitle("Remote Screen")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

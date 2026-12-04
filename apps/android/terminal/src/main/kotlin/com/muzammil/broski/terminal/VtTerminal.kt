@@ -26,6 +26,18 @@ class VtTerminal(cols: Int, rows: Int) : AutoCloseable {
     /** ARGB defaults; a program's own colours win over them. */
     fun setColors(foreground: Int, background: Int, cursor: Int) = Native.setColors(live(), foreground, background, cursor)
 
+    /** ARGB colours for the palette's first entries (a theme's sixteen); the rest stay as they are. */
+    fun setPalette(colors: IntArray) = Native.setPalette(live(), colors)
+
+    /**
+     * The cursor a program gets until it asks for another, and when it resets its own. It takes
+     * effect at once only through the reset a program would send, `CSI 0 q`, which this writes.
+     */
+    fun setCursorDefault(style: CursorStyle, blink: Boolean) {
+        Native.setCursorDefault(live(), style.ordinal, blink)
+        Native.write(live(), "\u001b[0 q".toByteArray())
+    }
+
     /** Takes what changed into the frame; false when there is nothing new to draw. */
     fun update(): Boolean {
         check(Native.update(live(), frame, frame.cells, frame.dirty, frame.meta)) { "the render state could not be read" }

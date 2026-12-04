@@ -140,7 +140,4 @@
     <string name="terminal_key_up">Up Arrow</string>
     <string name="terminal_key_down">Down Arrow</string>
     <string name="terminal_key_right">Right Arrow</string>
-    <string name="terminal_key_pipe">Vertical bar</string>
-    <string name="terminal_key_tilde">Tilde</string>
-    <string name="terminal_key_slash">Slash</string>
 </resources>

@@ -160,4 +160,25 @@ class VtTerminalTest {
         terminal.reset()
         assertEquals("", screen().line(0))
     }
+
+    @Test
+    fun aThemesPaletteColoursWhatAProgramPaintsByNumber() {
+        terminal.setPalette(intArrayOf(0xFF000000.toInt(), 0xFF123456.toInt()))
+        write("\u001b[31mred\u001b[0m \u001b[32mgreen")
+        val screen = screen()
+        assertEquals(0x123456, screen.foreground(0, 0) and 0xFFFFFF)
+        assertNotEquals(0x123456, screen.foreground(4, 0) and 0xFFFFFF)
+    }
+
+    @Test
+    fun theDefaultCursorHoldsUntilAProgramAsksForAnother() {
+        terminal.setCursorDefault(CursorStyle.Bar, blink = true)
+        write("x")
+        assertEquals(CursorStyle.Bar, screen().cursor.style)
+        assertTrue(screen().cursor.blinking)
+        write("\u001b[4 q")
+        assertEquals(CursorStyle.Underline, screen().cursor.style)
+        write("\u001b[0 q")
+        assertEquals(CursorStyle.Bar, screen().cursor.style)
+    }
 }

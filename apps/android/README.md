@@ -184,7 +184,10 @@ app/src/main/kotlin/com/muzammil/broski/
   feature/workspace   a session's files, reached from its chat: files/ (browser with the folder's
               repository and terminals, viewer, FileText), git/ (status,
               staging, commit, branches, log, diff), terminal/ (the byte pump, the renderer, IME,
-              key row), WorkspaceClient (the §20 requests), WorkspaceFailure (their plain sentences)
+              the key bar of three glass pieces with its arrow pad, menus and compose sheet,
+               TerminalPreferences, the themes scripts/generate-terminal-themes.py writes),
+               WorkspaceClient (the §20 requests), WorkspaceFailure (their plain sentences)
+  feature/settings/terminal   Settings › Terminal: font, size, cursor, contrast, theme, key bar layout
   feature/notifications   FCM (PushService, FirebasePush, PushRegistration), PushHandler and Notifier,
               Allow/Deny (DecisionReceiver → DecisionWorker → postLetter), the Live Update and its Stop
 terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and VtTerminal

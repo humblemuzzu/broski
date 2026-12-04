@@ -25,7 +25,7 @@ struct KeyBarSettingsScreen: View {
                     KeyBarLayoutScreen()
                 } label: {
                     Text("Layout")
-                    Text("\(layout.items.count) keys · arrange and hide")
+                    Text("^[\(layout.items.count) key](inflect: true) · arrange and hide")
                 }
                 Toggle("Use Symbols", isOn: $symbols)
                 Toggle("Haptic Feedback", isOn: $haptics)
