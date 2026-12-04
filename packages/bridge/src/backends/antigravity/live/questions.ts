@@ -1,5 +1,5 @@
 /**
- * agy's questions (its `ask_question` tool) as the contract's `questions`, and the person's answers back. agy 1.5.18
+ * agy's questions (its `ask_question` tool) as the contract's `questions`, and the person's answers back. `agy`
  * asks with a form elicitation whose properties are `q1`, `q2`, …: a string with `oneOf` choices is one pick, an array
  * whose `items.anyOf` holds the choices is several, and a `qN_other` string beside one takes the person's own words.
  * Choices keep agy's titles as written ("(Recommended)" included) and go back as their `const`. The schema's untitled
@@ -81,7 +81,7 @@ export function questionAsk(request: ElicitationRequest): QuestionAsk {
 	};
 }
 
-/** A dismissal declines and a stop cancels; agy 1.5.18 goes on with its turn after either. */
+/** A dismissal declines and a stop cancels; `agy` goes on with its turn after either. */
 function refusalOf(reply: InteractionReply): ElicitationResult {
 	return { action: reply.kind === "cancel" && reply.stopRun ? "cancel" : "decline" };
 }

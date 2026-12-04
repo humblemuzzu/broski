@@ -45,6 +45,7 @@ const MODEL_IDS: Readonly<Record<number, string>> = {
 	1417: "gemini-4-argon",
 	1418: "gemini-4-argon",
 	1419: "gemini-4-argon",
+	1532: "gemini-4-neon",
 	1537: "gemini-4-neon",
 };
 
@@ -89,8 +90,11 @@ function collectDbs(dir: string, out: string[]): void {
 	}
 	for (const e of entries) {
 		const full = join(dir, e.name);
-		if (e.isDirectory()) collectDbs(full, out);
-		else if (e.isFile() && e.name.endsWith(".db")) out.push(full);
+		if (e.isDirectory()) {
+			if (e.name !== "backups" && !e.name.startsWith(".")) collectDbs(full, out);
+		} else if (e.isFile() && e.name.endsWith(".db")) {
+			out.push(full);
+		}
 	}
 }
 

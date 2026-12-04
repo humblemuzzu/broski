@@ -5,7 +5,7 @@ import { configOption } from "./config-options";
 
 export const MODE_AXIS_ID = "mode";
 
-/** agy's mode option (default, accept-edits, auto, plan in 1.5.18) as one axis, starting where a new session starts. */
+/** agy's mode option (default, accept-edits, auto, plan) as one axis, starting where a new session starts. */
 export function modeAxes(options: readonly ConfigOption[]): ModeAxis[] {
 	const mode = configOption(options, "mode");
 	if (mode === undefined) return [];

@@ -582,7 +582,7 @@ Does the agent speak ACP (Agent Client Protocol, e.g. --acp or agent stdio)?
 
 ### 4.2 Tier 0: Building the Shared ACP v1/v2 Adapter
 
-**What exists:** Antigravity is a built-in backend that runs `agy acp` (`packages/bridge/src/backends/antigravity/`, [notes](backends/antigravity/README.md)). Its `acp/` folder is an agent-neutral ACP v1 client (connection, JSON-RPC both ways, the payload readers); it moves to `adapter-kit/` when a second ACP agent arrives, and the shared adapter below starts from it. agy 1.5.18 speaks ACP v1 only: the client asks for v1 and refuses an agent that answers another version, so the v2 rows below do not apply to it.
+**What exists:** Antigravity is a built-in backend that runs `agy acp` (`packages/bridge/src/backends/antigravity/`, [notes](backends/antigravity/README.md)). Its `acp/` folder is an agent-neutral ACP v1 client (connection, JSON-RPC both ways, the payload readers); it moves to `adapter-kit/` when a second ACP agent arrives, and the shared adapter below starts from it. `agy 1.5.24` speaks ACP v1 only: the client asks for v1 and refuses an agent that answers another version, so the v2 rows below do not apply to it.
 
 When you are ready to unlock Gemini CLI, Cursor CLI, Grok Build, OpenCode, Codex-ACP, and 40+ ACP Registry agents in one move, build **one** adapter at `packages/bridge/src/backends/acp/`.
 

@@ -64,6 +64,8 @@ export interface ConformanceDriver {
 	 * ends with the bridge. The phone needs no capability for it: the reopened snapshot says which happened.
 	 */
 	readonly runsSurviveRestart: boolean;
+	/** Whether `fork` supports a mid-conversation `ForkPoint`; absent or true means it does. */
+	readonly forkAtItem?: boolean;
 }
 
 export interface ConformanceInstance {

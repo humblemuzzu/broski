@@ -1,11 +1,11 @@
 /**
  * `session/request_permission` as the contract's `tool_permission`, and the person's answer back. Each option is
  * agy's own, by its id and name; its `kind` (ACP `PermissionOptionKind`) says whether it allows or rejects, and for how
- * long (agy 1.5.18 offers `allow_once` and `reject_once` alone). No option is the default and none stops the run: a
+ * long (`agy` offers `allow_once` and `reject_once` alone). No option is the default and none stops the run: a
  * rejection lets agy go on without the tool. A request none of whose options says what it does still goes to the
  * person, who can only refuse it (ACP's `cancelled` outcome), since there is nothing honest to allow. The request's
  * tool call is read as agy reported it so far, since a request may name only the call's id. The ask is titled as the
- * call's row is: agy 1.5.18 titles a file call by its path from agy's own folder, the void one (`File ../../x.txt`).
+ * call's row is: `agy` titles a file call by its path from agy's own folder, the void one (`File ../../x.txt`).
  */
 
 import { boundedJson } from "../../../adapter-kit/bounded-json";

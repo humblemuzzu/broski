@@ -23,7 +23,7 @@ function sources(signIn: SignIn, faults: string[] = []) {
 	const injected: AgyCheckSources = {
 		version: async (path) => {
 			asked.push(`version ${path}`);
-			return { version: "1.5.18" };
+			return { version: "1.5.24" };
 		},
 		signIn: async (cli) => {
 			asked.push(`sign-in ${cli.path}`);
@@ -77,20 +77,20 @@ describe("the doctor's agy check", () => {
 			id: "antigravity",
 			category: "dependencies",
 			status: "ok",
-			message: `Antigravity CLI 1.5.18 (${AGY.path}), signed in`,
+			message: `Antigravity CLI 1.5.24 (${AGY.path}), signed in`,
 		});
 		expect(signedIn.asked).toEqual([`version ${AGY.path}`, `sign-in ${AGY.path}`]);
 		const signedOut = await agyCliCheck(AGY, sources({ kind: "signed_out", text: "Authentication required" }).injected);
 		expect(signedOut).toMatchObject({
 			status: "warning",
-			message: `Antigravity CLI 1.5.18 (${AGY.path}), not signed in`,
+			message: `Antigravity CLI 1.5.24 (${AGY.path}), not signed in`,
 			details: ["Authentication required"],
 			fix: AGY_SIGN_IN_FIX,
 		});
 		const unknown = await agyCliCheck(AGY, sources({ kind: "unknown" }).injected);
 		expect(unknown).toMatchObject({
 			status: "info",
-			message: `Antigravity CLI 1.5.18 (${AGY.path}), sign-in not reported`,
+			message: `Antigravity CLI 1.5.24 (${AGY.path}), sign-in not reported`,
 		});
 	});
 
@@ -99,7 +99,7 @@ describe("the doctor's agy check", () => {
 		const check = await agyCliCheck(AGY, sources(failed, ["agy sent a line that is not JSON"]).injected);
 		expect(check).toMatchObject({
 			status: "warning",
-			message: `Antigravity CLI 1.5.18 (${AGY.path}), could not open a session`,
+			message: `Antigravity CLI 1.5.24 (${AGY.path}), could not open a session`,
 			details: ["agy did not answer session/new within 60 s", "agy sent a line that is not JSON"],
 		});
 	});

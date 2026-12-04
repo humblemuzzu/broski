@@ -20,7 +20,7 @@ import { journalsIn } from "../../server/json-lines-journal";
 import { E2E_TEST_TIMEOUT_MS, setupTestEnv, startBridge } from "../e2e/harness";
 import { promptInput } from "../helpers/core-rig";
 import { connectPhone, type LinkContractClient } from "../helpers/link-contract-client";
-import { AnsweringAgy, recordedFrontInitialize, recordedListing, unknownSession } from "./answering-agy";
+import { AnsweringAgy, recordedFrontInitialize, recordedListing } from "./answering-agy";
 
 setDefaultTimeout(E2E_TEST_TIMEOUT_MS);
 
@@ -63,7 +63,6 @@ test("a chat agy lost to a restart is listed, opens as a new session in its plac
 	const agy = new AnsweringAgy(
 		{
 			initialize: [recordedFrontInitialize()],
-			"session/load": [unknownSession(lost)],
 			"session/new": [DOCUMENTED_NEW_SESSION],
 		},
 		recordedListing(),
@@ -118,7 +117,7 @@ test("a chat agy lost to a restart is listed, opens as a new session in its plac
 			{ type: "input_returned", texts: [FIRST_PROMPT] },
 			{ type: "session_replaced", session: next },
 		]);
-		expect(agy.sent(true)).toEqual(["session/load", "session/new"]);
+		expect(agy.sent(true)).toEqual(["session/new"]);
 		expect(agy.written.find((record) => record.method === "session/new")?.params).toEqual({ cwd, mcpServers: [] });
 
 		const followed = await phone.ok("session.attach", { session: next });
@@ -144,7 +143,7 @@ test("a chat agy lost to a restart is listed, opens as a new session in its plac
 		});
 
 		await phone.ok("prompt", { session: next, input: promptInput(FIRST_PROMPT) });
-		expect(agy.sent(true)).toEqual(["session/load", "session/new", "session/prompt"]);
+		expect(agy.sent(true)).toEqual(["session/new", "session/prompt"]);
 		expect(agy.written.at(-1)?.params).toEqual({
 			sessionId: next.sessionId,
 			prompt: [{ type: "text", text: FIRST_PROMPT }],

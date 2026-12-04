@@ -3,7 +3,7 @@
  * front makes the session (ACP's documented `session/new` answer, naming the oldest session agy's recorded listing has,
  * so a short job finds it) and streams agy's recorded turns (`plain-turn`, `thinking`, `image-turn`), each answered once
  * the test has read the transcript mid-run, and closes the session as agy closed one (`plain-turn`'s short job). A
- * short job answers as a second agy read a hosted conversation on 1.5.18: its listing, and each `session/load` with a
+ * short job answers as a second agy reading a hosted conversation: its listing, and each `session/load` with a
  * replay of the first turn alone (`load-replay`, agy's replay of that turn), even after the second turn ended. What the
  * phone showed live is the run items the contract's reducer builds from the events, which the phone's core keeps too.
  */

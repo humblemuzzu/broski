@@ -1,5 +1,5 @@
 /**
- * agy's session list as the contract's. agy 1.5.18 returns every session at once, ignores the `cwd` filter, writes some
+ * agy's session list as the contract's. agy returns every session at once, ignores the `cwd` filter, writes some
  * paths percent-encoded and others realpathed, and reports its own folder for a session that stored no `cwd`; so each
  * row's path is decoded and realpathed here, a row reporting the lister's own (void) folder has an unknown `cwd`, and
  * the filter, the order and the pages are the bridge's.
@@ -15,6 +15,7 @@ import {
 	type PageRequest,
 	SessionId,
 	type SessionOrigin,
+	type SessionParent,
 	type SessionQuery,
 	type SessionSummary,
 	type SessionsListResult,
@@ -32,6 +33,7 @@ export interface ListedSession {
 	readonly cwd?: string;
 	readonly title?: string;
 	readonly updatedAt: number;
+	readonly parent?: SessionParent;
 	/** agy has not stored the session, which the bridge made (`made.ts`): what the bridge kept of it. */
 	readonly unstored?: { readonly firstPrompt?: string };
 }
@@ -54,13 +56,18 @@ export function listedSessions(rows: readonly SessionInfo[], voidDir: string): L
 	});
 }
 
-/** A session the bridge made that agy has not stored, as the bridge keeps it (`made.ts`). */
-export function unstoredRow(sessionId: string, made: MadeSession): ListedSession {
+/** A session the bridge made that agy has not listed yet, as the bridge keeps it (`made.ts`). */
+export function unstoredRow(sessionId: string, made: MadeSession, voidDir?: string): ListedSession {
+	const cwd = canonicalPath(made.options.cwd);
+	const voidPath = voidDir === undefined ? undefined : canonicalPath(voidDir);
 	return {
 		sessionId,
-		cwd: canonicalPath(made.options.cwd),
+		...(cwd !== voidPath && { cwd }),
 		updatedAt: made.at,
-		unstored: made.firstPrompt === undefined ? {} : { firstPrompt: made.firstPrompt },
+		...(made.parent !== undefined && { parent: made.parent }),
+		...(made.forked !== true && {
+			unstored: made.firstPrompt === undefined ? {} : { firstPrompt: made.firstPrompt },
+		}),
 	};
 }
 
@@ -77,12 +84,14 @@ export function canonicalPath(path: string): string {
  * A session agy has not stored is idle (no client can be running what agy does not have) and titled by the person's
  * first prompt, if they sent one; agy's own sessions may be running in a terminal.
  */
-export function summaryOf(session: ListedSession, origin: SessionOrigin): SessionSummary {
+export function summaryOf(session: ListedSession, origin: SessionOrigin, parent?: SessionParent): SessionSummary {
 	const title = titleOf(session);
+	const resolvedParent = parent ?? session.parent;
 	return {
 		session: { backend: "antigravity", sessionId: session.sessionId },
 		...(title !== undefined && { title }),
 		...(session.cwd !== undefined && { cwd: session.cwd }),
+		...(resolvedParent !== undefined && { parent: resolvedParent }),
 		updatedAt: session.updatedAt,
 		status: session.unstored === undefined ? "unknown" : "idle",
 		origin,
@@ -119,16 +128,24 @@ export function sessionsPage(
 ): SessionsListResult {
 	const cwd = query.cwd === undefined ? undefined : canonicalPath(query.cwd);
 	const words = searchWords(query.search ?? "");
-	const scope = cursorScope(["sessions", cwd ?? "", query.parent?.sessionId ?? "", ...words]);
+	const scope = cursorScope([
+		"sessions",
+		cwd ?? "",
+		query.parent?.backend ?? "",
+		query.parent?.sessionId ?? "",
+		...words,
+	]);
 	const after = page.cursor === undefined ? undefined : decodeCursor(page.cursor, "sessions", scope, isPosition);
 	if (page.cursor !== undefined && after === undefined) {
 		return rejected("invalid_input", "this cursor was not minted by this listing");
 	}
-	if (query.parent !== undefined) return { status: "accepted", page: { items: [] } };
+	const { parent } = query;
 	const remaining = rows
 		.filter(
 			(row) =>
 				(cwd === undefined || row.cwd === cwd) &&
+				(parent === undefined ||
+					(row.parent?.session.backend === parent.backend && row.parent?.session.sessionId === parent.sessionId)) &&
 				sessionMatches(words, row.title?.text, row.cwd) &&
 				(after === undefined || isOlder(row, after)),
 		)

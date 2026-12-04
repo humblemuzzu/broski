@@ -3,6 +3,7 @@ import { type CliVersionRead, readCliVersion } from "../../adapter-kit/cli-versi
 import { installedAgy } from "../../backends/antigravity/agy-process";
 import { type SignIn, signInOf } from "../../backends/antigravity/catalog/catalogs";
 import { probeSession } from "../../backends/antigravity/catalog/probe";
+import { conversationCleaner } from "../../backends/antigravity/cli-ops";
 import {
 	AGY_INSTALL_FIX,
 	AGY_SIGN_IN_FIX,
@@ -86,9 +87,16 @@ async function readSignIn(cli: FoundAgy): Promise<AgySignInRead> {
 		{ name: "broski", version: packageMeta.version },
 		(message) => faults.push(message),
 	);
+	const clean = conversationCleaner(cli, env);
+	let cleanup: Promise<unknown> | undefined;
 	try {
-		return { signIn: signInOf(await probeSession(jobs, voidDir)), faults };
+		const probed = await probeSession(jobs, voidDir, (id) => {
+			cleanup = clean(id);
+			return cleanup;
+		});
+		return { signIn: signInOf(probed), faults };
 	} finally {
 		await jobs.dispose();
+		await cleanup?.catch(() => undefined);
 	}
 }

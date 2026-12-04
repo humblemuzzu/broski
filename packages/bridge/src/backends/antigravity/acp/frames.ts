@@ -12,7 +12,7 @@ export const ACP_PROTOCOL_VERSION = 1;
 /** ACP's `auth_required` error, which agy answers when it holds no sign-in. */
 export const AUTH_REQUIRED = -32000;
 
-/** ACP's answer to a `session/load` of a session the agent does not have (protocol/v1/error, "Unknown sessions"). */
+/** ACP's answer to a `session/load` or worker call for a session the agent does not have. */
 export const RESOURCE_NOT_FOUND = -32002;
 
 function optional<T extends z.ZodType>(field: T) {
@@ -42,7 +42,10 @@ export const InitializeResult = z.object({
 	agentCapabilities: optional(
 		z.object({
 			loadSession: optional(z.boolean()),
-			sessionCapabilities: optional(z.object({ list: Capability, close: Capability })),
+			sessionCapabilities: optional(
+				z.object({ list: Capability, close: Capability, fork: Capability, resume: Capability }),
+			),
+			_meta: Meta,
 		}),
 	),
 });
@@ -69,6 +72,9 @@ export const NewSessionResult = z.object({
 });
 export type NewSessionResult = z.infer<typeof NewSessionResult>;
 
+export const ForkSessionResult = NewSessionResult;
+export type ForkSessionResult = NewSessionResult;
+
 export const SetConfigOptionResult = z.object({ configOptions: listOf(ConfigOption) });
 export type SetConfigOptionResult = z.infer<typeof SetConfigOptionResult>;
 
@@ -89,7 +95,7 @@ const TokenCount = optional(z.int().nonnegative());
 
 /**
  * `usage` is no field of v1's `PromptResponse` but of the unstable schema's (`schema.unstable.json` `Usage`, "token
- * usage for this turn"); agy 1.5.18 sends it with the turn's token counts.
+ * usage for this turn"); agy sends it with the turn's token counts.
  */
 export const PromptResult = z.object({
 	stopReason: z.string(),
@@ -201,6 +207,13 @@ export type ElicitationRequest = z.infer<typeof ElicitationRequest>;
 
 export function isOffered(capability: object | undefined): capability is object {
 	return capability !== undefined;
+}
+
+export function supportsSystemPromptAppend(agent: InitializeResult): boolean {
+	const antigravity = agent.agentCapabilities?._meta?.antigravity;
+	if (typeof antigravity !== "object" || antigravity === null) return false;
+	const prompt = (antigravity as Record<string, unknown>).systemPrompt;
+	return typeof prompt === "object" && prompt !== null && (prompt as Record<string, unknown>).append === true;
 }
 
 /** A select option's values, a grouped list flattened in order with each value's group name. */

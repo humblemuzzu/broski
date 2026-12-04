@@ -22,6 +22,8 @@ export interface AgyInstall {
 	readonly voidDir: string;
 	/** Where a terminal `agy` holds `<sessionId>.lock` while it has that conversation open. */
 	readonly presenceDir: string;
+	/** Phone-layout note appended via `_meta.antigravity.systemPrompt.append` when advertised. */
+	readonly appendSystemPrompt?: string;
 }
 
 export function presenceDirOf(env: Readonly<Record<string, string | undefined>>): string {

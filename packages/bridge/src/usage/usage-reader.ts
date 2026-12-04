@@ -24,8 +24,7 @@ export interface SampledUsage extends UsageReader {
 /**
  * The plans signed in on this machine, Claude, Antigravity and any `extraSources` beside them, with their history in
  * `<broskiDir>/usage/history.json`. An extra source whose plan id is taken already is left out. Antigravity's limits
- * are those agy last gave its own status line (`antigravity-usage.ts`); `antigravityPlan` is the plan's name agy last
- * said over ACP.
+ * come from `agy usage --json` (`antigravity-usage.ts`); `antigravityPlan` is the plan's name agy last said over ACP.
  */
 export function machineUsage(
 	system: UsageSystem,
@@ -33,9 +32,10 @@ export function machineUsage(
 	log: (message: string) => void,
 	antigravityPlan: () => string | undefined,
 	extraSources: readonly PlanSource[] = [],
+	antigravityCliPath: () => string | undefined = () => undefined,
 ): SampledUsage {
 	const history = new UsageHistory(fileHistoryStore(join(broskiDir, "usage", "history.json"), log));
-	const antigravity = antigravitySource(system, broskiDir, antigravityPlan);
+	const antigravity = antigravitySource(system, { cliPath: antigravityCliPath, plan: antigravityPlan });
 	const sources = distinctPlans([claudeSource(system), antigravity, ...extraSources], log);
 	const reader = usageReader(sources, () => system.now(), history);
 	return {

@@ -10,10 +10,12 @@ import { boundedJson, isRecord } from "../../../adapter-kit/bounded-json";
 import { phoneName, phoneText } from "../../../adapter-kit/phone-text";
 import { unifiedDiff } from "../../../adapter-kit/unified-diff";
 import {
+	clip,
 	type FileChange,
 	type JsonValue,
 	MAX_LIST_ITEMS,
 	MAX_PATH_CHARS,
+	MAX_TEXT_CHARS,
 	type ToolOutcome,
 	type ToolResult,
 } from "../../../contract";
@@ -79,7 +81,7 @@ export interface ToolEnd {
 }
 
 /**
- * How the call ended, once agy says it has; undefined while it runs. agy 1.5.18 sends a command's exit code as
+ * How the call ended, once agy says it has; undefined while it runs. agy sends a command's exit code as
  * `rawOutput.exit_code`.
  */
 export function toolEnd(state: ToolState): ToolEnd | undefined {
@@ -129,16 +131,48 @@ export function toolOutput(state: ToolState): string {
 	return phoneText(content || output || "");
 }
 
-/** The files a call's `diff` content changes: no `oldText` is a file the call writes anew. */
+/**
+ * The files a call's `diff` content changes, grouped by path so a multi-hunk `edit_file` produces one FileChange per
+ * file. No `oldText` on any hunk for a path means the call writes the file anew.
+ */
 export function fileChangesOf(content: readonly ToolContent[]): FileChange[] {
-	return content
-		.flatMap((item): FileChange[] => {
-			if (item.type !== "diff" || item.path === "" || item.path.length > MAX_PATH_CHARS) return [];
-			const { diff, additions, deletions } = unifiedDiff(item.path, item.oldText, item.newText);
-			const change = item.oldText === undefined ? "added" : "modified";
-			return [{ path: item.path, change, ...(diff !== "" && { diff }), additions, deletions }];
-		})
-		.slice(0, MAX_LIST_ITEMS);
+	const groups = new Map<string, Array<{ oldText: string | undefined; newText: string }>>();
+	for (const item of content) {
+		if (item.type !== "diff" || item.path === "" || item.path.length > MAX_PATH_CHARS) continue;
+		const list = groups.get(item.path) ?? [];
+		list.push({ oldText: item.oldText, newText: item.newText });
+		groups.set(item.path, list);
+	}
+	const changes: FileChange[] = [];
+	for (const [path, hunks] of groups) {
+		if (changes.length >= MAX_LIST_ITEMS) break;
+		changes.push(mergedFileChange(path, hunks));
+	}
+	return changes;
+}
+
+function mergedFileChange(
+	path: string,
+	hunks: ReadonlyArray<{ readonly oldText: string | undefined; readonly newText: string }>,
+): FileChange {
+	const change = hunks.every((hunk) => hunk.oldText === undefined) ? "added" : "modified";
+	let additions = 0;
+	let deletions = 0;
+	const parts: string[] = [];
+	for (const hunk of hunks) {
+		const computed = unifiedDiff(path, hunk.oldText, hunk.newText);
+		additions += computed.additions;
+		deletions += computed.deletions;
+		if (computed.diff === "") continue;
+		parts.push(parts.length === 0 ? computed.diff : stripDiffHeader(computed.diff));
+	}
+	const diff = parts.length === 0 ? "" : clip(parts.join("\n"), MAX_TEXT_CHARS);
+	return { path, change, ...(diff !== "" && { diff }), additions, deletions };
+}
+
+function stripDiffHeader(diff: string): string {
+	const lines = diff.split("\n");
+	return lines[0]?.startsWith("--- ") && lines[1]?.startsWith("+++ ") ? lines.slice(2).join("\n") : diff;
 }
 
 /** A string argument the call was given, when it is one and not blank. */

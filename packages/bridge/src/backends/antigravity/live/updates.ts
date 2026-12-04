@@ -127,7 +127,7 @@ export class TurnStream {
 		this.finishIfEnded(tool);
 	}
 
-	/** agy 1.5.18 sends a call's arguments again with each update: only new ones are an `input` change. */
+	/** `agy` sends a call's arguments again with each update: only new ones are an `input` change. */
 	private updateTool(tool: Tool, update: ToolUpdateFrame): void {
 		const before = tool.state;
 		tool.state = toolState(update, before);

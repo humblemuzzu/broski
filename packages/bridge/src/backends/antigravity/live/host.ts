@@ -48,6 +48,7 @@ import { HostHistory } from "./history";
 import { HostRow, type RowFacts } from "./host-row";
 import { isWorkerLoss } from "./outcomes";
 import type { PhonePrompts } from "./phone-prompts";
+import type { AgyMcpLease } from "./session-params";
 import {
 	type Choice,
 	chosenAgain,
@@ -76,25 +77,16 @@ export interface HostDeps {
 	readonly lock: LockFile;
 	readonly prompts: PhonePrompts;
 	readonly catalog: CatalogSink;
-	/** agy offers other models or modes: the kept catalog of them is stale. */
 	readonly catalogChanged: () => void;
-	/** agy announced the session's commands, which a new session in its folder is offered too. */
 	readonly commandsAnnounced: (cwd: string | undefined, commands: readonly CommandSummary[]) => void;
 	readonly now: () => number;
 	readonly log: (message: string) => void;
-	/** A turn of this host's ended: agy's listing of the session is stale. */
 	readonly ran: (host: AgyHost) => void;
-	/**
-	 * The person's prompt, as the transcript shows it, started a run: the journal's row of the session while agy has not
-	 * stored it, which may now name that prompt.
-	 */
 	readonly prompted: (host: AgyHost, text: string) => ListedSession | undefined;
-	/** A view attached to the host or let it go. */
 	readonly viewChanged: (host: AgyHost) => void;
-	/** The host ended; it hosts nothing any more. */
 	readonly ended: (host: AgyHost) => void;
-	/** agy has just loaded the session (`settle.ts`); absent for one it made. */
 	readonly settle?: SettleBounds;
+	readonly mcpLease?: AgyMcpLease;
 }
 
 /** A prompt held for a load that the person stopped before it went: agy was sent nothing. */
@@ -139,6 +131,10 @@ export class AgyHost implements Evictable {
 
 	get ended(): boolean {
 		return this.done;
+	}
+
+	get process(): AgyProcess {
+		return this.deps.agy;
 	}
 
 	get viewed(): boolean {
@@ -248,16 +244,17 @@ export class AgyHost implements Evictable {
 		this.load.end();
 		this.asks.expireAll();
 		this.detachRoute();
+		this.deps.mcpLease?.release();
 		this.deps.ended(this);
 	}
 
-	/** The lock of a host shut down, once the front and its workers have stopped. */
 	releaseLock(): void {
 		this.deps.lock.release();
 	}
 
 	private release(): void {
 		this.detachRoute();
+		this.deps.mcpLease?.release();
 		this.deps.lock.release();
 		this.deps.ended(this);
 	}
@@ -353,10 +350,6 @@ export class AgyHost implements Evictable {
 		return result;
 	}
 
-	/**
-	 * agy offering other models or modes means the lists the phone has are stale, and so does a model's own levels
-	 * changing while it stays selected; another model's levels are that model's, which the catalog already lists.
-	 */
 	private optionsChanged(options: readonly ConfigOption[]): void {
 		const before = this.options;
 		this.options = options;
@@ -377,7 +370,6 @@ export class AgyHost implements Evictable {
 		this.emit({ type: "mode_changed", axis: MODE_AXIS_ID, value });
 	}
 
-	/** An update that says what the snapshot already holds changes nothing, so nothing is emitted. */
 	private contextReported(used: number, size: number): void {
 		const before = this.live.snapshot().usage;
 		const next = withContext(before, used, size);
@@ -390,7 +382,6 @@ export class AgyHost implements Evictable {
 		if (next !== snapshot.usage && next !== undefined) this.emit({ type: "usage_updated", usage: next });
 	}
 
-	/** The ask desk's records come with a time of their own. */
 	private emit(event: AgentEvent, native?: NativeIds, at = this.deps.now()): void {
 		this.history.record(this.live.snapshot(), { at, event });
 		this.live.emit(event, native, at);

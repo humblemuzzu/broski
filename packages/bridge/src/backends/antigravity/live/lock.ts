@@ -1,7 +1,7 @@
 /**
  * `agy`'s presence locks: a terminal `agy` holds an exclusive `flock` on `presence/<sessionId>.lock` while it has a
  * conversation open, and warns another that opens it ("Conversation already open … Use /fork"). ACP takes none, so the
- * bridge takes it, through the bridge's `FileLock`, for every session it hosts (agy 1.5.18). These files are the one
+ * bridge takes it, through the bridge's `FileLock`, for every session it hosts. These files are the one
  * thing of agy's the adapter touches.
  */
 

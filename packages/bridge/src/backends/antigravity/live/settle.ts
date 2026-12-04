@@ -1,9 +1,8 @@
 /**
- * A session agy has just loaded takes no prompt until agy has settled the load. Measured on agy 1.5.18: of 10 prompts
- * sent the moment a `session/load` answered, 3 were never answered; each time agy streamed a model step without the
- * person's input (its answer to the restart notice it adds after a load), then logged `Session …: IDLE while 1 of the
- * turn's 1 user inputs are still to arrive; waiting for the turn's run`. Of 8 sent 3 s after a load, none stalled.
- * The race is agy's, and its fix belongs in agy.
+ * A session agy has just loaded takes no prompt until agy has settled the load. When a prompt is sent the moment a
+ * `session/load` answers, agy can stream a model step without the person's input (its answer to the restart notice it
+ * adds after a load) and log `Session …: IDLE while 1 of the turn's 1 user inputs are still to arrive; waiting for the
+ * turn's run`, whereas waiting 3 s after a load avoids the stall. The race is agy's, and its fix belongs in agy.
  *
  * The first prompt is held until agy's own step has ended (the `usage_update` that ends a model step, after output of
  * agy's own), or until agy has shown none for `quietMs`; a step that never ends holds it `longestMs` at most. What agy

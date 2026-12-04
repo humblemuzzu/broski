@@ -1,9 +1,9 @@
 /**
  * What agy offers, read from a session a probe opens and closes. The catalog probe reads a new session's config
  * options, each model's own thinking levels (they differ per model, so each is selected in turn), any context size it
- * reports and the commands agy announces to it; the commands probe reads the commands alone. agy lists no session that
- * never had a prompt, and selecting a model does not change the user's saved default (`settings.json`), so a probe
- * leaves nothing behind. Opening the session alone is how the doctor reads the sign-in (`probeSession`).
+ * reports and the commands agy announces to it; the commands probe reads the commands alone. Selecting a model does not
+ * change the user's saved default (`settings.json`), and `cleanup` deletes the empty conversation DB agy creates on
+ * disk. Opening the session alone is how the doctor reads the sign-in (`probeSession`).
  */
 
 import {
@@ -82,29 +82,40 @@ export interface CatalogProbes {
 	readonly commands: (cwd: string) => Promise<RpcResult<CommandFacts>>;
 }
 
-export function catalogProbes(jobs: ShortJobs): CatalogProbes {
-	return { catalog: (cwd) => probeCatalog(jobs, cwd), commands: (cwd) => probeCommands(jobs, cwd) };
+export type ProbeCleanup = (sessionId: string) => unknown;
+
+export function catalogProbes(jobs: ShortJobs, cleanup?: ProbeCleanup): CatalogProbes {
+	return {
+		catalog: (cwd) => probeCatalog(jobs, cwd, cleanup),
+		commands: (cwd) => probeCommands(jobs, cwd, cleanup),
+	};
 }
 
-function probeCatalog(jobs: ShortJobs, cwd: string): Promise<RpcResult<ProbeFacts>> {
-	return jobs.run((context) => inProbeSession(context, cwd, (created) => catalogFacts(context.acp.rpc, created)));
-}
-
-function probeCommands(jobs: ShortJobs, cwd: string): Promise<RpcResult<CommandFacts>> {
+function probeCatalog(jobs: ShortJobs, cwd: string, cleanup?: ProbeCleanup): Promise<RpcResult<ProbeFacts>> {
 	return jobs.run((context) =>
-		inProbeSession(context, cwd, (created) =>
-			sighted(context.acp.rpc, created.sessionId, new Sightings(), async (seen) => ({
-				ok: true,
-				result: { meta: created._meta, commands: await seen.announcedCommands() },
-			})),
+		inProbeSession(context, cwd, (created) => catalogFacts(context.acp.rpc, created), cleanup),
+	);
+}
+
+function probeCommands(jobs: ShortJobs, cwd: string, cleanup?: ProbeCleanup): Promise<RpcResult<CommandFacts>> {
+	return jobs.run((context) =>
+		inProbeSession(
+			context,
+			cwd,
+			(created) =>
+				sighted(context.acp.rpc, created.sessionId, new Sightings(), async (seen) => ({
+					ok: true,
+					result: { meta: created._meta, commands: await seen.announcedCommands() },
+				})),
+			cleanup,
 		),
 	);
 }
 
 /** What a new session says of itself and nothing more: the session is closed as soon as it is open. */
-export function probeSession(jobs: ShortJobs, cwd: string): Promise<RpcResult<SessionFacts>> {
+export function probeSession(jobs: ShortJobs, cwd: string, cleanup?: ProbeCleanup): Promise<RpcResult<SessionFacts>> {
 	return jobs.run((context) =>
-		inProbeSession(context, cwd, async ({ _meta }) => ({ ok: true, result: { meta: _meta } })),
+		inProbeSession(context, cwd, async ({ _meta }) => ({ ok: true, result: { meta: _meta } }), cleanup),
 	);
 }
 
@@ -112,15 +123,18 @@ async function inProbeSession<T>(
 	{ acp, agent }: JobContext,
 	cwd: string,
 	read: (created: NewSessionResult) => Promise<RpcResult<T>>,
+	cleanup?: ProbeCleanup,
 ): Promise<RpcResult<T>> {
 	const created = await acp.rpc.request("session/new", { cwd, mcpServers: [] }, NewSessionResult);
 	if (!created.ok) return created;
+	const { sessionId } = created.result;
 	try {
 		return await read(created.result);
 	} finally {
 		if (isOffered(agent.agentCapabilities?.sessionCapabilities?.close)) {
-			await acp.rpc.request("session/close", { sessionId: created.result.sessionId }, AnyResult);
+			await acp.rpc.request("session/close", { sessionId }, AnyResult);
 		}
+		if (cleanup !== undefined) void Promise.resolve(cleanup(sessionId)).catch(() => undefined);
 	}
 }
 

@@ -22,6 +22,7 @@ export type Job<T> = (context: JobContext) => Promise<RpcResult<T>>;
 export class ShortJobs {
 	private tail: Promise<unknown> = Promise.resolve();
 	private open: JobContext | undefined;
+	private openStamp: string | undefined;
 	private linger: ReturnType<typeof setTimeout> | undefined;
 	private readonly shutdown = new AbortController();
 
@@ -30,6 +31,7 @@ export class ShortJobs {
 		private readonly client: { readonly name: string; readonly version: string },
 		/** Where what `agy` sends that breaks the protocol is reported. */
 		private readonly log: (message: string) => void,
+		private readonly stamp: () => Promise<string> = async () => "-",
 	) {}
 
 	run<T>(job: Job<T>): Promise<RpcResult<T>> {
@@ -60,14 +62,19 @@ export class ShortJobs {
 	}
 
 	private async connection(): Promise<RpcResult<JobContext>> {
-		if (this.open?.acp.running) return { ok: true, result: this.open };
+		const stamp = await this.stamp();
+		if (this.open?.acp.running && this.openStamp === stamp) return { ok: true, result: this.open };
+		if (this.open !== undefined) await this.close();
 		const started = await this.launch({
 			args: ["acp"],
 			client: this.client,
 			log: this.log,
 			signal: this.shutdown.signal,
 		});
-		if (started.ok) this.open = started.result;
+		if (started.ok) {
+			this.open = started.result;
+			this.openStamp = stamp;
+		}
 		return started;
 	}
 
@@ -75,6 +82,7 @@ export class ShortJobs {
 		clearTimeout(this.linger);
 		const open = this.open;
 		this.open = undefined;
+		this.openStamp = undefined;
 		await open?.acp.stop();
 	}
 }

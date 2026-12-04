@@ -1,6 +1,6 @@
 /**
  * How many sessions are open in `agy` at once (`antigravity.maxSessions`). Each is a worker of about 190 MB beside the
- * front's 128 MB (`agy` 1.5.18, `--process-per-session`), and `session/close` ends a session's worker, so room is made
+ * front's 128 MB (`agy acp --process-per-session`), and `session/close` ends a session's worker, so room is made
  * by closing the least recently used session with nothing in flight, one no phone views first: closing a session costs
  * a `session/load` on its next use, the session one is looking at the likeliest. One with work in flight is never
  * closed: when every session has some, a new one is refused.

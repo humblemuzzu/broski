@@ -18,23 +18,32 @@ export interface UsageSystem {
 	run(argv: readonly string[], timeoutMs: number): Promise<string | undefined>;
 }
 
-export function machineSystem(piAgentDir: string): UsageSystem {
-	const home = process.env.HOME || homedir();
+export function machineSystem(piAgentDir: string, env?: Readonly<Record<string, string>>): UsageSystem {
+	const home = env?.HOME || process.env.HOME || homedir();
 	return {
 		platform: process.platform,
 		piAgentDir,
-		claudeDir: process.env.CLAUDE_CONFIG_DIR || join(home, ".claude"),
+		claudeDir: env?.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(home, ".claude"),
 		now: () => Date.now(),
 		fetch: (url, init) => fetch(url, init),
 		readText: (path) => readFile(path, "utf8").catch(() => undefined),
-		run,
+		run: (argv, timeoutMs) => run(argv, timeoutMs, env),
 	};
 }
 
-async function run(argv: readonly string[], timeoutMs: number): Promise<string | undefined> {
+async function run(
+	argv: readonly string[],
+	timeoutMs: number,
+	env?: Readonly<Record<string, string>>,
+): Promise<string | undefined> {
 	let proc: Bun.Subprocess<"ignore", "pipe", "ignore">;
 	try {
-		proc = Bun.spawn([...argv], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+		proc = Bun.spawn([...argv], {
+			stdin: "ignore",
+			stdout: "pipe",
+			stderr: "ignore",
+			...(env !== undefined && { env }),
+		});
 	} catch {
 		return undefined;
 	}

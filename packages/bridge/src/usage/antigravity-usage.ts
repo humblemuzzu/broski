@@ -1,13 +1,9 @@
 /**
- * Antigravity's plan usage, from agy's own status line (antigravity.google/docs/cli/statusline): agy's terminal UI hands
- * its status-line command the plan's quota buckets, and a status line set up for Broski keeps the latest of them in
- * `<broskiDir>/antigravity/quota.json` as `{captured_at_ms, quota}`. Nothing here asks Google or agy for anything: Google
- * lets third-party clients reach Antigravity over ACP only, and ACP carries no limits (antigravity README, "Usage").
- * agy runs the status line only in its terminal UI, so the reading is as fresh as the person's last terminal session,
- * and the meter says when it was taken. The plan's name is what agy last said over ACP.
+ * Antigravity's plan usage, read from the official `agy usage --json` subcommand (agy 1.5.22+).
+ * Readings are kept for `AGY_USAGE_KEEP_MS` because `agy usage` currently initializes MCP/plugins on startup (~12 s
+ * under upstream #2169). The plan tier name comes from what `agy` last reported over ACP.
  */
 
-import { join } from "node:path";
 import { z } from "zod";
 import { MAX_NAME_CHARS, MAX_USAGE_WINDOWS, type UsageSpan, type UsageWindow } from "../contract";
 import { clip } from "../contract/clip";
@@ -15,93 +11,155 @@ import { epochMs, percent } from "./fetch-json";
 import type { PlanReading, PlanSource } from "./plan-source";
 import type { UsageSystem } from "./system";
 
-export const NO_READING =
-	"agy shows its limits to its status line: use agy in a terminal with the status line Broski reads (antigravity README, Usage).";
+export const AGY_USAGE_TIMEOUT_MS = 30_000;
+export const AGY_USAGE_KEEP_MS = 5 * 60_000;
 
 const Bucket = z.object({
+	id: z.string().min(1),
+	window: z.string().optional().catch(undefined),
 	remaining_fraction: z.number().finite().min(0).max(1).optional().catch(undefined),
 	reset_time: z.string().optional().catch(undefined),
-	reset_in_seconds: z.number().finite().nonnegative().optional().catch(undefined),
 	disabled: z.boolean().optional().catch(undefined),
 });
 type Bucket = z.infer<typeof Bucket>;
 
-const Reading = z.object({
-	captured_at_ms: z.number().int().positive(),
-	quota: z.record(z.string().min(1), z.unknown()),
+const Group = z.object({
+	name: z.string().optional().catch(undefined),
+	buckets: z.array(z.unknown()),
 });
 
-/** Bucket ids name their models' group, then their span: `gemini-5h`, `gemini-weekly`, `3p-5h`, `3p-weekly`. */
-const SPANS: ReadonlyArray<readonly [string, UsageSpan]> = [
+const UsageOutput = z.object({
+	status: z.string(),
+	command: z.object({
+		name: z.literal("usage"),
+		data: z.object({
+			groups: z.array(Group),
+		}),
+	}),
+});
+
+const WINDOW_SPANS: Readonly<Record<string, UsageSpan>> = {
+	"5h": "five_hour",
+	weekly: "week",
+};
+
+const SUFFIX_SPANS: ReadonlyArray<readonly [string, UsageSpan]> = [
 	["-5h", "five_hour"],
 	["-weekly", "week"],
 ];
-/**
- * agy's groups in the order the meter shows them, Gemini before its third-party models, with what each covers; the names
- * are Google's own ("Gemini Models", "Claude and GPT models"). agy writes `3p` first, so file order is no guide.
- */
-const GROUPS: ReadonlyArray<readonly [string, string]> = [
+
+const GROUP_SCOPES: ReadonlyArray<readonly [string, string]> = [
 	["gemini", "Gemini"],
 	["3p", "Claude and GPT"],
 ];
 
-export function antigravitySource(system: UsageSystem, broskiDir: string, plan: () => string | undefined): PlanSource {
-	const path = join(broskiDir, "antigravity", "quota.json");
+const GROUP_NAME_SCOPES: Readonly<Record<string, string>> = {
+	"gemini models": "Gemini",
+	"claude and gpt models": "Claude and GPT",
+};
+
+export interface AntigravityUsageOptions {
+	readonly cliPath: () => string | undefined;
+	readonly plan: () => string | undefined;
+}
+
+export function antigravitySource(system: UsageSystem, options: AntigravityUsageOptions): PlanSource {
+	let cached: { readonly at: number; readonly windows: UsageWindow[] } | undefined;
+	let inflight: Promise<PlanReading | undefined> | undefined;
+
+	async function readFresh(cli: string, name: string | undefined): Promise<PlanReading | undefined> {
+		const tier = name === undefined ? {} : { tier: name };
+		const stdout = await system.run([cli, "usage", "--json"], AGY_USAGE_TIMEOUT_MS);
+		if (stdout === undefined) {
+			return name === undefined
+				? undefined
+				: { problem: "Antigravity could not read plan usage via `agy usage --json`.", ...tier };
+		}
+		const parsedOutput = UsageOutput.safeParse(parseJson(stdout));
+		if (!parsedOutput.success || parsedOutput.data.status !== "SUCCESS") {
+			return { problem: "Broski could not parse the output of `agy usage --json`.", ...tier };
+		}
+		const readAt = system.now();
+		const windows = windowsFromGroups(parsedOutput.data.command.data.groups, readAt);
+		cached = { at: readAt, windows };
+		return { windows, readAt, ...tier };
+	}
+
 	return {
 		plan: "antigravity",
 		displayName: "Antigravity",
-		async read(): Promise<PlanReading | undefined> {
-			const name = plan();
+		read(): Promise<PlanReading | undefined> {
+			const cli = options.cliPath();
+			if (cli === undefined) return Promise.resolve(undefined);
+			const name = options.plan();
 			const tier = name === undefined ? {} : { tier: name };
-			const text = await system.readText(path);
-			if (text === undefined) return name === undefined ? undefined : { problem: NO_READING, ...tier };
-			const reading = Reading.safeParse(parsed(text));
-			if (!reading.success) return { problem: `Broski cannot read agy's status-line reading in ${path}.`, ...tier };
-			const { captured_at_ms: at, quota } = reading.data;
-			return { windows: windowsOf(quota, at), readAt: at, ...tier };
+			const now = system.now();
+			if (cached !== undefined && now - cached.at < AGY_USAGE_KEEP_MS) {
+				return Promise.resolve({ windows: cached.windows, readAt: cached.at, ...tier });
+			}
+			inflight ??= readFresh(cli, name).finally(() => {
+				inflight = undefined;
+			});
+			return inflight;
 		},
 	};
 }
 
-export function windowsOf(quota: Readonly<Record<string, unknown>>, capturedAt: number): UsageWindow[] {
-	return Object.entries(quota)
-		.flatMap(([id, value]) => {
-			const bucket = Bucket.safeParse(value);
-			return bucket.success ? windowOf(id, bucket.data, capturedAt) : [];
-		})
+export function windowsFromGroups(
+	groups: ReadonlyArray<{ readonly name?: string; readonly buckets: readonly unknown[] }>,
+	readAt: number,
+): UsageWindow[] {
+	return groups
+		.flatMap((group) =>
+			group.buckets.flatMap((raw) => {
+				const parsed = Bucket.safeParse(raw);
+				return parsed.success ? windowOf(parsed.data, group.name, readAt) : [];
+			}),
+		)
 		.sort((a, b) => placeOf(a) - placeOf(b))
 		.slice(0, MAX_USAGE_WINDOWS);
 }
 
-/** A group's five-hour window, then its weekly one; groups agy adds later follow the known ones in agy's order. */
-function placeOf(window: UsageWindow): number {
-	const group = GROUPS.findIndex(([, scope]) => scope === window.scope);
-	return (group === -1 ? GROUPS.length : group) * SPANS.length + SPANS.findIndex(([, span]) => span === window.span);
-}
-
-/** A bucket that reports only `remaining_amount` has no share of a whole to draw, so it is left out. */
-function windowOf(id: string, bucket: Bucket, capturedAt: number): UsageWindow[] {
-	const span = SPANS.find(([suffix]) => id.endsWith(suffix));
-	if (span === undefined || bucket.disabled === true || bucket.remaining_fraction === undefined) return [];
-	const group = id.slice(0, -span[0].length);
-	const scope = GROUPS.find(([known]) => known === group)?.[1] ?? group;
-	const resetsAt =
-		epochMs(bucket.reset_time) ??
-		(bucket.reset_in_seconds === undefined ? undefined : capturedAt + bucket.reset_in_seconds * 1_000);
-
+function windowOf(bucket: Bucket, groupName: string | undefined, readAt: number): UsageWindow[] {
+	if (bucket.disabled === true || bucket.remaining_fraction === undefined) return [];
+	const span = spanOf(bucket);
+	if (span === undefined) return [];
+	const scope = scopeOf(bucket.id, groupName);
+	const resetsAt = epochMs(bucket.reset_time);
 	return [
 		{
-			id: clip(id, MAX_NAME_CHARS),
-			span: span[1],
+			id: clip(bucket.id, MAX_NAME_CHARS),
+			span,
 			...(scope !== "" && { scope: clip(scope, MAX_NAME_CHARS) }),
 			usedPercent: percent((1 - bucket.remaining_fraction) * 100),
-			// A window nothing has used yet has no reset: agy sends it as the epoch, with 0 seconds to go.
-			...(resetsAt !== undefined && resetsAt > capturedAt && { resetsAt: Math.round(resetsAt) }),
+			// Unused buckets carry the Unix epoch as reset_time.
+			...(resetsAt !== undefined && resetsAt > readAt && { resetsAt: Math.round(resetsAt) }),
 		},
 	];
 }
 
-function parsed(text: string): unknown {
+function spanOf(bucket: Bucket): UsageSpan | undefined {
+	if (bucket.window !== undefined && bucket.window in WINDOW_SPANS) return WINDOW_SPANS[bucket.window];
+	return SUFFIX_SPANS.find(([suffix]) => bucket.id.endsWith(suffix))?.[1];
+}
+
+function scopeOf(bucketId: string, groupName: string | undefined): string {
+	const normalized = groupName?.trim().toLowerCase();
+	if (normalized !== undefined && normalized in GROUP_NAME_SCOPES) return GROUP_NAME_SCOPES[normalized] ?? "";
+	const suffix = SUFFIX_SPANS.find(([end]) => bucketId.endsWith(end))?.[0];
+	const prefix = suffix === undefined ? "" : bucketId.slice(0, -suffix.length);
+	return GROUP_SCOPES.find(([known]) => known === prefix)?.[1] ?? groupName?.trim() ?? prefix;
+}
+
+function placeOf(window: UsageWindow): number {
+	const group = GROUP_SCOPES.findIndex(([, scope]) => scope === window.scope);
+	const span = SUFFIX_SPANS.findIndex(([, kind]) => kind === window.span);
+	return (
+		(group === -1 ? GROUP_SCOPES.length : group) * SUFFIX_SPANS.length + (span === -1 ? SUFFIX_SPANS.length : span)
+	);
+}
+
+function parseJson(text: string): unknown {
 	try {
 		return JSON.parse(text);
 	} catch {

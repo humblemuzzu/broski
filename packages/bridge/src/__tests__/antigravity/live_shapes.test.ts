@@ -229,6 +229,41 @@ describe("a permission for a file change", () => {
 			{ kind: "file_changes", changes: [expect.objectContaining({ change: "added", deletions: 0 })] },
 		]);
 	});
+
+	test("merges multi-hunk edit_file diff items for the same file into one FileChange", () => {
+		const multi = PermissionRequest.parse({
+			sessionId: "sess_abc123def456",
+			toolCall: {
+				toolCallId: "call_002",
+				name: "edit_file",
+				title: "Editing app.ts",
+				kind: "edit",
+				content: [
+					{ type: "diff", path: "/p/app.ts", oldText: "const a = 1;", newText: "const a = 2;" },
+					{
+						type: "diff",
+						path: "/p/app.ts",
+						oldText: "const b = 10;\nconst c = 20;",
+						newText: "const b = 11;\nconst c = 21;",
+					},
+				],
+			},
+			options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
+		});
+		const ask = permissionAsk(multi, toolState(multi.toolCall));
+		const preview = ask.request.previews[0];
+		expect(preview?.kind).toBe("file_changes");
+		if (preview?.kind !== "file_changes") throw new Error("expected file_changes");
+		expect(preview.changes).toHaveLength(1);
+		expect(preview.changes[0]).toMatchObject({
+			path: "/p/app.ts",
+			change: "modified",
+			additions: 3,
+			deletions: 3,
+		});
+		expect(preview.changes[0]?.diff?.match(/^--- /gm)).toHaveLength(1);
+		expect(preview.changes[0]?.diff?.match(/^@@ /gm)).toHaveLength(2);
+	});
 });
 
 describe("the prompts the phone sent", () => {

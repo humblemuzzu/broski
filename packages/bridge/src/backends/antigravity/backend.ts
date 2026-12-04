@@ -15,11 +15,14 @@ import { type AgyLauncher, installedAgy } from "./agy-process";
 import { AgyCatalogs } from "./catalog/catalogs";
 import { listedModels } from "./catalog/models";
 import { catalogProbes } from "./catalog/probe";
+import { type ConversationCleaner, conversationCleaner } from "./cli-ops";
 import type { AgyInstall } from "./install";
 import { ShortJobs } from "./jobs";
 import { DEFAULT_MAX_SESSIONS } from "./live/cap";
 import { AgyHosts } from "./live/hosts";
+import { deleteSession, forkSession, type MutationsDeps } from "./live/mutations";
 import { PhonePrompts } from "./live/phone-prompts";
+import type { AgyMcpServers } from "./live/session-params";
 import { antigravityStatus } from "./status";
 import { MadeSessions } from "./store/made";
 import { AgySessions, notFound } from "./store/sessions";
@@ -44,6 +47,12 @@ export interface AntigravityBackendOptions {
 	readonly clock?: Clock;
 	/** Told the name of the plan agy says the account is on, each time the catalog reads it. */
 	readonly planSeen?: (plan: string) => void;
+	/** Overrides `executableStamp(cli.path)` in tests. */
+	readonly stamp?: () => Promise<string>;
+	/** Overrides `agy conversations clean --yes <id>` in tests. */
+	readonly cleanConversation?: ConversationCleaner;
+	/** Issues a per-session loopback MCP token lease (`server/antigravity-mcp.ts`). */
+	readonly mcpServer?: AgyMcpServers;
 }
 
 interface Parts {
@@ -54,6 +63,7 @@ interface Parts {
 	readonly transcripts: AgyTranscripts;
 	readonly prompts: PhonePrompts;
 	readonly hosts: AgyHosts;
+	readonly mutations: MutationsDeps;
 }
 
 export function antigravityBackendOf(options: AntigravityBackendOptions, host: BackendHost): AgentBackend {
@@ -73,6 +83,8 @@ export function antigravityBackendOf(options: AntigravityBackendOptions, host: B
 				? hosts.openExisting(target.session.sessionId, sink)
 				: notFound(target.session.sessionId);
 		},
+		fork: (ref, at) => forkSession(parts.mutations, ref, at),
+		delete: (ref) => deleteSession(parts.mutations, ref),
 		dispose: async () => {
 			await hosts.dispose();
 			await jobs.dispose();
@@ -84,13 +96,14 @@ function partsOf(options: AntigravityBackendOptions, host: BackendHost): Parts {
 	const { install } = options;
 	const client = { name: "broski", version: options.bridgeVersion };
 	const launch = options.launch ?? installedAgy(install);
-	const jobs = new ShortJobs(launch, client, options.log);
 	const { cli } = install;
 	const clock = options.clock ?? SYSTEM_CLOCK;
 	const now = () => clock.now();
-	const stamp = async () => (cli.found ? executableStamp(cli.path) : "-");
+	const stamp = options.stamp ?? (async () => (cli.found ? executableStamp(cli.path) : "-"));
+	const jobs = new ShortJobs(launch, client, options.log, stamp);
+	const cleaner = options.cleanConversation ?? (cli.found ? conversationCleaner(cli, install.env) : undefined);
 	const catalogs = new AgyCatalogs(
-		catalogProbes(jobs),
+		catalogProbes(jobs, cleaner),
 		install.voidDir,
 		stamp,
 		now,
@@ -114,8 +127,21 @@ function partsOf(options: AntigravityBackendOptions, host: BackendHost): Parts {
 		catalog: host.catalog,
 		clock,
 		log: options.log,
+		stamp,
+		...(options.mcpServer !== undefined && { mcpServer: options.mcpServer }),
 	});
-	return { install, jobs, catalogs, sessions, transcripts, prompts, hosts };
+	const mutations: MutationsDeps = {
+		jobs,
+		hosts,
+		sessions,
+		transcripts,
+		made,
+		catalog: host.catalog,
+		voidDir: install.voidDir,
+		now,
+		cleaner,
+	};
+	return { install, jobs, catalogs, sessions, transcripts, prompts, hosts, mutations };
 }
 
 /** What agy stored, each session the bridge hosts by its host's row. */

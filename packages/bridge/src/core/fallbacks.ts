@@ -3,7 +3,6 @@ import {
 	type AgentBackend,
 	type AgentEvent,
 	type BackendDescriptor,
-	type BackendId,
 	type ForkPoint,
 	type NewSessionResult,
 	type PromptInput,
@@ -30,7 +29,7 @@ export interface FallbackOptions {
 	readonly queue?: boolean;
 	/** Stop-and-start steering for a backend whose prompts take no `steer` mode. */
 	readonly steer?: boolean;
-	/** A fork into a new session with a context handoff, for a backend with no `fork` and no `verbatimPrompts`. */
+	/** A fork into a new session with a context handoff, for a backend with no `fork`. */
 	readonly portableFork?: boolean;
 }
 
@@ -48,8 +47,8 @@ const PROMPT_MODES: readonly PromptMode[] = ["start", "steer", "queue"];
  * The core's fallbacks for what a backend lacks: each is on only when asked for and the backend lacks the capability
  * natively, so a backend that queues, steers or forks itself never meets them. What one adds, the backend is
  * described with (`backends.list`, an attach's capabilities), so a phone offers exactly what the bridge serves. The
- * queue and the steer send the person's input as it came, only its mode changed; the portable fork alone writes text
- * of the bridge's own, so a backend with `verbatimPrompts` never gets it.
+ * queue and the steer send the person's input as it came, only its mode changed; the portable fork hands a new session
+ * a context handoff of the conversation.
  */
 export class CoreFallbacks {
 	private readonly queue: BridgeQueue;
@@ -78,7 +77,7 @@ export class CoreFallbacks {
 				...capabilities,
 				promptModes: PROMPT_MODES.filter((mode) => modes.has(mode)),
 				queue: capabilities.queue || queues,
-				fork: capabilities.fork || this.portableForks(descriptor.id),
+				fork: capabilities.fork || this.portableForks(),
 			},
 		};
 	}
@@ -101,9 +100,7 @@ export class CoreFallbacks {
 
 	fork(backend: AgentBackend, ref: SessionRef, at: ForkPoint | undefined): Promise<NewSessionResult> {
 		if (backend.fork) return backend.fork(ref, at);
-		return this.portableForks(backend.id)
-			? this.forks.fork(backend, ref, at)
-			: Promise.resolve(unsupported("fork a session"));
+		return this.portableForks() ? this.forks.fork(backend, ref, at) : Promise.resolve(unsupported("fork a session"));
 	}
 
 	/** Every event of every open session, after the observer had it. */
@@ -140,8 +137,8 @@ export class CoreFallbacks {
 		return result;
 	};
 
-	private portableForks(backend: BackendId): boolean {
-		return this.options.portableFork === true && this.deps.registry.get(backend)?.traits.verbatimPrompts !== true;
+	private portableForks(): boolean {
+		return this.options.portableFork === true;
 	}
 
 	private queues(live: LiveSession): boolean {

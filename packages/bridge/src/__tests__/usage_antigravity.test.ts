@@ -1,89 +1,95 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { antigravitySource, NO_READING } from "../usage/antigravity-usage";
+import { describe, expect, test } from "bun:test";
+import { AGY_USAGE_KEEP_MS, AGY_USAGE_TIMEOUT_MS, antigravitySource } from "../usage/antigravity-usage";
 import type { UsageSystem } from "../usage/system";
 import { usageReader } from "../usage/usage-reader";
 
-const NOW = Date.parse("2026-11-27T18:00:00Z");
-const CAPTURED = NOW - 20 * 60_000;
-const dirs: string[] = [];
+const START = Date.parse("2026-12-04T06:20:00Z");
 
-/** A machine whose files are real and which can reach nothing: the reader must need neither the network nor a command. */
-function machine(): { system: UsageSystem; broskiDir: string; write: (text: string) => void } {
-	const broskiDir = mkdtempSync(join(tmpdir(), "broski-agy-usage-"));
-	dirs.push(broskiDir);
-	const system: UsageSystem = {
+const AGY_USAGE_JSON = JSON.stringify({
+	conversation_id: "",
+	status: "SUCCESS",
+	response: "Gemini Models\tWeekly Limit Remaining\t47%\t2026-12-08T09:04:33Z\n",
+	duration_seconds: 0,
+	num_turns: 0,
+	usage: { input_tokens: 0, output_tokens: 0, thinking_tokens: 0, cache_read_tokens: 0, total_tokens: 0 },
+	command: {
+		name: "usage",
+		data: {
+			groups: [
+				{
+					name: "Claude and GPT models",
+					buckets: [
+						{ id: "3p-weekly", window: "weekly", remaining_fraction: 1, reset_time: "1970-01-01T00:00:00Z" },
+						{ id: "3p-5h", window: "5h", remaining_fraction: 0.75, reset_time: "2026-12-04T11:20:00Z" },
+					],
+				},
+				{
+					name: "Gemini Models",
+					buckets: [
+						{ id: "gemini-weekly", window: "weekly", remaining_fraction: 0.465, reset_time: "2026-12-08T09:04:33Z" },
+						{ id: "gemini-5h", window: "5h", remaining_fraction: 0.955, reset_time: "2026-12-04T10:21:12Z" },
+						{ id: "lite-5h", window: "5h", remaining_fraction: 0.4, disabled: true },
+						{ id: "gemini-credits", remaining_amount: 120 },
+					],
+				},
+			],
+		},
+	},
+});
+
+function fakeSystem(run: UsageSystem["run"], now: () => number = () => START): UsageSystem {
+	return {
 		platform: "darwin",
 		piAgentDir: "/pi",
 		claudeDir: "/claude",
-		now: () => NOW,
-		fetch: () => Promise.reject(new Error("Antigravity's usage must not reach the network")),
-		readText: (path) => readFile(path, "utf8").catch(() => undefined),
-		run: () => Promise.reject(new Error("Antigravity's usage must not run a command")),
+		now,
+		fetch: () => Promise.reject(new Error("Antigravity usage must not reach the network directly")),
+		readText: () => Promise.resolve(undefined),
+		run,
 	};
-	const write = (text: string) => {
-		mkdirSync(join(broskiDir, "antigravity"), { recursive: true });
-		writeFileSync(join(broskiDir, "antigravity", "quota.json"), text);
-	};
-	return { system, broskiDir, write };
 }
 
-afterEach(() => {
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
-/**
- * agy's status-line `quota` as the docs give it (antigravity.google/docs/cli/statusline), with the buckets agy 1.5.18
- * sends: third-party first, and a window nothing has used yet reset at the epoch with 0 seconds to go.
- */
-const QUOTA = {
-	"3p-weekly": { remaining_fraction: 1, reset_time: "1970-01-01T00:00:00Z", reset_in_seconds: 0 },
-	"3p-5h": { remaining_fraction: 0.75, reset_in_seconds: 18_000 },
-	"gemini-weekly": { remaining_fraction: 0.9378, reset_time: "2026-12-04T05:43:00Z", reset_in_seconds: 560_580 },
-	"gemini-5h": { remaining_fraction: 0.5, reset_in_seconds: 3_600 },
-	"lite-5h": { remaining_fraction: 0.4, reset_in_seconds: 60, disabled: true },
-	"gemini-credits": { remaining_amount: 120 },
-};
-
-describe("Antigravity's plan usage, from agy's own status line", () => {
-	test("is Gemini's five-hour and weekly windows, then Claude and GPT's, as of when agy gave them, under the plan agy names", async () => {
-		const { system, broskiDir, write } = machine();
-		write(JSON.stringify({ captured_at_ms: CAPTURED, quota: QUOTA }));
-		const result = await usageReader([antigravitySource(system, broskiDir, () => "Google AI Ultra")], () => NOW).read();
+describe("Antigravity's plan usage, from official `agy usage --json`", () => {
+	test("parses Gemini 5h/weekly then Claude and GPT 5h/weekly, skipping unused epoch resets and disabled buckets", async () => {
+		const calls: Array<{ argv: readonly string[]; timeoutMs: number }> = [];
+		const system = fakeSystem(async (argv, timeoutMs) => {
+			calls.push({ argv, timeoutMs });
+			return AGY_USAGE_JSON;
+		});
+		const source = antigravitySource(system, { cliPath: () => "/usr/local/bin/agy", plan: () => "Google AI Ultra" });
+		const result = await usageReader([source], () => START).read();
 		if (result.status !== "accepted") throw new Error("usage was not read");
+		expect(calls).toEqual([{ argv: ["/usr/local/bin/agy", "usage", "--json"], timeoutMs: AGY_USAGE_TIMEOUT_MS }]);
 		expect(result.meters).toEqual([
 			{
 				plan: "antigravity",
 				displayName: "Antigravity",
 				tier: "Google AI Ultra",
-				readAt: CAPTURED,
+				readAt: START,
 				windows: [
 					{
 						id: "gemini-5h",
 						span: "five_hour",
 						scope: "Gemini",
-						usedPercent: 50,
-						resetsAt: CAPTURED + 3_600_000,
-						history: [{ at: CAPTURED, usedPercent: 50 }],
+						usedPercent: expect.closeTo(4.5, 5),
+						resetsAt: Date.parse("2026-12-04T10:21:12Z"),
+						history: [{ at: START, usedPercent: expect.closeTo(4.5, 5) }],
 					},
 					{
 						id: "gemini-weekly",
 						span: "week",
 						scope: "Gemini",
-						usedPercent: expect.closeTo(6.22, 5),
-						resetsAt: Date.parse("2026-12-04T05:43:00Z"),
-						history: [{ at: CAPTURED, usedPercent: expect.closeTo(6.22, 5) }],
+						usedPercent: expect.closeTo(53.5, 5),
+						resetsAt: Date.parse("2026-12-08T09:04:33Z"),
+						history: [{ at: START, usedPercent: expect.closeTo(53.5, 5) }],
 					},
 					{
 						id: "3p-5h",
 						span: "five_hour",
 						scope: "Claude and GPT",
 						usedPercent: 25,
-						resetsAt: CAPTURED + 18_000_000,
-						history: [{ at: CAPTURED, usedPercent: 25 }],
+						resetsAt: Date.parse("2026-12-04T11:20:00Z"),
+						history: [{ at: START, usedPercent: 25 }],
 					},
 					{
 						id: "3p-weekly",
@@ -96,26 +102,50 @@ describe("Antigravity's plan usage, from agy's own status line", () => {
 		]);
 	});
 
-	test("with no reading yet says how to get one once agy is signed in, and shows nothing before", async () => {
-		const { system, broskiDir } = machine();
-		expect(await antigravitySource(system, broskiDir, () => undefined).read()).toBeUndefined();
-		expect(await antigravitySource(system, broskiDir, () => "Google AI Pro").read()).toEqual({
-			problem: NO_READING,
+	test("returns undefined without spawning when agy is not installed, or when signed out with no known tier", async () => {
+		let runs = 0;
+		const system = fakeSystem(async () => {
+			runs += 1;
+			return undefined;
+		});
+		expect(
+			await antigravitySource(system, { cliPath: () => undefined, plan: () => "Google AI Pro" }).read(),
+		).toBeUndefined();
+		expect(runs).toBe(0);
+		expect(
+			await antigravitySource(system, { cliPath: () => "/bin/agy", plan: () => undefined }).read(),
+		).toBeUndefined();
+		expect(runs).toBe(1);
+		expect(await antigravitySource(system, { cliPath: () => "/bin/agy", plan: () => "Google AI Pro" }).read()).toEqual({
+			problem: "Antigravity could not read plan usage via `agy usage --json`.",
 			tier: "Google AI Pro",
 		});
 	});
 
-	test("a file Broski cannot read is a problem, never a crash or a made-up window", async () => {
-		const { system, broskiDir, write } = machine();
-		for (const text of ["{not json", JSON.stringify({ quota: QUOTA }), JSON.stringify({ captured_at_ms: CAPTURED })]) {
-			write(text);
-			const reading = await antigravitySource(system, broskiDir, () => undefined).read();
-			expect(reading).toMatchObject({ problem: expect.stringContaining("cannot read") });
-		}
-		write(JSON.stringify({ captured_at_ms: CAPTURED, quota: { "gemini-5h": { remaining_fraction: 7 }, odd: 1 } }));
-		expect(await antigravitySource(system, broskiDir, () => undefined).read()).toEqual({
-			windows: [],
-			readAt: CAPTURED,
-		});
+	test("caches successful readings for AGY_USAGE_KEEP_MS and reports unreadable output as a problem", async () => {
+		let clock = START;
+		let runs = 0;
+		let nextOutput: string | undefined = AGY_USAGE_JSON;
+		const system = fakeSystem(
+			async () => {
+				runs += 1;
+				return nextOutput;
+			},
+			() => clock,
+		);
+		const source = antigravitySource(system, { cliPath: () => "/bin/agy", plan: () => "Google AI Ultra" });
+		const first = await source.read();
+		expect(first && "windows" in first).toBe(true);
+		expect(runs).toBe(1);
+
+		clock += AGY_USAGE_KEEP_MS - 1;
+		await source.read();
+		expect(runs).toBe(1);
+
+		clock += 1;
+		nextOutput = "{not json";
+		const broken = await source.read();
+		expect(runs).toBe(2);
+		expect(broken).toMatchObject({ problem: expect.stringContaining("could not parse"), tier: "Google AI Ultra" });
 	});
 });

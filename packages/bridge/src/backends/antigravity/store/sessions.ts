@@ -82,14 +82,17 @@ export class AgySessions {
 	}
 
 	private rowOf(session: ListedSession, hosted: HostedRows): SessionSummary {
-		return hosted.row(session.sessionId) ?? summaryOf(session, this.made.origin(session.sessionId));
+		return (
+			hosted.row(session.sessionId) ??
+			summaryOf(session, this.made.origin(session.sessionId), this.made.parent(session.sessionId))
+		);
 	}
 
 	/** agy's sessions, and those the bridge made that agy has not stored. */
 	private async sessions(): Promise<RpcResult<ListedSession[]>> {
 		const read = await this.read();
 		if (!read.ok) return read;
-		const unstored = this.made.unstored().map(([sessionId, made]) => unstoredRow(sessionId, made));
+		const unstored = this.made.unstored().map(([sessionId, made]) => unstoredRow(sessionId, made, this.voidDir));
 		return { ok: true, result: [...read.result, ...unstored] };
 	}
 

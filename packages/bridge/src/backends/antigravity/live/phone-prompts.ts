@@ -1,6 +1,6 @@
 /**
- * The prompts the phone sends, as agy's `session/load` replay lacks them: it keeps no image and no `clientRequestId`
- * (agy 1.5.18). Each prompt's images are kept in the kit's image cache under an id that names the session
+ * The prompts the phone sends, as agy's `session/load` replay lacks them: it keeps no image and no `clientRequestId`.
+ * Each prompt's images are kept in the kit's image cache under an id that names the session
  * (`<sessionId>/<uuid>`), for `readAttachment`, and a replayed user message that is a prompt this bridge sent gets its
  * `clientRequestId` back, and its images while they are kept. Prompts sent elsewhere, or before the bridge started,
  * have neither.

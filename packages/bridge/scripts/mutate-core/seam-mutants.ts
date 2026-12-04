@@ -143,8 +143,8 @@ export const SEAM_MUTANTS: Mutant[] = [
 		},
 		{
 			name: "journal: its directory is world-readable",
-			find: "{ recursive: true, mode: 0o700 }",
-			replace: "{ recursive: true, mode: 0o755 }",
+			find: "mkdirSync(dirname(path), { recursive: true, mode: 0o700 });\n\t\t\t\tappendFileSync",
+			replace: "mkdirSync(dirname(path), { recursive: true, mode: 0o755 });\n\t\t\t\tappendFileSync",
 		},
 		{ name: "journal: a torn append glues the next", find: "\t\t\t\ttorn = true;\n", replace: "" },
 		{

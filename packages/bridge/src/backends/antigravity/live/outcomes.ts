@@ -5,8 +5,8 @@
 
 import { phoneText } from "../../../adapter-kit/phone-text";
 import type { CompactionOutcome, ErrorCode, RunOutcome } from "../../../contract";
-import { AUTH_REQUIRED, type PromptResult } from "../acp/frames";
-import { INTERNAL_ERROR, INVALID_PARAMS, type RpcFailure, type RpcResult } from "../acp/rpc";
+import { AUTH_REQUIRED, type PromptResult, RESOURCE_NOT_FOUND } from "../acp/frames";
+import { INTERNAL_ERROR, type RpcFailure, type RpcResult } from "../acp/rpc";
 
 export const WORKER_STOPPED = "the session's agy process stopped";
 
@@ -17,13 +17,13 @@ export interface Ended {
 }
 
 /**
- * How agy 1.5.18 answers a session whose worker is gone: the requests in flight as the worker exits get `-32603` "The
- * Antigravity process serving this session exited unexpectedly", and every later one `-32602 Session not found`. Each
- * code alone is any internal error or bad parameter, so the message decides.
+ * How agy answers a session whose worker is gone: in-flight requests get `-32603` "… process serving this session
+ * exited unexpectedly", and follow-ups get `-32002 Session not found`. Each code alone covers other errors, so the
+ * message decides.
  */
 const WORKER_GONE: readonly { readonly code: number; readonly message: RegExp }[] = [
 	{ code: INTERNAL_ERROR, message: /process serving this session exited unexpectedly/i },
-	{ code: INVALID_PARAMS, message: /session not found/i },
+	{ code: RESOURCE_NOT_FOUND, message: /session not found/i },
 ];
 
 export function isWorkerLoss(failure: RpcFailure): boolean {

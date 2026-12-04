@@ -123,7 +123,7 @@ export async function sessionMutationsShowInTheCatalog(rig: Rig): Promise<void> 
 	await live.run("Say something.");
 	const { backend } = rig;
 	if (has(backend, "rename")) await renames(rig, backend, live.ref);
-	if (has(backend, "fork")) await forks(backend, live.ref);
+	if (has(backend, "fork")) await forks(rig, backend, live.ref);
 	if (has(backend, "delete")) await deletes(rig, backend, live.ref);
 }
 
@@ -155,7 +155,7 @@ async function renames(rig: Rig, backend: With<"rename">, ref: SessionRef): Prom
 	);
 }
 
-async function forks(backend: With<"fork">, ref: SessionRef): Promise<void> {
+async function forks(rig: Rig, backend: With<"fork">, ref: SessionRef): Promise<void> {
 	const source = (await allTranscript(backend, ref, 200)).map((item) => item.kind);
 	const whole = await backend.fork(ref, undefined);
 	if (whole.status === "rejected") fail(`fork was rejected: ${whole.rejection.message}`);
@@ -170,6 +170,13 @@ async function forks(backend: With<"fork">, ref: SessionRef): Promise<void> {
 	const answerItem = items[answer];
 	expect(answerItem !== undefined, "the session has no answer to fork through");
 	const partial = await backend.fork(ref, { itemId: answerItem.id, position: "through" });
+	if (rig.driver.forkAtItem === false) {
+		expect(
+			partial.status === "rejected" && partial.rejection.code === "unsupported",
+			"tip-only fork backend must reject a mid-conversation ForkPoint as unsupported",
+		);
+		return;
+	}
 	if (partial.status === "rejected") fail(`forking through the answer was rejected: ${partial.rejection.message}`);
 	const through = await allTranscript(backend, partial.session, 200);
 	expect(through.length === items.length - answer, "a fork through an item does not end at that item");

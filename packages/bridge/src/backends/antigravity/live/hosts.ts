@@ -1,12 +1,4 @@
-/**
- * The sessions this bridge hosts in `agy`, by id, all on one live front (`front.ts`). A session opens hosted when no
- * terminal `agy` holds its presence lock, watch-only when one does (`watch.ts`). A host outlives its view for a grace,
- * since a reload costs agy a restart notice and a model step and holds the first prompt (`settle.ts`), then is closed
- * once idle (`unviewed.ts`), which frees its worker and its lock for a terminal; room is made sooner by closing the
- * least recently used idle one (`cap.ts`). A hosted session's transcript is its host's history, which a host agy closed
- * hands to the transcripts (`store/transcript.ts`). The front's exit loses every host, and the next action starts
- * another front. A session the bridge made that agy never stored is made again in its place.
- */
+/** Sessions hosted on one `agy acp --process-per-session` front, with presence locks, eviction, and lost-chat recovery. */
 
 import type { Clock } from "../../../adapter-kit/clock";
 import type { FileLock, LockFile } from "../../../adapter-kit/ports";
@@ -20,8 +12,7 @@ import type {
 	SessionSummary,
 	TranscriptItem,
 } from "../../../contract";
-import { AnyResult, AUTH_REQUIRED, NewSessionResult, RESOURCE_NOT_FOUND } from "../acp/frames";
-import type { RpcFailure } from "../acp/rpc";
+import { NewSessionResult, RESOURCE_NOT_FOUND } from "../acp/frames";
 import type { AgyLauncher, AgyProcess } from "../agy-process";
 import type { AgyCatalogs } from "../catalog/catalogs";
 import type { AgyInstall } from "../install";
@@ -35,6 +26,17 @@ import { AgyHost, type HostFacts } from "./host";
 import { loadSession } from "./load";
 import { isLockableId, POLL_MS, PresenceLocks } from "./lock";
 import type { PhonePrompts } from "./phone-prompts";
+import {
+	type AgyMcpLease,
+	type AgyMcpServers,
+	callOnFront,
+	chosenSettings,
+	closeIfOffered,
+	type LocatedSession,
+	locateSession,
+	refusalOf,
+	sessionOpenParams,
+} from "./session-params";
 import { LOAD_SETTLE, type SettleBounds } from "./settle";
 import { UnviewedHosts } from "./unviewed";
 import { AgyView, type Reopened } from "./view";
@@ -54,12 +56,12 @@ export interface HostsDeps {
 	readonly catalog: CatalogSink;
 	readonly clock: Clock;
 	readonly log: (message: string) => void;
+	readonly stamp?: () => Promise<string>;
+	readonly mcpServer?: AgyMcpServers;
 }
 
 type Loaded = AgyHost | Rejected | "held";
 type Hosted = Reopened | Rejected | "held";
-/** A listed session, as a host starts from it. */
-type Located = Omit<HostFacts, "options" | "history">;
 
 export class AgyHosts implements HostedRows, HostedHistories {
 	private readonly hosts = new Map<string, AgyHost>();
@@ -80,8 +82,11 @@ export class AgyHosts implements HostedRows, HostedHistories {
 			client: deps.client,
 			log: deps.log,
 			signal: this.shutdown.signal,
-			exited: (reason) => {
-				for (const host of [...this.hosts.values()]) host.lose(reason);
+			...(deps.stamp !== undefined && { stamp: deps.stamp }),
+			exited: (process, reason) => {
+				for (const host of [...this.hosts.values()]) {
+					if (host.process === process) host.lose(reason);
+				}
 			},
 		});
 	}
@@ -101,7 +106,6 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		return isRejected(found) ? found : openWatched(this.watchDeps(sessionId), found, sink);
 	}
 
-	/** A hosted session's row as it is now: the one the listing and `getSession` show for it. */
 	row(sessionId: string): SessionSummary | undefined {
 		const host = this.hosts.get(sessionId);
 		return host === undefined || host.ended ? undefined : host.summary();
@@ -112,13 +116,22 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		return host?.ended === false ? host : undefined;
 	}
 
+	heldElsewhere(sessionId: string): boolean {
+		return this.locks.heldElsewhere(sessionId);
+	}
+
+	async closeSession(sessionId: string): Promise<void> {
+		const host = this.host(sessionId);
+		if (host !== undefined) await this.closeHost(host);
+		await this.closing.get(sessionId);
+	}
+
 	async history(sessionId: string): Promise<readonly TranscriptItem[] | undefined> {
 		await this.closing.get(sessionId);
 		await this.loading.get(sessionId);
 		return this.host(sessionId)?.transcript();
 	}
 
-	/** Every host ends, and every lock goes once the front, and with it every worker, has stopped. */
 	async dispose(): Promise<void> {
 		this.shutdown.abort();
 		const hosts = [...this.hosts.values()];
@@ -128,30 +141,62 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		for (const host of hosts) host.releaseLock();
 	}
 
-	/** A new session, made in place of `replaces` when agy lost that one. */
 	private async created(options: NewSessionOptions, replaces?: string): Promise<AgyHost | Rejected> {
-		const front = await this.front.connection();
-		if (!front.ok) return rejected("backend_error", `Antigravity could not start: ${front.failure.message}`);
-		const params = { cwd: options.cwd, mcpServers: [] };
-		const made = await front.result.acp.rpc.request("session/new", params, NewSessionResult);
-		if (!made.ok) return refusalOf("could not open a session", made.failure);
-		const { sessionId } = made.result;
-		const taken = isLockableId(sessionId) ? this.locks.take(sessionId) : undefined;
-		const lock = taken?.kind === "taken" ? taken.lock : undefined;
-		if (lock === undefined) {
-			await front.result.acp.rpc.request("session/close", { sessionId }, AnyResult);
-			const why = taken?.kind === "failed" ? taken.message : `agy named the session ${sessionId}, which it cannot lock`;
-			return rejected("backend_error", why);
+		const mcpLease = this.deps.mcpServer?.(crypto.randomUUID());
+		const opened = await callOnFront(
+			this.front,
+			() => this.hosts.size === 0,
+			(front) =>
+				front.acp.rpc.request(
+					"session/new",
+					sessionOpenParams(front.agent, options.cwd, mcpLease, this.deps.install.appendSystemPrompt),
+					NewSessionResult,
+				),
+			(result) => result,
+		);
+		if (isRejected(opened)) {
+			mcpLease?.release();
+			return opened;
 		}
+		if (!opened.result.ok) {
+			mcpLease?.release();
+			return refusalOf("could not open a session", opened.result.failure);
+		}
+		return this.mountCreated(opened.front, opened.result.result, options, replaces, mcpLease);
+	}
+
+	private async mountCreated(
+		front: AgyProcess,
+		created: NewSessionResult,
+		options: NewSessionOptions,
+		replaces: string | undefined,
+		mcpLease: AgyMcpLease | undefined,
+	): Promise<AgyHost | Rejected> {
+		const { sessionId } = created;
+		const taken = isLockableId(sessionId) ? this.locks.take(sessionId) : undefined;
+		if (taken?.kind !== "taken") {
+			mcpLease?.release();
+			await closeIfOffered(front, sessionId);
+			return rejected(
+				"backend_error",
+				taken?.kind === "failed" ? taken.message : `agy named the session ${sessionId}, which it cannot lock`,
+			);
+		}
+		mcpLease?.rebind(sessionId);
 		const at = this.now();
 		const handedBack = replaces === undefined ? undefined : this.deps.made.get(replaces)?.firstPrompt;
-		const host = this.hostOf(front.result, lock, {
-			listed: unstoredRow(sessionId, { at, options, ...(handedBack !== undefined && { firstPrompt: handedBack }) }),
-			origin: "broski",
-			cwd: options.cwd,
-			options: made.result.configOptions ?? [],
-			history: [],
+		const listed = unstoredRow(sessionId, {
+			at,
+			options,
+			...(handedBack !== undefined && { firstPrompt: handedBack }),
 		});
+		const host = this.hostOf(
+			front,
+			taken.lock,
+			{ listed, origin: "broski", cwd: options.cwd, options: created.configOptions ?? [], history: [] },
+			undefined,
+			mcpLease,
+		);
 		const chosen = await chosenSettings(host, options);
 		if (chosen !== undefined) {
 			await host.close();
@@ -161,10 +206,6 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		return host;
 	}
 
-	/**
-	 * The session hosted, or made again in its place when agy lost it before storing it; `held` when a terminal has it.
-	 * A transcript read meanwhile waits for it.
-	 */
 	private hosted(sessionId: string): Promise<Hosted> {
 		const hosting = this.hostedNow(sessionId).finally(() => {
 			if (this.loading.get(sessionId) === hosting) this.loading.delete(sessionId);
@@ -180,58 +221,69 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		return (await this.replaced(sessionId)) ?? host;
 	}
 
-	/**
-	 * A session this bridge made that agy never stored (its first turn was cut off, by a restart of the bridge or of agy,
-	 * before the model had it): a new one in its folder, with its settings, takes its place and its record, and what the
-	 * person wrote in it goes back to them, never to agy.
-	 */
 	private async replaced(lost: string): Promise<Reopened | Rejected | undefined> {
 		const made = this.deps.made.get(lost);
-		if (made === undefined || made.stored) return undefined;
+		if (made === undefined || made.stored || made.forked) return undefined;
 		const host = await this.withRoom(() => this.created(made.options, lost));
 		if (isRejected(host)) return host;
 		return { host, returned: made.firstPrompt === undefined ? [] : [made.firstPrompt] };
 	}
 
-	/** The session hosted, loaded in a new host when none runs it; `held` when a terminal has it. */
 	private async loaded(sessionId: string): Promise<Loaded> {
 		await this.closing.get(sessionId);
 		const hosted = this.host(sessionId);
 		if (hosted !== undefined) return hosted;
 		const found = await this.located(sessionId);
 		if (isRejected(found)) return found;
+		if (found.listed.unstored !== undefined) return rejected("not_found", `no Antigravity session ${sessionId}`);
 		return this.withRoom<AgyHost | "held">(() => this.load(found));
 	}
 
-	/** `session/load` of a session whose lock is ours. */
-	private async load(facts: Located): Promise<Loaded> {
+	private async load(facts: LocatedSession): Promise<Loaded> {
 		const { sessionId } = facts.listed;
 		const taken = this.locks.take(sessionId);
 		if (taken.kind !== "taken") return taken.kind === "held" ? "held" : rejected("backend_error", taken.message);
-		const front = await this.front.connection();
-		if (!front.ok) {
+		const mcpLease = this.deps.mcpServer?.(sessionId);
+		const cwd = facts.cwd ?? this.deps.install.voidDir;
+		const opened = await callOnFront(
+			this.front,
+			() => this.hosts.size === 0,
+			(front) =>
+				loadSession(front.acp.rpc, {
+					sessionId,
+					...sessionOpenParams(front.agent, cwd, mcpLease, this.deps.install.appendSystemPrompt),
+				}),
+			(r) => r.loaded,
+		);
+		if (isRejected(opened)) {
+			mcpLease?.release();
 			taken.lock.release();
-			return rejected("backend_error", `Antigravity could not start: ${front.failure.message}`);
+			return opened;
 		}
-		// No folder only for a session agy lists without one, which agy reports in the folder it runs in: the void one.
-		const params = { sessionId, cwd: facts.cwd ?? this.deps.install.voidDir, mcpServers: [] } as const;
-		const { loaded, facts: replayed, history } = await loadSession(front.result.acp.rpc, params);
-		if (!loaded.ok && (loaded.failure.code === RESOURCE_NOT_FOUND || /not found/i.test(loaded.failure.message))) {
-			taken.discard();
-			return rejected("not_found", `no Antigravity session ${sessionId}`);
-		}
+		const { front, result } = opened;
+		const { loaded, facts: replayed, history } = result;
 		if (!loaded.ok) {
+			mcpLease?.release();
+			const missing = loaded.failure.code === RESOURCE_NOT_FOUND || /not found/i.test(loaded.failure.message);
+			if (missing) {
+				taken.discard();
+				return rejected("not_found", `no Antigravity session ${sessionId}`);
+			}
 			taken.lock.release();
 			return refusalOf("could not load the session", loaded.failure);
 		}
-		const options = loaded.result.configOptions ?? [];
 		const stored = this.deps.prompts.restored(sessionId, history.items(sessionId, facts.listed.updatedAt));
-		const host = this.hostOf(front.result, taken.lock, { ...facts, options, history: stored }, LOAD_SETTLE);
+		const host = this.hostOf(
+			front,
+			taken.lock,
+			{ ...facts, options: loaded.result.configOptions ?? [], history: stored },
+			LOAD_SETTLE,
+			mcpLease,
+		);
 		for (const update of replayed) host.replayed(update);
 		return host;
 	}
 
-	/** Room is made at once, so opens under way count against the cap; the host joins the hosts once it is open. */
 	private async withRoom<T extends AgyHost | "held">(open: () => Promise<T | Rejected>): Promise<T | Rejected> {
 		const room = this.makeRoom();
 		if (isRejected(room)) return room;
@@ -276,12 +328,19 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		return done;
 	}
 
-	private hostOf(agy: AgyProcess, lock: LockFile, facts: HostFacts, settle?: SettleBounds): AgyHost {
+	private hostOf(
+		agy: AgyProcess,
+		lock: LockFile,
+		facts: HostFacts,
+		settle?: SettleBounds,
+		mcpLease?: AgyMcpLease,
+	): AgyHost {
 		return new AgyHost(
 			{
 				agy,
 				lock,
 				...(settle !== undefined && { settle }),
+				...(mcpLease !== undefined && { mcpLease }),
 				prompts: this.deps.prompts,
 				catalog: this.deps.catalog,
 				catalogChanged: () => this.deps.catalogs.invalidate(),
@@ -292,7 +351,9 @@ export class AgyHosts implements HostedRows, HostedHistories {
 				prompted: (host, text) => {
 					this.deps.made.prompted(host.sessionId, text, host.settings());
 					const made = this.deps.made.get(host.sessionId);
-					return made === undefined || made.stored === true ? undefined : unstoredRow(host.sessionId, made);
+					return made === undefined || made.stored === true
+						? undefined
+						: unstoredRow(host.sessionId, made, this.deps.install.voidDir);
 				},
 				viewChanged: (host) => this.unviewed.review(host),
 				ended: (host) => this.forget(host),
@@ -318,19 +379,8 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		this.deps.transcripts.forget(host.sessionId);
 	}
 
-	/**
-	 * The session as its host starts it: agy's row, listed afresh when the kept listing lacks it, or the bridge's own
-	 * record of one it made that agy has not stored. Where it runs is the folder agy keeps, else the one the bridge made
-	 * it in; one that is neither the bridge's nor listed is none agy has.
-	 */
-	private async located(sessionId: string): Promise<Located | Rejected> {
-		const found = await this.deps.sessions.locate(sessionId);
-		if (!found.ok)
-			return rejected("backend_error", `Antigravity could not list its sessions: ${found.failure.message}`);
-		const listed = found.result;
-		if (listed === undefined) return rejected("not_found", `no Antigravity session ${sessionId}`);
-		const cwd = listed.cwd ?? this.deps.made.get(sessionId)?.options.cwd;
-		return { listed, origin: this.deps.made.origin(sessionId), cwd };
+	private located(sessionId: string): Promise<LocatedSession | Rejected> {
+		return locateSession(this.deps.sessions, this.deps.made, this.deps.install.voidDir, sessionId);
 	}
 
 	private watchDeps(sessionId: string): WatchDeps {
@@ -346,23 +396,4 @@ export class AgyHosts implements HostedRows, HostedHistories {
 			now: this.now,
 		};
 	}
-}
-
-/** The phone's model, thinking level and modes for a new session, in that order: a model has levels of its own. */
-async function chosenSettings(host: AgyHost, options: NewSessionOptions): Promise<Rejected | undefined> {
-	const { modelId, thinking, modes = [] } = options;
-	const choices = [
-		...(modelId === undefined ? [] : [() => host.setModel(modelId)]),
-		...(thinking === undefined ? [] : [() => host.setThinking(thinking)]),
-		...modes.map((setting) => () => host.setMode(setting.axis, setting.value)),
-	];
-	for (const choose of choices) {
-		const chosen = await choose();
-		if (isRejected(chosen)) return chosen;
-	}
-	return undefined;
-}
-
-function refusalOf(what: string, failure: RpcFailure): Rejected {
-	return rejected(failure.code === AUTH_REQUIRED ? "auth" : "backend_error", `Antigravity ${what}: ${failure.message}`);
 }

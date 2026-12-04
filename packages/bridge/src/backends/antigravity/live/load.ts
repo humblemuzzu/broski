@@ -8,6 +8,7 @@ import { LoadSessionResult, type SessionUpdate } from "../acp/frames";
 import type { JsonRpc, RpcResult } from "../acp/rpc";
 import { jobRoute } from "../jobs";
 import { ReplayItems } from "../store/transcript-items";
+import type { AcpHttpMcpServer } from "./session-params";
 
 /** What a load replays besides history that the live session keeps: its context fill, commands and title. */
 const SESSION_FACTS = new Set(["usage_update", "available_commands_update", "session_info_update"]);
@@ -15,7 +16,8 @@ const SESSION_FACTS = new Set(["usage_update", "available_commands_update", "ses
 export interface LoadParams {
 	readonly sessionId: string;
 	readonly cwd: string;
-	readonly mcpServers: readonly [];
+	readonly mcpServers: readonly AcpHttpMcpServer[];
+	readonly _meta?: Readonly<Record<string, unknown>>;
 }
 
 export interface Loaded {

@@ -1,5 +1,5 @@
 /**
- * The items a `session/load` replay makes, oldest first. agy 1.5.18 replays the user's text, the agent's text and the
+ * The items a `session/load` replay makes, oldest first. `agy` replays the user's text, the agent's text and the
  * tool calls with their answers, but no message ids, times, thinking or images: a run of chunks of one kind is one
  * item, ids are positions (`<sessionId>:<n>`), and every item carries the session's last update as its time. A tool
  * call's items show the call as agy last reported it.
