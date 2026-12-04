@@ -23,7 +23,6 @@ import {
 import { CLAUDE_CODE_TRAITS } from "../../../../backends/claude-code/traits";
 import type { CatalogEvent, OpenTarget, SessionRef } from "../../../../contract";
 import { LiveSession, SessionRecorder } from "../../../../contract/testing/conformance-harness";
-import { EXPECTED_CLAUDE_CLI_VERSION } from "../../../../server/claude-code-backend";
 import { type ClaudeHome, claudeTestEnv, createClaudeHome } from "../../../helpers/claude-home";
 import {
 	type ScriptedAnthropic,
@@ -34,7 +33,7 @@ import {
 import { fakeClaudeSdk } from "../../helpers/fake-claude-sdk";
 import type { FakeQuery } from "../../helpers/fake-query";
 import { isolatedClaudeSdk } from "../../helpers/isolated-sdk";
-import { testClaudeBinary } from "../../helpers/test-claude-cli";
+import { testClaudeBinary, testClaudeVersion } from "../../helpers/test-claude-cli";
 import { ManualClock } from "./manual-clock";
 import {
 	type StandInCatalogue,
@@ -179,7 +178,7 @@ export function fakeRig(
 		env: { PATH: "/usr/bin" },
 		stateDir: "/nonexistent/state",
 		clientApp: "broski/fake-test",
-		expectedCliVersion: EXPECTED_CLAUDE_CLI_VERSION,
+		expectedCliVersion: testClaudeVersion(),
 		clock,
 		sdk,
 		...(options.uid !== undefined && { uid: options.uid }),

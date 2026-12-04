@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { claudeCliVersion } from "../../../doctor/checks/claude-cli";
 
 /**
  * The `claude` binary the tests run: the one in the SDK's optional per-platform package in this checkout's
@@ -12,4 +13,15 @@ export function testClaudeBinary(): string {
 	if (chosen !== undefined && chosen !== "") return chosen;
 	const sdkEntry = createRequire(import.meta.url).resolve("@anthropic-ai/claude-agent-sdk");
 	return createRequire(sdkEntry).resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`);
+}
+
+let version: string | undefined;
+
+/** The version `testClaudeBinary()` reports, which is the pin's only when `BROSKI_TEST_CLAUDE_CLI` is unset. */
+export function testClaudeVersion(): string {
+	if (version !== undefined) return version;
+	const ran = claudeCliVersion(testClaudeBinary());
+	if ("error" in ran) throw new Error(`${testClaudeBinary()} --version failed: ${ran.error}`);
+	version = ran.version;
+	return version;
 }

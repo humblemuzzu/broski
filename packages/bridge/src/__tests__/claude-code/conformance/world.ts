@@ -8,11 +8,10 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type ClaudeCodeFactoryOptions, claudeCodeBackendFactory } from "../../../backends/claude-code/factory";
 import type { AgentBackend, BackendHost } from "../../../contract";
-import { EXPECTED_CLAUDE_CLI_VERSION } from "../../../server/claude-code-backend";
 import { type ClaudeHome, claudeTestEnv, createClaudeHome, README_TEXT } from "../../helpers/claude-home";
 import { type ScriptedAnthropic, serveScriptedAnthropic } from "../../helpers/scripted-anthropic-server";
 import { isolatedClaudeSdk } from "../helpers/isolated-sdk";
-import { testClaudeBinary } from "../helpers/test-claude-cli";
+import { testClaudeBinary, testClaudeVersion } from "../helpers/test-claude-cli";
 import { installElicitServer } from "./elicit-server";
 import { ModelEcho } from "./model-echo";
 import { Activity, type Observed, observe } from "./observed-backend";
@@ -75,7 +74,7 @@ export class ClaudeWorld {
 			env,
 			stateDir: join(home.root, "broski-state"),
 			clientApp: "broski/conformance",
-			expectedCliVersion: EXPECTED_CLAUDE_CLI_VERSION,
+			expectedCliVersion: testClaudeVersion(),
 			terminal: { hookAsks: terminalAsks.hookAsks },
 			...extra,
 		};
