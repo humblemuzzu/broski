@@ -32,13 +32,17 @@ struct TerminalPreview: View {
         @ObservationIgnored let state: TerminalViewState
         var background: TerminalColor
 
+        /// The sample is cut to the width rather than wrapped, so its five lines always show, and is
+        /// printed again at each new width.
         init() {
-            let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+            let redraw = SampleRedraw()
+            let session = InMemoryTerminalSession(write: { _ in }, resize: { redraw.request(columns: Int($0.columns)) })
+            redraw.session = session
             let settings = TerminalSettings.current()
             state = TerminalViewState(theme: settings.terminalTheme, terminalConfiguration: settings.configuration)
             state.configuration = TerminalSurfaceOptions(backend: .inMemory(session), fontSize: settings.fontSize)
             background = state.backgroundColor
-            session.receiveReplay(Data(Self.sample.utf8))
+            session.receiveReplay(Data(Self.sample(columns: 80).utf8))
         }
 
         func apply(_ settings: TerminalSettings) {
@@ -49,12 +53,37 @@ struct TerminalPreview: View {
             }
         }
 
-        private static let sample = [
-            "\u{1B}[32msam@studio\u{1B}[0m:\u{1B}[34m~/broski\u{1B}[0m$ git status --short",
-            "\u{1B}[33m M\u{1B}[0m apps/ios/Sources/App.swift",
-            "\u{1B}[31m D\u{1B}[0m docs/old-notes.md",
-            "\u{1B}[35m->\u{1B}[0m != => \u{1B}[1mbold\u{1B}[0m \u{1B}[3mitalic\u{1B}[0m \u{1B}[36m0x1F\u{1B}[0m",
-            "\u{1B}[32msam@studio\u{1B}[0m:\u{1B}[34m~/broski\u{1B}[0m$ ",
-        ].joined(separator: "\r\n")
+        /// Each line as runs of an SGR style and the text drawn in it.
+        private nonisolated static let lines: [[(style: String, text: String)]] = [
+            [("32", "sam@studio"), ("0", ":"), ("34", "~"), ("0", "$ git status -s")],
+            [("33", " M"), ("0", " apps/ios/Sources/App.swift")],
+            [("31", " D"), ("0", " docs/old-notes.md")],
+            [("35", "->"), ("0", " != => "), ("1", "bold"), ("0", " "), ("3", "italic"), ("0", " "), ("36", "0x1F")],
+            [("32", "sam@studio"), ("0", ":"), ("34", "~"), ("0", "$ ")],
+        ]
+
+        nonisolated static func sample(columns: Int) -> String {
+            lines.map { runs in
+                var room = max(columns, 1)
+                var line = ""
+                for run in runs where room > 0 {
+                    line += "\u{1B}[\(run.style)m" + run.text.prefix(room)
+                    room -= min(room, run.text.count)
+                }
+                return line + "\u{1B}[0m"
+            }
+            .joined(separator: "\r\n")
+        }
+
+        private nonisolated final class SampleRedraw: @unchecked Sendable {
+            weak var session: InMemoryTerminalSession?
+
+            func request(columns: Int) {
+                let screen = "\u{1B}[H\u{1B}[2J\u{1B}[3J" + Preview.sample(columns: columns)
+                DispatchQueue.main.async { [weak self] in
+                    self?.session?.receive(Data(screen.utf8))
+                }
+            }
+        }
     }
 }

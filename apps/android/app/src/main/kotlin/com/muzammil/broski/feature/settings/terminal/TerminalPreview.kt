@@ -37,13 +37,27 @@ import com.muzammil.broski.terminal.VtTerminal
 
 private const val ROWS = 5
 
+/** Each line as runs of an SGR style and the text drawn in it. */
 private val SAMPLE = listOf(
-    "\u001b[32msam@studio\u001b[0m:\u001b[34m~/broski\u001b[0m$ git status --short",
-    "\u001b[33m M\u001b[0m apps/android/app/Shell.kt",
-    "\u001b[31m D\u001b[0m docs/old-notes.md",
-    "\u001b[35m->\u001b[0m != => \u001b[1mbold\u001b[0m \u001b[3mitalic\u001b[0m \u001b[36m0x1F\u001b[0m",
-    "\u001b[32msam@studio\u001b[0m:\u001b[34m~/broski\u001b[0m$ ",
-).joinToString("\r\n")
+    listOf("32" to "sam@studio", "0" to ":", "34" to "~", "0" to "$ git status -s"),
+    listOf("33" to " M", "0" to " apps/android/app/Shell.kt"),
+    listOf("31" to " D", "0" to " docs/old-notes.md"),
+    listOf("35" to "->", "0" to " != => ", "1" to "bold", "0" to " ", "3" to "italic", "0" to " ", "36" to "0x1F"),
+    listOf("32" to "sam@studio", "0" to ":", "34" to "~", "0" to "$ "),
+)
+
+/** The sample cut to [columns] rather than wrapped, so all its lines show at any size. */
+private fun sample(columns: Int): String = SAMPLE.joinToString("\r\n") { runs ->
+    var room = columns.coerceAtLeast(1)
+    buildString {
+        for ((style, text) in runs) {
+            if (room == 0) break
+            append("\u001b[${style}m").append(text.take(room))
+            room -= minOf(room, text.length)
+        }
+        append("\u001b[0m")
+    }
+}
 
 /**
  * The terminal's settings drawn by the terminal's own renderer, over a few lines a shell would print,
@@ -61,11 +75,12 @@ fun TerminalPreview(settings: TerminalSettings) {
     var width by remember { mutableIntStateOf(0) }
     val screen = remember(theme, settings.cursor, settings.cursorBlinks, font, width) {
         vt.reset()
-        vt.resize(font.metrics.grid(width.coerceAtLeast(1), font.metrics.height.toInt() * ROWS).cols, ROWS, font.metrics.reportedWidth, font.metrics.reportedHeight)
+        val columns = font.metrics.grid(width.coerceAtLeast(1), font.metrics.height.toInt() * ROWS).cols
+        vt.resize(columns, ROWS, font.metrics.reportedWidth, font.metrics.reportedHeight)
         vt.setColors(theme.foreground, theme.background, theme.cursor)
         vt.setPalette(theme.palette)
         vt.setCursorDefault(settings.cursor.style, settings.cursorBlinks)
-        vt.write(SAMPLE.toByteArray())
+        vt.write(sample(columns).toByteArray())
         vt.update()
         vt.screen()
     }
