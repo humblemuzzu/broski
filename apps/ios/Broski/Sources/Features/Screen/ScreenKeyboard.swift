@@ -5,53 +5,45 @@ import UIKit
 /// input while `active`, each character going over as it is typed, Delete as Backspace and Return as
 /// Return. No autocorrection or smart punctuation, which would rewrite what was already sent.
 ///
-/// Putting the keyboard away hands first responder to a sibling that takes no text, rather than
-/// resigning it: resigned, it goes to whatever focusable view the system finds, which can be the
-/// list of the screen pushed under this one, and with it that screen's tab bar comes back.
+/// Once it has the keyboard it keeps first responder: putting the keyboard away swaps in an empty
+/// input view instead of resigning. A resign moves first responder to whatever the system finds,
+/// which can be in the screen pushed under this one, and with it that screen's tab bar comes back.
 struct ScreenKeyboard: UIViewRepresentable {
     @Binding var active: Bool
     let type: (String) -> Void
     let backspace: () -> Void
 
-    func makeUIView(context: Context) -> Container {
-        let container = Container()
-        container.input.onResign = { Task { @MainActor in active = false } }
-        return container
+    func makeUIView(context: Context) -> KeyInputView {
+        let view = KeyInputView()
+        view.onResign = { Task { @MainActor in active = false } }
+        return view
     }
 
-    func updateUIView(_ container: Container, context: Context) {
-        container.input.type = type
-        container.input.backspace = backspace
-        guard active != container.input.isFirstResponder else { return }
-        Task { @MainActor in
-            if active { _ = container.input.becomeFirstResponder() } else { _ = container.rest.becomeFirstResponder() }
-        }
-    }
-
-    final class Container: UIView {
-        let input = KeyInputView()
-        let rest = Rest()
-
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            addSubview(input)
-            addSubview(rest)
-        }
-
-        required init?(coder: NSCoder) {
-            fatalError("Container is made in code")
-        }
-    }
-
-    /// Holds first responder while the keyboard is put away; it takes no text, so no keyboard shows.
-    final class Rest: UIView {
-        override var canBecomeFirstResponder: Bool { true }
+    func updateUIView(_ view: KeyInputView, context: Context) {
+        view.type = type
+        view.backspace = backspace
+        guard active != view.showsKeyboard else { return }
+        Task { @MainActor in view.show(active) }
     }
 
     final class KeyInputView: UIView, UIKeyInput {
         var type: (String) -> Void = { _ in }
         var backspace: () -> Void = {}
         var onResign: () -> Void = {}
+        private var away: UIView?
+
+        var showsKeyboard: Bool { isFirstResponder && away == nil }
+
+        override var inputView: UIView? { away }
+
+        func show(_ shown: Bool) {
+            away = shown ? nil : UIView(frame: .zero)
+            if isFirstResponder {
+                reloadInputViews()
+            } else if shown {
+                _ = becomeFirstResponder()
+            }
+        }
 
         override init(frame: CGRect) {
             super.init(frame: frame)

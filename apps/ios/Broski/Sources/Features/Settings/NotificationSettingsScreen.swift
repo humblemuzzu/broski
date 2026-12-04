@@ -55,6 +55,7 @@ struct NotificationSettingsScreen: View {
                         : "Live Activities are off for Broski in iOS Settings.")
             }
         }
+        .headerProminence(.increased)
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.notifications.refresh() }

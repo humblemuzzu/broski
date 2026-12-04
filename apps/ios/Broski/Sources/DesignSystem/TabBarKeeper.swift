@@ -2,42 +2,45 @@ import SwiftUI
 import UIKit
 
 extension View {
-    /// Keeps the tab bar hidden after the keyboard goes away. The tab bar controller shows its bar
-    /// again when the keyboard hides, and SwiftUI, whose state already says hidden, does not hide it
-    /// again; this hides it at the controller each time the keyboard is gone. Use it beside
-    /// `.toolbar(.hidden, for: .tabBar)` on a screen whose own keyboard comes and goes.
+    /// Keeps the tab bar hidden while this screen shows, at the tab bar controller, as Apple
+    /// suggests for iOS 26's tab bar: `.toolbar(.hidden, for: .tabBar)` alone lets the bar come
+    /// back now and then while the screen sits there (seen on a screen pushed in Settings). The
+    /// keeper spans the screen, so a tab bar coming back changes its safe area, which hides it
+    /// again; leaving the screen gives it back to the screen underneath.
     func keepsTabBarHidden() -> some View {
-        background(TabBarKeeper().frame(width: 0, height: 0).accessibilityHidden(true))
+        background(TabBarKeeper().ignoresSafeArea().accessibilityHidden(true))
     }
 }
 
-private struct TabBarKeeper: UIViewRepresentable {
-    func makeUIView(context: Context) -> Probe { Probe() }
+private struct TabBarKeeper: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Keeper { Keeper() }
 
-    func updateUIView(_ view: Probe, context: Context) {}
+    func updateUIViewController(_ controller: Keeper, context: Context) {}
 
-    final class Probe: UIView {
-        private var observer: NSObjectProtocol?
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = nil
-            guard window != nil else { return }
-            observer = NotificationCenter.default.addObserver(
-                forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.tabBarController?.setTabBarHidden(true, animated: true) }
-            }
+    final class Keeper: UIViewController {
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.isUserInteractionEnabled = false
         }
 
-        private var tabBarController: UITabBarController? {
-            var responder: UIResponder? = self
-            while let next = responder?.next {
-                if let controller = next as? UITabBarController { return controller }
-                responder = next
-            }
-            return nil
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            hideTabBar(animated: animated)
+        }
+
+        override func viewSafeAreaInsetsDidChange() {
+            super.viewSafeAreaInsetsDidChange()
+            hideTabBar(animated: true)
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            tabBarController?.setTabBarHidden(false, animated: animated)
+        }
+
+        private func hideTabBar(animated: Bool) {
+            guard let tabBarController, !tabBarController.isTabBarHidden else { return }
+            tabBarController.setTabBarHidden(true, animated: animated)
         }
     }
 }

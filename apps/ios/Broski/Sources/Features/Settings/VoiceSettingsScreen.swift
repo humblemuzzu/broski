@@ -34,6 +34,7 @@ struct VoiceSettingsScreen: View {
             }
             DictionarySection(stored: $dictionary)
         }
+        .headerProminence(.increased)
         .navigationTitle("Voice")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

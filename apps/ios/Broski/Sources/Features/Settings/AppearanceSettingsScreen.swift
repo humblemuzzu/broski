@@ -69,14 +69,7 @@ struct AppearanceSettingsScreen: View {
     var body: some View {
         Form {
             Section {
-                Picker("Appearance", selection: $appearance) {
-                    ForEach(Appearance.allCases) { option in
-                        Text(option.title).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .haptic(.pickerStep, trigger: appearance)
+                AppearancePicker(selection: $appearance)
                 Picker("Dark Background", selection: darkCanvas) {
                     ForEach(DarkCanvas.allCases) { option in
                         Text(option.title).tag(option)
@@ -134,6 +127,7 @@ struct AppearanceSettingsScreen: View {
                     .listRowBackground(Palette.canvas(for: darkCanvas.wrappedValue))
             }
         }
+        .headerProminence(.increased)
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
     }
