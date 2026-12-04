@@ -24,8 +24,12 @@ struct KeyBarSettingsScreen: View {
                 NavigationLink {
                     KeyBarLayoutScreen()
                 } label: {
-                    Text("Layout")
-                    Text("^[\(layout.items.count) key](inflect: true) · arrange and hide")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Layout")
+                        Text("^[\(layout.items.count) key](inflect: true) · arrange and hide")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Toggle("Use Symbols", isOn: $symbols)
                 Toggle("Haptic Feedback", isOn: $haptics)
