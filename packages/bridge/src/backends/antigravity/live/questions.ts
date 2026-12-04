@@ -81,9 +81,13 @@ export function questionAsk(request: ElicitationRequest): QuestionAsk {
 	};
 }
 
-/** A dismissal declines and a stop cancels; `agy` goes on with its turn after either. */
+/**
+ * ACP's `cancel` is a dismissal without a choice and its `decline` a refusal chosen (protocol/v1/elicitation,
+ * "Responses"): a dismissal, or a stop, is `cancel`; choosing "Decline" where that is all Broski can offer is
+ * `decline`. agy 1.5.24 goes on with its turn after either.
+ */
 function refusalOf(reply: InteractionReply): ElicitationResult {
-	return { action: reply.kind === "cancel" && reply.stopRun ? "cancel" : "decline" };
+	return { action: reply.kind === "cancel" ? "cancel" : "decline" };
 }
 
 function unshownAsk(request: ElicitationRequest): QuestionAsk {

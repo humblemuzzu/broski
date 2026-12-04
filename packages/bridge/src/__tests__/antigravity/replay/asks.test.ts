@@ -8,11 +8,12 @@
 
 import { describe, expect, test } from "bun:test";
 import { basename } from "node:path";
+import { isRecord } from "../../../adapter-kit/bounded-json";
 import type { AgentEvent, Interaction, InteractionReply } from "../../../contract";
 import { blockTexts } from "../live/runs";
 import { PICKED, picking } from "../record/scenarios";
 import { hostedReplay } from "./host-rig";
-import { chunkText, questionOf, textArgument, toolInput } from "./recorded";
+import { chunkText, questionOf, recordsOf, textArgument, toolInput } from "./recorded";
 
 function asks(events: readonly AgentEvent[]): Interaction[] {
 	return events.flatMap((event) => (event.type === "interaction_requested" ? [event.interaction] : []));
@@ -129,7 +130,7 @@ describe("agy's recorded asks, on the bridge's host", () => {
 	const questions: Array<{ scenario: string; multiSelect?: boolean; reply: (ask: Interaction) => InteractionReply }> = [
 		{ scenario: "question-single", multiSelect: false, reply: picking(PICKED["question-single"]) },
 		{ scenario: "question-multi", multiSelect: true, reply: picking(PICKED["question-multi"]) },
-		{ scenario: "question-decline", reply: () => ({ kind: "cancel", stopRun: false }) },
+		{ scenario: "question-dismiss", reply: () => ({ kind: "cancel", stopRun: false }) },
 	];
 
 	for (const { scenario, multiSelect, reply } of questions) {
@@ -169,7 +170,10 @@ describe("agy's recorded asks, on the bridge's host", () => {
 		const events = rig.events();
 		expect(asks(events).map((ask) => ask.request.kind)).toEqual(["questions"]);
 		expect(resolutions(events)).toEqual(["withdrawn"]);
-		expect(events.findLast((event) => event.type === "tool_finished")).toMatchObject({ outcome: "failed" });
+		const ended = recordsOf(rig.front, "session/update")
+			.map((params) => (isRecord(params.update) ? params.update.status : undefined))
+			.findLast((status) => status === "completed" || status === "failed");
+		expect(events.findLast((event) => event.type === "tool_finished")).toMatchObject({ outcome: ended });
 		expect(events.at(-1)).toMatchObject({ type: "run_finished", outcome: { kind: "aborted" } });
 		expect(rig.host.snapshot()).toMatchObject({ interactions: [], tools: [], lastOutcome: { kind: "aborted" } });
 	});

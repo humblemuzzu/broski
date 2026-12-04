@@ -1,13 +1,11 @@
 /**
- * The live layer's own decisions, apart from agy: which session closes to make room, when a prompt to a session agy has
- * just loaded goes, what a turn's token counts say of the prompt cache, what a permission's diff previews, and which
- * replayed message a prompt the phone sent is. The diffs are ACP's own example (protocol/v1/draft/tool-calls, "Diffs":
- * `oldText` is null for a new file), and agy's own step is ACP's documented updates (`live-rig.ts`'s `CHUNK`;
- * protocol/v1/prompt-turn, "Session usage updates").
+ * The live layer's own decisions, apart from agy: which session closes to make room, what a turn's token counts say of
+ * the prompt cache, what a permission's diff previews, and which replayed message a prompt the phone sent is. The diffs
+ * are ACP's own example (protocol/v1/draft/tool-calls, "Diffs": `oldText` is null for a new file).
  */
 
 import { describe, expect, test } from "bun:test";
-import { type ConfigOption, PermissionRequest, SessionUpdate } from "../../backends/antigravity/acp/frames";
+import { type ConfigOption, PermissionRequest } from "../../backends/antigravity/acp/frames";
 import { capacityRefusal, evictionCandidate } from "../../backends/antigravity/live/cap";
 import { permissionAsk } from "../../backends/antigravity/live/permissions";
 import { PhonePrompts } from "../../backends/antigravity/live/phone-prompts";
@@ -19,12 +17,9 @@ import {
 	settingsOf,
 	snapshotOf,
 } from "../../backends/antigravity/live/settings";
-import { LoadSettle } from "../../backends/antigravity/live/settle";
 import { withContext, withTurnCache } from "../../backends/antigravity/live/usage";
 import { toolState } from "../../backends/antigravity/mapping/tools";
 import type { PromptInput, TranscriptItem } from "../../contract";
-import { ManualClock } from "../helpers/core-rig";
-import { CHUNK } from "./live-rig";
 
 describe("making room for a session", () => {
 	const host = (name: string, lastUsedAt: number, idle: boolean, viewed = false) => ({
@@ -47,69 +42,6 @@ describe("making room for a session", () => {
 		expect(evictionCandidate([host("viewed-newer", 4, true, true), host("viewed-older", 2, true, true)])?.name).toBe(
 			"viewed-older",
 		);
-	});
-});
-
-describe("a prompt to a session agy has just loaded", () => {
-	const chunk = SessionUpdate.parse(CHUNK.params.update);
-	const usage = SessionUpdate.parse({ sessionUpdate: "usage_update", used: 53000, size: 200000 });
-	const sent = () => Promise.resolve("sent");
-	const settling = (quietMs: number, longestMs: number) => {
-		const clock = new ManualClock();
-		return { clock, settle: new LoadSettle({ bounds: { quietMs, longestMs }, clock }) };
-	};
-
-	test("waits for agy's own step to end, which no run shows, and goes at its usage update", async () => {
-		const { clock, settle } = settling(20, 5_000);
-		const outcome = { at: "held" };
-		void settle.send(sent, "stopped").then((at) => {
-			outcome.at = at;
-		});
-		expect(settle.own(chunk)).toBe(true);
-		clock.advance(40);
-		await Bun.sleep(0);
-		expect(outcome.at).toBe("held");
-		expect(settle.own(usage)).toBe(false);
-		await Bun.sleep(0);
-		expect(outcome.at).toBe("sent");
-		expect(settle.own(chunk)).toBe(false);
-	});
-
-	test("goes once agy has shown nothing of its own for a while, or once its own step has run too long", async () => {
-		const quiet = settling(20, 5_000);
-		const quietly = quiet.settle.send(sent, "stopped");
-		quiet.clock.advance(20);
-		expect(await quietly).toBe("sent");
-		const endless = settling(20, 60);
-		endless.settle.own(chunk);
-		const outcome = { at: "held" };
-		void endless.settle.send(sent, "stopped").then((at) => {
-			outcome.at = at;
-		});
-		endless.clock.advance(59);
-		await Bun.sleep(0);
-		expect(outcome.at).toBe("held");
-		endless.clock.advance(1);
-		await Bun.sleep(0);
-		expect(outcome.at).toBe("sent");
-	});
-
-	test("a stop drops the held prompt unsent; a session agy did not just load holds nothing", async () => {
-		const { clock, settle } = settling(5_000, 10_000);
-		let sends = 0;
-		const held = settle.send(async () => {
-			sends += 1;
-			return "sent";
-		}, "stopped");
-		expect(settle.stop()).toBe(true);
-		expect(await held).toBe("stopped");
-		settle.end();
-		expect(clock.pending()).toBe(0);
-		expect(sends).toBe(0);
-		const made = new LoadSettle(undefined);
-		expect(made.stop()).toBe(false);
-		expect(made.own(chunk)).toBe(false);
-		expect(await made.send(sent, "stopped")).toBe("sent");
 	});
 });
 

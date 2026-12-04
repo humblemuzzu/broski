@@ -10,7 +10,7 @@
 			],
 			"frames": [
 				{
-					"at": 3,
+					"at": 1,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 57,
+					"at": 51,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -78,7 +78,9 @@
 								"_meta": {
 									"antigravity": {
 										"tier": "<REDACTED>",
-										"systemPrompt": "<REDACTED>"
+										"systemPrompt": {
+											"append": true
+										}
 									}
 								}
 							},
@@ -113,7 +115,7 @@
 					}
 				},
 				{
-					"at": 88,
+					"at": 79,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -126,7 +128,7 @@
 					}
 				},
 				{
-					"at": 3221,
+					"at": 3356,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -349,7 +351,7 @@
 					}
 				},
 				{
-					"at": 3221,
+					"at": 3356,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -417,7 +419,7 @@
 					}
 				},
 				{
-					"at": 3221,
+					"at": 3356,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -433,7 +435,7 @@
 					}
 				},
 				{
-					"at": 3222,
+					"at": 3357,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -447,7 +449,7 @@
 					}
 				},
 				{
-					"at": 3222,
+					"at": 3358,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -554,7 +556,7 @@
 					}
 				},
 				{
-					"at": 3223,
+					"at": 3358,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -665,7 +667,7 @@
 					}
 				},
 				{
-					"at": 3223,
+					"at": 3359,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -679,7 +681,7 @@
 					}
 				},
 				{
-					"at": 3224,
+					"at": 3359,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -786,7 +788,7 @@
 					}
 				},
 				{
-					"at": 3224,
+					"at": 3359,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -897,7 +899,7 @@
 					}
 				},
 				{
-					"at": 3224,
+					"at": 3360,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -915,7 +917,7 @@
 					}
 				},
 				{
-					"at": 3228,
+					"at": 3363,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -983,7 +985,7 @@
 					}
 				},
 				{
-					"at": 3228,
+					"at": 3364,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1051,7 +1053,7 @@
 					}
 				},
 				{
-					"at": 5154,
+					"at": 5138,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1060,13 +1062,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Step-By-Step Multiplication Calculation"
+								"title": "Multiplication Step-by-Step Calculation"
 							}
 						}
 					}
 				},
 				{
-					"at": 12842,
+					"at": 7757,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1077,14 +1079,14 @@
 								"sessionUpdate": "agent_thought_chunk",
 								"content": {
 									"type": "text",
-									"text": "Initiating multiplication of 4567 by 89 via partial products. Multiplying by 9 yields 41103. Proceeding with multiplication by 80 to complete the operation.\n\n"
+									"text": "Multiplying 4567 by 89 using partial products. First calculation is 4567 multiplied by 9, yielding 7 times 9 equals 63, carry 6, then 6 times 9 equals 54 plus 6 equals 60, carry 5. Continuing leftward to compute the complete first partial product before applying the 80 multiplier.\n\n"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 20172,
+					"at": 14261,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1095,14 +1097,14 @@
 								"sessionUpdate": "agent_thought_chunk",
 								"content": {
 									"type": "text",
-									"text": "Executing second partial product yields 365360. Summing both components results in 406463. Cross-verifying via alternative distribution strategies and modulo checks confirms calculation consistency, though performing a final modulo 11 validation to ensure absolute precision.\n\n"
+									"text": "Finishing the first partial product yields 41,103, verified via distribution. Computing the second partial product produces 365,360, confirmed through multiple alternative factorization checks. Summing both values results in 406,463, corroborated by alternative scaling methods and modulo verification.\n\n"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 20584,
+					"at": 15899,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1120,7 +1122,7 @@
 					}
 				},
 				{
-					"at": 21222,
+					"at": 16021,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1129,26 +1131,26 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 10991,
+								"used": 11146,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 21231,
+					"at": 16023,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 9673,
-								"outputTokens": 1318,
+								"inputTokens": 9671,
+								"outputTokens": 1475,
 								"cachedReadTokens": 0,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 1311,
-								"totalTokens": 10991
+								"thoughtTokens": 1468,
+								"totalTokens": 11146
 							}
 						},
 						"id": 5

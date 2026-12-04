@@ -9,7 +9,7 @@
 			],
 			"frames": [
 				{
-					"at": 2,
+					"at": 1,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -35,7 +35,7 @@
 					}
 				},
 				{
-					"at": 51,
+					"at": 53,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -71,7 +71,9 @@
 								"_meta": {
 									"antigravity": {
 										"tier": "<REDACTED>",
-										"systemPrompt": "<REDACTED>"
+										"systemPrompt": {
+											"append": true
+										}
 									}
 								}
 							},
@@ -106,7 +108,7 @@
 					}
 				},
 				{
-					"at": 55,
+					"at": 56,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -116,7 +118,7 @@
 					}
 				},
 				{
-					"at": 3839,
+					"at": 2537,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -125,50 +127,68 @@
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000001",
 									"cwd": "<WORKSPACE>",
-									"title": "Ask Question Tool Usage",
-									"updatedAt": "2026-12-04T07:41:01Z"
+									"title": "Run Background Sleep Daemon",
+									"updatedAt": "2026-12-04T16:19:12Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000002",
 									"cwd": "<WORKSPACE>",
-									"title": "Apple Pear Plum Selection",
-									"updatedAt": "2026-12-04T07:40:39Z"
+									"title": "Testing Tool Use Workflow",
+									"updatedAt": "2026-12-04T16:18:38Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000003",
 									"cwd": "<WORKSPACE>",
-									"title": "Red Or Blue Choice",
-									"updatedAt": "2026-12-04T07:40:25Z"
+									"title": "Counting Numbers 1 To 300",
+									"updatedAt": "2026-12-04T16:18:23Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000004",
 									"cwd": "<WORKSPACE>",
-									"title": "Tool Use And Response Request",
-									"updatedAt": "2026-12-04T07:40:15Z"
+									"title": "Using Ask Question Tool",
+									"updatedAt": "2026-12-04T16:18:02Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000005",
 									"cwd": "<WORKSPACE>",
-									"title": "Run Shell Command Touch",
-									"updatedAt": "2026-12-04T07:40:03Z"
+									"title": "Using Ask Question Tool",
+									"updatedAt": "2026-12-04T16:17:44Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000006",
 									"cwd": "<WORKSPACE>",
-									"title": "Create Allowed.txt File",
-									"updatedAt": "2026-12-04T07:39:43Z"
+									"title": "Red Or Blue Choice",
+									"updatedAt": "2026-12-04T16:17:18Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000007",
 									"cwd": "<WORKSPACE>",
-									"title": "Step-By-Step Multiplication Calculation",
-									"updatedAt": "2026-12-04T07:39:06Z"
+									"title": "Tool Use Demonstration Request",
+									"updatedAt": "2026-12-04T16:17:08Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000008",
 									"cwd": "<WORKSPACE>",
-									"title": "Test Response Acknowledgment",
-									"updatedAt": "2026-12-04T07:38:57Z"
+									"title": "Run Shell Command Touch",
+									"updatedAt": "2026-12-04T16:17:01Z"
+								},
+								{
+									"sessionId": "00000000-0000-4000-8000-000000000009",
+									"cwd": "<WORKSPACE>",
+									"title": "Create Allowed.txt File",
+									"updatedAt": "2026-12-04T16:16:50Z"
+								},
+								{
+									"sessionId": "00000000-0000-4000-8000-00000000000a",
+									"cwd": "<WORKSPACE>",
+									"title": "Multiplication Step-by-Step Calculation",
+									"updatedAt": "2026-12-04T16:16:29Z"
+								},
+								{
+									"sessionId": "00000000-0000-4000-8000-00000000000b",
+									"cwd": "<WORKSPACE>",
+									"title": "Ok Reply Confirmation",
+									"updatedAt": "2026-12-04T16:16:22Z"
 								}
 							]
 						},

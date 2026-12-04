@@ -10,7 +10,7 @@
 			],
 			"frames": [
 				{
-					"at": 2,
+					"at": 1,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 53,
+					"at": 50,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -78,7 +78,9 @@
 								"_meta": {
 									"antigravity": {
 										"tier": "<REDACTED>",
-										"systemPrompt": "<REDACTED>"
+										"systemPrompt": {
+											"append": true
+										}
 									}
 								}
 							},
@@ -113,7 +115,7 @@
 					}
 				},
 				{
-					"at": 84,
+					"at": 78,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -126,7 +128,7 @@
 					}
 				},
 				{
-					"at": 4133,
+					"at": 2504,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -349,7 +351,7 @@
 					}
 				},
 				{
-					"at": 4133,
+					"at": 2505,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -417,7 +419,7 @@
 					}
 				},
 				{
-					"at": 4133,
+					"at": 2505,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -433,7 +435,7 @@
 					}
 				},
 				{
-					"at": 4134,
+					"at": 2505,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -447,7 +449,7 @@
 					}
 				},
 				{
-					"at": 4135,
+					"at": 2506,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -554,7 +556,7 @@
 					}
 				},
 				{
-					"at": 4135,
+					"at": 2506,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -665,7 +667,7 @@
 					}
 				},
 				{
-					"at": 4136,
+					"at": 2507,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -683,7 +685,7 @@
 					}
 				},
 				{
-					"at": 4141,
+					"at": 2510,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -751,7 +753,7 @@
 					}
 				},
 				{
-					"at": 6148,
+					"at": 4139,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -766,7 +768,7 @@
 					}
 				},
 				{
-					"at": 9038,
+					"at": 6595,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -775,14 +777,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9747,
+								"used": 9739,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 9040,
+					"at": 6603,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -791,7 +793,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_10212172363725346541",
+								"toolCallId": "call_4873373496541882403",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch denied.txt",
@@ -811,7 +813,7 @@
 					}
 				},
 				{
-					"at": 10012,
+					"at": 6606,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -820,7 +822,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_10212172363725346541",
+								"toolCallId": "call_4873373496541882403",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch denied.txt",
@@ -840,7 +842,7 @@
 					}
 				},
 				{
-					"at": 10013,
+					"at": 6607,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:2",
@@ -850,7 +852,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"toolCall": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_10212172363725346541",
+								"toolCallId": "call_4873373496541882403",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch denied.txt",
@@ -882,7 +884,7 @@
 					}
 				},
 				{
-					"at": 10015,
+					"at": 6608,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -896,7 +898,7 @@
 					}
 				},
 				{
-					"at": 10017,
+					"at": 6610,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -905,7 +907,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_10212172363725346541",
+								"toolCallId": "call_4873373496541882403",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch denied.txt",
@@ -925,7 +927,7 @@
 					}
 				},
 				{
-					"at": 10018,
+					"at": 6610,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -934,7 +936,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_10212172363725346541",
+								"toolCallId": "call_4873373496541882403",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch denied.txt",
@@ -964,19 +966,19 @@
 					}
 				},
 				{
-					"at": 10022,
+					"at": 6613,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 9661,
-								"outputTokens": 86,
+								"inputTokens": 9650,
+								"outputTokens": 89,
 								"cachedReadTokens": 0,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 42,
-								"totalTokens": 9747
+								"thoughtTokens": 45,
+								"totalTokens": 9739
 							}
 						},
 						"id": 4

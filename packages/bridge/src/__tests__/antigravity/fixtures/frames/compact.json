@@ -9,7 +9,7 @@
 			],
 			"frames": [
 				{
-					"at": 2,
+					"at": 1,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -35,7 +35,7 @@
 					}
 				},
 				{
-					"at": 55,
+					"at": 50,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -71,7 +71,9 @@
 								"_meta": {
 									"antigravity": {
 										"tier": "<REDACTED>",
-										"systemPrompt": "<REDACTED>"
+										"systemPrompt": {
+											"append": true
+										}
 									}
 								}
 							},
@@ -106,7 +108,7 @@
 					}
 				},
 				{
-					"at": 58,
+					"at": 54,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -116,7 +118,7 @@
 					}
 				},
 				{
-					"at": 3824,
+					"at": 2775,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -126,61 +128,79 @@
 									"sessionId": "00000000-0000-4000-8000-000000000001",
 									"cwd": "<WORKSPACE>",
 									"title": "Create And Edit Notes.txt",
-									"updatedAt": "2026-12-04T07:41:51Z"
+									"updatedAt": "2026-12-04T16:19:50Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000002",
 									"cwd": "<WORKSPACE>",
-									"title": "Write Numbers 1 To 60",
-									"updatedAt": "2026-12-04T07:41:25Z"
+									"title": "Numbers From 1 To 60",
+									"updatedAt": "2026-12-04T16:19:28Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000003",
 									"cwd": "<WORKSPACE>",
-									"title": "Ask Question Tool Usage",
-									"updatedAt": "2026-12-04T07:41:01Z"
+									"title": "Run Background Sleep Daemon",
+									"updatedAt": "2026-12-04T16:19:12Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000004",
 									"cwd": "<WORKSPACE>",
-									"title": "Apple Pear Plum Selection",
-									"updatedAt": "2026-12-04T07:40:39Z"
+									"title": "Testing Tool Use Workflow",
+									"updatedAt": "2026-12-04T16:18:38Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000005",
 									"cwd": "<WORKSPACE>",
-									"title": "Red Or Blue Choice",
-									"updatedAt": "2026-12-04T07:40:25Z"
+									"title": "Counting Numbers 1 To 300",
+									"updatedAt": "2026-12-04T16:18:23Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000006",
 									"cwd": "<WORKSPACE>",
-									"title": "Tool Use And Response Request",
-									"updatedAt": "2026-12-04T07:40:15Z"
+									"title": "Using Ask Question Tool",
+									"updatedAt": "2026-12-04T16:18:02Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000007",
 									"cwd": "<WORKSPACE>",
-									"title": "Run Shell Command Touch",
-									"updatedAt": "2026-12-04T07:40:03Z"
+									"title": "Using Ask Question Tool",
+									"updatedAt": "2026-12-04T16:17:44Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000008",
 									"cwd": "<WORKSPACE>",
-									"title": "Create Allowed.txt File",
-									"updatedAt": "2026-12-04T07:39:43Z"
+									"title": "Red Or Blue Choice",
+									"updatedAt": "2026-12-04T16:17:18Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000009",
 									"cwd": "<WORKSPACE>",
-									"title": "Step-By-Step Multiplication Calculation",
-									"updatedAt": "2026-12-04T07:39:06Z"
+									"title": "Tool Use Demonstration Request",
+									"updatedAt": "2026-12-04T16:17:08Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-00000000000a",
 									"cwd": "<WORKSPACE>",
-									"title": "Test Response Acknowledgment",
-									"updatedAt": "2026-12-04T07:38:57Z"
+									"title": "Run Shell Command Touch",
+									"updatedAt": "2026-12-04T16:17:01Z"
+								},
+								{
+									"sessionId": "00000000-0000-4000-8000-00000000000b",
+									"cwd": "<WORKSPACE>",
+									"title": "Create Allowed.txt File",
+									"updatedAt": "2026-12-04T16:16:50Z"
+								},
+								{
+									"sessionId": "00000000-0000-4000-8000-00000000000c",
+									"cwd": "<WORKSPACE>",
+									"title": "Multiplication Step-by-Step Calculation",
+									"updatedAt": "2026-12-04T16:16:29Z"
+								},
+								{
+									"sessionId": "00000000-0000-4000-8000-00000000000d",
+									"cwd": "<WORKSPACE>",
+									"title": "Ok Reply Confirmation",
+									"updatedAt": "2026-12-04T16:16:22Z"
 								}
 							]
 						},
@@ -226,7 +246,7 @@
 					}
 				},
 				{
-					"at": 59,
+					"at": 53,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -268,7 +288,9 @@
 								"_meta": {
 									"antigravity": {
 										"tier": "<REDACTED>",
-										"systemPrompt": "<REDACTED>"
+										"systemPrompt": {
+											"append": true
+										}
 									}
 								}
 							},
@@ -303,27 +325,27 @@
 					}
 				},
 				{
-					"at": 95,
+					"at": 81,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
 						"id": 2,
 						"method": "session/load",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"cwd": "<WORKSPACE>",
 							"mcpServers": []
 						}
 					}
 				},
 				{
-					"at": 3755,
+					"at": 2670,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"method": "session/update",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"update": {
 								"sessionUpdate": "user_message_chunk",
 								"content": {
@@ -335,13 +357,13 @@
 					}
 				},
 				{
-					"at": 3756,
+					"at": 2670,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"method": "session/update",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"update": {
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
@@ -353,12 +375,12 @@
 					}
 				},
 				{
-					"at": 3794,
+					"at": 2714,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"models": {
 								"availableModels": [
 									{
@@ -576,13 +598,13 @@
 					}
 				},
 				{
-					"at": 3794,
+					"at": 2714,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"method": "session/update",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"update": {
 								"sessionUpdate": "available_commands_update",
 								"availableCommands": [
@@ -644,52 +666,52 @@
 					}
 				},
 				{
-					"at": 3794,
+					"at": 2715,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"method": "session/update",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9673,
+								"used": 9655,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 3794,
+					"at": 2715,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"method": "session/update",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Test Response Acknowledgment"
+								"title": "Ok Reply Confirmation"
 							}
 						}
 					}
 				},
 				{
-					"at": 3795,
+					"at": 2715,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
 						"id": 3,
 						"method": "session/set_config_option",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"configId": "thought_level",
 							"value": "low"
 						}
 					}
 				},
 				{
-					"at": 3796,
+					"at": 2716,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -796,13 +818,13 @@
 					}
 				},
 				{
-					"at": 3796,
+					"at": 2716,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"method": "session/update",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"update": {
 								"sessionUpdate": "config_option_update",
 								"configOptions": [
@@ -907,13 +929,13 @@
 					}
 				},
 				{
-					"at": 3801,
+					"at": 2721,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"method": "session/update",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"update": {
 								"sessionUpdate": "available_commands_update",
 								"availableCommands": [
@@ -975,14 +997,14 @@
 					}
 				},
 				{
-					"at": 6796,
+					"at": 5717,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
 						"id": 4,
 						"method": "session/prompt",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"prompt": [
 								{
 									"type": "text",
@@ -993,35 +1015,35 @@
 					}
 				},
 				{
-					"at": 16493,
+					"at": 16035,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"method": "session/update",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-00000000000a",
+							"sessionId": "00000000-0000-4000-8000-00000000000d",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 11086,
+								"used": 11058,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 16497,
+					"at": 16038,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 3121,
-								"outputTokens": 371,
-								"cachedReadTokens": 7594,
+								"inputTokens": 10697,
+								"outputTokens": 361,
+								"cachedReadTokens": 0,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 49,
-								"totalTokens": 11086
+								"thoughtTokens": 46,
+								"totalTokens": 11058
 							}
 						},
 						"id": 4

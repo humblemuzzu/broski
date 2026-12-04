@@ -3,11 +3,11 @@
  * hosted, its history (`history.ts`) and its live state. Every event is written to the history, then applied to that
  * state, whether or not a view is attached, so the snapshot the next view gets is the state those events built and the
  * transcript holds every run they finished. A host ends once: lost (its worker or the front went; its turn ends
- * failed), closed (`session/close` frees the worker), or shut down with the bridge. One agy has just loaded holds its
- * first prompt until agy has settled the load (`settle.ts`).
+ * failed), closed (`session/close` frees the worker), or shut down with the bridge.
  */
 
 import type { z } from "zod";
+import type { Clock } from "../../../adapter-kit/clock";
 import { LiveState } from "../../../adapter-kit/live-state";
 import type { LockFile } from "../../../adapter-kit/ports";
 import type {
@@ -47,9 +47,9 @@ import { isWorkerLoss } from "./outcomes";
 import type { PhonePrompts } from "./phone-prompts";
 import type { AgyMcpLease } from "./session-params";
 import { settingsOf, snapshotOf } from "./settings";
-import { LoadSettle, type Settling } from "./settle";
 import { Turns } from "./turns";
 import { withContext, withTurnCache } from "./usage";
+import { WAKE, type WakeBounds } from "./wake";
 
 export interface HostFacts extends RowFacts {
 	/** Where agy runs the session. */
@@ -72,12 +72,11 @@ export interface HostDeps {
 	readonly prompted: (host: AgyHost, text: string) => ListedSession | undefined;
 	readonly viewChanged: (host: AgyHost) => void;
 	readonly ended: (host: AgyHost) => void;
-	readonly settle?: Settling;
 	readonly mcpLease?: AgyMcpLease;
+	readonly clock: Clock;
+	/** When a run agy starts itself is over (`wake.ts`); `WAKE` unless given. */
+	readonly wake?: WakeBounds;
 }
-
-/** A prompt held for a load that the person stopped before it went: agy was sent nothing. */
-const STOPPED_UNSENT: RpcResult<z.infer<typeof PromptAnswer>> = { ok: true, result: { stopReason: "cancelled" } };
 
 export class AgyHost implements Evictable {
 	readonly sessionId: string;
@@ -88,7 +87,6 @@ export class AgyHost implements Evictable {
 	private readonly row: HostRow;
 	private readonly asks: AgyAsks;
 	private readonly turns: Turns;
-	private readonly load: LoadSettle;
 	private readonly config: HostSettings;
 	private commands: readonly AvailableCommand[] | undefined;
 	private calls = 0;
@@ -101,7 +99,6 @@ export class AgyHost implements Evictable {
 	) {
 		this.sessionId = facts.listed.sessionId;
 		this.cwd = facts.cwd;
-		this.load = new LoadSettle(deps.settle);
 		this.lastUsedAt = deps.now();
 		this.live = new LiveState(snapshotOf(settingsOf(facts.options)), deps.now);
 		this.history = new HostHistory(facts.history);
@@ -110,6 +107,7 @@ export class AgyHost implements Evictable {
 			emit: (record) => this.emit(record.event, record.native, record.at),
 			stopRun: () => void this.abort(),
 			now: deps.now,
+			cleared: () => this.turns.asksCleared(),
 		});
 		this.turns = this.turnsOf();
 		this.config = new HostSettings(facts.options, {
@@ -136,7 +134,7 @@ export class AgyHost implements Evictable {
 	}
 
 	idle(): boolean {
-		return !this.done && !this.turns.busy && !this.asks.any && this.calls === 0;
+		return !this.done && !this.turns.busy && !this.turns.background && !this.asks.any && this.calls === 0;
 	}
 
 	snapshot(): SessionSnapshot {
@@ -229,7 +227,6 @@ export class AgyHost implements Evictable {
 	lose(reason: string): void {
 		if (this.done) return;
 		this.done = true;
-		this.load.end();
 		this.turns.lose(reason);
 		this.asks.withdrawAll();
 		this.release();
@@ -239,7 +236,6 @@ export class AgyHost implements Evictable {
 	async close(): Promise<void> {
 		if (this.done) return;
 		this.done = true;
-		this.load.end();
 		if (isOffered(this.deps.agy.agent.agentCapabilities?.sessionCapabilities?.close)) {
 			await this.deps.agy.acp.rpc.request("session/close", { sessionId: this.sessionId }, AnyResult);
 		}
@@ -250,7 +246,6 @@ export class AgyHost implements Evictable {
 	shutDown(): void {
 		if (this.done) return;
 		this.done = true;
-		this.load.end();
 		this.asks.expireAll();
 		this.detachRoute();
 		this.deps.mcpLease?.release();
@@ -276,20 +271,16 @@ export class AgyHost implements Evictable {
 			prompts: this.deps.prompts,
 			emit: (event) => this.emit(event),
 			snapshot: () => this.live.snapshot(),
-			request: (prompt) =>
-				this.load.send(
-					() => this.request("session/prompt", { sessionId, prompt }, PromptAnswer, NO_DEADLINE),
-					STOPPED_UNSENT,
-				),
-			cancel: () => {
-				if (!this.load.stop()) this.deps.agy.acp.rpc.notify("session/cancel", { sessionId });
-			},
+			request: (prompt) => this.request("session/prompt", { sessionId, prompt }, PromptAnswer, NO_DEADLINE),
+			cancel: () => this.deps.agy.acp.rpc.notify("session/cancel", { sessionId }),
 			commands: () => (this.commands === undefined ? undefined : new Set(this.commands.map((command) => command.name))),
 			turnUsage: (usage) => this.turnUsage(usage),
 			ran: () => {
 				this.row.ran();
 				this.deps.ran(this);
 			},
+			clock: this.deps.clock,
+			wake: this.deps.wake ?? WAKE,
 			sent: (text) => {
 				const listed = this.deps.prompted(this, text);
 				if (listed !== undefined) this.row.relisted(listed);
@@ -309,10 +300,10 @@ export class AgyHost implements Evictable {
 	}
 
 	private update(update: SessionUpdate): void {
-		if (this.load.own(update)) return;
 		switch (update.sessionUpdate) {
 			case "usage_update":
 				this.contextReported(update.used, update.size);
+				this.turns.stepEnded();
 				return;
 			case "session_info_update":
 				this.row.titled(update.title);

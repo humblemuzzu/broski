@@ -115,7 +115,7 @@ describe("a live session's asks", () => {
 		agy({ ...form, id: 47 });
 		asks.answer({ interactionId: pendingAsk(live).id, reply: { kind: "cancel", stopRun: false } });
 		await Bun.sleep(0);
-		expect(sent.at(-1)).toEqual({ jsonrpc: "2.0", id: 47, result: { action: "decline" } });
+		expect(sent.at(-1)).toEqual({ jsonrpc: "2.0", id: 47, result: { action: "cancel" } });
 		agy({ ...form, id: 48 });
 		asks.answer({ interactionId: pendingAsk(live).id, reply: { kind: "cancel", stopRun: true } });
 		await Bun.sleep(0);
@@ -192,7 +192,7 @@ describe("a live session's asks", () => {
 		const skipped = pendingAsk(live);
 		asks.answer({ interactionId: skipped.id, reply: { kind: "cancel", stopRun: false } });
 		await Bun.sleep(0);
-		expect(sent.at(-1)).toEqual({ jsonrpc: "2.0", id: 45, result: { action: "decline" } });
+		expect(sent.at(-1)).toEqual({ jsonrpc: "2.0", id: 45, result: { action: "cancel" } });
 		agy({ ...QUESTIONS, id: 46 });
 		turns.abort();
 		expect(sent.at(-1)).toEqual({ jsonrpc: "2.0", id: 46, result: { action: "cancel" } });

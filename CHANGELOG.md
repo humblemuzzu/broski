@@ -13,6 +13,11 @@ All notable changes to Broski are documented here.
 - **The whole conversation**: streamed answers and thinking, tool rows with their diffs, every model agy offers with
   its own thinking levels, agy's modes (default, accept-edits, auto, plan), its slash commands, `/compact`, and images
   in your prompts.
+- **Steer while it works**: a message sent mid-turn joins the turn as agy's own steering, so the commands and
+  timers it was running keep going. While agy waits for your answer to a question or permission, your message waits
+  too and goes in right after you answer; Stop hands it back to your composer.
+- **Dev servers keep running**: a daemon agy starts (a dev server) keeps the conversation open on your Mac after you
+  leave the chat, and when it ends, agy's report of it shows up in the chat as a run of its own.
 - **Permissions and questions wait for you**: Allow or Deny each command or edit agy asks about, with the diff, and
   answer its questions with one choice, several, or your own words. Nothing is answered for you, not even an ask the
   app cannot draw: that one waits for you to refuse it.
@@ -25,8 +30,8 @@ All notable changes to Broski are documented here.
   agy gets your own prompts, images and commands, Broski's phone-writing note through agy's own system prompt addition
   (`phoneWriting`), and `broski_notify` as a stdio MCP server (`bridgeTools.notify`). Broski opens a session you did
   not only to read what you asked for (models, modes, a folder's commands), and never prompts one. Antigravity's plan
-  limits come from agy's own `agy usage --json`, sampled only once you chose or used Antigravity, never from Google's internal
-  endpoints or your sign-in (backend README, Usage).
+  limits come from agy's own `agy usage --json`, sampled only once you chose or used Antigravity, never from Google's
+  internal endpoints or your sign-in (backend README, Usage).
 
 ### Updates that always finish
 

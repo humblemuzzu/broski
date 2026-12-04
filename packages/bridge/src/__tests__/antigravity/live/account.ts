@@ -1,7 +1,7 @@
 /**
  * What the live tests may spend of the user's agy quota. Every prompt (a run or a compaction: each is one
  * `session/prompt` agy sends to the model) is taken from one budget before it is sent, and one that would go past it
- * throws instead (`BROSKI_AGY_PROMPT_BUDGET`, default 40). Only one turn is with agy at a time: a prompt to one session
+ * throws instead (`BROSKI_AGY_PROMPT_BUDGET`, default 50). Only one turn is with agy at a time: a prompt to one session
  * while another session's turn is still on throws; a second prompt to the same session is the backend's to refuse.
  *
  * The budget and the right to run live are the process's, whatever `bun test` does with its files: the ledger is a
@@ -17,7 +17,7 @@ import type { LockFile } from "../../../adapter-kit/ports";
 import { fileLock } from "../../../platform/file-lock";
 
 const LEDGER = join(tmpdir(), "broski-agy-live.lock");
-const DEFAULT_BUDGET = 40;
+const DEFAULT_BUDGET = 50;
 
 interface Ledger {
 	readonly pid: number;

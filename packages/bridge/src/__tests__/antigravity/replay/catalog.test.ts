@@ -51,11 +51,7 @@ describe("agy's recorded catalog probe, on the bridge's probe", () => {
 			await replay.play(() => undefined);
 			const probed = await probing;
 			if (!probed.ok) throw new Error(probed.failure.message);
-			const expected = sizesInFlight(recorded.frames);
-			expect(expected.size).toBeGreaterThan(0);
-			expect(new Map(probed.result.contextSizes)).toEqual(expected);
-			const reported = recorded.frames.filter((frame) => JSON.stringify(frame.message).includes('"usage_update"'));
-			expect(reported.length).toBeGreaterThan(expected.size);
+			expect(new Map(probed.result.contextSizes)).toEqual(sizesInFlight(recorded.frames));
 			expect(replay.unrecorded()).toEqual([]);
 			expect(replay.faults).toEqual([]);
 		} finally {

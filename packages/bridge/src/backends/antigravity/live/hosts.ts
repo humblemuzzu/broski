@@ -36,7 +36,6 @@ import {
 	locateSession,
 	refusalOf,
 } from "./session-params";
-import { LOAD_SETTLE, type Settling } from "./settle";
 import { UnviewedHosts } from "./unviewed";
 import { AgyView, type Reopened } from "./view";
 import { openWatched, WATCHING_NOTICE, type WatchDeps } from "./watch";
@@ -184,7 +183,7 @@ export class AgyHosts implements HostedRows, HostedHistories {
 			options: created.configOptions ?? [],
 			history: [],
 		};
-		const host = this.hostOf(front, taken.lock, facts, undefined, mcpLease);
+		const host = this.hostOf(front, taken.lock, facts, mcpLease);
 		const chosen = await chosenSettings(host, options);
 		if (chosen !== undefined) {
 			await host.close();
@@ -249,8 +248,7 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		}
 		const stored = this.deps.prompts.restored(sessionId, loaded.history.items(sessionId, facts.listed.updatedAt));
 		const options = loaded.loaded.result.configOptions ?? [];
-		const settle = { bounds: LOAD_SETTLE, clock: this.deps.clock };
-		const host = this.hostOf(front, taken.lock, { ...facts, options, history: stored }, settle, mcpLease);
+		const host = this.hostOf(front, taken.lock, { ...facts, options, history: stored }, mcpLease);
 		for (const update of loaded.facts) host.replayed(update);
 		host.asked(loaded.asked);
 		return host;
@@ -309,18 +307,12 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		return done;
 	}
 
-	private hostOf(
-		agy: AgyProcess,
-		lock: LockFile,
-		facts: HostFacts,
-		settle?: Settling,
-		mcpLease?: AgyMcpLease,
-	): AgyHost {
+	private hostOf(agy: AgyProcess, lock: LockFile, facts: HostFacts, mcpLease?: AgyMcpLease): AgyHost {
 		return new AgyHost(
 			{
 				agy,
 				lock,
-				...(settle !== undefined && { settle }),
+				clock: this.deps.clock,
 				...(mcpLease !== undefined && { mcpLease }),
 				prompts: this.deps.prompts,
 				catalog: this.deps.catalog,

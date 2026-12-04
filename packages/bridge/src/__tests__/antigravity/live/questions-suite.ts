@@ -1,6 +1,7 @@
 /**
  * agy's questions (its `ask_question` tool, a form elicitation) on the phone's side: a single pick, a multi-select
- * and the person's own words in one form; a question declined, after which the turn goes on; and a question pending
+ * and the person's own words in one form; a question dismissed (ACP's `cancel`), after which the turn goes on; and a
+ * question pending
  * while the transcript is read (it stops before the running prompt), then cancelled with the run. Three prompts.
  */
 
@@ -21,7 +22,7 @@ const FORM_PROMPT = [
 	'3. "Which name?", one choice of Sam or Alex.',
 	"After I answer, reply with my answers, one per line.",
 ].join("\n");
-const DECLINE_PROMPT =
+const DISMISS_PROMPT =
 	'Use your ask_question tool to ask me one question, "Ready to go on?", with the options Yes and No. Then, whatever I answer or if I give no answer, reply with exactly: done';
 const CANCEL_PROMPT =
 	'Use your ask_question tool to ask me one question, "Which colour?", with the options Red and Blue. Then reply with the colour I chose.';
@@ -69,13 +70,13 @@ export function questionsSuite(): void {
 		);
 
 		liveTest(
-			"a declined question lets the turn go on",
+			"a dismissed question is sent as ACP's cancel, and the turn goes on",
 			async () => {
 				const { live } = await world.shared();
-				const turn = await runAnswering(live, input(DECLINE_PROMPT), () => ({ kind: "cancel", stopRun: false }));
+				const turn = await runAnswering(live, input(DISMISS_PROMPT), () => ({ kind: "cancel", stopRun: false }));
 				expect(turn.outcome).toEqual({ kind: "completed" });
 				expect(turn.asks.map((ask) => ask.request.kind)).toEqual(["questions"]);
-				expect(resultOf(elicitations(world, live).at(-1)?.answer)).toEqual({ action: "decline" });
+				expect(resultOf(elicitations(world, live).at(-1)?.answer)).toEqual({ action: "cancel" });
 				expect(answerText(turn.events).toLowerCase()).toContain("done");
 				live.assertSettled();
 			},

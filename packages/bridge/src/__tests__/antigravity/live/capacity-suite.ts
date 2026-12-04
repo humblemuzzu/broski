@@ -6,7 +6,7 @@
  * mid-way on agy's question, which it asks on any permission policy. A session's worker is the child that joined the
  * front while it made or loaded the session (the tap notes the front's children around each), since the front may have
  * helper children of its own besides session workers. A worker lost on that question may
- * leave the model to ask it again in the turn that reloads the session, which is declined. Only processes traced to the
+ * leave the model to ask it again in the turn that reloads the session, which is dismissed. Only processes traced to the
  * tap's own `agy` are killed (`processes.ts`), and each test's backend is disposed at its end. Three prompts each, nine
  * in all.
  */
@@ -173,12 +173,12 @@ async function lostMidTurn(live: LiveSession, kill: () => void): Promise<string>
 
 /**
  * The next prompt loads the session in a new host, which replaces the view's state once, and runs to its end. A
- * question in that turn is declined: after a worker was lost on one, the reloaded conversation may ask it again
+ * question in that turn is dismissed: after a worker was lost on one, the reloaded conversation may ask it again
  * (antigravity README, §1).
  */
 async function reloads(live: LiveSession): Promise<void> {
 	const mark = live.recorder.items.length;
-	expect((await runAnswering(live, input(OK_PROMPT), declined)).outcome).toEqual({ kind: "completed" });
+	expect((await runAnswering(live, input(OK_PROMPT), dismissed)).outcome).toEqual({ kind: "completed" });
 	await live.waitFor("resynced", () => true, mark);
 	expect(
 		live
@@ -189,10 +189,10 @@ async function reloads(live: LiveSession): Promise<void> {
 	live.assertSettled();
 }
 
-function declined(ask: Interaction): InteractionReply {
+function dismissed(ask: Interaction): InteractionReply {
 	if (ask.request.kind !== "questions") {
 		throw new Error(`agy asked "${ask.title}" (${ask.request.kind}) in the turn that reloaded the session`);
 	}
-	console.log(`the reloaded session asked "${ask.title}" again, as agy may after a worker lost on it; declined`);
+	console.log(`the reloaded session asked "${ask.title}" again, as agy may after a worker lost on it; dismissed`);
 	return { kind: "cancel", stopRun: false };
 }

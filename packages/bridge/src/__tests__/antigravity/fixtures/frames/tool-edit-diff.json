@@ -10,7 +10,7 @@
 			],
 			"frames": [
 				{
-					"at": 3,
+					"at": 2,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -78,7 +78,9 @@
 								"_meta": {
 									"antigravity": {
 										"tier": "<REDACTED>",
-										"systemPrompt": "<REDACTED>"
+										"systemPrompt": {
+											"append": true
+										}
 									}
 								}
 							},
@@ -113,7 +115,7 @@
 					}
 				},
 				{
-					"at": 81,
+					"at": 80,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -126,7 +128,7 @@
 					}
 				},
 				{
-					"at": 6213,
+					"at": 3264,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -349,7 +351,7 @@
 					}
 				},
 				{
-					"at": 6213,
+					"at": 3265,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -417,7 +419,7 @@
 					}
 				},
 				{
-					"at": 6213,
+					"at": 3265,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -433,7 +435,7 @@
 					}
 				},
 				{
-					"at": 6214,
+					"at": 3265,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -447,7 +449,7 @@
 					}
 				},
 				{
-					"at": 6214,
+					"at": 3266,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -554,7 +556,7 @@
 					}
 				},
 				{
-					"at": 6215,
+					"at": 3266,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -665,7 +667,7 @@
 					}
 				},
 				{
-					"at": 6215,
+					"at": 3267,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -683,7 +685,7 @@
 					}
 				},
 				{
-					"at": 6221,
+					"at": 3271,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -751,7 +753,7 @@
 					}
 				},
 				{
-					"at": 7144,
+					"at": 4143,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -766,7 +768,25 @@
 					}
 				},
 				{
-					"at": 11502,
+					"at": 10666,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_thought_chunk",
+								"content": {
+									"type": "text",
+									"text": "Target file creation requires initializing the text content with the primary value before performing the substitution. Modifying the initial entry to the secondary value establishes the required file state. Final execution confirms the operation and triggers the completion response.\n\n"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 11572,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -775,14 +795,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9866,
+								"used": 9920,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 11513,
+					"at": 11582,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -791,7 +811,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_10680215019445702273",
+								"toolCallId": "call_10579171973133316615",
 								"name": "write_file",
 								"args": {
 									"Content": "one",
@@ -816,7 +836,7 @@
 					}
 				},
 				{
-					"at": 12737,
+					"at": 11586,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -825,7 +845,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_10680215019445702273",
+								"toolCallId": "call_10579171973133316615",
 								"name": "write_file",
 								"args": {
 									"Content": "one",
@@ -850,7 +870,7 @@
 					}
 				},
 				{
-					"at": 12737,
+					"at": 11587,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:2",
@@ -860,7 +880,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"toolCall": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_10680215019445702273",
+								"toolCallId": "call_10579171973133316615",
 								"name": "write_file",
 								"args": {
 									"Content": "one",
@@ -904,7 +924,7 @@
 					}
 				},
 				{
-					"at": 12739,
+					"at": 11590,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -918,7 +938,7 @@
 					}
 				},
 				{
-					"at": 12741,
+					"at": 11592,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -927,7 +947,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_10680215019445702273",
+								"toolCallId": "call_10579171973133316615",
 								"name": "write_file",
 								"args": {
 									"Content": "one",
@@ -952,7 +972,7 @@
 					}
 				},
 				{
-					"at": 12743,
+					"at": 11595,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -961,7 +981,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_10680215019445702273",
+								"toolCallId": "call_10579171973133316615",
 								"name": "write_file",
 								"args": {
 									"Content": "one",
@@ -994,7 +1014,7 @@
 					}
 				},
 				{
-					"at": 18930,
+					"at": 16043,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1003,14 +1023,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9985,
+								"used": 10047,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 18938,
+					"at": 16051,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1019,7 +1039,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_11078296717428180402",
+								"toolCallId": "call_4619522623182569771",
 								"name": "edit_file",
 								"args": {
 									"Path": "<WORKSPACE>/notes.txt",
@@ -1044,7 +1064,7 @@
 					}
 				},
 				{
-					"at": 20704,
+					"at": 16055,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1053,7 +1073,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_11078296717428180402",
+								"toolCallId": "call_4619522623182569771",
 								"name": "edit_file",
 								"args": {
 									"Path": "<WORKSPACE>/notes.txt",
@@ -1078,7 +1098,7 @@
 					}
 				},
 				{
-					"at": 20704,
+					"at": 16055,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:3",
@@ -1088,7 +1108,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"toolCall": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_11078296717428180402",
+								"toolCallId": "call_4619522623182569771",
 								"name": "edit_file",
 								"args": {
 									"Path": "<WORKSPACE>/notes.txt",
@@ -1133,7 +1153,7 @@
 					}
 				},
 				{
-					"at": 20706,
+					"at": 16056,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1147,7 +1167,7 @@
 					}
 				},
 				{
-					"at": 20707,
+					"at": 16058,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1156,7 +1176,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_11078296717428180402",
+								"toolCallId": "call_4619522623182569771",
 								"name": "edit_file",
 								"args": {
 									"Path": "<WORKSPACE>/notes.txt",
@@ -1181,7 +1201,7 @@
 					}
 				},
 				{
-					"at": 20709,
+					"at": 16060,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1190,7 +1210,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_11078296717428180402",
+								"toolCallId": "call_4619522623182569771",
 								"name": "edit_file",
 								"args": {
 									"Path": "<WORKSPACE>/notes.txt",
@@ -1224,7 +1244,7 @@
 					}
 				},
 				{
-					"at": 24553,
+					"at": 21014,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1242,7 +1262,7 @@
 					}
 				},
 				{
-					"at": 24667,
+					"at": 21325,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1251,26 +1271,26 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 10082,
+								"used": 10148,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 24680,
+					"at": 21337,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 6584,
-								"outputTokens": 310,
-								"cachedReadTokens": 23039,
+								"inputTokens": 14054,
+								"outputTokens": 392,
+								"cachedReadTokens": 15669,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 148,
-								"totalTokens": 29933
+								"thoughtTokens": 232,
+								"totalTokens": 30115
 							}
 						},
 						"id": 4

@@ -51,13 +51,15 @@ export interface AsksDeps {
 	readonly emit: (record: SinkRecord) => void;
 	readonly stopRun: () => void;
 	readonly now: () => number;
+	/** No ask is open any more: agy takes another prompt in the session again. */
+	readonly cleared: () => void;
 }
 
 export class AgyAsks {
 	private readonly desk: AskDesk;
 	private readonly open = new Set<OpenAsk>();
 
-	constructor(deps: AsksDeps) {
+	constructor(private readonly deps: AsksDeps) {
 		this.desk = createAskDesk({ emit: deps.emit, stopRun: deps.stopRun, now: deps.now });
 	}
 
@@ -130,14 +132,18 @@ export class AgyAsks {
 			signal: open.withdraw.signal,
 		});
 		void asked.then((outcome) => {
-			this.open.delete(open);
 			if (outcome.kind === "answered") call.answer.result(ask.result(outcome.reply));
+			this.close(open);
 		});
 	}
 
 	private end(open: OpenAsk): void {
-		this.open.delete(open);
+		this.close(open);
 		open.withdraw.abort();
+	}
+
+	private close(open: OpenAsk): void {
+		if (this.open.delete(open) && this.open.size === 0) this.deps.cleared();
 	}
 }
 

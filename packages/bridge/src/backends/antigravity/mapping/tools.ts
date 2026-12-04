@@ -66,6 +66,14 @@ export function toolState(fields: ToolCallFields, before?: ToolState): ToolState
 	};
 }
 
+/**
+ * A command agy runs as a daemon (`run_command` with `IsDaemon: true`, as agy 1.5.24 starts a dev server): agy ends the
+ * turn while it runs, and reports its end, and its own answer to it, after the turn.
+ */
+export function isDaemon(state: ToolState): boolean {
+	return isRecord(state.rawInput) && state.rawInput.IsDaemon === true;
+}
+
 export function toolLook(state: ToolState): ToolLook {
 	const title = phoneName(titleOf(state) ?? "");
 	return {

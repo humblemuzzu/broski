@@ -10,7 +10,7 @@ import { boundedJson } from "../../../adapter-kit/bounded-json";
 import { phoneText } from "../../../adapter-kit/phone-text";
 import { type AgentEvent, MAX_ID_CHARS, MAX_TEXT_CHARS, type ToolUpdate } from "../../../contract";
 import type { SessionUpdate } from "../acp/frames";
-import { fileChangesOf, type ToolState, toolEnd, toolLook, toolOutput, toolState } from "../mapping/tools";
+import { fileChangesOf, isDaemon, type ToolState, toolEnd, toolLook, toolOutput, toolState } from "../mapping/tools";
 
 type ToolUpdateFrame = Extract<SessionUpdate, { sessionUpdate: "tool_call" | "tool_call_update" }>;
 
@@ -79,23 +79,41 @@ export class TurnStream {
 		return this.tools.get(toolCallId)?.finished === true;
 	}
 
-	/** Closes the open block, and ends every call still running as stopped with the run. */
-	close(): void {
+	/** The person's message comes next: the open block closes, and what agy writes after it is a message of its own. */
+	boundary(): void {
 		this.closeBlock();
-		for (const tool of this.tools.values()) {
+		this.messageId = undefined;
+	}
+
+	/** Whether a call agy is still running would end the turn's work: any but a daemon. */
+	running(): boolean {
+		return [...this.tools.values()].some((tool) => !tool.finished && !isDaemon(tool.state));
+	}
+
+	/**
+	 * Closes the open block and ends every call still running: as stopped with the run, except a daemon in a turn agy
+	 * ended itself (`daemonsGoOn`), which started and runs on. Returns agy's ids of those daemons.
+	 */
+	close(daemonsGoOn: boolean): string[] {
+		this.closeBlock();
+		const daemons: string[] = [];
+		for (const [agyId, tool] of this.tools) {
 			if (tool.finished) continue;
 			tool.finished = true;
+			const runsOn = daemonsGoOn && isDaemon(tool.state);
+			if (runsOn) daemons.push(agyId);
 			const output = toolOutput(tool.state);
 			this.emit({
 				type: "tool_finished",
 				toolCallId: tool.id,
-				outcome: "aborted",
+				outcome: runsOn ? "completed" : "aborted",
 				result: {
 					content: output === "" ? [] : [{ kind: "text", text: output }],
 					fileChanges: fileChangesOf(tool.state.content),
 				},
 			});
 		}
+		return daemons;
 	}
 
 	private openBlock(kind: "text" | "thinking"): OpenBlock {

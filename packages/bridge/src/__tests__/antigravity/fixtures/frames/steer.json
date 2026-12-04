@@ -1,6 +1,6 @@
 {
-	"scenario": "question-decline",
-	"about": "ask_question declined: the elicitation is answered decline and the turn goes on.",
+	"scenario": "steer",
+	"about": "A steer while the answer streams: a second session/prompt, which agy answers the first end_turn for at once and streams on into; the steer's answer ends the run.",
 	"agy": "1.5.24",
 	"processes": [
 		{
@@ -10,7 +10,7 @@
 			],
 			"frames": [
 				{
-					"at": 3,
+					"at": 1,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 51,
+					"at": 50,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -78,7 +78,9 @@
 								"_meta": {
 									"antigravity": {
 										"tier": "<REDACTED>",
-										"systemPrompt": "<REDACTED>"
+										"systemPrompt": {
+											"append": true
+										}
 									}
 								}
 							},
@@ -113,7 +115,7 @@
 					}
 				},
 				{
-					"at": 80,
+					"at": 78,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -126,7 +128,7 @@
 					}
 				},
 				{
-					"at": 4117,
+					"at": 2531,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -349,7 +351,7 @@
 					}
 				},
 				{
-					"at": 4117,
+					"at": 2532,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -417,7 +419,7 @@
 					}
 				},
 				{
-					"at": 4117,
+					"at": 2532,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -433,7 +435,7 @@
 					}
 				},
 				{
-					"at": 4118,
+					"at": 2532,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -447,7 +449,7 @@
 					}
 				},
 				{
-					"at": 4119,
+					"at": 2533,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -554,7 +556,7 @@
 					}
 				},
 				{
-					"at": 4119,
+					"at": 2533,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -665,7 +667,7 @@
 					}
 				},
 				{
-					"at": 4119,
+					"at": 2534,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -676,14 +678,14 @@
 							"prompt": [
 								{
 									"type": "text",
-									"text": "Use your ask_question tool to ask me one question, \"Which ones?\", with the options Yes and No. Then reply with what I chose, or with exactly: none if I chose nothing."
+									"text": "Without using any tools, write every whole number from 1 to 300, one per line, and nothing else."
 								}
 							]
 						}
 					}
 				},
 				{
-					"at": 4124,
+					"at": 2538,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -751,7 +753,7 @@
 					}
 				},
 				{
-					"at": 6143,
+					"at": 4137,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -760,271 +762,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Ask Question Tool Usage"
+								"title": "Counting Numbers 1 To 300"
 							}
 						}
 					}
 				},
 				{
-					"at": 10681,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "agent_thought_chunk",
-								"content": {
-									"type": "text",
-									"text": "Query phrasing implies multiple selections are possible. Enabling multi-select behavior for the prompt options ensures alignment with the open-ended query.\n\n"
-								}
-							}
-						}
-					}
-				},
-				{
-					"at": 11866,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "usage_update",
-								"used": 9929,
-								"size": 1048576
-							}
-						}
-					}
-				},
-				{
-					"at": 11874,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "tool_call",
-								"toolCallId": "call_17949756896754719337",
-								"name": "ask_question",
-								"args": {
-									"questions": [
-										{
-											"is_multi_select": true,
-											"options": [
-												"Yes",
-												"No"
-											],
-											"question": "Which ones?"
-										}
-									]
-								},
-								"status": "in_progress",
-								"kind": "other",
-								"title": "Run ask_question",
-								"rawInput": {
-									"questions": [
-										{
-											"is_multi_select": true,
-											"options": [
-												"Yes",
-												"No"
-											],
-											"question": "Which ones?"
-										}
-									]
-								}
-							}
-						}
-					}
-				},
-				{
-					"at": 11879,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_17949756896754719337",
-								"name": "ask_question",
-								"args": {
-									"questions": [
-										{
-											"is_multi_select": true,
-											"options": [
-												"Yes",
-												"No"
-											],
-											"question": "Which ones?"
-										}
-									]
-								},
-								"status": "pending",
-								"kind": "other",
-								"title": "Run ask_question",
-								"rawInput": {
-									"questions": [
-										{
-											"is_multi_select": true,
-											"options": [
-												"Yes",
-												"No"
-											],
-											"question": "Which ones?"
-										}
-									]
-								}
-							}
-						}
-					}
-				},
-				{
-					"at": 11879,
-					"from": "agent",
-					"message": {
-						"id": "jetski-acp-front:2",
-						"jsonrpc": "2.0",
-						"method": "elicitation/create",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"toolCallId": "call_17949756896754719337",
-							"mode": "form",
-							"message": "The agent has a question.",
-							"requestedSchema": {
-								"type": "object",
-								"properties": {
-									"q1": {
-										"type": "array",
-										"title": "Which ones?",
-										"items": {
-											"anyOf": [
-												{
-													"const": "1",
-													"title": "Yes"
-												},
-												{
-													"const": "2",
-													"title": "No"
-												}
-											]
-										}
-									},
-									"q1_other": {
-										"type": "string",
-										"title": "Other",
-										"description": "Optional free-form answer to: Which ones?"
-									}
-								}
-							}
-						}
-					}
-				},
-				{
-					"at": 11881,
-					"from": "client",
-					"message": {
-						"jsonrpc": "2.0",
-						"id": "jetski-acp-front:2",
-						"result": {
-							"action": "decline"
-						}
-					}
-				},
-				{
-					"at": 11882,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_17949756896754719337",
-								"name": "ask_question",
-								"args": {
-									"questions": [
-										{
-											"is_multi_select": true,
-											"options": [
-												"Yes",
-												"No"
-											],
-											"question": "Which ones?"
-										}
-									]
-								},
-								"status": "in_progress",
-								"kind": "other",
-								"title": "Run ask_question",
-								"rawInput": {
-									"questions": [
-										{
-											"is_multi_select": true,
-											"options": [
-												"Yes",
-												"No"
-											],
-											"question": "Which ones?"
-										}
-									]
-								}
-							}
-						}
-					}
-				},
-				{
-					"at": 11884,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_17949756896754719337",
-								"name": "ask_question",
-								"args": {
-									"questions": [
-										{
-											"is_multi_select": true,
-											"options": [
-												"Yes",
-												"No"
-											],
-											"question": "Which ones?"
-										}
-									]
-								},
-								"status": "completed",
-								"kind": "other",
-								"title": "Run ask_question",
-								"rawInput": {
-									"questions": [
-										{
-											"is_multi_select": true,
-											"options": [
-												"Yes",
-												"No"
-											],
-											"question": "Which ones?"
-										}
-									]
-								}
-							}
-						}
-					}
-				},
-				{
-					"at": 22169,
+					"at": 6435,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1035,14 +779,817 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "none"
+									"text": "1\n2"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 22362,
+					"at": 6438,
+					"from": "client",
+					"message": {
+						"jsonrpc": "2.0",
+						"id": 5,
+						"method": "session/prompt",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"prompt": [
+								{
+									"type": "text",
+									"text": "Stop counting now. Reply with exactly: steered"
+								}
+							]
+						}
+					}
+				},
+				{
+					"at": 6446,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"result": {
+							"stopReason": "end_turn"
+						},
+						"id": 4
+					}
+				},
+				{
+					"at": 6582,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 7054,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "13\n14\n15\n16\n17\n18\n19\n20\n"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 7109,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "21\n22\n23\n24\n25\n26\n27\n28\n"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 7162,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "29\n30\n31\n32\n33\n34\n35\n36\n"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 7215,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "37\n38\n39\n40\n41\n42\n43\n44\n45"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 7391,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n46\n47\n48\n49\n50\n51\n52\n53\n54\n5"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 7590,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "5\n56\n57\n58\n59\n60\n61\n62\n63"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 7784,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 7978,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 8094,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n84\n85\n86\n87\n88\n89\n90\n91"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 8298,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n92\n93\n94\n95\n96\n97\n98\n99\n100\n1"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 8526,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "01\n102\n103\n104\n105\n106\n107"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 8691,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n108\n109\n110\n111\n112\n113"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 8914,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n114\n115\n116\n117\n118\n119"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 9114,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n120\n121\n122\n123\n124\n125"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 9438,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n126\n127\n128\n129\n130\n131\n132"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 9682,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n133\n134\n135\n136\n137\n138"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 9871,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n139\n140\n141\n142\n143\n144"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 10183,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n145\n146\n147\n148\n149\n150\n15"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 10509,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "1\n152\n153\n154\n155\n156\n157"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 10756,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n158\n159\n160\n161\n162\n163"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 11076,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n164\n165\n166\n167\n168\n169"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 11281,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n170\n171\n172\n173\n174\n175"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 11518,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n176\n177\n178\n179\n180\n181"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 11756,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n182\n183\n184\n185\n186\n187"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 12100,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n188\n189\n190\n191\n192\n193"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 12325,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n194\n195\n196\n197\n198\n199"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 12585,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n200\n201\n202\n203\n204\n205"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 12920,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n206\n207\n208\n209\n210\n211\n212"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 13200,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n213\n214\n215\n216\n217\n218"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 13446,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n219\n220\n221\n222\n223\n224"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 13841,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n225\n226\n227\n228\n229\n230\n23"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 14148,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "1\n232\n233\n234\n235\n236\n237"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 14348,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n238\n239\n240\n241\n242\n243"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 14646,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n244\n245\n246\n247\n248\n249"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 14887,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n250\n251\n252\n253\n254\n255"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 15148,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n256\n257\n258\n259\n260\n261"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 15406,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n262\n263\n264\n265\n266\n267\n268"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 15658,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n269\n270\n271\n272\n273\n274"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 15867,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n275\n276\n277\n278\n279\n280\n28"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 16206,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "1\n282\n283\n284\n285\n286\n287\n288"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 16395,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n289\n290\n291\n292\n293\n294"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 16653,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n295\n296\n297\n298\n299\n300"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 16965,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1051,29 +1598,63 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 10001,
+								"used": 10795,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 22377,
+					"at": 21923,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "\n\nsteered"
+								}
+							}
+						}
+					}
+				},
+				{
+					"at": 22220,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "usage_update",
+								"used": 10902,
+								"size": 1048576
+							}
+						}
+					}
+				},
+				{
+					"at": 22230,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 12012,
-								"outputTokens": 295,
-								"cachedReadTokens": 7623,
+								"inputTokens": 12932,
+								"outputTokens": 1170,
+								"cachedReadTokens": 7595,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 251,
-								"totalTokens": 19930
+								"thoughtTokens": 75,
+								"totalTokens": 21697
 							}
 						},
-						"id": 4
+						"id": 5
 					}
 				}
 			],

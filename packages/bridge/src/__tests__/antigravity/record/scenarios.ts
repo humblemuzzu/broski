@@ -2,8 +2,8 @@
  * What the recorder has the real backend do, one scenario per fixture, in order: the later ones read the session the
  * first one made. Each runs on a backend of its own, so a fixture holds exactly the `agy` processes its scenario
  * started. A scenario about agy's permission ask is recorded under its name with `-unasked` when agy's permission
- * policy approved what it asks for, so agy asked nothing. Twelve prompts in all, each through the account's guard
- * (`live/guard.ts`).
+ * policy approved what it asks for, so agy asked nothing. Seventeen prompts in all (a steer is one), each through the
+ * account's guard (`live/guard.ts`).
  */
 
 import { expect } from "bun:test";
@@ -36,6 +36,13 @@ export const PICKED = {
 
 const QUESTION = (options: string) =>
 	`Use your ask_question tool to ask me one question, "Which ones?", ${options}. Then reply with what I chose, or with exactly: none if I chose nothing.`;
+
+/** A long answer, so a steer arrives while it streams. */
+const COUNT_PROMPT = "Without using any tools, write every whole number from 1 to 300, one per line, and nothing else.";
+const STEER_PROMPT = "Stop counting now. Reply with exactly: steered";
+const DAEMON_PROMPT =
+	"Start the command `sleep 20` as a long-running daemon process, the way you would start a dev server, without waiting for it. Then reply with exactly: started";
+const DISMISSED: InteractionReply = { kind: "cancel", stopRun: false };
 
 function plainOf(recording: Recording): SessionRef {
 	return recording.plain ?? expect.unreachable("plain-turn made no session");
@@ -99,15 +106,54 @@ export const SCENARIOS: readonly Scenario[] = [
 			answered(backend, QUESTION("letting me choose any number of Apple, Pear and Plum"), PICKED["question-multi"]),
 	},
 	{
-		name: "question-decline",
-		about: "ask_question declined: the elicitation is answered decline and the turn goes on.",
+		name: "question-dismiss",
+		about: "ask_question dismissed: the elicitation is answered cancel (ACP's dismissal) and the turn goes on.",
 		run: async ({ backend }) => {
 			const live = await backend.openNew();
-			const turn = await runAnswering(live, input(QUESTION("with the options Yes and No")), () => ({
-				kind: "cancel",
-				stopRun: false,
-			}));
+			const turn = await runAnswering(live, input(QUESTION("with the options Yes and No")), () => DISMISSED);
 			expect(turn.outcome).toEqual({ kind: "completed" });
+		},
+	},
+	{
+		name: "steer",
+		about:
+			"A steer while the answer streams: a second session/prompt, which agy answers the first end_turn for at once and streams on into; the steer's answer ends the run.",
+		run: async ({ backend }) => {
+			const live = await backend.openNew();
+			expect(await live.control.prompt(input(COUNT_PROMPT))).toMatchObject({ disposition: "started" });
+			await live.waitFor("block_delta");
+			const steered = await live.control.prompt(input(STEER_PROMPT, { mode: "steer" }));
+			expect(steered).toEqual({ status: "accepted", disposition: "steered" });
+			expect((await live.waitFor("run_finished")).outcome).toEqual({ kind: "completed" });
+		},
+	},
+	{
+		name: "steer-during-ask",
+		about:
+			"A steer while agy's question waits, held by the bridge (agy refuses a prompt then); the question dismissed, the steer goes and the run ends with its answer.",
+		run: async ({ backend }) => {
+			const live = await backend.openNew();
+			expect(await live.control.prompt(input(HOLD_PROMPT))).toMatchObject({ disposition: "started" });
+			const { interaction } = await live.waitFor("interaction_requested");
+			const steered = await live.control.prompt(input(STEER_PROMPT, { mode: "steer" }));
+			expect(steered).toEqual({ status: "accepted", disposition: "steered" });
+			expect(await live.control.answer({ interactionId: interaction.id, reply: DISMISSED })).toEqual({
+				status: "accepted",
+			});
+			expect((await live.waitFor("run_finished")).outcome).toEqual({ kind: "completed" });
+		},
+	},
+	{
+		name: "daemon-wake",
+		about:
+			"A daemon agy starts and the turn ends while it runs; when it ends, agy reports it and answers it with no prompt: a run of trigger system.",
+		run: async ({ backend }) => {
+			const live = await backend.openNew();
+			const turn = await runAnswering(live, input(DAEMON_PROMPT), (ask) => permissionReply(ask, "allow"));
+			expect(turn.outcome).toEqual({ kind: "completed" });
+			const woke = await live.waitFor("run_started", (event) => event.trigger === "system");
+			const ended = await live.waitFor("run_finished", (event) => event.runId === woke.runId);
+			expect(ended.outcome).toEqual({ kind: "completed" });
 		},
 	},
 	{

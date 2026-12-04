@@ -13,12 +13,13 @@ import { join } from "node:path";
 import { antigravityBackendOf } from "../../backends/antigravity/backend";
 import { PresenceLocks } from "../../backends/antigravity/live/lock";
 import { UNVIEWED_GRACE_MS } from "../../backends/antigravity/live/unviewed";
+import { WAKE } from "../../backends/antigravity/live/wake";
 import type { AgentBackend, OpenSession } from "../../contract";
 import { fileLock } from "../../platform/file-lock";
 import { fitImageBase64 } from "../../platform/image-fit";
 import { journalsIn } from "../../server/json-lines-journal";
 import { ManualClock, promptInput } from "../helpers/core-rig";
-import { AnsweringAgy, recordedFrontInitialize } from "./answering-agy";
+import { type Answer, AnsweringAgy, recordedFrontInitialize } from "./answering-agy";
 import { lockHolder } from "./lock-holder";
 import { answerTo } from "./replay/recorded";
 import { frontOf, jobOf, recording } from "./replay/recordings";
@@ -46,7 +47,23 @@ interface Rig {
 	openNew(): Promise<OpenSession>;
 }
 
-function rig(maxSessions?: number): Rig {
+/** A dev server agy runs as a daemon (`run_command` with `IsDaemon: true`, as agy 1.5.24 starts one), reported `status`. */
+function daemon(status: "in_progress" | "completed") {
+	return {
+		sessionId: "sess_abc123def456",
+		update: {
+			sessionUpdate: status === "in_progress" ? "tool_call" : "tool_call_update",
+			toolCallId: "call_dev",
+			name: "run_command",
+			kind: "execute",
+			title: "npm run dev",
+			status,
+			rawInput: { CommandLine: "npm run dev", IsDaemon: true, WaitMsBeforeAsync: 500 },
+		},
+	};
+}
+
+function rig(maxSessions?: number, prompts: Answer[] = []): Rig {
 	root = realpathSync(mkdtempSync(join(tmpdir(), "broski-agy-hosts-")));
 	const cwd = join(root, "project");
 	const presenceDir = join(root, "presence");
@@ -56,6 +73,7 @@ function rig(maxSessions?: number): Rig {
 			initialize: [recordedFrontInitialize()],
 			"session/new": [DOCUMENTED_NEW_SESSION, { result: answerTo(PLAIN_TURN, "session/new") }],
 			"session/close": [CLOSED, CLOSED],
+			"session/prompt": prompts,
 		},
 		{},
 	);
@@ -157,6 +175,35 @@ test("a session with a turn under way is not closed however long no view has it,
 		agy.answerLate("session/prompt", { result: answerTo(PLAIN_TURN, "session/prompt") });
 		await answered();
 		expect(agy.sent(true)).toEqual(["session/new", "session/prompt"]);
+		clock.advance(UNVIEWED_GRACE_MS);
+		await answered();
+		expect(agy.sent(true)).toEqual(["session/new", "session/prompt", "session/close"]);
+		expect(locks.heldElsewhere(sessionId)).toBe(false);
+		expect(faults).toEqual([]);
+	} finally {
+		await backend.dispose();
+	}
+});
+
+test("a session whose daemon runs on after its turn stays hosted; once agy has answered the daemon's end, the grace closes it", async () => {
+	const turn: Answer = { result: { stopReason: "end_turn" }, updates: [daemon("in_progress")] };
+	const { backend, agy, clock, locks, faults, openNew } = rig(undefined, [turn]);
+	try {
+		const first = await openNew();
+		const { sessionId } = first.session;
+		await first.control?.prompt(promptInput("Start the dev server."));
+		await answered();
+		await first.close();
+		clock.advance(UNVIEWED_GRACE_MS * 3);
+		await answered();
+		expect(agy.sent(true)).toEqual(["session/new", "session/prompt"]);
+		expect(locks.heldElsewhere(sessionId)).toBe(true);
+
+		agy.updates(daemon("completed"));
+		const answer = { type: "text", text: "The dev server exited." };
+		agy.updates({ sessionId, update: { sessionUpdate: "agent_message_chunk", content: answer } });
+		agy.updates({ sessionId, update: { sessionUpdate: "usage_update", used: 16_000, size: 1_048_576 } });
+		clock.advance(WAKE.quietMs);
 		clock.advance(UNVIEWED_GRACE_MS);
 		await answered();
 		expect(agy.sent(true)).toEqual(["session/new", "session/prompt", "session/close"]);

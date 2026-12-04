@@ -217,9 +217,13 @@ class GuardedSession implements OpenSession {
 	}
 }
 
-/** A prompt the backend started, or a compaction it took: each is one `session/prompt` to agy. */
+/**
+ * A prompt the backend started or steered, or a compaction it took: each is one `session/prompt` to agy. A steer held
+ * until an ask is answered and handed back by a stop never reaches agy, and is counted all the same.
+ */
 function reachedAgy(result: PromptResult | ActionResult): boolean {
-	return result.status === "accepted" && (!("disposition" in result) || result.disposition === "started");
+	if (result.status !== "accepted") return false;
+	return !("disposition" in result) || result.disposition === "started" || result.disposition === "steered";
 }
 
 function settled(result: ActionResult, what: string): void {

@@ -79,6 +79,7 @@ export class AnsweringAgy {
 	readonly replies: Array<Readonly<Record<string, unknown>>> = [];
 	private readonly left: Map<string, Answer[]>[];
 	private readonly unanswered: Array<{ readonly method: string; readonly reply: (answer: Answer) => void }> = [];
+	private readonly fronts: JsonRpc[] = [];
 
 	constructor(
 		/** The front's answers, then the short jobs'. */
@@ -95,6 +96,13 @@ export class AnsweringAgy {
 	/** The methods the bridge sent the front or the jobs, in order. */
 	sent(front: boolean): string[] {
 		return this.written.filter((record) => record.front === front).map((record) => record.method);
+	}
+
+	/** A `session/update` agy writes on its newest front with no request of the bridge's (a daemon's end, say). */
+	updates(params: unknown): void {
+		const front = this.fronts.at(-1);
+		if (front === undefined) throw new Error("no front is running");
+		front.receive({ kind: "line", text: JSON.stringify({ jsonrpc: "2.0", method: "session/update", params }) });
 	}
 
 	/** Answers the oldest request of `method` that had no answer here. */
@@ -138,6 +146,7 @@ export class AnsweringAgy {
 			},
 			start.log,
 		);
+		if (front) this.fronts.push(rpc);
 		const acp = {
 			rpc,
 			get running() {

@@ -1,7 +1,7 @@
 /**
  * The capabilities Antigravity CLI 1.5.24 declares over `agy acp` (plus official CLI subcommands).
  * `fork` uses ACP `session/fork` (whole-session fork); `delete` uses `agy conversations clean --yes <id>`.
- * `steer` and `queue` come from the core, since a second `session/prompt` mid-turn takes over the first turn's output.
+ * `steer` is agy's own: a second `session/prompt` mid-turn steers the turn (`live/turns.ts`); `queue` is the core's.
  */
 
 import type { BackendMeta, BackendTraits } from "../../contract";
@@ -15,7 +15,7 @@ export const ANTIGRAVITY_META: BackendMeta = {
 export const ANTIGRAVITY_TRAITS: BackendTraits = {
 	streamText: true,
 	streamThinking: true,
-	promptModes: ["start"],
+	promptModes: ["start", "steer"],
 	attachments: ["image"],
 	commands: true,
 	queue: false,

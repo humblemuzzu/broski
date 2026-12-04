@@ -88,8 +88,8 @@ BROSKI_AGY_RECORD=1 bun test src/__tests__/antigravity/record/record_frames.test
 
 The last four run the real `agy` (`BROSKI_TEST_AGY_CLI` names another, else `PATH`'s) on your own signed-in account in
 an isolated temp profile (so your real `~/.gemini/antigravity-cli` history, settings, logs and presence locks stay
-untouched). Each prompt is taken from one budget per process, `BROSKI_AGY_PROMPT_BUDGET` (default 40): the live file
-sends 23 prompts (25 with the terminal clash), the conformance run about 37, the recorder 12. So run one file per
+untouched). Each prompt is taken from one budget per process, `BROSKI_AGY_PROMPT_BUDGET` (default 50): the live file
+sends 23 prompts (25 with the terminal clash), the conformance run 40, the recorder 17. So run one file per
 `bun test`; a second process is refused while one runs (§16).
 
 After an `agy` update:
@@ -168,7 +168,6 @@ backends/antigravity/
     host-settings.ts  a hosted session's config options as agy reported them, a choice as `set_config_option`
     history.ts        a hosted session's history: what its load replayed, then each item its events finished
     load.ts           `session/load`, on the front or a short job: the replay's history, its facts and asks for a host
-    settle.ts         the first prompt to a session agy has just loaded, held until agy has settled the load
     unviewed.ts       a session no view has: closed once idle after a grace, its lock let go for a terminal
     host-row.ts       a hosted session's list row, announced as `session_updated`
     view.ts           AgyView, a hosted session's OpenSession; loads an ended host again on the next action, and follows
@@ -219,7 +218,8 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
   this session exited unexpectedly", and every later one `-32002 Session not found` (live).
 - `session/close` ends that session's worker. A dead front takes every worker with it (live).
 - stdin's end or SIGTERM exits cleanly in about 300 ms, workers included (older).
-- A cold `agy acp` answers its first `session/new` 3.2 to 8.9 s after it starts (rec: every first `session/new`; 4.7 s
+- A cold `agy acp` answers its first `session/new` 2.5 to 9 s after it starts (rec: every first `session/new`, 2.5 to
+  3.6 s in the newest recording; 4.7 s
   in a run of the front on 2026-12-04); later ones take milliseconds (older).
 
 **Handshake** (`acp/connection.ts`)
@@ -227,7 +227,7 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
 - ACP v1 only (rec).
 - `initialize` offers `loadSession`; listing, loading, resuming, closing and forking sessions
   (`sessionCapabilities.fork`); additional directories; and images and embedded context in prompts (rec). The front
-  (`--process-per-session`) offers `mcpCapabilities: {http: true}` (12 of the 12 front `initialize` answers recorded);
+  (`--process-per-session`) offers `mcpCapabilities: {http: true}` (15 of the 15 front `initialize` answers recorded);
   plain `agy acp` offers no `mcpCapabilities` (rec), and agy's guide says the front is "Required for HTTP MCP servers
   that your editor configures" (docs). Broski gives a stdio server, which ACP requires every agent to take
   (protocol/v1/session-setup, "MCP servers"): a front started the relay, initialized it, listed its tools and called
@@ -256,24 +256,33 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
 
 - `session/prompt` resolves at the turn's end with `{stopReason, usage}`; `usage` holds that turn's `inputTokens`,
   `outputTokens`, `cachedReadTokens`, `cachedWriteTokens`, `thoughtTokens` and `totalTokens`. `totalTokens` is input,
-  output and cached reads added up, the thoughts counted inside the output (rec: all 12 recorded answers, e.g.
-  `thinking`: 9,673 + 1,318 = 10,991, 1,311 of the output thoughts). Each is the turn's own: its `totalTokens` is the
+  output and cached reads added up, the thoughts counted inside the output (rec: all 16 recorded answers that carry
+  usage, e.g. `thinking`: 9,671 + 1,475 = 11,146, 1,468 of the output thoughts). Each is the turn's own: its `totalTokens` is the
   `used` of the turn's last `usage_update` (rec: `plain-turn`, `thinking`, `compact`).
 - Thinking streams at any level: agy's default model in the recordings, `gemini-4-neon`, streamed a thinking block at
-  `low` in `question-decline`, none at `low` in `plain-turn`, and one, of two chunks, at `xhigh` in `thinking` (rec).
+  `low` in `question-dismiss`, none at `low` in `plain-turn`, and one at `xhigh` in `thinking` (rec).
 - A second `session/prompt` while a turn runs steers that turn, as agy's guide puts it (docs: "Steering", and the 1.5.0
-  changelog). On agy 1.5.15 the first prompt answered `end_turn` within milliseconds, and the commands and timers it had
-  running went on, their completions arriving in the second prompt's turn; while a permission or a question is pending
-  agy refuses the second prompt, "the running prompt is waiting for a permission or question answer" (both reported by
-  other ACP clients' maintainers, not seen by Broski). Neither was recorded on 1.5.24: the bridge refuses a second
-  prompt `busy` and sends agy none (rec: `mid-turn-second-prompt`), so §8's steer is the core's.
+  changelog). agy answers the first prompt `end_turn` within milliseconds (10 ms in a run), with the turn's usage so far
+  or none, and streams on into the second prompt's turn: the answer it was writing goes on, a command it was running
+  (`sleep 10`) keeps running and completes there, and the second prompt's answer ends the turn (run: 2026-12-04, a
+  steer while numbers streamed and one while `sleep 10` ran; rec: `steer`). While a permission or a question waits, agy
+  refuses the second prompt at once, `-32603` "Can't add this prompt to session …: the running prompt is waiting for a
+  permission or question answer; answer it or send session/cancel, then send this prompt again" (run, the same day;
+  rec: `steer-during-ask`, where the bridge holds the steer instead, §8).
 - After `session/cancel` agy answers the open asks' tool calls `failed` and the prompt `cancelled` within
   milliseconds (rec: `cancel-with-pending-ask`); up to 5 buffered chunks have arrived between the two (older).
 - `/compact` sent as a prompt compacts and keeps the conversation's memory (rec: `compact`). `/plan` writes a plan file
   and ends the turn: no approval is asked (older).
-- A non-daemon background task or subagent keeps the prompt open until it finishes, and a background wake-up's output
-  reaches the client at once (docs: 1.5.15 and 1.5.10). Output with no `session/prompt` running was not recorded on
-  1.5.24, and the bridge shows none (§8).
+- A background task, a subagent or a timer keeps the prompt open until it finishes, its output in that prompt's turn:
+  a command run "in the background" (`sleep 12 && echo woke`) and a one-time `/schedule` 30 s out each ended the turn
+  only once done, and nothing reached the client after the turn's answer in the 40 s and 90 s watched (run: 2026-12-04;
+  docs: 1.5.15, "the turn now stays open across background wake-ups until that work finishes").
+  A daemon is the one exception: a command agy starts as one (`run_command` with `IsDaemon: true`, "the way you would
+  start a dev server") is still `in_progress` when agy answers the turn `end_turn`. When it ends, agy sends that call's
+  `tool_call_update` `completed`, then a model step of its own answering it ("The daemon process … exited after 20s"),
+  closed by a `usage_update`, and no answer, there being no prompt (run: 2026-12-04, `sleep 20 && echo
+  server-exited`, its end 13 s after the turn's; rec: `daemon-wake`). Closing or cancelling a session stops its
+  background tasks (docs: 1.5.10).
 
 **Tools** (`mapping/tools.ts`, `live/updates.ts`)
 
@@ -285,8 +294,9 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
 - `write_file` (`{Path, Content}`) and `edit_file` (`{Path, Target, Replacement}`) name their file in `locations` and,
   once done, in `diff` content. agy titles them by the path from its own folder (`File ../../…/notes.txt`), which is
   the void one (rec: `tool-edit-diff`).
-- `ask_question` is a tool call of kind `other` around its `elicitation/create`; it ends `failed` when the turn is
-  stopped (rec: `cancel-with-pending-ask`).
+- `ask_question` is a tool call of kind `other` around its `elicitation/create`; when the turn is stopped with the
+  question waiting it ends `completed` (rec: `cancel-with-pending-ask`) or, in an earlier recording on the same agy,
+  `failed`: the row shows whichever agy sends.
 
 **Asks** (`live/permissions.ts`, `live/questions.ts`)
 
@@ -295,16 +305,17 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
   a policy that approves every command, a `touch` in `default` mode ran unasked (older). agy's default policy asks
   before commands and writes (rec: the permission fixtures, recorded in a profile with no policy of its own).
 - `session/request_permission` offers `allow_once` and `reject_once` alone. An edit's request carries
-  `content: [{type: "diff", path, oldText?, newText}]`; a new file has no `oldText` (rec: `tool-edit-diff`). A write
-  over a file that exists was not recorded.
+  `content: [{type: "diff", path, oldText?, newText}]`; a new file has no `oldText` (rec: `tool-edit-diff`), and
+  `write_file` over a file that exists carries the old text (run: 2026-12-04, its `tool_call_update` `diff` with
+  `oldText`), so it reads as `modified`.
 - agy asks for no read inside the session's folder (older).
 - No recording holds a `$/cancel_request` of agy's: on a stop the bridge answers every open ask itself, a permission
   `cancelled` and a question `cancel`, as ACP's prompt-turn cancellation requires (rec: `cancel-with-pending-ask`).
   agy tolerates a late answer (older).
 - `ask_question` asks with a form `elicitation/create`: each `qN` is `{type: "string", oneOf: [{const, title}]}` or
   `{type: "array", items: {anyOf: [{const, title}]}}`, with an optional `qN_other` string. Accept takes
-  `{action: "accept", content: {qN}}` and decline lets the turn go on (rec: the question fixtures); so does cancel
-  (older). Labels may carry "(Recommended)".
+  `{action: "accept", content: {qN}}`; `cancel` (rec: `question-dismiss`) and `decline` (run: 2026-12-04) each let the
+  turn go on, `ask_question` ending `completed`. Labels may carry "(Recommended)".
 - No other form, choice, confirm or text dialog was seen (rec).
 
 **Listing and history** (`store/list.ts`, `store/transcript-items.ts`)
@@ -321,19 +332,18 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
 - Loading a session that is already open is accepted, but the replay can lack the latest turn of the worker that
   holds it (older, §6).
 - After `session/load` an older agy added a server restart notice of its own to the conversation, so the next turn
-  took two model steps: the model acknowledged the notice, then answered the prompt (older). In the 1.5.24 recording
-  of a front load (`compact`) agy streamed nothing of its own in the 3 s before the held prompt went, and the turn
-  streamed nothing before its answer; the hold (§7) stays for agy's race below.
+  took two model steps: the model acknowledged the notice, then answered the prompt (older). agy 1.5.24 streams
+  nothing of its own after a load (rec: `compact`; run: 2026-12-04, 20 loads on the front, nothing in the 3 s after
+  any of them but the answer to a prompt sent at once).
 - On the front, the load's answer is followed at once (the same millisecond) by `available_commands_update`,
   `usage_update` and, for a titled session, `session_info_update` (rec: `compact`).
-- A `session/prompt` that reaches a session just after its `session/load` answer may never be answered: in 10 runs
-  of the live capacity test, which prompts a reloaded session the moment the load answers (36 ms after agy's front
-  logged `session … served by worker 5` in one), 3 prompts were never answered (the runs gave up at 120 s and
-  300 s). Each time agy streamed one model step without the person's input, its notice's answer, and its worker
-  logged `Session …: IDLE while 1 of the turn's 1 user inputs are still to arrive; waiting for the turn's run`. The
-  facts above had reached the bridge before each of those prompts went, so they are no sign agy is ready. In 8 runs
-  of the reopen test, which prompts 3 s after the load, none stalled (older). The race is inside agy and its fix
-  belongs there; §7 says how Broski stays out of it.
+- A `session/prompt` sent the moment `session/load` answers is answered as any other. An older agy (1.5.18) left 3 of
+  10 such prompts unanswered, streaming a step of its own (its restart notice's answer) instead (older), and the bridge
+  then held the first prompt after a load for agy to settle. On 1.5.24, 10 prompts sent the moment the front's load
+  answered were all answered, in 2.5 to 34 s (the slowest three the model's own latency, agy's model request going out
+  at once), and 10 sent 3 s after it in 6 to 10 s from the load; agy's worker logs `Session …: IDLE while 1 of the
+  turn's 1 user inputs are still to arrive` before every prompt either way, as it hands the input to the turn (run:
+  2026-12-04). So no prompt is held: a held prompt only came 3 s later.
 - A worker lost while agy's `ask_question` waited leaves that call `failed` in the replay. The reloaded conversation
   may take the ask up again: on the next prompt ("Reply with exactly: ok") the model asked the same question anew, a
   new `elicitation/create` (live).
@@ -368,8 +378,8 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
   its next action loads the session again (`resynced`). When every session has work in flight, the open is refused
   `busy`, naming the key.
 - **Closing** (`live/unviewed.ts`): a hosted session stays hosted when its view closes, its worker running and its
-  presence lock held, for 15 s (`UNVIEWED_GRACE_MS`): a reload costs a `session/load` (an older agy added a restart
-  notice and a model step, §1), and holds the first prompt until agy has settled the load (§7). The core already keeps a
+  presence lock held, for 15 s (`UNVIEWED_GRACE_MS`): a reload costs a `session/load` and agy a new worker. The core
+  already keeps a
   session nobody views open a minute before it closes the view (core README, `DEFAULT_IDLE_CLOSE_MS`), so a phone back
   within 75 s of leaving a chat finds it hosted, with no `session/load`, and a terminal can take the chat 75 s after the
   phone left it. Once the grace has passed and the session is idle (no run, ask, compaction or request in flight; one
@@ -445,8 +455,9 @@ the empty ~416 KB conversation DB agy creates on disk does not accumulate.
 - **Models** (`catalog/models.ts`): agy's model option, its values in agy's order with their names, descriptions and
   groups (`providerName`). `thinking.options` are that model's own levels, empty for a model with none, defaulting to
   the level agy starts it on. `contextWindow` is the `usage_update.size` agy reported while the probe's selection of
-  that model waited for agy's answer, and is often absent: agy reported a size for 2 of the 8 models it offered in the
-  recorded probe (`plain-turn`), and one more after the probe's `session/close`, which goes to no model. `isDefault` is
+  that model waited for agy's answer, and is often absent: agy reports a size only now and then as a model is selected
+  (2 of 8 models in one recording, 1 in the next), and a size it reports with no selection waiting, as one after the
+  probe's `session/close` was, goes to no model. `isDefault` is
   the option's `currentValue`. A model agy refused to select carries `unavailableReason` and is listed only to
   `includeUnavailable`, after the usable ones.
 - **Modes** (`catalog/modes.ts`): agy's mode option as one axis, id `mode`, label "Mode": `default`, `accept-edits`,
@@ -563,12 +574,6 @@ showed live.
   sends a phone that resumes the old stream there, core README §5). agy is sent `session/new` and the settings only:
   the prompt reaches agy only if the person sends it again. A view whose host ended does the same on its next action,
   after `resynced`.
-- **A prompt right after a load** (`live/settle.ts`): the first prompt or compaction to a session agy has just loaded
-  is held, its `run_started` and `user_message` out at once, until agy has settled the load: the `usage_update` that
-  ends a model step of agy's own (after output of agy's own, which no run shows), or 3 s in which agy shows nothing
-  of its own, or 60 s while a step of its own goes on. A stop while it is held ends the run `aborted` with nothing
-  sent. No prompt to a session agy made is held, nor one sent once the load has settled. This keeps Broski out of
-  agy's race (§1), which only agy can fix.
 - **Existing, held by a terminal `agy`**: watch-only (§10).
 
 A session is known when agy lists it (listed afresh when the kept listing lacks it) or this bridge made it; any other
@@ -576,19 +581,29 @@ id is `not_found`, as is one with characters other than letters, digits, `_` and
 
 ## 8. Runs and events
 
-One `session/prompt` in flight per session (`live/turns.ts`). A `start` prompt while a run or the phone's compaction is
-on is refused `busy`; the core's queue sends a queued prompt after `run_finished`, and its steer stops the run and
-starts the next (core README §24). agy's own steering (§1) is not used: Broski has not recorded what agy 1.5.24 does
-with a second prompt, and agy's stop ends the subagents and background tasks a turn started (1.5.10). A repeat of an
-accepted `clientRequestId` answers the first result (1,000 remembered). `PromptInput.command` is sent as `/<name>
-<text>`, refused `not_found` when agy announced the session's commands and that is not one; a file attachment is
-`unsupported`.
+One run per session (`live/turns.ts`). A `start` prompt while a run or the phone's compaction is on is refused `busy`;
+the core's queue sends a queued prompt after `run_finished` (core README §24). A `steer` is agy's own (§1): it joins
+the run as another `session/prompt`, its `user_message` shown at a block boundary (the open block closes, and what
+agy writes after it is a message of its own), and is answered `steered`; with no run on it starts one. agy's answer to
+an earlier prompt of the run does not end it while a later one is in flight; the run ends with the last prompt's
+answer. While one of agy's asks waits, agy refuses another prompt, so the steer is held, shown only once it goes, and
+sent the moment no ask is open, after the answer that cleared it; one agy refuses that way anyway (an ask that raced
+it) is held again. agy ending its turn while a steer is held carries the run on with it. A stop hands every steer still
+held back to the person (`input_returned`), unsent; a steer while the turn is being stopped, or during a compaction, is
+`busy`. A repeat of an accepted `clientRequestId` answers the first result (1,000 remembered). `PromptInput.command`
+is sent as `/<name> <text>`, refused `not_found` when agy announced the session's commands and that is not one; a file
+attachment is `unsupported`.
 
 `run_started` (trigger `prompt`) and `user_message` (with its `clientRequestId` and image refs) go out as the prompt
 is sent; `run_finished` when agy answers it. Before `run_finished`, every open block closes and every tool still
-running ends `aborted`. What agy sends about a session while no prompt of the bridge's runs (text, thinking or a tool
-call of a background wake-up, §1) is shown nowhere: no recording on 1.5.24 holds such output or what would end it, so
-the bridge does not guess a `system` run's bounds.
+running ends `aborted`, except a daemon in a turn agy ended itself (§1): it ends `completed`, as it started and runs
+on, and the session keeps it as background work until agy reports its end, so no grace or room closes the session
+under it (`session/close` would stop it, §1). What agy sends with no prompt running (the daemon's end, and agy's own
+step answering it) is a run of trigger `system` (`live/wake.ts`): it starts at agy's first text, thinking or tool call,
+takes the asks agy raises in it, and ends `completed` once agy has closed a step (`usage_update`) and shown nothing for
+2 s with no tool running and no ask waiting, or after 2 min of nothing while neither does. A prompt while it is on
+ends it first, `busy` while one of its asks waits (agy refuses a prompt then); a stop sends `session/cancel` and ends
+it `aborted` once agy is quiet.
 
 | agy sends | The phone sees |
 |---|---|
@@ -668,10 +683,9 @@ tool unrun. A request is read with the call as agy reported it so far, since a r
 `enum` choices are titled by their value, a string with no choices takes the person's words, and `qN_other` allows
 the person's own words beside the choices. Labels are agy's titles as written. `required` is the schema's. The answer
 is `{action: "accept", content}` with each choice's `const` (an array for several) and the words under `qN_other` or
-`qN`; a dismissal is `decline`; a cancel that stops the run is `cancel`. ACP reads `decline` as "explicitly declined"
-and `cancel` as "dismissed … without choosing" (protocol/v1/elicitation, "Responses"), so a dismissal would be
-`cancel`; it stays `decline` until a recording shows agy 1.5.24 going on with its turn after a `cancel` it was sent
-with no `session/cancel` (§1 has that only from an older agy).
+`qN`; a dismissal, or a cancel that stops the run, is `cancel`, which ACP reads as "dismissed … without choosing"
+(protocol/v1/elicitation, "Responses"; agy goes on with its turn, §1). `decline`, "explicitly declined", is sent
+only for the "Decline" the person picks on a form the phone cannot show (below).
 
 An `elicitation/create` scoped to a request of the bridge's (`requestId`, ACP's `ElicitationRequestScope`) belongs to
 the session that request is about; one scoped to a request about no session, or in a mode the client did not offer
@@ -683,13 +697,14 @@ the session that request is about; one scoped to a request about no session, or 
   Its answer is `cancelled`.
 - A form that is not agy's questions, or whose choices repeat a label: one question carrying agy's message with one
   option, "Decline", and a body saying it can only be declined or cancelled by stopping the turn. Its answer is
-  `decline`, or `cancel` when the turn is stopped.
+  `decline`, or `cancel` when it is dismissed or the turn is stopped.
 
 **Stop** (`control.abort`): `session/cancel`, and every open request answered as a stopped turn's (a permission
 `cancelled`, a question `cancel`), its ask withdrawn. A stop again sends `session/cancel` again: a prompt has no
-deadline, so only the person ends a wait on an agy that has not taken the stop. A request agy sends in the turn after
+deadline, so only the person ends a wait on an agy that has not taken the stop. A steer still held goes back to the
+person (`input_returned`). A request agy sends in the turn after
 the stop is answered the same way, raising no ask, and `session/cancel` is sent again: agy has not taken the stop. The
-run ends when agy answers the prompt, the chunks it still sends before then included.
+run ends when agy answers its prompts, the chunks it still sends before then included.
 
 **Images** (`live/phone-prompts.ts`): sent as `{type: "image", mimeType, data}` blocks. Since `session/load` replays no
 image, the bridge keeps each prompt's images in the kit's image cache as `<sessionId>/<uuid>` (32 images, 32 MiB of
@@ -731,7 +746,7 @@ takes the lock again before that, the view goes back to watching; an action that
   other errors), or met while the front no longer runs, loses its host (`live/host.ts`). Its
   run ends `backend_unavailable` ("the session's agy process stopped: " and agy's words) or its compaction failed,
   its asks are withdrawn, and its lock is let go. The view keeps what it showed; the phone's next action loads the
-  session in a new host (`session/load`, its prompt held for the load, §7) and sends `resynced` once, or, for a chat
+  session in a new host (`session/load`) and sends `resynced` once, or, for a chat
   agy lost before it stored it, follows the session made in its place (§7).
 - **Front exit**: every hosted session is lost the same way; the next action starts a new front.
 - **A turn agy fails**: agy's own words, clipped, and never retried (§8).
@@ -766,8 +781,8 @@ Outside the backend, the bridge reads Antigravity plan limits exclusively via of
 `ANTIGRAVITY_TRAITS` (`traits.ts`):
 
 - `streamText`, `streamThinking`: `agent_message_chunk`, `agent_thought_chunk`.
-- `promptModes: ["start"]`, `queue: false`: agy's own steering is not recorded on 1.5.24 (§1, §8), so steer and queue
-  are the core's.
+- `promptModes: ["start", "steer"]`, `queue: false`: steer is agy's own, a second `session/prompt` that joins the
+  running turn (§1, §8); queue is the core's.
 - `attachments: ["image"]`: agy takes image blocks, and the bridge keeps the bytes the replay drops (§9).
 - `commands`: announced per session, run as prompt text.
 - `interactions: ["questions", "tool_permission"]`: the only asks agy makes. Questions come first: agy asks them on any
@@ -817,11 +832,14 @@ In CI (`bun test`), no `agy` is started:
   - `turns.test.ts`: text, thinking and image turns (blocks, settings, usage, title, commands; each turn's total held to
     input, output and cached reads, and the cache window to the input and the cached reads), a command's row with its
     output and exit code, a denied command, a written and an edited file with their diffs, a second prompt refused
-    `busy` with one `session/prompt` sent, a loaded session's compaction, and the same compaction held until agy has
-    settled the load, then sent as recorded; and every recorded turn (tools, asks and a stop among them) in the host's
+    `busy` with one `session/prompt` sent, a loaded session's compaction; and every recorded turn (tools, asks and a
+    stop among them) in the host's
     history as the run's items showed it live, after what a load replayed, with the compaction's item.
   - `asks.test.ts`: command and file permissions (agy's options, the command, the diffs, the reason), one-pick,
-    several-pick and declined questions, each reply sent as agy got it, and a stop with a question pending.
+    several-pick and dismissed (`cancel`) questions, each reply sent as agy got it, and a stop with a question pending.
+  - `steer.test.ts`: a steer while the answer streamed, one agy got once its question was dismissed, each one run with
+    both prompts' messages; a daemon finished `completed` with its turn, then its end and agy's answer as a `system`
+    run, the session idle after it.
   - `store.test.ts`: the listing through the bridge's listing job (real folders, filter, order, pages), a session's
     history from its `session/load` replay, `session/close` included, and the sessions the bridge made read back from
     its journal after a restart: one agy never stored listed by its first prompt, and one agy lists kept without it.
@@ -843,7 +861,8 @@ In CI (`bun test`), no `agy` is started:
   a phone resuming the old stream sent on, and the person's own prompt sent at once; and, on the test's own clock, a
   session whose view closed hosted with its lock held through the grace and found again with no `session/load`, then
   closed with its lock free for another real process (`lock-holder.ts`), one with a turn under way never closed until
-  the turn has ended, one closed sooner to make room, and no timer left after `dispose`.
+  the turn has ended, one whose daemon runs on kept hosted until agy has answered the daemon's end, one closed sooner
+  to make room, and no timer left after `dispose`.
 - `hosted_transcript.test.ts`: the same answering `agy`, streaming recorded turns, with a short job whose every
   `session/load` replays the first turn alone, as agy's did (§6): each turn of a hosted chat in its transcript the
   moment it finishes, as the phone's reducer showed it live, none of the run read mid-run, paged one item at a time,
@@ -851,7 +870,7 @@ In CI (`bun test`), no `agy` is started:
   message of the person's, the host's history when it lacks one.
 - `live_turns.test.ts`, `live_asks.test.ts` (over `live-rig.ts`), `live_shapes.test.ts`: turns, stops and an ask
   after one, worker loss, stop reasons, compaction, asks and the unshowable ones, eviction (an unviewed session
-  first), when a prompt held for a load goes and that a stop drops it unsent, the cache window, diff
+  first), the cache window, diff
   previews, and a report or choice of what the session already holds, on ACP's documented records, every stream held
   to the contract's stream rules.
 - `list.test.ts`: listing on real folders (percent-encoded and symlinked paths, the void rule, pages, hosted rows).
@@ -860,7 +879,14 @@ In CI (`bun test`), no `agy` is started:
 - `jobs_shutdown.test.ts`: the short jobs and `dispose` against a stand-in process that hangs and speaks no ACP.
 - `record/scrub.test.ts`: the recorder's scrubber on frames built in the test, holding the run's home folder, this
   Mac's user and host names, the temp folders' names (relative paths among them) and times with a UTC offset.
-- `registration.test.ts`: a real bridge on a Mac with no `agy`: the descriptor (native fork and delete, core steer and
+- `live_steer.test.ts` (over `live-rig.ts`, agy's refusal of a prompt while an ask waits as agy 1.5.24 wrote it): a
+  steer as a second prompt in the run, the first's `end_turn` not ending it; a steer held while a question waits and
+  sent after the person's answer; one agy refused held again and shown once; a stop handing a held steer back; agy
+  ending its turn with a steer held.
+- `live_wake.test.ts` (over `live-rig.ts`, records shaped as agy 1.5.24's daemon run): a daemon finished `completed`
+  as the turn ends and kept as background work; its end and agy's answer a `system` run over a quiet after the step;
+  one waiting on its ask past every quiet; a prompt ending it, or `busy` while its ask waits; a stop ending it.
+- `registration.test.ts`: a real bridge on a Mac with no `agy`: the descriptor (native fork, delete and steer, core
   queue), the status and the reads' and mutations' refusals.
 - `upgrades.test.ts`: native `session/fork` (including parent persistence across restart and opened-host summary),
   `delete` (hosted close, busy refusal, terminal lock refusal), `_meta.antigravity.systemPrompt.append` and the stdio
@@ -935,7 +961,8 @@ set (`live/gate.ts`), else it skips naming why.
   unasked fails with what the wire showed (`unasked`). `echo_model` is declined, since a model does not know agy's id
   for it, so the model rule checks a choice made mid-run at a hold, without which model each request ran with. A
   session the backend does not find is explained from the wire (agy's newest listing, the session's prompts).
-- **The recorder** (`record/`): fourteen scenarios, twelve prompts, each scenario on a backend of its own, its frames
+- **The recorder** (`record/`): seventeen scenarios, seventeen prompts (a steer is one), each scenario on a backend of
+  its own, its frames
   scrubbed of paths, the temp folders' names, the time zone (a time with an offset is written in UTC), names, the key,
   the plan and every session id (`record/scrub.ts`), which CI replays (§15). A scenario about a permission that agy
   ran unasked is recorded as `<name>-unasked`.

@@ -1,6 +1,6 @@
 /**
  * The Antigravity backend in a real bridge, on a Mac where `agy` is not installed (no `agy` is ever started here): the
- * core takes its descriptor (native fork and delete, core steer and queue); the status says what to install, and every
+ * core takes its descriptor (native fork, delete and steer, core queue); the status says what to install, and every
  * read or mutation answers why it cannot.
  */
 

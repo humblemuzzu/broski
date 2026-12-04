@@ -11,9 +11,11 @@ import { JsonRpc, type RpcResult } from "../../backends/antigravity/acp/rpc";
 import { AgyAsks } from "../../backends/antigravity/live/asks";
 import { PhonePrompts } from "../../backends/antigravity/live/phone-prompts";
 import { Turns } from "../../backends/antigravity/live/turns";
+import { WAKE } from "../../backends/antigravity/live/wake";
 import { ANTIGRAVITY_TRAITS } from "../../backends/antigravity/traits";
 import { emptySnapshot, type Interaction, type SinkRecord } from "../../contract";
 import { streamViolations } from "../../contract/testing/stream-rules";
+import { ManualClock } from "../helpers/core-rig";
 
 export const SESSION = "sess_abc123def456";
 
@@ -111,10 +113,12 @@ export function session() {
 	live.attach({ emit: (record) => records.push(record) });
 	const prompts: Array<{ prompt: readonly object[]; answer: (result: RpcResult<PromptAnswer>) => void }> = [];
 	const counts = { cancels: 0, ran: 0 };
+	const clock = new ManualClock();
 	const asks = new AgyAsks({
 		emit: (record) => live.emit(record.event, record.native, record.at),
 		stopRun: () => turns.abort(),
 		now: () => 1_000,
+		cleared: () => turns.asksCleared(),
 	});
 	const turns: Turns = new Turns({
 		sessionId: SESSION,
@@ -138,6 +142,8 @@ export function session() {
 			counts.ran += 1;
 		},
 		sent: () => undefined,
+		clock,
+		wake: WAKE,
 	});
 	rpc.attach(SESSION, {
 		update: (body) => turns.update(body),
@@ -151,7 +157,7 @@ export function session() {
 	};
 	const types = () => records.map((record) => record.event.type);
 	const violations = () => streamViolations(records, ANTIGRAVITY_TRAITS, initial);
-	return { turns, asks, live, sent, prompts, counts, agy, ends, types, violations, records };
+	return { turns, asks, live, sent, prompts, counts, agy, ends, types, violations, records, clock };
 }
 
 export function start(text: string) {

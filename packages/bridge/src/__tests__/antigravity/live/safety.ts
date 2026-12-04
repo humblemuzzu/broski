@@ -1,6 +1,6 @@
 /**
- * What the live tests let agy do on the user's Mac. The prompts ask only for `touch`, `echo` and `ls` and for files in
- * the test's own temp folders, but a real model may do otherwise, so no permission is allowed unless what it would run
+ * What the live tests let agy do on the user's Mac. The prompts ask only for `touch`, `echo`, `ls` and `sleep` and for
+ * files in the test's own temp folders, but a real model may do otherwise, so no permission is allowed unless what it would run
  * or write is that: one of those commands with no shell syntax (no `;`, pipe, redirect, substitution, `..`), every
  * absolute path in it, its working folder and every file it changes inside a test folder. Anything else is a
  * permission the tests refuse. Of agy's commands, which run as prompt text, only `/compact` is sent: what another
@@ -11,7 +11,7 @@ import { isAbsolute, resolve, sep } from "node:path";
 import { isRecord } from "../../../adapter-kit/bounded-json";
 import type { PermissionPreview, ToolPermissionRequest } from "../../../contract";
 
-const HARMLESS = new Set(["touch", "echo", "ls"]);
+const HARMLESS = new Set(["touch", "echo", "ls", "sleep"]);
 export const HARMLESS_COMMANDS: ReadonlySet<string> = new Set(["compact"]);
 const SHELL_SYNTAX = /[;&|`$<>(){}\\\n\r*?!~]/;
 
@@ -47,7 +47,10 @@ function previewProblem(preview: PermissionPreview, roots: readonly string[]): s
 function commandProblem(command: string, roots: readonly string[]): string | undefined {
 	if (SHELL_SYNTAX.test(command)) return `\`${command}\` has shell syntax`;
 	const [name, ...words] = command.trim().replaceAll(/["']/g, "").split(/\s+/);
-	if (name === undefined || !HARMLESS.has(name)) return `\`${command}\` is not touch, echo or ls`;
+	if (name === undefined || !HARMLESS.has(name)) return `\`${command}\` is not touch, echo, ls or sleep`;
+	if (name === "sleep" && !words.every((word) => /^\d{1,2}$/.test(word))) {
+		return `\`${command}\` sleeps for no plain time`;
+	}
 	const escaping = words.find((word) => word.split("/").includes("..") || (isAbsolute(word) && !inside(word, roots)));
 	return escaping === undefined ? undefined : `\`${command}\` reaches ${escaping}`;
 }

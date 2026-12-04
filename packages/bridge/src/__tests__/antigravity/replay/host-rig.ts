@@ -2,10 +2,10 @@
  * A session the production host (`live/host.ts`) hosts on the live front of a recording. It opens on the recorded
  * `initialize` and `session/new` or `session/load`, sent through the rpc as `acp/connection.ts` and `live/hosts.ts` send
  * them. Then, wherever the recording shows the bridge speaking, the phone does what made the bridge say it: chooses the
- * setting, sends the prompt or the compaction, answers the ask, stops the turn. A load goes as `live/hosts.ts` sends it
+ * setting, sends the prompt (a steer when a run is on) or the compaction, answers the ask, stops the turn. A load goes
+ * as `live/hosts.ts` sends it
  * (`live/load.ts`): its replay's facts (the context fill, the commands, the title) reach the host, and its history is
- * where the host's history starts. The host of a loaded session holds its first prompt for agy to settle the load
- * (`live/settle.ts`) only when given `settle`; without it the prompt goes where the recording shows it.
+ * where the host's history starts.
  */
 
 import { expect } from "bun:test";
@@ -15,7 +15,7 @@ import { InitializeResult, NewSessionResult } from "../../../backends/antigravit
 import { AgyHost, type HostDeps } from "../../../backends/antigravity/live/host";
 import { loadSession } from "../../../backends/antigravity/live/load";
 import { PhonePrompts } from "../../../backends/antigravity/live/phone-prompts";
-import type { SettleBounds } from "../../../backends/antigravity/live/settle";
+import type { WakeBounds } from "../../../backends/antigravity/live/wake";
 import { ANTIGRAVITY_TRAITS } from "../../../backends/antigravity/traits";
 import {
 	type ActionResult,
@@ -39,6 +39,7 @@ const NOW = Date.UTC(2026, 10, 27, 12);
 const otherDeps = () =>
 	({
 		lock: { tryLock: () => true, release: () => undefined },
+		clock: SYSTEM_CLOCK,
 		prompts: new PhonePrompts(async (data, mimeType) => ({
 			ok: true,
 			data,
@@ -73,7 +74,8 @@ const Prompt = z.object({
 	),
 });
 
-export async function hostedReplay(scenario: string, phone: Phone = {}, settle?: SettleBounds) {
+/** `wake`: when a run agy starts itself is over (`WAKE` unless given). */
+export async function hostedReplay(scenario: string, phone: Phone = {}, wake?: WakeBounds) {
 	const front = frontOf(recording(scenario));
 	const replay = new Replay(front);
 	const agent = await replay.request("initialize", InitializeResult);
@@ -87,7 +89,7 @@ export async function hostedReplay(scenario: string, phone: Phone = {}, settle?:
 			catalog: { emit: (event) => catalog.push(event) },
 			commandsAnnounced: (_cwd, announced) => commands.push(announced.map((command) => command.name)),
 			log: (message) => replay.faults.push(message),
-			...(facts !== undefined && settle !== undefined && { settle: { bounds: settle, clock: SYSTEM_CLOCK } }),
+			...(wake !== undefined && { wake }),
 		},
 		{ listed: { sessionId, cwd, updatedAt: NOW }, origin: "broski", cwd, options, history },
 	);
@@ -160,8 +162,11 @@ function phoneAction(
 			if (configId === "model") return host.setModel(value);
 			return configId === "thought_level" ? host.setThinking(value) : host.setMode(configId, value);
 		}
-		case "session/prompt":
-			return phone.compacts ? host.compact(undefined) : host.prompt(promptOf(recorded.params));
+		case "session/prompt": {
+			if (phone.compacts) return host.compact(undefined);
+			const mode = host.snapshot().run === undefined ? "start" : "steer";
+			return host.prompt({ ...promptOf(recorded.params), mode });
+		}
 		case "session/cancel":
 			return host.abort();
 		case undefined: {
