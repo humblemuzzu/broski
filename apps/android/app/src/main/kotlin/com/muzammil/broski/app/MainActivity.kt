@@ -29,6 +29,7 @@ import com.muzammil.broski.design.isDarkTheme
 import com.muzammil.broski.feature.chat.composer.LocalModelPreferences
 import com.muzammil.broski.feature.chat.composer.ModelPreferencesHook
 import com.muzammil.broski.feature.chat.transcript.LocalCollapsesWork
+import com.muzammil.broski.feature.screen.ScreenDemo
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import uniffi.broski_core.InboxState
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
         val app = application as BroskiApplication
         val core = app.core
         if (savedInstanceState == null) app.openRequests.offer(intent)
+        ScreenDemo.isOn = intent.getBooleanExtra(ScreenDemo.EXTRA, false)
         splash.setKeepOnScreenCondition { core.state.value == CoreState.Starting || core.settings.value == null }
         enableEdgeToEdge()
         setContent {

@@ -57,8 +57,10 @@ data class ScreenUiState(
 class ScreenViewModel(
     private val phone: PhoneSession,
     private val machineId: String,
+    pointerMode: PointerMode = PointerMode.Trackpad,
+    demo: ImageBitmap? = null,
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(ScreenUiState())
+    private val mutable = MutableStateFlow(ScreenUiState(pointerMode = pointerMode))
     val state: StateFlow<ScreenUiState> = mutable.asStateFlow()
 
     private var view: ScreenView? = null
@@ -70,7 +72,7 @@ class ScreenViewModel(
     private var usingSavedCredentials = false
 
     init {
-        connectSaved()
+        if (demo != null) showDemo(demo, DEMO_NAME) else connectSaved()
     }
 
     fun connectSaved() {
@@ -148,18 +150,6 @@ class ScreenViewModel(
         viewModelScope.launch { phone.deleteScreenCredentials(machineId) }
     }
 
-    fun togglePointerMode() {
-        mutable.update {
-            it.copy(
-                pointerMode = if (it.pointerMode == PointerMode.Trackpad) {
-                    PointerMode.DirectTouch
-                } else {
-                    PointerMode.Trackpad
-                },
-            )
-        }
-    }
-
     fun moveCursorTo(x: Float, y: Float) {
         val s = mutable.value
         if (s.frameWidth <= 0 || s.frameHeight <= 0) return
@@ -218,6 +208,32 @@ class ScreenViewModel(
 
     fun sendShortcut(shortcut: ScreenShortcut) {
         view?.shortcut(shortcut)
+    }
+
+    /** What the live keyboard typed: the text, under any modifiers held for it, which then let go. */
+    fun typeLive(text: String) {
+        if (text.isEmpty()) return
+        view?.typeText(text)
+        releaseAllModifiers()
+    }
+
+    fun setPointerMode(mode: PointerMode) {
+        mutable.update { it.copy(pointerMode = mode) }
+    }
+
+    /** A still desktop with no Mac behind it, for looking at the controls where no Mac offers Screen Sharing. */
+    private fun showDemo(frame: ImageBitmap, name: String) {
+        disconnect()
+        mutable.update {
+            it.copy(
+                phase = ScreenPhase.Live,
+                desktopName = name,
+                frameWidth = frame.width,
+                frameHeight = frame.height,
+                frameBitmap = frame,
+                cursorPos = Offset(frame.width / 2f, frame.height / 2f),
+            )
+        }
     }
 
     fun pasteClipboard(text: String) {
@@ -368,6 +384,10 @@ class ScreenViewModel(
         view = null
         pumpJob?.cancel()
         pumpJob = null
+    }
+
+    private companion object {
+        const val DEMO_NAME = "Studio Mac"
     }
 
     override fun onCleared() {
