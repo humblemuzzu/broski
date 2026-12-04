@@ -10,7 +10,7 @@ import { getDefaultConfig } from "../../config/defaults";
 import { getConfigPath, writeConfig } from "../../config/read-write";
 import { createBridgeLogger } from "../../logging/logger";
 import { isIsolationActive, realHomeDir } from "../../safety/real-home-guard";
-import { setClaudeCodeTerminalHook } from "../../server/claude-code-hooks";
+import { hookTokenFile, setClaudeCodeTerminalHook } from "../../server/claude-code-hooks";
 import { ensureTlsMaterial } from "../../tls";
 import { GUARD_REPORT_PREFIX, type GuardProbeReport } from "./guard-probe-protocol";
 
@@ -20,7 +20,13 @@ type Probe = { name: string; work: () => Promise<unknown> };
 async function terminalHookOutcome(): Promise<string> {
 	const lines: string[] = [];
 	const log = (line: string) => lines.push(line);
-	await setClaudeCodeTerminalHook(true, { port: 1234, token: "guard-token", certPath: undefined, log });
+	await setClaudeCodeTerminalHook(true, {
+		port: 1234,
+		token: "guard-token",
+		certPath: undefined,
+		tokenFile: hookTokenFile(),
+		log,
+	});
 	return lines.join("\n");
 }
 

@@ -4,9 +4,14 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { removeClaudeCodeTerminalHook, setClaudeCodeTerminalHook } from "../../../server/claude-code-hooks";
+import {
+	loadOrCreateHookToken,
+	removeClaudeCodeTerminalHook,
+	setClaudeCodeTerminalHook,
+} from "../../../server/claude-code-hooks";
 import { createClaudeCodeWiring } from "../../../server/claude-code-wiring";
 import { type ClaudeHome, createClaudeHome } from "../../helpers/claude-home";
 
@@ -23,6 +28,7 @@ function wiring(terminalAsks: boolean) {
 		cli: () => ({ ok: false, reason: "not needed", notes: [] }),
 		version: "0.0.0-test",
 		log: () => undefined,
+		planFile: join(tmpdir(), "broski-server-hooks", "claude-plan.json"),
 	});
 }
 
@@ -33,8 +39,11 @@ function listener(claude: ClaudeHome) {
 		certPath: join(claude.root, "server.cert.pem"),
 		log: () => undefined,
 		configRoot: claude.configDir,
+		tokenFile: tokenFileOf(claude),
 	};
 }
+
+const tokenFileOf = (claude: ClaudeHome) => join(claude.root, "broski", "hook-token.json");
 
 const settingsOf = (claude: ClaudeHome) => JSON.parse(readFileSync(join(claude.configDir, "settings.json"), "utf8"));
 
@@ -61,12 +70,30 @@ describe("the hook set once the listener is bound", () => {
 		expect("allowedHttpHookUrls" in settings).toBe(false);
 	});
 
-	test("terminal asks off removes our hook", async () => {
+	test("terminal asks off removes our hook, and the token it quoted goes with it", async () => {
 		home = createClaudeHome();
-		await setClaudeCodeTerminalHook(true, listener(home));
+		const token = await loadOrCreateHookToken(tokenFileOf(home));
+		await setClaudeCodeTerminalHook(true, { ...listener(home), token });
 		expect(JSON.stringify(settingsOf(home))).toContain("cc-terminal-hook");
 		await setClaudeCodeTerminalHook(false, listener(home));
 		expect(settingsOf(home)).toEqual({});
+		expect(existsSync(tokenFileOf(home))).toBe(false);
+		expect(await loadOrCreateHookToken(tokenFileOf(home))).not.toBe(token);
+	});
+
+	test("a bridge started again keeps the token, so the user's settings file is not written again", async () => {
+		home = createClaudeHome();
+		const settingsPath = join(home.configDir, "settings.json");
+		const first = await loadOrCreateHookToken(tokenFileOf(home));
+		await setClaudeCodeTerminalHook(true, { ...listener(home), token: first });
+		const before = { text: readFileSync(settingsPath, "utf8"), mtime: statSync(settingsPath).mtimeMs };
+		await Bun.sleep(20);
+		const again = await loadOrCreateHookToken(tokenFileOf(home));
+		await setClaudeCodeTerminalHook(true, { ...listener(home), token: again });
+		expect(again).toBe(first);
+		expect(readFileSync(settingsPath, "utf8")).toBe(before.text);
+		expect(statSync(settingsPath).mtimeMs).toBe(before.mtime);
+		expect(statSync(tokenFileOf(home)).mode & 0o777).toBe(0o600);
 	});
 
 	test("broski uninstall takes our hook and our certificate setting out, and leaves the user's keys", async () => {
@@ -78,6 +105,7 @@ describe("the hook set once the listener is bound", () => {
 			certPath: join(claude.root, "server.cert.pem"),
 			log: () => undefined,
 			configRoot: claude.configDir,
+			tokenFile: tokenFileOf(claude),
 		};
 		await setClaudeCodeTerminalHook(true, { ...place, port: 18274, token: "a-token" });
 		expect(readFileSync(settingsPath, "utf8")).toContain("cc-terminal-hook");

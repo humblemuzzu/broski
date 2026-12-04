@@ -23,10 +23,10 @@ function temp(): string {
 function cacheAt(
 	path: string,
 	clock: { time: number },
-	cliPath = "/fake/claude",
+	binary = "/fake/claude",
 	cli: { version?: string } = {},
 ): CatalogCache {
-	return new CatalogCache({ path, cliPath, cliVersion: () => cli.version, now: () => clock.time });
+	return new CatalogCache({ path, binary, cliVersion: () => cli.version, now: () => clock.time });
 }
 
 function entry(clock: { time: number }, skills?: string[]): CatalogEntry {
@@ -122,7 +122,7 @@ describe("the catalogue cache", () => {
 
 		const good = { cwd: "/good", at: 0, init: initAnswer() };
 		const bad = { cwd: "/bad", at: 0, init: { commands: "nope" } };
-		writeFileSync(path, JSON.stringify({ version: 1, cliPath: "/fake/claude", entries: [bad, good] }));
+		writeFileSync(path, JSON.stringify({ version: 2, binary: "/fake/claude", entries: [bad, good] }));
 		const cache = cacheAt(path, clock);
 		expect(await cache.get("/bad")).toBeUndefined();
 		expect(await cache.get("/good")).toBeDefined();
@@ -157,7 +157,7 @@ describe("the catalogue cache", () => {
 		const path = join(temp(), "catalog.json");
 		const clock = { time: 0 };
 		const entries = Array.from({ length: 40 }, (_, at) => ({ cwd: `/p${at}`, at: 0, init: initAnswer() }));
-		writeFileSync(path, JSON.stringify({ version: 1, cliPath: "/fake/claude", entries }));
+		writeFileSync(path, JSON.stringify({ version: 2, binary: "/fake/claude", entries }));
 		const cache = cacheAt(path, clock);
 		expect(await cache.get("/p7")).toBeUndefined();
 		expect(await cache.get("/p8")).toBeDefined();

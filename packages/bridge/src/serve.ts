@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import packageMeta from "../package.json";
 import type { CliOptions } from "./cli";
 import type { BroskiConfig } from "./config";
@@ -12,6 +14,7 @@ import { serveState } from "./serve/state";
 import { createBridgeServer, loadOrCreateAuthState } from "./server";
 import { type BridgeMcp, createBridgeMcp } from "./server/bridge-mcp";
 import { defaultClaudeCliEnvironment, resolveClaudeCliPath } from "./server/claude-cli-path";
+import { hookTokenFile } from "./server/claude-code-hooks";
 import { type ClaudeCodeWiring, createClaudeCodeWiring } from "./server/claude-code-wiring";
 import { contractOptions } from "./server/contract-backends";
 import { phoneWriting } from "./server/phone-writing";
@@ -68,6 +71,7 @@ async function bindBridgeServer(
 					port: effectivePort,
 					version: packageMeta.version ?? "0.1.0",
 					auth,
+					hookTokenFile: hookTokenFile(),
 					linkSocket: cli.linkSocket,
 					linkKeyFile: cli.linkKeyFile,
 					bridgeLogger: logger,
@@ -147,6 +151,7 @@ export async function runServe(cli: CliOptions, config: BroskiConfig): Promise<v
 		version,
 		log: bridgeLogger.info,
 		appendSystemPrompt: phoneWriting(config.phoneWriting),
+		planFile: join(homedir(), ".broski", "usage", "claude.json"),
 		...(config.bridgeTools.notify && { mcp: mcp.issuer("claude-code") }),
 	});
 

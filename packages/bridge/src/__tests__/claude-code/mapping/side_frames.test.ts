@@ -1,7 +1,8 @@
-/** Frames that are not part of a turn's content: notices and the two extensions. */
+/** Frames that are not part of a turn's content: notices, the rate-limit extension and the plan windows it reports. */
 
 import { describe, expect, test } from "bun:test";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { planWindowsOf } from "../../../backends/claude-code/mapping/plan-windows";
 import { AgentEvent } from "../../../contract";
 import { ids } from "./frames";
 import { newMapper } from "./helpers";
@@ -179,5 +180,48 @@ describe("rate limit", () => {
 			type: "extension",
 			extension: { kind: "rate_limit", window: "five_hour", status: "allowed" },
 		});
+	});
+
+	test("a window the account goes on past on extra usage says so, with extra usage's own status", () => {
+		const events = map(
+			limit({ status: "rejected", rateLimitType: "five_hour", isUsingOverage: true, overageStatus: "allowed_warning" }),
+		);
+		expect(events).toEqual([
+			{
+				type: "extension",
+				extension: {
+					kind: "rate_limit",
+					window: "five_hour",
+					status: "rejected",
+					usingOverage: true,
+					overageStatus: "allowed_warning",
+				},
+			},
+		]);
+		valid(events);
+	});
+});
+
+describe("plan windows", () => {
+	const reading = (info: Parameters<typeof limit>[0], unifiedWindows?: object) => ({ ...info, unifiedWindows });
+
+	test("every window the response reported, from the runtime's unifiedWindows, in percent and milliseconds", () => {
+		const unified = {
+			five_hour: { utilization: 0.12, resetsAt: 1_800_003_600, status: "allowed" },
+			seven_day: { utilization: 0.25, resetsAt: 1_800_300_000, status: "allowed" },
+			seven_day_overage_included: { utilization: 0.5, resetsAt: 1_800_300_000 },
+		};
+		expect(planWindowsOf(reading({ status: "allowed", rateLimitType: "seven_day" }, unified))).toEqual([
+			{ id: "five_hour", span: "five_hour", usedPercent: 12, resetsAt: 1_800_003_600_000 },
+			{ id: "seven_day", span: "week", usedPercent: 25, resetsAt: 1_800_300_000_000 },
+		]);
+	});
+
+	test("the declared window when it has a figure: a model's week is scoped to the model; extra usage is no window", () => {
+		const opus = { status: "allowed_warning", rateLimitType: "seven_day_opus", utilization: 0.9 } as const;
+		expect(planWindowsOf(opus)).toEqual([{ id: "seven_day_opus", span: "week", scope: "Opus", usedPercent: 90 }]);
+		expect(planWindowsOf({ status: "rejected", rateLimitType: "overage", utilization: 1 })).toEqual([]);
+		expect(planWindowsOf({ status: "allowed", rateLimitType: "five_hour" })).toEqual([]);
+		expect(planWindowsOf(reading({ status: "allowed" }, { five_hour: { utilization: "lots" } }))).toEqual([]);
 	});
 });

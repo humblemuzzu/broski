@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import type { ServerWebSocket } from "bun";
 import type { AuthTokenState } from "../auth-token";
 import { isCompiledBinary } from "../platform";
@@ -35,6 +34,7 @@ export type BridgeState = {
 
 export type CreateBridgeStateParams = {
 	auth: AuthTokenState;
+	hookToken: string;
 	limits: BridgeLimits;
 	logInfo: (message: string) => void;
 };
@@ -71,7 +71,7 @@ export function createBridgeState(params: CreateBridgeStateParams): BridgeState 
 		allowTokenInUrl: !compiled && process.env.BROSKI_ALLOW_TOKEN_IN_URL === "1",
 		tlsMaterial: null,
 		authToken: params.auth.token,
-		hookToken: randomBytes(32).toString("hex"),
+		hookToken: params.hookToken,
 		sendQueue: createSendQueue(params),
 		sweepTimer: null,
 		secureServer: null,

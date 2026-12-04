@@ -146,6 +146,9 @@ describe("turnOutcome by terminal_reason first", () => {
 			kind: "error",
 			error: { code: "auth", message: "You are signed in to an organization your policy does not allow." },
 		});
+		const keyed = outcome(failure({ terminal_reason: undefined, startup_failure_reason: "org_pin_api_key_conflict" }));
+		expect(keyed.kind === "error" && keyed.error.code).toBe("auth");
+		expect(keyed.kind === "error" && keyed.error.message).toContain("Remove the key, then run `claude`");
 	});
 
 	test("each 0.3.336 refusal has its code: signing in or terms are auth, a missing conversation cannot run", () => {

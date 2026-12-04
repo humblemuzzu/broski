@@ -1,6 +1,6 @@
 /** The `CatalogueAccess` `backend.ts` builds: `initialize` answers by cwd, cached (D7), and what they list. */
 
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ResolvedSettings, SDKControlInitializeResponse } from "@anthropic-ai/claude-agent-sdk";
@@ -36,11 +36,16 @@ const CATALOG_SCOPES = ["models", "commands", "modes"] as const;
 
 type Probed = { readonly kind: "answered"; readonly entry: CatalogEntry } | Extract<ProbeOutcome, { kind: "failed" }>;
 
-/** The binary itself, not the native installer's `~/.local/bin/claude` link, which each update points elsewhere. */
+/**
+ * The binary itself, not the native installer's `~/.local/bin/claude` link, which each update points elsewhere, with its
+ * size and mtime, which an update in place (npm's, at the same path) changes.
+ */
 function binaryOf(cli: CliLocation): string {
 	if (!cli.found) return "";
 	try {
-		return realpathSync(cli.path);
+		const path = realpathSync(cli.path);
+		const { size, mtimeMs } = statSync(path);
+		return JSON.stringify([path, size, mtimeMs]);
 	} catch {
 		return cli.path;
 	}
@@ -63,7 +68,7 @@ class Catalogue implements CatalogueAccess {
 	) {
 		this.cache = new CatalogCache({
 			path: join(services.stateDir, "catalog.json"),
-			cliPath: binaryOf(services.cli),
+			binary: binaryOf(services.cli),
 			cliVersion: () => this.latest?.init.claude_code_version,
 			now: () => services.clock.now(),
 		});
@@ -98,6 +103,10 @@ class Catalogue implements CatalogueAccess {
 	async sideloadBlocked(): Promise<boolean> {
 		const resolved = await this.userSettings(false);
 		return resolved !== undefined && sideloadBlockedBy(resolved);
+	}
+
+	sideloadRefused(): void {
+		this.settings = undefined;
 	}
 
 	models(cwd: string | undefined): Promise<ModelsListResult> {
@@ -167,7 +176,10 @@ class Catalogue implements CatalogueAccess {
 		await Promise.allSettled([...this.running]);
 	}
 
-	/** A status reads the settings afresh; a launch takes the last read until an invalidation drops it. */
+	/**
+	 * A status reads the settings afresh; a launch takes the last read until an invalidation, or a launch the CLI refused
+	 * for its MCP server, drops it.
+	 */
 	private userSettings(fresh: boolean): Promise<ResolvedSettings | undefined> {
 		if (fresh || this.settings === undefined)
 			this.settings = this.services.sdk.resolveSettings({ settingSources: ["user"] }).catch(() => undefined);

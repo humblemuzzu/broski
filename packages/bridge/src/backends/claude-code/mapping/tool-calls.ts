@@ -80,13 +80,13 @@ function elapsedText(seconds: number): string | undefined {
 
 /**
  * Long tool runs: "Running · 12s". A heartbeat is its own `<call>-heartbeat-<n>` id under the call it beats for
- * (`parent_tool_use_id`, read in the 2.1.336 binary and seen from the real CLI); it says what runs when it carries the
+ * (`parent_tool_use_id`, read in the 2.1.336 binary, which sends one every 30 s); it says what runs when it carries the
  * call's `description` (Bash, PowerShell, Agent, Monitor), and nothing otherwise.
  */
 export function toolProgressEvents(state: MapperState, frame: SDKToolProgressMessage): MappedEvent[] {
 	if (frame.heartbeat === true) {
 		const call = wireToolCallId(frame.parent_tool_use_id);
-		const line = phoneLine(String(frame.description ?? ""), PROGRESS_CHARS);
+		const line = phoneLine(frame.description ?? "", PROGRESS_CHARS);
 		return call === undefined || line === "" ? [] : progressUpdate(state, call, line);
 	}
 	const id = wireToolCallId(frame.tool_use_id);

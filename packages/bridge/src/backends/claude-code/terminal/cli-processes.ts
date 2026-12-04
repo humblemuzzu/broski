@@ -1,9 +1,10 @@
 /**
  * The CLI's own register of the `claude` processes that run (D28). Each writes `<configRoot>/sessions/<pid>.json`
- * while it runs and removes it at exit (CLI 2.1.325: `pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`
- * of `busy | shell | idle | waiting`, and more). A session held by a live process the SDK did not start
- * (`entrypoint` not `sdk-*`) is a terminal's, however quiet its transcript: it opens watch-only, and its status is the
- * session's in the list. A CLI that keeps no register leaves this empty, and the transcript's mtime decides alone.
+ * while it runs and removes it at exit (CLI 2.1.336: `pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`
+ * of `busy | shell | idle | waiting`, and more): a terminal REPL (`cli`), an IDE or desktop app, `claude -p`
+ * (`sdk-cli`) and any SDK app (`sdk-ts`), so every process that writes a session holds it here. A live entry is
+ * another writer of its session, unless the session is one this bridge hosts, and its status is the session's in the
+ * list.
  */
 
 import { execFile } from "node:child_process";
@@ -44,6 +45,8 @@ const URGENCY: readonly (SessionStatus | undefined)[] = [undefined, "unknown", "
 export interface CliProcess {
 	readonly pid: number;
 	readonly status: SessionStatus | undefined;
+	/** A person sits at it and can answer its asks: not `claude -p` or an SDK app (`entrypoint` `sdk-*`). */
+	readonly attended: boolean;
 }
 
 export type ProcessTransition = "entered" | "updated" | "exited";
@@ -83,8 +86,18 @@ async function readBounded(path: string): Promise<string | undefined> {
 	}
 }
 
-function sdkStarted(record: Entry): boolean {
-	return record.entrypoint?.startsWith("sdk-") === true;
+function processOf(record: Entry): CliProcess {
+	return {
+		pid: record.pid,
+		status: record.status === undefined ? undefined : STATUS.get(record.status),
+		attended: record.entrypoint?.startsWith("sdk-") !== true,
+	};
+}
+
+/** Two processes on one session: the more urgent status shows, and a person at either can answer. */
+function either(one: CliProcess, other: CliProcess): CliProcess {
+	const urgent = URGENCY.indexOf(one.status) > URGENCY.indexOf(other.status) ? one : other;
+	return { ...urgent, attended: one.attended || other.attended };
 }
 
 export class CliProcesses {
@@ -98,22 +111,24 @@ export class CliProcesses {
 	private applied = 0;
 	private stopped = true;
 
+	/** `hosted`: the sessions this bridge hosts, whose processes are its own and never another writer. */
 	constructor(
 		private readonly dir: string,
 		private readonly clock: Clock,
+		private readonly hosted: (sessionId: SessionId) => boolean,
 		private readonly changed: (sessionId: SessionId, transition: ProcessTransition) => void,
 		private readonly startOf: StartOf = processStart,
 	) {}
 
-	/** The live terminal process that holds `sessionId`, read afresh. */
+	/** The live process of another writer that holds `sessionId`, read afresh. */
 	async holder(sessionId: SessionId): Promise<CliProcess | undefined> {
 		await this.scan();
 		return this.held.get(sessionId);
 	}
 
-	/** What the list shows of `sessionId` while a terminal process holds it, as last read. */
+	/** What the list shows of `sessionId` while another process holds it, as last read; a session hosted since is not. */
 	row(sessionId: SessionId): LiveRow | undefined {
-		const status = this.held.get(sessionId)?.status;
+		const status = this.hosted(sessionId) ? undefined : this.held.get(sessionId)?.status;
 		return status === undefined ? undefined : { status };
 	}
 
@@ -190,16 +205,13 @@ export class CliProcesses {
 		const seen = new Set<string>();
 		const held = new Map<SessionId, CliProcess>();
 		for (const record of records) {
-			if (record === undefined || sdkStarted(record)) continue;
+			if (record === undefined || this.hosted(record.sessionId)) continue;
 			const key = `${record.pid}:${record.procStart ?? ""}`;
 			seen.add(key);
 			if (!(await this.alive(record, key))) continue;
-			const found: CliProcess = {
-				pid: record.pid,
-				status: record.status === undefined ? undefined : STATUS.get(record.status),
-			};
+			const found = processOf(record);
 			const other = held.get(record.sessionId);
-			if (!other || URGENCY.indexOf(found.status) > URGENCY.indexOf(other.status)) held.set(record.sessionId, found);
+			held.set(record.sessionId, other === undefined ? found : either(found, other));
 		}
 		for (const key of [...this.verified.keys()]) if (!seen.has(key)) this.verified.delete(key);
 		return held;

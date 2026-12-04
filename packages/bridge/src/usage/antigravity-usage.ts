@@ -7,9 +7,9 @@
 import { z } from "zod";
 import { MAX_NAME_CHARS, MAX_USAGE_WINDOWS, type UsageSpan, type UsageWindow } from "../contract";
 import { clip } from "../contract/clip";
-import { epochMs, percent } from "./fetch-json";
 import type { PlanReading, PlanSource } from "./plan-source";
 import type { UsageSystem } from "./system";
+import { epochMs, percent } from "./units";
 
 export const AGY_USAGE_TIMEOUT_MS = 30_000;
 export const AGY_USAGE_KEEP_MS = 5 * 60_000;

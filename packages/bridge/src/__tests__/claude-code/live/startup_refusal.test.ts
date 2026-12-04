@@ -33,9 +33,16 @@ async function ended(sessionId: string): Promise<void> {
 
 describe("a CLI that refuses to start", () => {
 	test(
-		"rejects the open in the phone's words, and leaves no session hosted and no process",
+		"rejects the open in the phone's words, and leaves no session hosted or owned, and no process",
 		async () => {
 			const rig = realRig([]);
+			const started: string[] = [];
+			const { sdk } = rig.services;
+			const query = sdk.query.bind(sdk);
+			sdk.query = (params) => {
+				started.push(params.options.sessionId ?? "");
+				return query(params);
+			};
 			try {
 				const file = join(rig.home.configDir, ".claude.json");
 				writeFileSync(file, "{ broken");
@@ -50,10 +57,11 @@ describe("a CLI that refuses to start", () => {
 						message: `Claude Code will not start: its configuration file ${file} is not valid JSON. Fix the JSON in that file, or move it aside to start with default settings.`,
 					},
 				});
-				expect(rig.ownership.claimed).toHaveLength(1);
-				const [claimed] = rig.ownership.claimed;
-				expect(claimed !== undefined && rig.live.isHosted(claimed)).toBe(false);
-				expect(claimed !== undefined && cliPidsOf(claimed)).toEqual([]);
+				const [sessionId] = started;
+				if (sessionId === undefined || started.length !== 1) throw new Error(`started ${started.length} CLIs`);
+				expect(rig.live.isHosted(sessionId)).toBe(false);
+				expect(cliPidsOf(sessionId)).toEqual([]);
+				expect(rig.ownership.claimed).toEqual([]);
 			} finally {
 				await rig.dispose();
 			}

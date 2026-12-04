@@ -77,8 +77,8 @@ export function parseInitializeAnswer(value: unknown): SDKControlInitializeRespo
 }
 
 export const CatalogFile = z.object({
-	version: z.literal(1),
-	cliPath: z.string(),
+	version: z.literal(2),
+	binary: z.string(),
 	entries: z.array(
 		z.object({
 			cwd: z.string(),

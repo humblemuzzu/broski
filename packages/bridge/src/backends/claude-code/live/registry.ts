@@ -42,7 +42,7 @@ function isDirectory(path: string): boolean {
 class Registry implements LiveSessions, LiveOverlay {
 	private readonly hosts = new Map<SessionId, SessionHost>();
 	private readonly locks = new KeyedLock();
-	/** Hosts that ended but whose process may still write the file (D25), by session id. */
+	/** Hosts that ended but whose process may still run, by session id: its register entry is still this bridge's (D28). */
 	private readonly ending = new Map<SessionId, SessionHost>();
 	private disposing: Promise<void> | undefined;
 
@@ -130,11 +130,6 @@ class Registry implements LiveSessions, LiveOverlay {
 		const state = await newSessionState(this.deps.catalogue, options);
 		if (isRejected(state)) return state;
 		const sessionId = crypto.randomUUID();
-		try {
-			await this.deps.ownership.claim(sessionId);
-		} catch (error) {
-			return rejected("backend_error", `the session could not be recorded: ${errorText(error)}`);
-		}
 		const start = {
 			sessionId,
 			cwd: options.cwd,
@@ -188,12 +183,22 @@ class Registry implements LiveSessions, LiveOverlay {
 		if (this.disposing) return CLOSED;
 		const host = new SessionHost(this.deps, this, start, this.hooks);
 		this.hosts.set(host.sessionId, host);
-		const failure = await host.begin();
+		const failure = (await host.begin()) ?? (start.resume ? undefined : await this.claim(start.sessionId));
 		if (failure || this.disposing) {
 			await host.finish();
 			return failure ?? CLOSED;
 		}
 		return this.attach(host, sink);
+	}
+
+	/** A new session is the bridge's once its CLI took it: a start that failed made nothing to own. */
+	private async claim(sessionId: SessionId): Promise<Rejected | undefined> {
+		try {
+			await this.deps.ownership.claim(sessionId);
+			return undefined;
+		} catch (error) {
+			return rejected("backend_error", `the session could not be recorded: ${errorText(error)}`);
+		}
 	}
 
 	private attach(host: SessionHost, sink: SessionSink): OpenResult {

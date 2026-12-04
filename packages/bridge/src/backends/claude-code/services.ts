@@ -1,7 +1,7 @@
 /** The factory's options (what the server layer hands the adapter) and the services every part shares. */
 
 import type { ImageFitter } from "../../adapter-kit/ports";
-import type { SessionId } from "../../contract";
+import type { SessionId, UsageWindow } from "../../contract";
 import type { ClaudeSdk } from "./ports/sdk";
 import type { TerminalOptions } from "./ports/terminal";
 import { type Clock, SYSTEM_CLOCK } from "./ports/time";
@@ -34,6 +34,9 @@ export interface BridgeMcpLease {
 
 export type BridgeMcpServers = (sessionId: SessionId) => BridgeMcpLease | undefined;
 
+/** Claude's plan windows a hosted session's CLI reported at `at` (epoch ms), from its `rate_limit_event` (D14). */
+export type PlanReadings = (windows: readonly UsageWindow[], at: number) => void;
+
 export interface ClaudeCodeFactoryOptions {
 	readonly cli: CliLocation;
 	/** The bridge's login-shell environment (`platform/shell-env.ts`). */
@@ -49,6 +52,8 @@ export interface ClaudeCodeFactoryOptions {
 	readonly appendSystemPrompt?: string;
 	/** The MCP server each session's CLI starts with; none when unset. */
 	readonly mcpServer?: BridgeMcpServers;
+	/** Where each plan reading goes: the server keeps them as Claude's plan meter. */
+	readonly planReadings?: PlanReadings;
 	readonly clock?: Clock;
 	/** Otherwise `createClaudeSdk()`; tests give one bound to their temp home. */
 	readonly sdk?: ClaudeSdk;
@@ -69,6 +74,7 @@ export interface ClaudeCodeServices {
 	readonly terminal: TerminalOptions;
 	readonly appendSystemPrompt: string | undefined;
 	readonly mcpServer?: BridgeMcpServers;
+	readonly planReadings?: PlanReadings;
 	readonly clock: Clock;
 	readonly fitImage?: ImageFitter;
 }
@@ -85,6 +91,7 @@ export function createClaudeCodeServices(options: ClaudeCodeFactoryOptions): Cla
 		terminal: options.terminal ?? {},
 		appendSystemPrompt: options.appendSystemPrompt,
 		...(options.mcpServer !== undefined && { mcpServer: options.mcpServer }),
+		...(options.planReadings !== undefined && { planReadings: options.planReadings }),
 		clock: options.clock ?? SYSTEM_CLOCK,
 		...(options.fitImage !== undefined && { fitImage: options.fitImage }),
 	};

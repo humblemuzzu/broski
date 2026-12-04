@@ -2,10 +2,12 @@
  * The real CLI with the bridge's MCP server in its options: it connects over HTTP with the session's token, lists
  * only `broski_notify` to the model, and runs it without a permission ask, while `AskUserQuestion` and
  * `ExitPlanMode` stay Claude Code's own. Where the organization's managed settings set `disableSideloadFlags`, which
- * would refuse such a launch, sessions start without it and the status says so.
+ * would refuse such a launch, sessions start without it and the status says so, also when the policy came after the
+ * settings were read and the CLI refused a launch for it.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Settings } from "@anthropic-ai/claude-agent-sdk";
 import type { BridgeMcpServers } from "../../../backends/claude-code/services";
 import { CatalogRecorder, Rig } from "../../../contract/testing/conformance-harness";
 import { McpRig } from "../../helpers/mcp-rig";
@@ -78,40 +80,57 @@ describe("broski_notify in Claude Code", () => {
 	);
 });
 
+const SIDELOAD_ISSUE = expect.stringContaining("disableSideloadFlags");
+
+/** A world whose organization's policy is `policy`, changed by the test as an MDM profile would change it. */
+async function policedWorld(policy: Settings, run: (world: ClaudeWorld, rig: Rig, mcp: McpRig) => Promise<void>) {
+	const blocked = new McpRig();
+	const catalog = new CatalogRecorder(WAIT_MS);
+	const policed = await ClaudeWorld.create({ catalog }, undefined, { mcpServer: leases(blocked) }, policy);
+	try {
+		await run(
+			policed,
+			new Rig(policed.backend, new ClaudeCodeConformanceDriver(policed, WAIT_MS), catalog, WAIT_MS),
+			blocked,
+		);
+	} finally {
+		await policed.backend.dispose();
+		const escapes = policed.escapes();
+		await policed.dispose();
+		blocked.stop();
+		expect(escapes).toEqual([]);
+	}
+}
+
+async function runsWithoutBroski(world: ClaudeWorld, rig: Rig, mcp: McpRig): Promise<void> {
+	const live = await rig.openNew();
+	world.router.script(live.ref.sessionId, [{ text: ["Hello."] }]);
+	expect((await live.run("hello")).outcome.kind).toBe("completed");
+	expect(mcp.registry.size).toBe(0);
+	const seen = toolNames(world.router.requests(live.ref.sessionId)[0]?.body);
+	expect(seen.filter((name) => name.startsWith("mcp__broski__"))).toEqual([]);
+	const status = await world.backend.status();
+	expect(status.usable).toBe(true);
+	expect(status.issues.map((issue) => issue.message)).toContainEqual(SIDELOAD_ISSUE);
+}
+
 describe("broski_notify under managed settings that set disableSideloadFlags", () => {
 	test(
 		"is left out, so the session starts and runs, and the status says why",
-		async () => {
-			const blocked = new McpRig();
-			const catalog = new CatalogRecorder(WAIT_MS);
-			const policed = await ClaudeWorld.create(
-				{ catalog },
-				undefined,
-				{ mcpServer: leases(blocked) },
-				{
-					disableSideloadFlags: true,
-				},
-			);
-			const policedRig = new Rig(policed.backend, new ClaudeCodeConformanceDriver(policed, WAIT_MS), catalog, WAIT_MS);
-			try {
-				const live = await policedRig.openNew();
-				policed.router.script(live.ref.sessionId, [{ text: ["Hello."] }]);
-				expect((await live.run("hello")).outcome.kind).toBe("completed");
-				expect(blocked.registry.size).toBe(0);
-				const seen = toolNames(policed.router.requests(live.ref.sessionId)[0]?.body);
-				expect(seen.filter((name) => name.startsWith("mcp__broski__"))).toEqual([]);
-				const status = await policed.backend.status();
-				expect(status.usable).toBe(true);
-				expect(status.issues.map((issue) => issue.message)).toContainEqual(
-					expect.stringContaining("disableSideloadFlags"),
-				);
-			} finally {
-				await policed.backend.dispose();
-				const escapes = policed.escapes();
-				await policed.dispose();
-				blocked.stop();
-				expect(escapes).toEqual([]);
-			}
+		() => policedWorld({ disableSideloadFlags: true }, runsWithoutBroski),
+		CLI_TEST_MS,
+	);
+
+	test(
+		"set after the settings were read, refuses the launch that brings it once, and the session starts without it",
+		() => {
+			const policy: Settings = {};
+			return policedWorld(policy, async (world, rig, mcp) => {
+				const before = await world.backend.status();
+				expect(before.issues.map((issue) => issue.message)).not.toContainEqual(SIDELOAD_ISSUE);
+				policy.disableSideloadFlags = true;
+				await runsWithoutBroski(world, rig, mcp);
+			});
 		},
 		CLI_TEST_MS,
 	);

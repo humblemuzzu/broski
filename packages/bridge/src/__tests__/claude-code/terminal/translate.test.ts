@@ -6,7 +6,7 @@ import { type AgentEvent, emptySnapshot, MAX_TEXT_CHARS, type SinkRecord } from 
 import { streamViolations, unsettledParts } from "../../../contract/testing/stream-rules";
 import { assistant, noise, prompt, system, text, thinking, toolResult, toolUse, turnDuration } from "./lines";
 
-function run(lines: readonly unknown[], translator = new LineTranslator()) {
+function run(lines: readonly unknown[], translator = new LineTranslator(undefined)) {
 	const events: AgentEvent[] = lines.flatMap((line) => translator.translate(line).map((mapped) => mapped.event));
 	return { events, translator };
 }
@@ -171,7 +171,7 @@ describe("LineTranslator", () => {
 	});
 
 	test("a line seen twice, or already in the file when the tail began, is shown once or never", () => {
-		const translator = new LineTranslator();
+		const translator = new LineTranslator(undefined);
 		const old = prompt("old prompt");
 		translator.remember(old);
 		const fresh = prompt("new prompt");
@@ -193,10 +193,8 @@ describe("LineTranslator", () => {
 				stop: "tool_use",
 			}),
 		]);
-		expect(open.translator.settled).toBe(false);
 		expect(open.translator.settle()).toEqual([]);
 		const done = run([prompt("go"), assistant("msg_1", text("ok"), { index: 0, stop: "end_turn" })]);
-		expect(done.translator.settled).toBe(true);
 		const closing = done.translator.settle().map((mapped) => mapped.event);
 		expect(kinds(closing)).toEqual(["run_finished"]);
 		legal([...done.events, ...closing]);
@@ -204,7 +202,7 @@ describe("LineTranslator", () => {
 
 	test("a message that has not stopped yet (stop_reason null) is not a settled turn", () => {
 		const { translator } = run([prompt("go"), assistant("msg_1", text("part"), { index: 0, stop: null })]);
-		expect(translator.settled).toBe(false);
+		expect(translator.settle()).toEqual([]);
 	});
 
 	test("a new prompt after a settled turn the file never closed closes it first", () => {

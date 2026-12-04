@@ -200,7 +200,7 @@ describe("progress", () => {
 		...ids(),
 	});
 
-	test("a heartbeat says what its call runs, as the real CLI sends it, once per change", () => {
+	test("a heartbeat says what its call runs, once per change", () => {
 		expect(
 			updates([call, heartbeat(0, "Wait for \u001B[1mthe build\u001B[0m"), heartbeat(1, "Wait for the build")]),
 		).toEqual([{ kind: "progress", message: "Wait for the build" }]);

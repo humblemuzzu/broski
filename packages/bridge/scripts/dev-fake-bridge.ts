@@ -110,10 +110,12 @@ async function startDown(linkSocket: string, backend: FakeBackend): Promise<Brid
 
 async function serve(linkSocket: string, backend: BackendFactory): Promise<Bridge["server"]> {
 	const { createBridgeServer } = await import("../src/server");
+	const { hookTokenFile } = await import("../src/server/claude-code-hooks");
 	return createBridgeServer({
 		port: 0,
 		version: "0.0.0-fake",
 		auth: { version: 1, token: randomUUID(), createdAt: Date.now() },
+		hookTokenFile: hookTokenFile(),
 		linkSocket,
 		linkKeyFile: flag("--link-key-file"),
 		contract: {

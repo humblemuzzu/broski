@@ -24,6 +24,8 @@ export interface CatalogueAccess {
 	invalidate(cwd?: string): void;
 	/** The managed settings set `disableSideloadFlags`, which refuses a launch carrying the bridge's MCP server (D5). */
 	sideloadBlocked(): Promise<boolean>;
+	/** The CLI refused a launch for the bridge's MCP server: the settings read it was let through by is dropped. */
+	sideloadRefused(): void;
 	models(cwd: string | undefined, options?: ModelListOptions): Promise<ModelsListResult>;
 	commands(cwd: string | undefined): Promise<CommandsListResult>;
 	modes(cwd: string | undefined): Promise<ModesListResult>;

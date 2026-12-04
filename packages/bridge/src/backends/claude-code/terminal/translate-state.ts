@@ -43,6 +43,8 @@ export class TranslatorState {
 	readonly seenTools = new RecentSet(MAX_REMEMBERED);
 	private readonly nextIndex = new Map<string, number>();
 
+	constructor(readonly home: string | undefined) {}
+
 	/** No tool is waiting for a result and the last message said it was the last. */
 	get settled(): boolean {
 		return (

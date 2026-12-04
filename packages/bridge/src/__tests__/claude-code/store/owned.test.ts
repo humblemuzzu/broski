@@ -50,20 +50,6 @@ describe("the owner journal", () => {
 		expect(second.origin(mine)).toBe("broski");
 	});
 
-	test("until when a session's writes were the bridge's own survives a restart; the newest wins", async () => {
-		const first = journal();
-		await first.load();
-		const session = crypto.randomUUID();
-		expect(first.ownWriteAt(session)).toBeUndefined();
-		await first.noteOwnWrite(session, 1_000);
-		await first.noteOwnWrite(session, 2_000);
-		expect(first.ownWriteAt(session)).toBe(2_000);
-		const second = journal();
-		await second.load();
-		expect(second.ownWriteAt(session)).toBe(2_000);
-		expect(second.origin(session)).toBe("external");
-	});
-
 	test("a prompt has a record exactly when it was noted, with its image names in order", async () => {
 		const first = journal();
 		await first.load();

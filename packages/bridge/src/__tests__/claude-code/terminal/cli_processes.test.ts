@@ -1,24 +1,26 @@
 /**
- * Adapter README D28: the CLI's register of running processes (`<configRoot>/sessions/<pid>.json`) says a terminal
- * holds a session however long its transcript has been quiet, and gives the session's status. The processes here are
- * real ones the test starts; the register files are written as CLI 2.1.325 writes them.
+ * Adapter README D28: the CLI's register of running processes (`<configRoot>/sessions/<pid>.json`) is the one truth
+ * about who else writes a session: a live entry holds it however quiet its transcript is, none leaves it to the bridge
+ * however recent its writes, and the entry gives the session's status. The processes here are real ones the test
+ * starts; the register files are written as the CLI writes them.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { utimesSync } from "node:fs";
 import { join } from "node:path";
-import { processStart } from "../../../backends/claude-code/terminal/cli-processes";
+import { CliProcesses } from "../../../backends/claude-code/terminal/cli-processes";
 import { type ClaudeHome, createClaudeHome } from "../../helpers/claude-home";
 import { writeFixtureSession } from "../helpers/fixture-transcripts";
-import { type TerminalRig, terminalRig } from "./rig";
+import { type StandInClaude, standInClaude, writeRegisterEntry } from "./register";
+import { FAST_CLOCK, type TerminalRig, terminalRig } from "./rig";
 
 let home: ClaudeHome | undefined;
 let rig: TerminalRig | undefined;
-const children: ReturnType<typeof Bun.spawn>[] = [];
+const standIns: StandInClaude[] = [];
 
 afterEach(async () => {
 	await rig?.watch.dispose();
-	for (const child of children.splice(0)) child.kill();
+	for (const stand of standIns.splice(0)) stand.end();
 	home?.cleanup();
 	rig = undefined;
 	home = undefined;
@@ -33,41 +35,16 @@ function quietSession(claude: ClaudeHome): string {
 	return sessionId;
 }
 
-/** A process that lives until the test ends, standing in for a terminal `claude`. */
-function running(): number {
-	const child = Bun.spawn(["sleep", "120"]);
-	children.push(child);
-	return child.pid;
+async function holding(claude: ClaudeHome, sessionId: string, fields: object = {}): Promise<StandInClaude> {
+	const stand = await standInClaude(claude.configDir, sessionId, fields);
+	standIns.push(stand);
+	return stand;
 }
 
 async function deadPid(): Promise<number> {
 	const child = Bun.spawn(["true"]);
 	await child.exited;
 	return child.pid;
-}
-
-function registerFile(claude: ClaudeHome, pid: number): string {
-	return join(claude.configDir, "sessions", `${pid}.json`);
-}
-
-/** The register entry the CLI writes for `pid`, `fields` over a terminal's defaults. */
-async function register(claude: ClaudeHome, pid: number, sessionId: string, fields: object = {}): Promise<void> {
-	mkdirSync(join(claude.configDir, "sessions"), { recursive: true });
-	const entry = {
-		pid,
-		sessionId,
-		cwd: claude.projectDir,
-		startedAt: Date.now(),
-		procStart: await processStart(pid),
-		version: "2.1.325",
-		kind: "interactive",
-		entrypoint: "cli",
-		status: "busy",
-		updatedAt: Date.now(),
-		statusUpdatedAt: Date.now(),
-		...fields,
-	};
-	writeFileSync(registerFile(claude, pid), JSON.stringify(entry));
 }
 
 async function until(done: () => boolean, what: string): Promise<void> {
@@ -78,7 +55,7 @@ async function until(done: () => boolean, what: string): Promise<void> {
 	}
 }
 
-describe("a session a terminal claude holds", () => {
+describe("a session another process holds", () => {
 	test("reads as writing while busy or waiting, as an idle terminal when idle, and as nobody's once gone", async () => {
 		home = createClaudeHome();
 		rig = terminalRig(home);
@@ -86,12 +63,11 @@ describe("a session a terminal claude holds", () => {
 		expect(await rig.watch.writing(sessionId)).toBe(false);
 		expect(await rig.watch.hasIdleTerminal(sessionId)).toBe(false);
 
-		const pid = running();
-		await register(home, pid, sessionId, { status: "busy" });
+		const stand = await holding(home, sessionId, { status: "busy" });
 		expect(await rig.watch.writing(sessionId)).toBe(true);
 		expect(await rig.watch.hasIdleTerminal(sessionId)).toBe(false);
 
-		await register(home, pid, sessionId, { status: "idle" });
+		await stand.write({ status: "idle" });
 		expect(await rig.watch.writing(sessionId)).toBe(false);
 		expect(await rig.watch.hasIdleTerminal(sessionId)).toBe(true);
 
@@ -100,28 +76,44 @@ describe("a session a terminal claude holds", () => {
 		expect(await rig.watch.hasIdleTerminal(sessionId)).toBe(false);
 		rig.hosted.delete(sessionId);
 
-		rmSync(registerFile(home, pid));
+		stand.end();
 		expect(await rig.watch.writing(sessionId)).toBe(false);
 		expect(await rig.watch.hasIdleTerminal(sessionId)).toBe(false);
 	});
 
-	test("an entry a dead process left, one whose pid now names another process, and an SDK's own are no terminal", async () => {
+	test("an entry a dead process left, or one whose pid now names another process, holds nothing", async () => {
 		home = createClaudeHome();
 		rig = terminalRig(home);
 		const sessionId = quietSession(home);
 
-		await register(home, await deadPid(), sessionId, { procStart: undefined });
+		await writeRegisterEntry(home.configDir, await deadPid(), sessionId, { procStart: undefined });
 		expect(await rig.watch.writing(sessionId)).toBe(false);
 
-		const reused = running();
-		await register(home, reused, sessionId, { procStart: "Mon Jan  1 00:00:00 2001" });
+		const reused = await holding(home, sessionId, { procStart: "Mon Jan  1 00:00:00 2001" });
 		expect(await rig.watch.writing(sessionId)).toBe(false);
-
-		await register(home, reused, sessionId, { entrypoint: "sdk-ts" });
-		expect(await rig.watch.writing(sessionId)).toBe(false);
-
-		await register(home, reused, sessionId);
+		await reused.write();
 		expect(await rig.watch.writing(sessionId)).toBe(true);
+	});
+
+	test("claude -p and an SDK app hold their sessions like a terminal, but only a process a person sits at is attended", async () => {
+		home = createClaudeHome();
+		const sessions = { repl: "cli", print: "sdk-cli", app: "sdk-ts", desktop: "claude-desktop" } as const;
+		for (const [sessionId, entrypoint] of Object.entries(sessions)) await holding(home, sessionId, { entrypoint });
+		const hosted = new Set<string>();
+		const processes = new CliProcesses(
+			join(home.configDir, "sessions"),
+			FAST_CLOCK,
+			(id) => hosted.has(id),
+			() => {},
+		);
+		const attended = async (id: string) => (await processes.holder(id))?.attended;
+		expect(await attended("repl")).toBe(true);
+		expect(await attended("desktop")).toBe(true);
+		expect(await attended("print")).toBe(false);
+		expect(await attended("app")).toBe(false);
+		hosted.add("app");
+		expect(await processes.holder("app")).toBeUndefined();
+		processes.dispose();
 	});
 
 	test("its status is the session's row, and every change of it is announced", async () => {
@@ -133,17 +125,16 @@ describe("a session a terminal claude holds", () => {
 		await watch.start();
 		expect(watch.row(sessionId)).toBeUndefined();
 
-		const pid = running();
-		await register(home, pid, sessionId, { status: "busy" });
+		const stand = await holding(home, sessionId, { status: "busy" });
 		await until(() => watch.row(sessionId)?.status === "running", "the run shows");
 		expect(announced).toContain(sessionId);
 
 		const before = announced.length;
-		await register(home, pid, sessionId, { status: "waiting" });
+		await stand.write({ status: "waiting" });
 		await until(() => watch.row(sessionId)?.status === "waiting_for_user", "the wait shows");
 		expect(announced.length).toBeGreaterThan(before);
 
-		await register(home, pid, sessionId, { status: "idle" });
+		await stand.write({ status: "idle" });
 		await until(() => watch.row(sessionId)?.status === "idle", "the idle shows");
 
 		rig.hosted.add(sessionId);
@@ -151,34 +142,9 @@ describe("a session a terminal claude holds", () => {
 		rig.hosted.delete(sessionId);
 
 		const announcedBeforeExit = announced.length;
-		rmSync(registerFile(home, pid));
+		stand.end();
 		await until(() => watch.row(sessionId) === undefined, "the process to be gone from the row");
 		expect(announced.length).toBeGreaterThan(announcedBeforeExit);
-	});
-
-	test("a terminal that just finished a turn clears writing() at once even when the transcript was written moments ago", async () => {
-		home = createClaudeHome();
-		rig = terminalRig(home);
-		const watch = rig.watch;
-		const sessionId = crypto.randomUUID();
-		const path = writeFixtureSession(home.configDir, { sessionId, cwd: home.projectDir, prompts: ["fresh"] });
-		await watch.start();
-
-		const pid = running();
-		await register(home, pid, sessionId, { status: "busy" });
-		await until(() => watch.row(sessionId)?.status === "running", "the process to register");
-		expect(await watch.writing(sessionId)).toBe(true);
-
-		const now = new Date();
-		utimesSync(path, now, now);
-		await register(home, pid, sessionId, { status: "idle" });
-		await until(() => watch.row(sessionId)?.status === "idle", "the process to go idle");
-		expect(await watch.writing(sessionId)).toBe(false);
-		expect(await watch.hasIdleTerminal(sessionId)).toBe(true);
-
-		rmSync(registerFile(home, pid));
-		await until(() => watch.row(sessionId) === undefined, "the process to exit");
-		expect(await watch.writing(sessionId)).toBe(false);
 	});
 
 	test("a process killed without removing its entry is seen gone by the sweep", async () => {
@@ -188,8 +154,7 @@ describe("a session a terminal claude holds", () => {
 		const sessionId = quietSession(home);
 		await watch.start();
 		const child = Bun.spawn(["sleep", "120"]);
-		children.push(child);
-		await register(home, child.pid, sessionId, { status: "busy" });
+		await writeRegisterEntry(home.configDir, child.pid, sessionId, { status: "busy" });
 		await until(() => watch.row(sessionId)?.status === "running", "the run shows");
 
 		child.kill("SIGKILL");
@@ -197,10 +162,11 @@ describe("a session a terminal claude holds", () => {
 		await until(() => watch.row(sessionId) === undefined, "the sweep to see the process gone");
 	});
 
-	test("a CLI that keeps no register changes nothing: the transcript's age decides", async () => {
+	test("with no entry, a transcript written a moment ago is nobody's: its age decides nothing", async () => {
 		home = createClaudeHome();
 		rig = terminalRig(home);
-		const sessionId = quietSession(home);
+		const sessionId = crypto.randomUUID();
+		writeFixtureSession(home.configDir, { sessionId, cwd: home.projectDir, prompts: ["fresh"] });
 		await rig.watch.start();
 		expect(await rig.watch.writing(sessionId)).toBe(false);
 		expect(rig.watch.row(sessionId)).toBeUndefined();

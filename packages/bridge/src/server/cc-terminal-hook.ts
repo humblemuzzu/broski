@@ -77,29 +77,30 @@ export function createTerminalHookReceiver(deps: TerminalHookDeps): TerminalHook
 		}
 	}
 
+	/** The session is held only for an ask the adapter raises, and released once it is decided. */
 	async function decide(
 		asker: TerminalAskHandler,
 		input: z.infer<typeof HookAsk>,
 		stop: AbortController,
 	): Promise<Response> {
 		const ref: SessionRef = { backend: "claude-code", sessionId: input.session_id };
-		const asking = (async () => asker(askOf(input), stop.signal))().catch(() => undefined);
-		const early = await Promise.race([asking.then((decision) => ({ decision })), tick()]);
-		if (early !== undefined) return answerOf(early.decision);
-		const held = await deps.hold(ref).catch(() => ({ status: "rejected" }));
-		if (held.status !== "accepted") {
-			stop.abort();
-			await asking;
-			return noDecision();
-		}
-		try {
-			const decision = await asking;
-			deps.log(
-				`[CC terminal ask] ${input.tool_name} on ${input.session_id}: ${decision?.behavior ?? "left to the terminal"}`,
+		let holding: Promise<boolean> | undefined;
+		const hold = () => {
+			holding ??= deps.hold(ref).then(
+				(held) => held.status === "accepted",
+				() => false,
 			);
+			return holding;
+		};
+		try {
+			const decision = await (async () => asker(askOf(input), stop.signal, hold))().catch(() => undefined);
+			if (await holding)
+				deps.log(
+					`[CC terminal ask] ${input.tool_name} on ${input.session_id}: ${decision?.behavior ?? "left to the terminal"}`,
+				);
 			return answerOf(decision);
 		} finally {
-			deps.release(ref);
+			if (await holding) deps.release(ref);
 		}
 	}
 
@@ -127,11 +128,6 @@ function answerOf(decision: TerminalPermissionDecision | undefined): Response {
 	return decision === undefined
 		? noDecision()
 		: Response.json({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision } });
-}
-
-/** One turn of the event loop: an adapter that declines at once (a hosted session, a question) has by then. */
-function tick(): Promise<undefined> {
-	return new Promise((resolve) => setTimeout(resolve, 0, undefined));
 }
 
 function parseJson(text: string): unknown {

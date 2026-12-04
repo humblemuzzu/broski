@@ -22,6 +22,8 @@ export type ScriptedTurn = {
 	echoModel?: boolean;
 	/** The answer waits until this settles: a run held at a request until the test lets it go. */
 	gate?: Promise<unknown>;
+	/** Sent with the answer, as the API sends its rate-limit headers (`anthropic-ratelimit-unified-*`). */
+	headers?: Record<string, string>;
 };
 
 export type WireBlock =

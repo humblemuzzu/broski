@@ -24,10 +24,19 @@ export class TerminalSessions {
 	private readonly asked = new Map<SessionId, number>();
 	private disposed = false;
 
-	constructor(private readonly clock: Clock) {}
+	/** `home`: the `HOME` the CLI runs with (`LineTranslator`). */
+	constructor(
+		private readonly clock: Clock,
+		private readonly home: string | undefined,
+	) {}
 
 	/** Opens the session once, whoever asks; each call is one holder to `release`. */
-	async acquire(sessionId: SessionId, path: string, sink: SessionSink, activeProcess = false): Promise<WatchedSession> {
+	async acquire(
+		sessionId: SessionId,
+		path: string,
+		sink: SessionSink,
+		activeProcess: boolean,
+	): Promise<WatchedSession> {
 		const entry = await this.entryFor(sessionId, path, activeProcess);
 		entry.holders += 1;
 		const session = entry.session;
@@ -123,7 +132,7 @@ export class TerminalSessions {
 	}
 
 	private async create(sessionId: SessionId, path: string, activeProcess: boolean): Promise<Entry> {
-		const session = await WatchedSession.open(path, this.clock, activeProcess);
+		const session = await WatchedSession.open(path, this.clock, this.home, activeProcess);
 		if (this.disposed) {
 			session.dispose();
 			throw new Error("the terminal watch is disposed");

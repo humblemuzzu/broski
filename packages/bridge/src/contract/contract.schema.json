@@ -6155,6 +6155,12 @@
         },
         "resetsAt": {
           "$ref": "#/$defs/Timestamp"
+        },
+        "usingOverage": {
+          "type": "boolean"
+        },
+        "overageStatus": {
+          "$ref": "#/$defs/RateLimitStatus"
         }
       },
       "required": [

@@ -15,6 +15,7 @@ const CONTEXT = {
 	blockBase: 0,
 	toolName: () => undefined,
 	childOf: () => undefined,
+	paths: { cwd: undefined, home: undefined },
 };
 
 function entry(

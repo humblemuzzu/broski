@@ -67,7 +67,10 @@ setting that restarts an ended process. A CLI that refuses to start rejects that
 (`models/startup-failures.ts`, D8): until the answer, a `result` carrying `startup_failure_reason` is the start's answer
 and the process ending is the start failing, so neither reaches the session as a turn or a crash
 (`live/startup_refusal.test.ts`: a broken `.claude.json` rejects the open; a session whose transcript went missing
-under its host rejects the next prompt `not_found`, CLI 2.1.336's `resume_target_not_found`). After `/clear` the
+under its host rejects the next prompt `not_found`, CLI 2.1.336's `resume_target_not_found`). The one refusal a start
+gets past is `sideload_flags_disabled` for the bridge's own MCP server: the slot makes the same start once more without
+it (D5). A start that failed wrote nothing, so a restart after it is not taken for a resume, and a new session whose
+start failed is not recorded as the bridge's (D25). After `/clear` the
 session counts as not written until the CLI's next `init`, so a process that ends before the new conversation's
 first write is started fresh under the new id, never resumed (`live/clear.test.ts`).
 
@@ -119,9 +122,13 @@ load as in the terminal), `persistSession: false`, `sessionStore`, `permissionPr
 The bridge's own server never breaks a session. Managed settings that set `disableSideloadFlags` (honoured from managed
 settings only, `Settings.disableSideloadFlags`) refuse a launch that brings MCP servers of its own, the stdin form
 included (`sideload_flags_disabled`, `spike/sideload.test.ts`), and start one without: the catalogue reads it through
-`resolveSettings` as an effective value whose provenance is `managed`, caches it until its next invalidation, and a
-host then launches without the server while `status()` says broski_notify is off and why
-(`integration/mcp_notify.test.ts`). After a launch that carried the server, `initializationResult().mcp_servers_applied`
+`resolveSettings` as an effective value whose provenance is `managed`, and a host then launches without the server while
+`status()` says broski_notify is off and why (`integration/mcp_notify.test.ts`). `status()` reads the settings afresh
+every time and keeps that read; a launch takes the last read, which a config-watch invalidation drops. A policy that
+arrives after that read (an MDM profile installed later; the managed files are not watched) lets one launch carry the
+server: the CLI refuses it, the host's process slot (`live/process-slot.ts`) drops the catalogue's read and makes the
+same start once more without the server, which the CLI does not refuse, so the open or prompt goes on and the next read
+finds the policy. After a launch that carried the server, `initializationResult().mcp_servers_applied`
 must be `true` (absent counts as not applied, `sdk.d.ts`); otherwise one line goes to stderr and `status()` warns that
 broski_notify is not active, until a later launch has it applied (`models/notify-issues.ts`).
 
@@ -150,12 +157,20 @@ own, and the catalogue's `dispose()` (first after the config watch in `backend.t
 closed before dispose resolves, and starts none after. A probe without a project runs in the bridge's state dir, never
 the user's home, whose `.claude` the CLI would read as a project's. Answers are cached per cwd in memory and in
 `<stateDir>/catalog.json` for 24 h, keyed by the binary's realpath (the native installer's `~/.local/bin/claude` link
-points at each new version) and dropped once the catalogue knows the CLI reports another `claude_code_version` than an
-answer's; a host's own `initialize`, `commands_changed`, and a change the config watch sees refresh them
+points at each new version), size and mtime (an npm update replaces the file at the same path), so a bridge started
+after an update reads none of the old answers back; one is also dropped once the catalogue knows the CLI reports
+another `claude_code_version` than its own, which covers an update while the bridge runs and a `claude` that is a
+wrapper script; a host's own `initialize`, `commands_changed`, and a change the config watch sees refresh them
 (`models/catalog.ts`, `catalog-cache.ts`, `config-watch.ts`). The watch covers the user's config dir and each tracked
 project's `.claude`: the commands, skills, agents and output-styles folders, `settings.json` and
 `settings.local.json`, and the project's `.mcp.json`, each also when it appears later. `.claude.json` (the user's MCP
-servers) is not watched: Claude Code rewrites it for its own bookkeeping, probes and hosted sessions included.
+servers) is not watched: Claude Code rewrites it for its own bookkeeping, probes and hosted sessions included. Claude
+Code also writes `settings.local.json` itself, once for every "always allow" a person answers (the rule goes into
+`permissions.allow`; measured: each such answer invalidated the project once, three `catalog_invalidated` and a probe
+on the next read). An allow rule lists no model, command or mode, so a settings file counts only when, once its writes
+settled, what is left of it without `permissions.allow` changed (`models/settings-view.ts`), and a project's `.claude`
+appearing with none of the watched folders in it counts only through its settings files
+(`integration/always_allow_catalogue.test.ts`).
 
 `status()` reuses an answer younger than a minute, else probes: not installed, refused at startup (in words for the
 reason, `models/startup-failures.ts`), signed out (`firstParty` with no key, token or sign-in, `models/account-state.ts`),
@@ -185,10 +200,10 @@ are `limit`; `tool_deferred` is `deferred`; a `refusal` stop reason is an error 
 (`invalid_config_file.path`, proven with a broken `.claude.json`, `real_catalogue.test.ts`) and, for
 `consumer_terms_accept_on_web`, the page to accept the terms on: the first https URL of the result's `errors` (0.3.336
 types none), sanitised, and nothing else of them. Each reason has one kind in `models/startup-failures.ts`, from which
-both codes come: `auth` (signing in again, or answering the Consumer Terms, is the fix: `org_pin_mismatch`,
-`gateway_signin_required`, `org_config_refused`, `org_signin_ended`, both `consumer_terms_*`) is `auth` on a run and on
-a rejection; `missing` (`resume_target_not_found`) is `not_found` on a rejection and `backend_unavailable` on a run,
-whose `ErrorCode`s have no `not_found`; every other reason, `sideload_flags_disabled` included, is `backend_error` on a
+both codes come: `auth` (signing in again, or answering the Consumer Terms, is the fix: `org_pin_api_key_conflict`,
+where removing the API key comes first, `org_pin_mismatch`, `gateway_signin_required`, `org_config_refused`,
+`org_signin_ended`, both `consumer_terms_*`) is `auth` on a run and on a rejection; `missing`
+(`resume_target_not_found`) is `not_found` on a rejection and `backend_unavailable` on a run, whose `ErrorCode`s have no `not_found`; every other reason, `sideload_flags_disabled` included, is `backend_error` on a
 rejection and `backend_unavailable` on a run. The remaining failure reasons map to their `ErrorCode`s, an API error by
 its HTTP status. The first turn of a run that failed decides the run's outcome.
 
@@ -222,6 +237,11 @@ Images go as base64 `image` blocks (`live/input.ts`). `PromptInput.command` beco
 Files are not an attachment kind: the CLI takes a file as `@<path>` in the text, which the model request cannot tell
 from the person typing it, so no conformance rule could hold a declared file attachment.
 
+A prompt with no image blocks that names image files by path shows them as `file` attachments, by one rule live, in
+history and in the terminal tail (`mapping/image-paths.ts`, `mapping/image_paths.test.ts`): an absolute path or
+`file://` URL as it is, `./` and `../` from the session's folder, `~/` from the `HOME` of the environment the CLI runs
+with (`services.cliEnv`, D4), never the bridge's own; a path that does not name an existing file is no attachment.
+
 ### D12. Models and thinking
 
 `listModels` lists the CLI's `ModelInfo` rows, id = `value`, in the CLI's order with the Default row first; a row
@@ -254,7 +274,7 @@ exits at startup: uid 0 without `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` (read
 `process/bypass.ts`). A host's launch makes the same read, and passes `allowDangerouslySkipPermissions` only where
 bypass is not off.
 
-### D14. Usage and the context figure
+### D14. Usage, the context figure and the plan meter
 
 `usage_updated` carries the process's running totals from `result.modelUsage` and `total_cost_usd` (subagents and
 compaction included), replacing what was shown, never summed (`mapping/usage.ts`), together with `Usage.cache`
@@ -268,6 +288,20 @@ the run's end. A failure is logged and sends nothing, except when the process as
 meanwhile: the SDK rejects every pending control request when its query closes (`sdk.mjs`: `Query closed before
 response received`), which is how a session that ends right after a run answers. `integration/core_smoke.test.ts`
 proves totals and the figure reach a phone through the core while the session stays open.
+
+Claude's plan meter (the Usage tab's `claude` plan) is what the user's own CLI reports, nothing else: Broski reads no
+Claude or Pi sign-in and asks no Anthropic endpoint. Every `rate_limit_event` of a hosted session
+(`live/frame-handler.ts`) is a reading of the windows its API response named (`mapping/plan-windows.ts`): the five-hour and the weekly window
+from `unifiedWindows`, which `sdk.d.ts` does not declare and the 2.1.336 runtime fills from the response's
+`anthropic-ratelimit-unified-*` headers, and the one the declared fields name (`rateLimitType`, with `seven_day_opus` /
+`seven_day_sonnet` as week windows scoped to the model). The declared fields alone are not enough: an `allowed`
+event carries no `utilization` at all (`integration/plan_usage.test.ts`), so the meter would have no figure. The
+factory's `planReadings` option takes each reading with the time it came; the server's wiring
+(`server/claude-code-wiring.ts`) hands it to `usage/claude-plan.ts`, which keeps the last reading of each window in
+`~/.broski/usage/claude.json` and answers it as the plan's meter, "as of" the oldest reading it shows; a window past its
+reset is left out until a session reports it again, and with no reading there is no Claude meter. The CLI reports
+these only for a plan's sign-in (claude.ai, or a Cloud gateway), as its `/usage` does; the `get_usage` control request
+is no substitute: on a fresh process it answers no windows, and after a turn only what that turn's response named.
 
 ## 4. Asks
 
@@ -309,10 +343,16 @@ fits, with `modeOptions` = the permissions axis without `plan`, starting on `def
 `ui/denial.ts` builds a denial from the 2.1.325 binary's own sentence ("The user doesn't want to proceed with this
 tool use. …"), used by a permission's deny, a cancel, a plan rejection and the terminal hook's deny. The mapping
 reads a failed tool result as `denied` when it starts with that sentence, or another of the CLI's refusals
-(`Permission to use `, `Permission for this `), so a denial reads `denied` live and in history. Live, the `user`
-frame's `tool_result_meta` decides first: it is `@internal` and absent from `sdk.d.ts`; in the binary it is
-`[{id, permission_decision?: {decision: "accept" | "reject" | …, source, …}, …}]`, and `reject` makes the result
-`denied` whatever the words (`mapping/result-meta.ts`).
+(`Permission to use `, `Permission for this `), so a denial reads `denied` live and in history. The CLI's own record
+of the refusal decides first, whatever the words: `tool_result_meta`, `@internal` and absent from `sdk.d.ts`, which a
+live `user` frame carries and `getSessionMessages` adds to a history entry from the denial the transcript stored
+(0.3.336 `sdk.mjs`, for an entry with one tool result): `[{id, non_execution_kind?, refused_by?, permission_decision?:
+{decision, source}, …}]`. A permission `reject`, a `refused_by` (`hook`, `rule`, `dont_ask`, `auto_mode`), or a
+`non_execution_kind` of `permission-rule` or `automode-*` makes the result `denied` (`mapping/result-meta.ts`), so a
+call another client or a hook refused in words of its own reads `denied` in history as it does live
+(`store/real_cli_denials.test.ts`). `user-rejected` alone is no refusal: the CLI writes it on a call stopped while it
+ran too (`fixtures/frames/interrupt-mid-tool.jsonl`), and the wording decides it. The terminal tail reads the raw
+file, which holds neither field, and decides by the wording alone.
 
 ### D19. One sanitiser for what the phone shows
 
@@ -352,7 +392,7 @@ mapper's `system` switch is exhaustive the same way (`mapping/system-frames.ts`)
 | `system/background_tasks_changed` | `background_tasks_changed`, ambient tasks left out |
 | `system/task_progress` | `tool_updated(progress)` on the call that started the task |
 | `tool_progress` | `tool_updated(progress)` while the call runs: its run time; a heartbeat (its own `<call>-heartbeat-<n>` id under the call's `parent_tool_use_id`, every 30 s) only when it carries the call's `description` (0.3.336: Bash, PowerShell, Agent, Monitor), and nothing else |
-| `rate_limit_event` | `extension(rate_limit)`: `resetsAt` epoch seconds → milliseconds, `utilization` fraction → percent |
+| `rate_limit_event` | `extension(rate_limit)`: `resetsAt` epoch seconds → milliseconds, `utilization` fraction → percent, `isUsingOverage` and `overageStatus` as `usingOverage` and `overageStatus`; its windows go to the plan meter (D14) |
 | `conversation_reset` | `session_replaced` (`/clear`, a plan-exit context clear): the host goes on under the new id |
 | `system/session_state_changed` | the host's: `idle` ends the run, `running` may start one (D8) |
 | `system/commands_changed` | the host's: the command catalogue is invalidated |
@@ -383,9 +423,13 @@ open. A background agent's call ends first, so its work reaches the child alone 
 
 `ids.ts` is the one place for id formats. Run, interaction and queue item ids are minted (`crypto.randomUUID()`, never
 reused across a session's processes). A tool call is its API `tool_use` id; a block `<message.id>:<index>`, the
-index its position in the API message, equal live, in history and in the terminal tail
-(`integration/ids_three_ways.test.ts`); a tool result item `<toolCallId>:result`; an image
-`<entryUuid>:<blockIndex>[:<innerIndex>]`; a command its name.
+index its position in the API message: live the stream's `index`; in history and in the terminal tail the transcript
+entry's `apiBlockIndex`, which the 2.1.336 CLI writes on every entry of a model reply (`ids.ts` `apiBlockIndexOf`,
+the history reading it in `store/raw-scan.ts`, since `getSessionMessages` drops it). An entry without one (one the CLI
+wrote itself rather than from a reply, or a transcript of a CLI that wrote none) takes the next position after the
+blocks of its message before it. The three agree (`integration/ids_three_ways.test.ts`, a reply of a text and two tool
+calls included; `store/raw_scan.test.ts`, where an earlier block of the message is not in the chain); a tool result
+item `<toolCallId>:result`; an image `<entryUuid>:<blockIndex>[:<innerIndex>]`; a command its name.
 
 ### D22. How the rest maps
 
@@ -432,14 +476,14 @@ title into `customTitle`, so `store/title-source.ts` reads where the SDK read: t
 the last and first 64 KiB of the transcript and the `<session>/custom-title.json` sidecar; a non-empty one, or the
 sidecar, is `user`; otherwise `first_prompt` when the shown text is the first prompt, else `generated`.
 
-### D25. The owner journal and the bridge's own writes
+### D25. The owner journal
 
-`<stateDir>/owned.jsonl` (`owned.ts`) records the sessions this bridge made (`origin: broski`), each prompt it sent
-with its image names (D10), and when the last writes to a session's file were its own: a host ending, a rename, a
-fork. Bounded; compacted past twice its capacity. A file last written at or before that time plus 1 s (the CLI's
-batched flush) is not a terminal writing it, so a session reopened after a bridge restart is resumed, not watched
-(conformance rule 28, `integration/own_writes.test.ts`). An ending host counts as hosted until its process ended and
-its write was noted.
+`<stateDir>/owned.jsonl` (`owned.ts`) records the sessions this bridge made (`origin: broski`) and each prompt it
+sent with its image names (D10). Bounded; compacted past twice its capacity. A new session is recorded once its CLI
+took it (answered `initialize`): a start the CLI refused made nothing to own (`live/startup_refusal.test.ts`). Which
+writes to a file are the bridge's own is not recorded: the CLI's register says who writes a session (D28), so a file
+the bridge just renamed, forked or wrote through a host that ended opens with control
+(`integration/own_writes.test.ts`).
 
 ### D26. History
 
@@ -465,20 +509,33 @@ Each emits its catalog event; a child session refuses all three.
 
 ### D28. A session a terminal writes is watched, never written
 
-A session this bridge does not host opens watch-only (no `control`) only while a terminal `claude` is **actively running** it (`status` of `busy` or `waiting` in `<configRoot>/sessions/<pid>.json`, or a pending hook ask, or an untracked file write in the last 10 s). Every running CLI keeps an entry in its register,
-`<configRoot>/sessions/<pid>.json` (CLI 2.1.325: `pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`
-of `busy | shell | idle | waiting`), rewritten as its status changes and removed at exit (`terminal/cli-processes.ts`).
-An entry counts when its `entrypoint` is not `sdk-*` (the SDK's processes, this bridge's hosts among them, write
-`kind: "interactive"` too, with `entrypoint: "sdk-ts"`), its pid lives (`kill(pid, 0)`) and, when it names a
-`procStart`, `ps -o lstart=` in UTC still gives that start, so a killed CLI's entry on a reused pid does not count
-(checked once per process). So a terminal run that thinks, or runs a tool, for longer than 10 s without writing is
-never resumed in a second `claude`. Once the terminal is idle (`status` of `idle` or `shell`) — whether already idle
-when opened or after finishing its active turn — the promotable view (`adapter-kit/promotable-view.ts`, opened by `terminal/promotable-view.ts`) runs in
-controllable dormant-hosted mode (without spawning a `claude` process until the phone acts), revives lazily on the
-phone's next prompt or setting change, and switches back to watch-only if the terminal starts a new active turn first.
-When a tracked terminal `claude` finishes a turn or exits, `watch-only.ts` records `settledAt` so the 10 s mtime window
-clears immediately for its final flush, and the promotable view flushes the tail, closes the watch, and promotes to
-controllable dormant-hosted mode (`resynced` + `session_replaced`).
+A session this bridge does not host opens watch-only (no `control`) only while another process runs a turn on it:
+the CLI's register of running processes names it with a `status` that is not idle (`busy`, `waiting`, or one it does
+not say), or a terminal's hook ask is raised on it (D29). Every running CLI keeps an entry in its register,
+`<configRoot>/sessions/<pid>.json` (2.1.336: `pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status` of `busy | shell | idle | waiting`, and more),
+rewritten as its status changes and removed at exit (`terminal/cli-processes.ts`). Every kind of writer keeps one: a
+terminal REPL (`entrypoint: "cli"`, driven in a terminal by `integration/register_writers.test.ts`), `claude -p`
+(`sdk-cli`), an SDK app (`sdk-ts`), an IDE or the desktop app, each `busy` while it runs a turn; the 2.1.336 binary
+writes none only for a process that keeps no transcript of its own (a remote, diskless session; a nested session with
+persistence off) or a team's agent, whose work is a child session the phone never resumes (D20). An entry counts when
+its session is not one this bridge hosts (its own hosts are `sdk-ts` too; a host that ended counts as hosted until
+its process is gone), its pid lives (`kill(pid, 0)`) and, when it names a `procStart`, `ps -o lstart=` in UTC still
+gives that start, so a killed CLI's entry on a reused pid does not count (checked once per process). The register is
+the only truth: how long ago the transcript was written decides nothing, so a writer that thinks or runs a tool for
+minutes is never resumed in a second `claude`, and a file the bridge itself just wrote is never taken for another
+writer (D25). Whether a person sits at the process (`CliProcess.attended`: its `entrypoint` is not `sdk-*`) decides
+only whether its permission asks reach the phone (D29). A run without a terminal cannot pass for a REPL: the 2.1.336
+binary rewrites a `CLAUDE_CODE_ENTRYPOINT` of `cli` to `sdk-cli` in any non-interactive run.
+
+Once the process is idle (`status` of `idle` or `shell`), whether already idle when opened or after its turn, the
+promotable view (`adapter-kit/promotable-view.ts`, opened by `terminal/promotable-view.ts`) runs in controllable
+dormant-hosted mode (without spawning a `claude` process until the phone acts), revives lazily on the phone's next
+prompt or setting change, and switches back to watch-only if the process starts a new turn first. When the process
+goes idle or exits, the tail reads its last lines (`terminal/watch-session.ts` waits 2.5 s for the CLI's flush after
+the register's change) and ends the run the file left open, and the promotable view promotes (`resynced` +
+`session_replaced`). A run otherwise ends where the file says so (`system/turn_duration`, which a REPL writes at the
+end of each turn) or at an interruption; a watch opened while the process is not running a turn starts with no run,
+whatever the file left open.
 
 ### D29. Terminal permission prompts through a `PermissionRequest` hook
 
@@ -488,7 +545,7 @@ With `claudeCode.terminalAsks` on (default), once the loopback listener is bound
 ```json
 { "hooks": { "PermissionRequest": [ { "hooks": [ {
   "type": "http", "url": "https://127.0.0.1:<port>/cc-terminal-hook", "timeout": 86400,
-  "headers": { "Authorization": "Bearer <loopback token>" },
+  "headers": { "Authorization": "Bearer <hook token>" },
   "statusMessage": "Waiting for the Broski app (or answer here)" } ] } ] },
   "env": { "NODE_EXTRA_CA_CERTS": "~/.broski/tls/server.cert.pem" } }
 ```
@@ -500,12 +557,22 @@ a non-2xx status, a connection failure and a timeout are non-blocking (unless `o
 here), so the CLI goes on to its own prompt. For a call that reaches the SDK's `canUseTool`, the hook runs beside the
 host and whichever decides first applies.
 
+- **The token.** The hook quotes its own token (`server/claude-code-hooks.ts`), accepted only on hook routes and never
+  on WebSocket upgrades, kept `0600` in `~/.broski/hook-token.json` across starts, so the user's `settings.json` (or the
+  dotfiles file it links to) is written only when the port, the certificate or the token changed
+  (`integration/terminal_route.test.ts`: a bridge started again leaves it byte for byte). Taking the hook out deletes
+  the token; the next install makes a new one.
 - **The receiver** (`server/cc-terminal-hook.ts`, mounted at `/cc-terminal-hook` and `/hook/claude-code` via
-  `server/hook-ingress.ts`, behind a dedicated per-run `hookToken` accepted only on hook routes and never on
-  WebSocket upgrades) checks the body,
-  hands the ask to the adapter, and holds the session open in the core (`BridgeCore.hold`, core README §20) while a
-  person decides. The ask is raised on the watch-only session as a `tool_permission` with Allow once, the grants the
-  terminal's own dialog would offer (its `permission_suggestions`, each checked on its own by
+  `server/hook-ingress.ts`) checks the body and hands the ask to the adapter, which decides whether to raise it
+  (`terminal/hook-asks.ts`): only when the CLI's register names a live process a person sits at for the session
+  (D28, `CliProcess.attended`). Otherwise it answers `{}` at once, and nothing is held. Hooks reference: "In a `-p` run
+  outside dontAsk mode with neither a --permission-prompt-tool nor a canUseTool callback, nobody can answer a prompt.
+  A call that would prompt you is denied there unless something approves it, such as a PermissionRequest hook"; so a
+  `claude -p` (`sdk-cli`) in a script or a cron job is denied at once as it would be without the hook, instead of
+  waiting up to the hook's day for a phone (`terminal/hook_print.test.ts`). For an ask it raises, the adapter has the
+  receiver hold the session open in the core (`BridgeCore.hold`, core README §20) while a person decides, and the
+  receiver releases it once the ask is decided. The ask is raised on the watch-only session as a `tool_permission`
+  with Allow once, the grants the terminal's own dialog would offer (its `permission_suggestions`, each checked on its own by
   `server/cc-permission-updates.ts`, worded as the hosted ask words them: `ui/permission-options.ts` `grantChoices`;
   picking one is an allow with those `updatedPermissions`), Deny and Deny and stop (`terminal/hook-interaction.ts`), answerable through `OpenSession.answer` (contract §5 rule 14), the lock
   screen included. A decision is the response; no decision is `{}`, which leaves it to the terminal's own prompt.
@@ -516,7 +583,8 @@ host and whichever decides first applies.
   A bare allow answers neither; an allow with `updatedInput` (the questions echoed with an `answers` map, or the plan)
   does, and the CLI takes it in place of its own card (`terminal/hook_cli.test.ts`). Questions the phone cannot show
   are left to the terminal before anything is held.
-- **Not raised:** a session this bridge hosts (its own `canUseTool` asks; `integration/hosted_hook.test.ts`).
+- **Not raised:** a session this bridge hosts (its own `canUseTool` asks; `integration/hosted_hook.test.ts`), one
+  `claude -p` or an SDK app runs, and one no live process in the register holds.
 - **TLS.** The loopback certificate names `IP:127.0.0.1,DNS:localhost` and is no CA (`platform.ts`,
   `tls-loopback.ts` regenerates one that is not); the CLI trusts it through `env.NODE_EXTRA_CA_CERTS`, which the
   installer refuses to overwrite when it names another file. Every `claude` the user runs then trusts this one
@@ -532,8 +600,9 @@ host and whichever decides first applies.
   `hook-blocked.ts`). Project and managed settings are never edited.
 - **The edit** (`terminal/hook-install.ts`, `files/`) is strict JSON, key-preserving, atomic (temp then rename,
   compare-and-swap on the text read), idempotent (an unchanged file is not written), edits a symlinked file where it
-  points, refuses a file that does not parse, one past 4 MiB, or one whose rewrite would change data. A file it
-  creates is `0600`, since it holds the bearer token; an existing one keeps its mode.
+  points, refuses a file that does not parse, one past 4 MiB, or one whose rewrite would change data. A file the hook
+  is written into is `0600` afterwards, an existing one included, since it holds the hook's bearer token; a removal
+  keeps the mode it finds.
 - **Removal.** A bridge started with `terminalAsks` off removes the hook and its certificate setting at start;
   `broski uninstall` removes them whether or not a service was installed (`commands/daemon-service.ts`). A bridge that
   is not running leaves the URL dead, which the CLI treats as a non-blocking failure: the terminal prompts as usual.
@@ -562,9 +631,12 @@ pin was released with; `BROSKI_TEST_CLAUDE_CLI` points the suite at another, suc
 scripted `Query` (`helpers/fake-query.ts`).
 
 - `conformance/`: the 29 rules on the real CLI, one script per session routed by its `X-Claude-Code-Session-Id`;
-  the watched-ask rule runs a second real `claude` whose Write asks through the installed hook over TLS.
+  the watched-ask rule runs a second real `claude`, a REPL in a terminal on the native PTY
+  (`helpers/terminal-repl.ts`), whose Write asks through the installed hook over TLS (D29).
 - `integration/core_smoke.test.ts`: a phone through the core end to end; `children_real.test.ts`,
-  `hosted_hook.test.ts`, `own_writes.test.ts`, `ids_three_ways.test.ts`.
+  `hosted_hook.test.ts`, `own_writes.test.ts`, `ids_three_ways.test.ts`, `register_writers.test.ts` (a REPL in a
+  terminal on the bridge's native PTY, `claude -p` and an SDK app, each held mid-turn), `plan_usage.test.ts` (the
+  scripted endpoint's `anthropic-ratelimit-unified-*` headers to the plan meter).
 - `spike/`: the real CLI's behaviour the adapter relies on, the regression suite for every pin bump; the frame
   fixtures (`fixtures/frames/`) are re-recorded with `CC_SPIKE_RECORD=1` after a bump and the diff reviewed.
 - One directory per part: `catalogue/`, `live/`, `mapping/`, `asks/`, `store/`, `terminal/`, `foundation/`.
@@ -574,9 +646,14 @@ scripted `Query` (`helpers/fake-query.ts`).
 - A project or managed `allowedHttpHookUrls` that leaves our hook out still blocks it; it is told, not fixed (D29).
 - A terminal session without the hook is watch-only with no answers; its asks stay in the terminal.
 - `externalLive` is false, so a terminal's run shows only on a watch-only open (D28).
-- Unverified offline: the `auto` compaction trigger against a real API, an `ORG_POLICY_LIMIT_PREFIXES` refusal, a
-  real terminal REPL's `turn_duration`, macOS Trash permissions for a service, a root-run bridge (D13, read in the
-  binary, not run), and `system/session_writes_lost` from a real full disk (mapped from `sdk.d.ts`).
+- Unverified offline: the `auto` compaction trigger against a real API, an `ORG_POLICY_LIMIT_PREFIXES` refusal, macOS
+  Trash permissions for a service, a root-run bridge (D13, read in the binary, not run), and
+  `system/session_writes_lost` from a real full disk (mapped from `sdk.d.ts`).
+- A writer of a CLI that keeps no register (older than any this adapter was read against, 2.1.325) is not seen:
+  its session would be resumed beside it (D28).
+- The plan meter shows what hosted sessions reported: with no session run from the phone since a window reset, that
+  window is not shown, and the plan's tier name is not known (D14). A terminal's own turns do not feed it.
+- The terminal tail reads a refusal from its wording alone; history and live read the CLI's record of it (D18).
 - `canUseTool` with `bypassPermissions` logs the SDK's `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED` warning when such a session
   starts: in that mode the CLI asks nothing, which is what the person chose.
 - `disableSideloadFlags` is proven with the SDK's own policy tier (`managedSettings`, given to every CLI and settings

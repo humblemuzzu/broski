@@ -12,8 +12,10 @@ import uniffi.broski_core.SessionChange
 
 /** The notice cards a session's changes raise: the same words as the iOS chat. */
 class ChatNoticesTest {
-    private fun limit(status: RateLimitStatus?, usedPercent: Double? = null, resetsAt: Long? = null) =
-        SessionChange.ExtensionReceived(BackendExtension.RateLimit(RateLimitUpdate("five_hour", status, usedPercent, resetsAt)))
+    private fun limit(status: RateLimitStatus?, usedPercent: Double? = null, resetsAt: Long? = null, usingOverage: Boolean? = null) =
+        SessionChange.ExtensionReceived(
+            BackendExtension.RateLimit(RateLimitUpdate("five_hour", status, usedPercent, resetsAt, usingOverage, null)),
+        )
 
     private fun said(change: SessionChange) = noticeOf(change) { "4:05 PM" }
 
@@ -21,6 +23,15 @@ class ChatNoticesTest {
     fun aRefusedRequestSaysWhenTheLimitLiftsOrThatItWasReached() {
         assertEquals(NoticeText(NoticeLevel.WARNING, "Usage limit reached. It resets at 4:05 PM."), said(limit(RateLimitStatus.REJECTED, resetsAt = 1_000)))
         assertEquals(NoticeText(NoticeLevel.WARNING, "Usage limit reached."), said(limit(RateLimitStatus.REJECTED)))
+    }
+
+    @Test
+    fun aRefusedWindowThatExtraUsageCarriesPastSaysSo() {
+        assertEquals(
+            NoticeText(NoticeLevel.INFO, "Usage limit reached. Extra usage is in use until it resets at 4:05 PM."),
+            said(limit(RateLimitStatus.REJECTED, resetsAt = 1_000, usingOverage = true)),
+        )
+        assertEquals(NoticeText(NoticeLevel.INFO, "Usage limit reached. Extra usage is in use."), said(limit(RateLimitStatus.REJECTED, usingOverage = true)))
     }
 
     @Test

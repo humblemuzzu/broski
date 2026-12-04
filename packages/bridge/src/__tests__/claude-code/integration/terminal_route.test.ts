@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createClaudeCodeWiring } from "../../../server/claude-code-wiring";
 import { E2E_TEST_TIMEOUT_MS, setupTestEnv, startBridge, type TestEnv } from "../../e2e/harness";
@@ -55,6 +55,7 @@ describe("a bridge with Claude Code wired", () => {
 				cli: () => ({ ok: false, reason: "not needed", notes: [] }),
 				version: "0.0.0-e2e",
 				log: () => undefined,
+				planFile: join(claude.root, "claude-plan.json"),
 			});
 			const bridge = await startBridge({ claudeCode: wiring });
 			try {
@@ -71,6 +72,40 @@ describe("a bridge with Claude Code wired", () => {
 				expect(JSON.stringify(settings)).not.toContain(bridge.token);
 			} finally {
 				await bridge.stop();
+			}
+		},
+		E2E_TEST_TIMEOUT_MS,
+	);
+
+	test(
+		"started again on its port with the same state, leaves the user's settings file as it was",
+		async () => {
+			env = setupTestEnv();
+			claude = createClaudeHome();
+			process.env.CLAUDE_CONFIG_DIR = claude.configDir;
+			const settingsPath = join(claude.configDir, "settings.json");
+			const options = { hookTokenFile: join(claude.root, "broski", "hook-token.json") };
+			const planFile = join(claude.root, "broski", "claude-plan.json");
+			const wired = () =>
+				createClaudeCodeWiring({
+					settings: { terminalAsks: true },
+					cli: () => ({ ok: false, reason: "not needed", notes: [] }),
+					version: "0.0.0-e2e",
+					log: () => undefined,
+					planFile,
+				});
+			const first = await startBridge({ ...options, claudeCode: wired() });
+			await settingsWritten(settingsPath);
+			const written = { text: readFileSync(settingsPath, "utf8"), mtime: statSync(settingsPath).mtimeMs };
+			await first.stop();
+			const second = await startBridge({ ...options, port: first.port, claudeCode: wired() });
+			try {
+				await Bun.sleep(300);
+				expect(second.hookToken).toBe(first.hookToken);
+				expect(readFileSync(settingsPath, "utf8")).toBe(written.text);
+				expect(statSync(settingsPath).mtimeMs).toBe(written.mtime);
+			} finally {
+				await second.stop();
 			}
 		},
 		E2E_TEST_TIMEOUT_MS,

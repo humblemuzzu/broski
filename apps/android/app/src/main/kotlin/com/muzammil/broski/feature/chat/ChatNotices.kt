@@ -22,11 +22,21 @@ fun noticeOf(change: SessionChange, clock: (Long) -> String = ::shortTime): Noti
     else -> null
 }
 
-/** A rate limit worth saying, in the words the iOS chat uses: a warning, or a refusal with when it lifts. */
+/**
+ * A rate limit worth saying, in the words the iOS chat uses: a warning, or a refusal with when it lifts, which extra
+ * usage may carry past.
+ */
 private fun rateLimitNotice(update: RateLimitUpdate, clock: (Long) -> String): NoticeText? = when (update.status) {
     RateLimitStatus.REJECTED -> {
         val resets = update.resetsAt?.let(clock)
-        NoticeText(NoticeLevel.WARNING, if (resets != null) "Usage limit reached. It resets at $resets." else "Usage limit reached.")
+        if (update.usingOverage == true) {
+            NoticeText(
+                NoticeLevel.INFO,
+                if (resets != null) "Usage limit reached. Extra usage is in use until it resets at $resets." else "Usage limit reached. Extra usage is in use.",
+            )
+        } else {
+            NoticeText(NoticeLevel.WARNING, if (resets != null) "Usage limit reached. It resets at $resets." else "Usage limit reached.")
+        }
     }
     RateLimitStatus.ALLOWED_WARNING -> {
         val used = update.usedPercent?.let { "${it.roundToInt()}% of" } ?: "Most of"

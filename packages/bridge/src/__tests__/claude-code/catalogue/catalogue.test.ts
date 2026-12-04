@@ -176,6 +176,23 @@ describe("the cache", () => {
 		}
 	});
 
+	test("a binary updated in place, at the same path, asks again after a restart, before any CLI says its version", async () => {
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), "broski-cli-")));
+		try {
+			const binary = join(dir, "claude");
+			writeFileSync(binary, "2.1.335");
+			const rig = rigOf({ queries: scripted(3), cli: { found: true, path: binary } });
+			await rig.catalogue.models("/p");
+			await rig.restart().models("/p");
+			expect(rig.sdk.started).toHaveLength(1);
+			writeFileSync(binary, "2.1.336 and longer");
+			await rig.restart().models("/p");
+			expect(rig.sdk.started).toHaveLength(2);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	test("a host reporting another CLI version makes the other cwds' answers stale", async () => {
 		const rig = rigOf({ queries: scripted(3) });
 		await rig.catalogue.models("/a");

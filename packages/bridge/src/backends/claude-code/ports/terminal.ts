@@ -7,8 +7,8 @@ import type { LiveRow, StoredSession } from "./store";
 
 export interface TerminalPresence {
 	/**
-	 * This bridge does not host the session, and a terminal has it: a live terminal `claude` holds it in the CLI's
-	 * register of processes, or another process wrote its file in the last 10 s.
+	 * Another process runs a turn on the session: a live process the CLI's register names for it (this bridge's own never
+	 * are) is not idle at its prompt, or a terminal's hook ask is raised on it.
 	 */
 	writing(sessionId: SessionId): Promise<boolean>;
 }
@@ -16,15 +16,15 @@ export interface TerminalPresence {
 export type TerminalPresenceEvent = PresenceEvent;
 
 export interface TerminalWatch extends TerminalPresence {
-	/** True when a tracked terminal `claude` holds `sessionId` idle at its prompt (not actively running a turn). */
+	/** True when another process holds `sessionId` idle at its prompt (not running a turn). */
 	hasIdleTerminal(sessionId: SessionId): Promise<boolean>;
 	/** An `OpenSession` without `control`, fed by the live tail. */
 	openWatchOnly(ref: SessionRef, stored: StoredSession, sink: SessionSink): Promise<OpenResult>;
-	/** Notifies `listener` when a tracked terminal `claude` starts or finishes a turn on `sessionId`. */
+	/** Notifies `listener` when another process starts or finishes a turn on `sessionId`, or exits. */
 	watchPresence(sessionId: SessionId, listener: (event: TerminalPresenceEvent) => void): () => void;
 	/** Flushes any final bytes written before the terminal holding `sessionId` exited and closes any open run. */
 	finishExited(sessionId: SessionId): Promise<void>;
-	/** The status the CLI's register gives a session a terminal `claude` holds and this bridge does not host. */
+	/** The status the CLI's register gives a session another process holds. */
 	row(sessionId: SessionId): LiveRow | undefined;
 	start(): Promise<void>;
 	dispose(): Promise<void>;
@@ -32,10 +32,11 @@ export interface TerminalWatch extends TerminalPresence {
 
 export type TerminalPermissionDecision = PermissionRequestHookSpecificOutput["decision"];
 
-/** Undefined: no decision, and the terminal asks its own user. */
+/** Undefined: no decision. `hold` pins the session open (`BridgeCore.hold`) for an ask it raises; false: it could not. */
 export type TerminalAskHandler = (
 	ask: PermissionRequestHookInput,
 	signal: AbortSignal,
+	hold: () => Promise<boolean>,
 ) => Promise<TerminalPermissionDecision | undefined>;
 
 export interface TerminalOptions {

@@ -25,11 +25,11 @@ export interface SessionEmitter {
  * writing to the terminal watch (D28) before it calls `open`.
  */
 export interface LiveSessions extends LiveOverlay {
-	/** A new session gets its id before it starts (D2) and is claimed in the owner journal; an existing one resumes. */
+	/** A new session gets its id before it starts (D2) and is claimed in the owner journal once its CLI took it (D25). */
 	open(target: OpenTarget, sink: SessionSink): Promise<OpenResult>;
 	/** Watch-only; its parent's host forwards the child's live work while it runs it (D20). */
 	openChild(ref: SessionRef, child: ChildPart, sink: SessionSink): Promise<OpenResult>;
-	/** A host runs the session, or one that ended has not yet noted its own last write (D25). */
+	/** A host runs the session, or one that ended still has a process running it (D28). */
 	isHosted(sessionId: SessionId): boolean;
 	/** The working directory of a live hosted session, even before its first turn writes a transcript file. */
 	cwdOf(sessionId: SessionId): string | undefined;

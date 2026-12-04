@@ -1,6 +1,7 @@
 /**
  * Adapter README D21: one real session read three ways (the live stream, the transcript, and
- * the terminal tail's translation of its file) names its prompt, blocks, tool call, tool result and images alike.
+ * the terminal tail's translation of its file) names its prompt, blocks, tool calls, tool results and images alike, a
+ * reply of a text and two tool calls included.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -69,8 +70,16 @@ describe("one session read three ways", () => {
 			const picture = join(claude.home.projectDir, "dot.png");
 			writeFileSync(picture, Buffer.from(DOT_PNG, "base64"));
 			const live = await rig.openNew();
+			const readme = join(claude.home.projectDir, "README.md");
 			claude.router.replace(live.ref.sessionId, [
 				{ thinking: ["Looking."], text: ["Reading it."], toolCalls: [{ name: "Read", args: { file_path: picture } }] },
+				{
+					text: ["Two more."],
+					toolCalls: [
+						{ name: "Read", args: { file_path: readme } },
+						{ name: "Read", args: { file_path: picture } },
+					],
+				},
 				{ text: ["A dot."] },
 			]);
 			const image = { kind: "image" as const, mimeType: "image/png", data: DOT_PNG, name: "dot.png" };
@@ -80,12 +89,12 @@ describe("one session read three ways", () => {
 			if (read.status !== "accepted") throw new Error(read.rejection.message);
 			const items = [...read.page.items].reverse();
 			const file = transcriptOf(claude.home.configDir, live.ref.sessionId) ?? "";
-			const translator = new LineTranslator();
+			const translator = new LineTranslator(claude.home.homeDir);
 			const lines = readFileSync(file, "utf8").split("\n").filter(Boolean);
 			const tail = lines.flatMap((line) => translator.translate(JSON.parse(line)).map((mapped) => mapped.event));
 
 			const liveIds = fromEvents(live.events());
-			expect(liveIds.blocks.length).toBe(3);
+			expect(liveIds.blocks.length).toBe(4);
 			expect(liveIds.images.length).toBeGreaterThanOrEqual(2);
 			expect(fromItems(items)).toEqual(liveIds);
 			expect(fromEvents(tail)).toEqual(liveIds);

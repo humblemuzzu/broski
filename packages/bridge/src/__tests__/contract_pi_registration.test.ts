@@ -3,6 +3,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getDefaultConfig } from "../config";
 import { BackendStatus } from "../contract";
@@ -25,6 +26,7 @@ const wiring = createClaudeCodeWiring({
 	cli: () => ({ ok: false, reason: "not needed", notes: [] }),
 	version: "0.0.0-test",
 	log: () => undefined,
+	planFile: join(tmpdir(), "broski-pi-registration", "claude-plan.json"),
 });
 
 const options = () =>

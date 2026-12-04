@@ -18,7 +18,12 @@ import { TranslatorState } from "./translate-state";
 import { userEvents } from "./translate-user";
 
 export class LineTranslator {
-	private readonly state = new TranslatorState();
+	private readonly state: TranslatorState;
+
+	/** `home`: the `HOME` the CLI runs with, where a prompt's `~/` image paths resolve. */
+	constructor(home: string | undefined) {
+		this.state = new TranslatorState(home);
+	}
 
 	/** The events one parsed line shows; never throws. */
 	translate(line: unknown): MappedEvent[] {
@@ -40,11 +45,6 @@ export class LineTranslator {
 	/** A line that was in the file before the tail began: remembered, never shown. */
 	remember(line: unknown): void {
 		if (isRecord(line) && typeof line.uuid === "string") this.state.seenUuids.add(line.uuid);
-	}
-
-	/** The run has nothing left to wait for: no tool is open and the last message ended the turn. */
-	get settled(): boolean {
-		return this.state.settled;
 	}
 
 	get runId(): RunId | undefined {

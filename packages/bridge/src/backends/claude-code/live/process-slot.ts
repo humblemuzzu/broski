@@ -1,6 +1,7 @@
 /**
  * The host's CLI process: started when none runs (first, or after it ended), and the one place that holds it. A start
- * is done once the CLI answered `initialize`; a CLI that refuses to start rejects the start in the phone's words (D1).
+ * is done once the CLI answered `initialize`; a CLI that refuses to start rejects the start in the phone's words (D1),
+ * except a refusal of the bridge's MCP server alone, after which the start is made once more without it (D5).
  */
 
 import type {
@@ -23,8 +24,10 @@ import { HostProcess } from "./host-process";
 export interface ProcessSlotDeps {
 	readonly sdk: ClaudeSdk;
 	readonly clock: Clock;
-	/** The options a process starts with, from the session's state now. */
-	readonly launch: () => Promise<Options | Rejected>;
+	/** The options a process starts with, from the session's state now; the bridge's MCP server only when `bridgeMcp`. */
+	readonly launch: (bridgeMcp: boolean) => Promise<Options | Rejected>;
+	/** The CLI refused a launch for the MCP server it carried (`sideload_flags_disabled`). */
+	readonly sideloadRefused: () => void;
 	readonly finished: () => boolean;
 	readonly frame: (message: SDKMessage) => void;
 	readonly fault: (error: unknown) => void;
@@ -32,6 +35,12 @@ export interface ProcessSlotDeps {
 	/** A launch that started no process: what it was given for the process is let go. */
 	readonly unlaunched: () => void;
 	readonly initialized: (init: SDKControlInitializeResponse) => void;
+}
+
+interface StartFailure {
+	readonly rejected: Rejected;
+	/** Managed settings refused the launch only for the MCP server it carried; one without it is not refused. */
+	readonly sideloadRefused?: boolean;
 }
 
 export class ProcessSlot {
@@ -86,17 +95,26 @@ export class ProcessSlot {
 
 	private async start(): Promise<Rejected | undefined> {
 		await this.process?.closed();
-		const options = await this.deps.launch();
-		const failure = isRejected(options) ? options : this.deps.finished() ? CLOSED : await this.spawn(options);
+		let failure = await this.launch(true);
+		if (failure?.sideloadRefused) {
+			this.deps.sideloadRefused();
+			failure = await this.launch(false);
+		}
 		if (failure) this.deps.unlaunched();
-		return failure;
+		return failure?.rejected;
+	}
+
+	private async launch(bridgeMcp: boolean): Promise<StartFailure | undefined> {
+		const options = await this.deps.launch(bridgeMcp);
+		if (isRejected(options)) return { rejected: options };
+		return this.deps.finished() ? { rejected: CLOSED } : this.spawn(options);
 	}
 
 	/**
 	 * Until the CLI answered `initialize`, a refusal's `result` is the start's answer rather than a turn's, and the
 	 * process ending is the start failing rather than the session's process ending: neither reaches the host.
 	 */
-	private async spawn(options: Options): Promise<Rejected | undefined> {
+	private async spawn(options: Options): Promise<StartFailure | undefined> {
 		const started: {
 			process?: HostProcess;
 			ready: boolean;
@@ -118,7 +136,7 @@ export class ProcessSlot {
 		try {
 			started.process = new HostProcess(this.deps.sdk, options, sink);
 		} catch (error) {
-			return rejected("backend_error", `Claude Code could not be started: ${errorText(error)}`);
+			return { rejected: rejected("backend_error", `Claude Code could not be started: ${errorText(error)}`) };
 		}
 		const spawned = started.process;
 		this.process = spawned;
@@ -128,12 +146,16 @@ export class ProcessSlot {
 			if (started.exit !== undefined) throw started.exit.error ?? new Error("Claude Code stopped");
 			started.ready = true;
 			this.announce(init);
-			return this.deps.finished() ? CLOSED : undefined;
+			return this.deps.finished() ? { rejected: CLOSED } : undefined;
 		} catch (error) {
 			if (this.process === spawned) this.process = undefined;
 			spawned.close();
 			await spawned.closed();
-			return this.deps.finished() ? CLOSED : startRejected(cliStartFailure(error, started.refusal));
+			if (this.deps.finished()) return { rejected: CLOSED };
+			return {
+				rejected: startRejected(cliStartFailure(error, started.refusal)),
+				sideloadRefused: options.mcpServers !== undefined && started.refusal?.reason === "sideload_flags_disabled",
+			};
 		} finally {
 			deadline.cancel();
 		}

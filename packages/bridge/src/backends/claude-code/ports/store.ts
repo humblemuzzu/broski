@@ -92,10 +92,4 @@ export interface Ownership {
 	notePrompt(sessionId: SessionId, sendUuid: string, record: PromptRecord): Promise<void>;
 	/** Defined exactly for a prompt this bridge sent: the store then gives its item `clientRequestId = sendUuid`. */
 	prompt(sessionId: SessionId, sendUuid: string): PromptRecord | undefined;
-	/**
-	 * Writes to the session's file up to `at` (epoch ms) were this bridge's own: a host that ended, a rename, a fork
-	 * (D25).
-	 */
-	noteOwnWrite(sessionId: SessionId, at: number): Promise<void>;
-	ownWriteAt(sessionId: SessionId): number | undefined;
 }

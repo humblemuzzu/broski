@@ -6,7 +6,7 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { CLAUDE_CODE_MAPPING } from "../../../backends/claude-code/mapping";
 import { createFrameMapper } from "../../../backends/claude-code/mapping/mapper";
-import type { FrameMapper, MappedEvent } from "../../../backends/claude-code/ports/mapping";
+import type { FrameMapper, MappedEvent, PathBase } from "../../../backends/claude-code/ports/mapping";
 import { CLAUDE_CODE_TRAITS } from "../../../backends/claude-code/traits";
 import {
 	type AgentEvent,
@@ -31,8 +31,11 @@ export function deepFreeze<T>(value: T): T {
 	return value;
 }
 
-export function newMapper(now: () => number = () => NOW): FrameMapper {
-	return createFrameMapper({ sessionId: SESSION_ID }, now);
+/** A session whose folder and `HOME` are not known: only absolute image paths resolve. */
+export const NO_PATHS: PathBase = { cwd: undefined, home: undefined };
+
+export function newMapper(now: () => number = () => NOW, paths: PathBase = NO_PATHS): FrameMapper {
+	return createFrameMapper({ sessionId: SESSION_ID, paths }, now);
 }
 
 interface Wire {

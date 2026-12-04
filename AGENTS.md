@@ -213,7 +213,8 @@ packages/bridge/src/
                  `broski_propose_plan`), mounted on the loopback listener (`server.ts`, `docs/bridge-mcp.md`), and the
                  stdio relay to it an agent starts as `<bridge> __mcp-relay` (`stdio-relay.ts`)
   workspace/     files, git and terminals over the contract, behind the core's WorkspaceHost port (workspace-host.ts)
-  usage/         plan usage readers and sampling (Claude; Antigravity via `agy usage --json`) behind the core's UsageReader port
+  usage/         plan usage readers and sampling (Claude from the rate-limit readings its hosted sessions report; Antigravity
+                 via `agy usage --json`) behind the core's UsageReader port; no sign-in of any agent is read
   transport/     send queue and frame limits
   platform/ config/ doctor/ wizard/ commands/ lifecycle/ logging/  the CLI and service around the bridge
 packages/link/   the Rust link stack: crypto, proto, core, daemon, power, relay; contract (the phone core's models and reducer); session (the phone side of the link); client (the mobile core over it); render (highlighting via @pierre/highlights wasm2c, diffs and tool rows for both apps); voice (dictation's names, xAI request and answer); testkit (the daemon, relay, LAN and bridge harness the phone crates' tests share); mobile (BroskiCore, the UniFFI facade); push-mobile (BroskiPush, minimal push-only facade for the iOS NotificationService extension); uniffi-bindgen

@@ -20,6 +20,7 @@ import { commandOutputActivity, savedTaskActivity, shellOutputActivity } from ".
 import { type HarnessText, harnessText } from "../mapping/harness-text";
 import { extractUserImagePaths, stripImagePlaceholders } from "../mapping/image-paths";
 import { imageRefsOf } from "../mapping/images";
+import { refusedToolUseIds } from "../mapping/result-meta";
 import { toolResultOf } from "../mapping/tool-results";
 import type { PromptRecord } from "../ports/store";
 import type { ItemContext } from "./items";
@@ -102,7 +103,7 @@ function promptItem(
 	const refs = nameImages(imageRefsOf(rawContent(message), message.uuid), record);
 	const displayText = refs.length > 0 ? stripImagePlaceholders(text) : text;
 	const attachments: AttachmentRef[] =
-		refs.length > 0 ? refs : extractUserImagePaths(displayText, context.cwd).slice(0, MAX_LIST_ITEMS);
+		refs.length > 0 ? refs : extractUserImagePaths(displayText, context.paths).slice(0, MAX_LIST_ITEMS);
 	if (displayText.trim() === "" && attachments.length === 0) return undefined;
 	return {
 		kind: "user_message",
@@ -127,12 +128,13 @@ function resultItem(block: unknown, site: ResultSite): TranscriptItem | undefine
 	if (answered === undefined || id === undefined) return undefined;
 	const place = { entryUuid: site.message.uuid, blockIndex: site.blockIndex };
 	const { outcome, result } = toolResultOf(block, site.context.toolUseResult, place, site.context.toolName(answered));
+	const refused = outcome === "failed" && refusedToolUseIds(site.message).has(answered);
 	return {
 		kind: "tool_result",
 		id: toolResultItemId(id),
 		...(site.at !== undefined && { at: site.at }),
 		toolCallId: id,
-		outcome,
+		outcome: refused ? "denied" : outcome,
 		result,
 	};
 }

@@ -41,15 +41,7 @@ const AGY_USAGE_JSON = JSON.stringify({
 });
 
 function fakeSystem(run: UsageSystem["run"], now: () => number = () => START): UsageSystem {
-	return {
-		platform: "darwin",
-		piAgentDir: "/pi",
-		claudeDir: "/claude",
-		now,
-		fetch: () => Promise.reject(new Error("Antigravity usage must not reach the network directly")),
-		readText: () => Promise.resolve(undefined),
-		run,
-	};
+	return { now, run };
 }
 
 describe("Antigravity's plan usage, from official `agy usage --json`", () => {
@@ -158,7 +150,7 @@ describe("a usage command past its timeout", () => {
 		const dir = mkdtempSync(join(realpathSync(tmpdir()), "broski-usage-run-"));
 		try {
 			const pidFile = join(dir, "child.pid");
-			const system = machineSystem(dir, { PATH: process.env.PATH ?? "" });
+			const system = machineSystem({ PATH: process.env.PATH ?? "" });
 			const started = performance.now();
 			const script = `sleep 30 & echo $! > ${pidFile}; wait`;
 			expect(await system.run(["/bin/sh", "-c", script], 300)).toBeUndefined();

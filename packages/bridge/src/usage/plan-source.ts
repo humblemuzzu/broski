@@ -14,6 +14,3 @@ export interface PlanSource {
 	readonly displayName: string;
 	read(): Promise<PlanReading | undefined>;
 }
-
-/** A token is used only while it has this long left, so it does not lapse on the way. */
-export const EXPIRY_MARGIN_MS = 60_000;

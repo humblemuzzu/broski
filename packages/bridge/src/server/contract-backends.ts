@@ -138,9 +138,10 @@ export function contractOptions(deps: ContractBackendsDeps): ContractOptions {
 		usage: (log) => {
 			const env = bridgeEnv();
 			return machineUsage(
-				machineSystem(agentDirOf(env), env),
+				machineSystem(env),
 				join(homedir(), ".broski"),
 				log,
+				deps.claudeCode.plan,
 				() => antigravityPlan,
 				[],
 				antigravityUsageCli(deps.config, () => antigravityPlan !== undefined),

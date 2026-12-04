@@ -1,11 +1,13 @@
 /**
  * One streamed pass over a transcript file, run right after the SDK's reader returned the chain (D26). It is
- * enrichment of entries the SDK already returned, keyed by their `uuid`: the reader drops `tool_use_result` and reduces
- * a `system` entry to its uuid (`getSessionMessages` gives no more of one). Lines of entries outside the chain (before a compaction, other
- * branches) are skipped by uuid; nothing here decides which entries exist, in which order, or what a page holds.
+ * enrichment of entries the SDK already returned, keyed by their `uuid`: the reader drops `tool_use_result` and an
+ * assistant entry's `apiBlockIndex` (D21), and reduces a `system` entry to its uuid (`getSessionMessages` gives no more
+ * of one). Lines of entries outside the chain (before a compaction, other branches) are skipped by uuid; nothing here
+ * decides which entries exist, in which order, or what a page holds.
  */
 
 import { open } from "node:fs/promises";
+import { apiBlockIndexOf } from "../ids";
 import { isRecord } from "../json";
 import { boundedGrowth, trimOldest } from "./bounded";
 import { type SystemFact, systemFactOf } from "./system-facts";
@@ -19,6 +21,8 @@ const MAX_FACTS = 20_000;
 const MAX_FACT_TEXT_TOTAL = 4 * 1_048_576;
 
 const RESULT_KEY = Buffer.from('"toolUseResult":');
+const BLOCK_INDEX_KEY = Buffer.from('"apiBlockIndex":');
+const BLOCK_INDEX = /"apiBlockIndex":(\d{1,7})[,}]/;
 const SYSTEM_TYPE = Buffer.from('"type":"system"');
 const UUID_KEY = /"uuid":"([0-9a-fA-F-]{36})"/g;
 
@@ -31,26 +35,31 @@ export interface Span {
 export interface RawFacts {
 	/** Entries whose line holds a `toolUseResult`. */
 	readonly spans: ReadonlyMap<string, Span>;
+	/** An assistant entry's `apiBlockIndex` (`ids.ts` `apiBlockIndexOf`). */
+	readonly blockIndex: ReadonlyMap<string, number>;
 	readonly system: ReadonlyMap<string, SystemFact>;
 }
 
-export const NO_RAW_FACTS: RawFacts = { spans: new Map(), system: new Map() };
+export const NO_RAW_FACTS: RawFacts = { spans: new Map(), blockIndex: new Map(), system: new Map() };
 
 /** Never throws: a file that cannot be read gives no facts, and the page is shown without them. */
 export async function scanRaw(path: string, chain: ReadonlySet<string>): Promise<RawFacts> {
 	const spans = new Map<string, Span>();
+	const blockIndex = new Map<string, number>();
 	const system = new Map<string, SystemFact>();
 	try {
 		await eachLine(path, (line, offset) => {
 			if (line.includes(RESULT_KEY)) noteResult(line, offset, chain, spans);
+			else if (line.includes(BLOCK_INDEX_KEY)) noteBlockIndex(line, chain, blockIndex);
 			else if (line.length <= MAX_SYSTEM_LINE_BYTES && line.includes(SYSTEM_TYPE)) noteSystem(line, chain, system);
 		});
 	} catch {
 		return NO_RAW_FACTS;
 	}
 	trimOldest(spans, MAX_SPANS);
+	trimOldest(blockIndex, MAX_SPANS);
 	trimOldest(system, MAX_FACTS);
-	return { spans, system: withinTextBudget(system) };
+	return { spans, blockIndex, system: withinTextBudget(system) };
 }
 
 function noteResult(line: Buffer, offset: number, chain: ReadonlySet<string>, spans: Map<string, Span>): void {
@@ -60,6 +69,15 @@ function noteResult(line: Buffer, offset: number, chain: ReadonlySet<string>, sp
 	if (uuid === undefined) return;
 	spans.set(uuid, { offset, length: line.length });
 	boundedGrowth(spans, MAX_SPANS);
+}
+
+function noteBlockIndex(line: Buffer, chain: ReadonlySet<string>, blockIndex: Map<string, number>): void {
+	const text = line.toString("latin1");
+	const uuid = firstInChain(text, chain);
+	const index = apiBlockIndexOf(Number(BLOCK_INDEX.exec(text)?.[1]));
+	if (uuid === undefined || index === undefined) return;
+	blockIndex.set(uuid, index);
+	boundedGrowth(blockIndex, MAX_SPANS);
 }
 
 function firstInChain(text: string, chain: ReadonlySet<string>): string | undefined {

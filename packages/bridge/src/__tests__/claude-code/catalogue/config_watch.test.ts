@@ -1,6 +1,7 @@
 /**
  * The config watcher: a change in a commands, skills, agents or output styles folder, a settings file or a project's
- * `.mcp.json` invalidates the catalogue once.
+ * `.mcp.json` invalidates the catalogue once; a settings write that only adds allow rules, as Claude Code's own
+ * "always allow" does, invalidates nothing.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -8,6 +9,13 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ConfigWatch, createConfigWatch } from "../../../backends/claude-code/models/config-watch";
+
+const MODEL_SETTING = JSON.stringify({ model: "haiku" });
+
+/** A settings file as Claude Code writes it on "always allow". */
+function allowing(rules: string[]): string {
+	return `${JSON.stringify({ permissions: { allow: rules } }, null, 2)}\n`;
+}
 
 const roots: string[] = [];
 let watch: ConfigWatch | undefined;
@@ -107,7 +115,7 @@ describe("createConfigWatch", () => {
 		await armed();
 		for (const name of ["settings.json", "settings.local.json"]) {
 			invalidated.length = 0;
-			writeFileSync(join(configRoot, name), "{}");
+			writeFileSync(join(configRoot, name), MODEL_SETTING);
 			await until(() => invalidated.length > 0);
 			await Bun.sleep(100);
 			expect(invalidated).toEqual([undefined]);
@@ -128,10 +136,28 @@ describe("createConfigWatch", () => {
 		await Bun.sleep(250);
 		expect(invalidated).toEqual([project]);
 		mkdirSync(join(project, ".claude"));
-		await until(() => invalidated.length > 1);
 		await armed();
-		invalidated.length = 0;
-		writeFileSync(join(project, ".claude", "settings.local.json"), "{}");
+		writeFileSync(join(project, ".claude", "settings.local.json"), MODEL_SETTING);
+		await until(() => invalidated.length > 1);
+		expect(invalidated).toEqual([project, project]);
+	});
+
+	test("Claude Code's own allow rules, in a settings file or one it creates, invalidate nothing; other keys do", async () => {
+		const configRoot = temp();
+		const project = temp();
+		const local = join(project, ".claude", "settings.local.json");
+		const invalidated = watching(configRoot);
+		watch?.track(project);
+		await armed();
+		mkdirSync(join(project, ".claude"));
+		writeFileSync(local, allowing(["Bash(echo hi *)"]));
+		await Bun.sleep(250);
+		writeFileSync(local, allowing(["Bash(echo hi *)", "Bash(echo bye *)"]));
+		await Bun.sleep(250);
+		expect(invalidated).toEqual([]);
+		const settings = JSON.parse(allowing(["Bash(echo hi *)"]));
+		settings.permissions.defaultMode = "acceptEdits";
+		writeFileSync(local, JSON.stringify(settings));
 		await until(() => invalidated.length > 0);
 		expect(invalidated).toEqual([project]);
 	});

@@ -22,7 +22,7 @@ import {
 	stopDaemon,
 	uninstallDaemon,
 } from "../platform";
-import { removeClaudeCodeTerminalHook } from "../server/claude-code-hooks";
+import { hookTokenFile, removeClaudeCodeTerminalHook } from "../server/claude-code-hooks";
 import { defaultTlsPaths } from "../tls";
 import { getConfiguredPort } from "./config-port";
 
@@ -125,6 +125,7 @@ export async function runUninstall(): Promise<void> {
 function removeTerminalHook(): Promise<void> {
 	return removeClaudeCodeTerminalHook({
 		certPath: defaultTlsPaths().certPath,
+		tokenFile: hookTokenFile(),
 		log: (line) => console.log(`  ${line}`),
 	});
 }

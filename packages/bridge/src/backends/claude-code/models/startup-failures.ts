@@ -37,8 +37,8 @@ interface StartupRefusal {
  */
 const REFUSALS: { readonly [R in SDKStartupFailureReason]: StartupRefusal } = {
 	org_pin_api_key_conflict: {
-		text: "Your organization requires a Claude sign-in, but an Anthropic API key or auth token is configured instead.",
-		kind: "refused",
+		text: "Your organization requires a Claude sign-in, but an Anthropic API key or auth token is configured instead. Remove the key, then run `claude` in a terminal on this computer and sign in.",
+		kind: "auth",
 	},
 	provider_not_allowed: {
 		text: "Your organization's policy does not allow the API provider Claude Code is set up for.",

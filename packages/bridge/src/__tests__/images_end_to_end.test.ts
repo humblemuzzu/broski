@@ -225,7 +225,7 @@ describe("Pi live & terminal images", () => {
 
 describe("Claude Code live & terminal images", () => {
 	test("terminal translator preserves image-only prompts, strips [Image #1], and reads >4 MiB JSONL lines", () => {
-		const state = new TranslatorState();
+		const state = new TranslatorState(undefined);
 		const uuid = "00000000-0000-4000-8000-0000000000aa";
 		const imgBlock = { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } };
 		const imageOnly = claudeTerminalUserEvents(state, { message: { content: [imgBlock] } }, uuid);

@@ -4,10 +4,9 @@
  * same step replaces the earlier), the points before the window's start dropped as it starts over.
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { z } from "zod";
 import { MAX_USAGE_POINTS, type PlanId, UsagePoint, type UsageSpan, type UsageWindow } from "../contract";
+import { jsonFile } from "./json-file";
 
 export const SPAN_MS: Readonly<Record<UsageSpan, number>> = { five_hour: 5 * 3_600_000, week: 7 * 86_400_000 };
 const STEPS = 120;
@@ -60,24 +59,9 @@ const StoredHistory = z.object({ version: z.literal(1), series: z.record(z.strin
 
 /** The history as one JSON file, replaced whole on each save. */
 export function fileHistoryStore(path: string, log: (message: string) => void): HistoryStore {
+	const file = jsonFile(path, StoredHistory, log);
 	return {
-		load() {
-			try {
-				const parsed = StoredHistory.safeParse(JSON.parse(readFileSync(path, "utf8")));
-				return parsed.success ? parsed.data.series : {};
-			} catch {
-				return {};
-			}
-		},
-		save(series) {
-			try {
-				mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-				const next = `${path}.next`;
-				writeFileSync(next, JSON.stringify({ version: 1, series }), { mode: 0o600 });
-				renameSync(next, path);
-			} catch (error) {
-				log(`[usage] the history was not saved: ${String(error)}`);
-			}
-		},
+		load: () => file.load()?.series ?? {},
+		save: (series) => file.save({ version: 1, series }),
 	};
 }

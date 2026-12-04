@@ -22,6 +22,7 @@ export async function startBenchServer(): Promise<BenchServerHandle> {
 
 	const { createBridgeServer } = await import("../../src/server");
 	const { getConfigPath } = await import("../../src/config/read-write");
+	const { hookTokenFile } = await import("../../src/server/claude-code-hooks");
 	const { homedir } = await import("node:os");
 
 	const auth: AuthTokenState = {
@@ -29,7 +30,7 @@ export async function startBenchServer(): Promise<BenchServerHandle> {
 		token: BENCH_TOKEN,
 		createdAt: Date.now(),
 	};
-	const options: BridgeServerOptions = { port: 0, version: "0.0.0-bench", auth };
+	const options: BridgeServerOptions = { port: 0, version: "0.0.0-bench", auth, hookTokenFile: hookTokenFile() };
 	const server = await createBridgeServer(options);
 	const homeDir = homedir();
 

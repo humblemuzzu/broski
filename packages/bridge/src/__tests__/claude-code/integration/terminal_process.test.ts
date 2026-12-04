@@ -1,16 +1,15 @@
 /**
- * Adapter README D28 through the assembled backend: a session a terminal `claude` holds, quiet for longer than the
- * 10 s write window, opens watch-only and no second `claude` is started on it, and its row carries the status the
- * CLI's register gives it. Without a register entry the same session is resumed in a host of the bridge's own, over
- * the real CLI against a scripted endpoint.
+ * Adapter README D28 through the assembled backend: a session a terminal `claude` holds, its transcript quiet for a
+ * minute, opens watch-only and no second `claude` is started on it, and its row carries the status the CLI's register
+ * gives it. Without a register entry the same session is resumed in a host of the bridge's own, over the real CLI
+ * against a scripted endpoint.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { utimesSync } from "node:fs";
 import { join } from "node:path";
 import { claudeCodeBackendFactory } from "../../../backends/claude-code/factory";
 import type { QueryParams } from "../../../backends/claude-code/ports";
-import { processStart } from "../../../backends/claude-code/terminal/cli-processes";
 import type { AgentBackend, CatalogEvent } from "../../../contract";
 import { CatalogRecorder, SessionRecorder } from "../../../contract/testing/conformance-harness";
 import { type ClaudeHome, claudeTestEnv, createClaudeHome } from "../../helpers/claude-home";
@@ -19,6 +18,7 @@ import { writeFixtureSession } from "../helpers/fixture-transcripts";
 import { isolatedClaudeSdk } from "../helpers/isolated-sdk";
 import { testClaudeBinary } from "../helpers/test-claude-cli";
 import { expectNoOrphans } from "../spike/rig/orphans";
+import { standInClaude } from "../terminal/register";
 
 expectNoOrphans();
 
@@ -71,31 +71,11 @@ async function world(): Promise<World> {
 	return { home, backend, catalog, started, sessionId };
 }
 
-/** A process standing in for the terminal `claude`, and its register entry as CLI 2.1.325 writes it. */
+/** A process standing in for the terminal `claude`, and its register entry as the CLI writes it. */
 async function terminalClaude(w: World, status: string): Promise<(status: string) => Promise<void>> {
-	const child = Bun.spawn(["sleep", "120"]);
-	cleanups.push(() => child.kill());
-	const procStart = await processStart(child.pid);
-	const dir = join(w.home.configDir, "sessions");
-	mkdirSync(dir, { recursive: true });
-	const write = async (now: string) => {
-		const entry = {
-			pid: child.pid,
-			sessionId: w.sessionId,
-			cwd: w.home.projectDir,
-			startedAt: Date.now(),
-			procStart,
-			version: "2.1.325",
-			kind: "interactive",
-			entrypoint: "cli",
-			status: now,
-			updatedAt: Date.now(),
-			statusUpdatedAt: Date.now(),
-		};
-		writeFileSync(join(dir, `${child.pid}.json`), JSON.stringify(entry));
-	};
-	await write(status);
-	return write;
+	const stand = await standInClaude(w.home.configDir, w.sessionId, { cwd: w.home.projectDir, status });
+	cleanups.push(() => stand.end());
+	return (now) => stand.write({ cwd: w.home.projectDir, status: now });
 }
 
 function rowOf(w: World, status: string) {

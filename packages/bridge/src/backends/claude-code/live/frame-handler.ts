@@ -5,11 +5,12 @@
  */
 
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { MAX_TEXT_CHARS, type SessionId } from "../../../contract";
+import { MAX_TEXT_CHARS, type SessionId, type UsageWindow } from "../../../contract";
 import { clip } from "../bounds";
 import { imageAttachmentId } from "../ids";
 import { isRecord } from "../json";
 import { base64ImageOf } from "../mapping/images";
+import { planWindowsOf } from "../mapping/plan-windows";
 import type { AskDesk } from "../ports/asks";
 import type { CatalogueAccess } from "../ports/catalogue";
 import type { SessionEmitter } from "../ports/live";
@@ -46,6 +47,8 @@ export interface FrameDeps {
 	/** Asks the CLI to stop the run again. */
 	readonly stopAgain: () => void;
 	readonly conversationReset: (newConversationId: string) => void;
+	/** The plan windows a `rate_limit_event` reported (D14). */
+	readonly planReading: (windows: readonly UsageWindow[]) => void;
 	readonly sessionId?: () => SessionId;
 	readonly images?: LiveImageCache;
 }
@@ -78,6 +81,11 @@ export class FrameHandler {
 			case "conversation_reset":
 				this.deps.conversationReset(frame.new_conversation_id);
 				return;
+			case "rate_limit_event": {
+				const windows = planWindowsOf(frame.rate_limit_info);
+				if (windows.length > 0) this.deps.planReading(windows);
+				break;
+			}
 			default:
 				break;
 		}

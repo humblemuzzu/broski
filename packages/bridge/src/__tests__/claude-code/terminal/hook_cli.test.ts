@@ -99,10 +99,10 @@ async function run(
 		release: () => undefined,
 		log: () => undefined,
 	});
-	receiver.setHandler((ask, signal) => {
+	receiver.setHandler((ask, signal, hold) => {
 		asks.push(ask);
 		signal.addEventListener("abort", () => (requestDroppedAt = Date.now()), { once: true });
-		return handler(ask, signal);
+		return handler(ask, signal, hold);
 	});
 	let hookRequests = 0;
 	const server = serveLoopback({

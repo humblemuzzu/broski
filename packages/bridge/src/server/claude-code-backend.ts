@@ -9,6 +9,7 @@ import { join } from "node:path";
 import sdkPackage from "../../node_modules/@anthropic-ai/claude-agent-sdk/package.json";
 import { type CliLocation, claudeCodeBackendFactory } from "../backends/claude-code/factory";
 import type { TerminalAskHandler } from "../backends/claude-code/ports";
+import type { PlanReadings } from "../backends/claude-code/services";
 import type { BackendFactory } from "../contract";
 import { fitImageBase64 } from "../platform/image-fit";
 import { bridgeEnv } from "../platform/shell-env";
@@ -30,6 +31,7 @@ export interface ClaudeCodeBackendDeps {
 	readonly appendSystemPrompt?: string;
 	readonly mcp?: BroskiMcpIssuer;
 	readonly log?: (message: string) => void;
+	readonly planReadings?: PlanReadings;
 }
 
 export function claudeCodeBackend(deps: ClaudeCodeBackendDeps): BackendFactory {
@@ -46,6 +48,7 @@ export function claudeCodeBackend(deps: ClaudeCodeBackendDeps): BackendFactory {
 			fitImage: fitImageBase64,
 			...(deps.appendSystemPrompt !== undefined && { appendSystemPrompt: deps.appendSystemPrompt }),
 			...(mcp !== undefined && { mcpServer: mcp.servers }),
+			...(deps.planReadings !== undefined && { planReadings: deps.planReadings }),
 		})(host);
 	};
 }

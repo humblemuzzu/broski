@@ -13,6 +13,7 @@ import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import type { BridgeMcpServers } from "../../../backends/claude-code/services";
 import { McpSessionRegistry } from "../../../mcp";
 import { EXPECTED_CLAUDE_CLI_VERSION } from "../../../server/claude-code-backend";
+import { refusalQuery } from "../catalogue/rig";
 import { FakeQuery } from "../helpers/fake-query";
 import { flush, promptOf } from "./helpers/fake-host";
 import { conversationReset, idle, result, running } from "./helpers/frames";
@@ -174,5 +175,25 @@ describe("which CLI gets the server", () => {
 		expect(rig.catalogue.observed.map((seen) => seen.mcpSent)).toEqual([false]);
 		expect((await live.control.prompt(promptOf("go"))).status).toBe("accepted");
 		await rig.dispose();
+	});
+
+	test("a launch the CLI refuses for carrying the server is made once more without it, and only once", async () => {
+		const registry = new McpSessionRegistry();
+		const rig = fakeRig([refusalQuery("sideload_flags_disabled"), new FakeQuery()], { mcpServer: leases(registry) });
+		const live = await rig.openNew(tempDir());
+		expect(rig.sdk.started.map((started) => started.options.mcpServers !== undefined)).toEqual([true, false]);
+		expect(rig.catalogue.refusals.count).toBe(1);
+		expect(registry.size).toBe(0);
+		expect(rig.catalogue.observed.map((seen) => seen.mcpSent)).toEqual([false]);
+		expect((await live.control.prompt(promptOf("go"))).status).toBe("accepted");
+		await rig.dispose();
+
+		const refused = () => refusalQuery("sideload_flags_disabled");
+		const again = fakeRig([refused(), refused(), new FakeQuery()], { mcpServer: leases(registry) });
+		const opened = await again.live.open({ kind: "new", options: { cwd: tempDir() } }, { emit: () => undefined });
+		expect(opened.status).toBe("rejected");
+		expect(again.sdk.started).toHaveLength(2);
+		expect(again.catalogue.refusals.count).toBe(1);
+		await again.dispose();
 	});
 });

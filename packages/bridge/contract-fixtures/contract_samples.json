@@ -638,7 +638,9 @@
         "window": "x",
         "status": "allowed",
         "usedPercent": 1.5,
-        "resetsAt": 1
+        "resetsAt": 1,
+        "usingOverage": true,
+        "overageStatus": "allowed"
       }
     },
     {
@@ -1458,7 +1460,9 @@
       "window": "x",
       "status": "allowed",
       "usedPercent": 1.5,
-      "resetsAt": 1
+      "resetsAt": 1,
+      "usingOverage": true,
+      "overageStatus": "allowed"
     },
     {
       "kind": "rate_limit",
@@ -3026,7 +3030,9 @@
         "window": "x",
         "status": "allowed",
         "usedPercent": 1.5,
-        "resetsAt": 1
+        "resetsAt": 1,
+        "usingOverage": true,
+        "overageStatus": "allowed"
       }
     },
     {
@@ -6963,7 +6969,9 @@
       "window": "x",
       "status": "allowed",
       "usedPercent": 1.5,
-      "resetsAt": 1
+      "resetsAt": 1,
+      "usingOverage": true,
+      "overageStatus": "allowed"
     },
     {
       "kind": "rate_limit",

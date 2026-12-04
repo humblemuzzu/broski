@@ -94,6 +94,10 @@ export function frameHandlerOf(host: HostParts, prompts: PromptDesk): FrameHandl
 		cancelledBeforeStart: () => host.cancelledBeforeStart(),
 		stopAgain: () => host.stopAgain(),
 		conversationReset: (newId) => host.conversationReset(newId),
+		planReading: (windows) => {
+			const { services } = host.deps;
+			services.planReadings?.(windows, services.clock.now());
+		},
 		sessionId: () => host.sessionId,
 		...(host.deps.images !== undefined && { images: host.deps.images }),
 	});

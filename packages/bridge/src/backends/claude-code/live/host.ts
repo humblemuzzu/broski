@@ -60,6 +60,7 @@ export class SessionHost {
 	readonly slot: ProcessSlot;
 	private sink: SessionSink | undefined;
 	private persisted: boolean;
+	/** Processes that started (answered `initialize`); a refused start wrote nothing. */
 	private launched = 0;
 	private finished = false;
 	private readonly mcp: McpHold;
@@ -87,8 +88,9 @@ export class SessionHost {
 		this.runs = new RunTracker(this.live, start.tail);
 		this.queue = new InputQueue(this.live);
 		this.children = new ChildRouter({ parentId: () => this.id, now });
+		const paths = { cwd: this.cwd, home: deps.services.cliEnv.HOME };
 		this.routing = new MappedRouting(
-			{ mapping: deps.mapping, live: this.live, runs: this.runs, children: this.children },
+			{ mapping: deps.mapping, live: this.live, runs: this.runs, children: this.children, paths },
 			this.id,
 		);
 		this.settings = new SessionSettings(
@@ -242,7 +244,6 @@ export class SessionHost {
 		}
 		try {
 			await this.slot.end();
-			if (this.launched > 0) await this.deps.ownership.noteOwnWrite(this.id, this.deps.services.clock.now());
 		} finally {
 			this.mcp.release();
 			this.hooks.released(this);
@@ -269,21 +270,24 @@ export class SessionHost {
 		return new ProcessSlot({
 			sdk: this.deps.services.sdk,
 			clock: this.deps.services.clock,
-			launch: () => this.launchOptions(),
+			launch: (bridgeMcp) => this.launchOptions(bridgeMcp),
+			sideloadRefused: () => this.deps.catalogue.sideloadRefused(),
 			finished: () => this.finished,
 			frame: (message) => this.frames.handle(message),
 			fault: (error) => this.fault(`a frame could not be handled: ${errorText(error)}`),
 			ended: (process, error) => this.processEnded(process, error),
 			unlaunched: () => this.mcp.release(),
-			initialized: (init) => this.deps.catalogue.observe(this.cwd, init, this.mcp.held),
+			initialized: (init) => {
+				this.launched += 1;
+				this.deps.catalogue.observe(this.cwd, init, this.mcp.held);
+			},
 		});
 	}
 
 	/** A process started again resumes a session the CLI wrote, even when no `init` was seen before it ended. */
-	private async launchOptions() {
-		const restart = this.launched++ > 0;
-		const resume = this.persisted || (restart && (await this.onDisk()));
-		const mcpServer = await this.mcp.renew(() => this.id);
+	private async launchOptions(bridgeMcp: boolean) {
+		const resume = this.persisted || (this.launched > 0 && (await this.onDisk()));
+		const mcpServer = await this.mcp.renew(() => this.id, bridgeMcp);
 		return launchOptions({
 			services: this.deps.services,
 			cwd: this.cwd,

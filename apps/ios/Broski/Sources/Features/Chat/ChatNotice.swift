@@ -54,12 +54,14 @@ struct ChatNotice: Identifiable, Equatable {
         }
     }
 
-    /// A rate limit worth saying: a warning, or a refusal with when it lifts.
+    /// A rate limit worth saying: a warning, or a refusal with when it lifts, which extra usage may carry past.
     init?(rateLimit: RateLimitUpdate) {
         let resets = rateLimit.resetsAt.map {
             Date(unixMilliseconds: $0).formatted(date: .omitted, time: .shortened)
         }
         switch rateLimit.status {
+        case .rejected where rateLimit.usingOverage == true:
+            self.init(tone: .info, message: resets.map { "Usage limit reached. Extra usage is in use until it resets at \($0)." } ?? "Usage limit reached. Extra usage is in use.")
         case .rejected:
             self.init(tone: .warning, message: resets.map { "Usage limit reached. It resets at \($0)." } ?? "Usage limit reached.")
         case .allowedWarning:

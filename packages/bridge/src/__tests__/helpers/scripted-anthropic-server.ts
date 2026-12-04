@@ -101,12 +101,18 @@ function modelsPage(models: ScriptedModel[]): Response {
 }
 
 function answer(turn: ScriptedTurn, body: unknown, messageId: string, gapMs: number): Response {
-	if (turn.status !== undefined) return Response.json(errorBody(turn.status), { status: turn.status });
+	const headers = turn.headers ?? {};
+	if (turn.status !== undefined) return Response.json(errorBody(turn.status), { status: turn.status, headers });
 	const model = String(bodyField(body, "model") ?? "claude-scripted");
-	if (bodyField(body, "stream") !== true) return Response.json(turnMessage(turn, model, messageId));
+	if (bodyField(body, "stream") !== true) return Response.json(turnMessage(turn, model, messageId), { headers });
 	const events = turnEvents(turn, model, messageId);
 	return new Response(sseStream(events, turn.delayMs ?? gapMs), {
-		headers: { "content-type": "text/event-stream", "cache-control": "no-cache", "request-id": `req_${messageId}` },
+		headers: {
+			"content-type": "text/event-stream",
+			"cache-control": "no-cache",
+			"request-id": `req_${messageId}`,
+			...headers,
+		},
 	});
 }
 

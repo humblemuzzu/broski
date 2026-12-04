@@ -5,6 +5,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import type { BackendId } from "../contract";
 import { createClaudeCodeWiring } from "../server/claude-code-wiring";
 import { createHookIngress, type HookHandler } from "../server/hook-ingress";
@@ -97,13 +98,14 @@ describe("the hook ingress", () => {
 				cli: () => ({ ok: false, reason: "not needed", notes: [] }),
 				version: "0.0.0-e2e",
 				log: () => undefined,
+				planFile: join(claude.root, "claude-plan.json"),
 			});
 			const bridge = await startBridge({ claudeCode: wiring });
 			try {
 				const post = (path: string, headers: Record<string, string> = {}) =>
 					fetch(`http://127.0.0.1:${bridge.port}${path}`, { method: "POST", headers, body: ASK });
 				const authorized = { authorization: `Bearer ${bridge.hookToken}` };
-				expect(bridge.hookToken).toMatch(/^[0-9a-f]{64}$/);
+				expect(bridge.hookToken).toMatch(/^[A-Za-z0-9_-]{32}$/);
 				expect(bridge.hookToken).not.toBe(bridge.token);
 				expect((await post("/hook/claude-code")).status).toBe(401);
 				for (const path of ["/hook/claude-code", "/cc-terminal-hook"]) {
