@@ -1,4 +1,7 @@
-/** The config watcher: a change in a commands, skills, agents or output styles folder invalidates the catalogue once. */
+/**
+ * The config watcher: a change in a commands, skills, agents or output styles folder, a settings file or a project's
+ * `.mcp.json` invalidates the catalogue once.
+ */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -80,20 +83,57 @@ describe("createConfigWatch", () => {
 		expect(invalidated).toEqual([project]);
 	});
 
-	test("files that are not commands, skills, agents or styles do not invalidate anything", async () => {
+	test("files that are not commands, skills, agents, styles or settings do not invalidate anything", async () => {
 		const configRoot = temp();
 		mkdirSync(join(configRoot, "projects"));
 		mkdirSync(join(configRoot, "commands"));
 		const invalidated = watching(configRoot);
 		watch?.start();
 		await armed();
-		writeFileSync(join(configRoot, "settings.json"), "{}");
 		writeFileSync(join(configRoot, "projects", "session.jsonl"), "{}");
+		writeFileSync(join(configRoot, ".claude.json"), "{}");
+		writeFileSync(join(configRoot, "history.jsonl"), "{}");
 		await Bun.sleep(250);
 		expect(invalidated).toEqual([]);
 		writeFileSync(join(configRoot, "commands", "c.md"), "x");
 		await until(() => invalidated.length > 0);
 		expect(invalidated).toEqual([undefined]);
+	});
+
+	test("the user's settings files invalidate everything, also one created while watched", async () => {
+		const configRoot = temp();
+		const invalidated = watching(configRoot);
+		watch?.start();
+		await armed();
+		for (const name of ["settings.json", "settings.local.json"]) {
+			invalidated.length = 0;
+			writeFileSync(join(configRoot, name), "{}");
+			await until(() => invalidated.length > 0);
+			await Bun.sleep(100);
+			expect(invalidated).toEqual([undefined]);
+		}
+	});
+
+	test("a project's settings and .mcp.json invalidate that project, also when its .claude appears later", async () => {
+		const configRoot = temp();
+		const project = temp();
+		const invalidated = watching(configRoot);
+		watch?.track(project);
+		await armed();
+		writeFileSync(join(project, ".mcp.json"), "{}");
+		await until(() => invalidated.length > 0);
+		expect(invalidated).toEqual([project]);
+		await Bun.sleep(100);
+		writeFileSync(join(project, "README.md"), "x");
+		await Bun.sleep(250);
+		expect(invalidated).toEqual([project]);
+		mkdirSync(join(project, ".claude"));
+		await until(() => invalidated.length > 1);
+		await armed();
+		invalidated.length = 0;
+		writeFileSync(join(project, ".claude", "settings.local.json"), "{}");
+		await until(() => invalidated.length > 0);
+		expect(invalidated).toEqual([project]);
 	});
 
 	test("nothing fires after dispose", async () => {

@@ -1,9 +1,11 @@
-/** `/clear` on the real CLI: the conversation goes on under a new session id (`session_replaced`), in the same host. */
+/** `/clear`: the conversation goes on under a new session id (`session_replaced`), in the same host. */
 
 import { expect, test } from "bun:test";
+import { FakeQuery } from "../helpers/fake-query";
 import { expectNoOrphans } from "../spike/rig/orphans";
-import { promptOf } from "./helpers/fake-host";
-import { realRig } from "./helpers/rig";
+import { flush, promptOf, tempProject } from "./helpers/fake-host";
+import { conversationReset, idle, init, result, running } from "./helpers/frames";
+import { fakeRig, realRig } from "./helpers/rig";
 
 expectNoOrphans();
 
@@ -37,3 +39,24 @@ test("a clear replaces the session inside its run; the old one keeps its history
 		await rig.dispose();
 	}
 }, 30_000);
+
+test("a process that ends after a clear, before the new conversation was written, starts it afresh, never resumes it", async () => {
+	const project = tempProject();
+	const first = new FakeQuery();
+	const rig = fakeRig([first, new FakeQuery()]);
+	try {
+		const live = await rig.openNew(project.dir);
+		const next = crypto.randomUUID();
+		first.push(running(), init(), conversationReset(next), result(), idle());
+		await flush();
+		expect(live.session.session.sessionId).toBe(next);
+		first.end();
+		await flush();
+		expect((await live.control.prompt(promptOf("go"))).status).toBe("accepted");
+		expect(rig.sdk.started[1]?.options).toMatchObject({ sessionId: next });
+		expect(rig.sdk.started[1]?.options.resume).toBeUndefined();
+	} finally {
+		await rig.dispose();
+		project.remove();
+	}
+});

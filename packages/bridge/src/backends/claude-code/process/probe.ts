@@ -1,18 +1,20 @@
-/** A probe `query()` with an empty inbox: `initializationResult()`, then `close()` in `finally` (D7). */
+/** A probe `query()` with an empty inbox: `initializationResult()`, then `close()` once it answered or failed (D7). */
 
 import type { Options, Query, SDKControlInitializeResponse } from "@anthropic-ai/claude-agent-sdk";
 import { MAX_CATALOG_ITEMS } from "../../../contract";
-import { boundList, clip } from "../bounds";
-import { type ProbeFailure, type StartupFailure, startupFailureOf } from "../models/startup-failures";
+import { boundList } from "../bounds";
+import {
+	type CliStartFailure,
+	cliStartFailure,
+	type StartupFailure,
+	startupFailureOf,
+} from "../models/startup-failures";
 import type { Clock } from "../ports/time";
 import type { ClaudeCodeServices } from "../services";
 import { createInbox } from "./inbox";
+import { type Deadline, initializeDeadline, initializedBy } from "./startup-wait";
 
-/** No control request has a timeout of its own, and a CLI waiting on the network at startup would hold a probe forever. */
-export const PROBE_TIMEOUT_MS = 20_000;
 const DRAIN_GRACE_MS = 3_000;
-const MAX_FAILURE_CHARS = 500;
-const TIMED_OUT = Symbol("timed out");
 
 export interface ProbeAnswer {
 	readonly init: SDKControlInitializeResponse;
@@ -22,7 +24,7 @@ export interface ProbeAnswer {
 
 export type ProbeOutcome =
 	| { readonly kind: "answered"; readonly answer: ProbeAnswer }
-	| { readonly kind: "failed"; readonly failure: ProbeFailure };
+	| { readonly kind: "failed"; readonly failure: CliStartFailure };
 
 /**
  * `disableAllHooks` because a project's `SessionStart` hook would otherwise run for a probe (seen with the real CLI);
@@ -74,50 +76,41 @@ function skillNames(query: Query): Promise<string[]> {
 	);
 }
 
-async function answerOf(query: Query, expired: Promise<typeof TIMED_OUT>): Promise<ProbeAnswer> {
-	const init = await Promise.race([query.initializationResult(), expired]);
-	if (init === TIMED_OUT) throw new Error("Claude Code did not answer in time");
-	const skills = await Promise.race([skillNames(query), expired.then(() => [])]);
+async function answerOf(query: Query, deadline: Deadline): Promise<ProbeAnswer> {
+	const init = await initializedBy(query, deadline);
+	const skills = await Promise.race([skillNames(query), deadline.reached.then(() => [])]);
 	return { init, skills };
 }
 
 function failed(error: unknown, startupFailure: StartupFailure | undefined): ProbeOutcome {
-	const message = error instanceof Error ? error.message : String(error);
-	return {
-		kind: "failed",
-		failure: {
-			message: clip(message, MAX_FAILURE_CHARS),
-			...(startupFailure && { startupFailure }),
-		},
-	};
+	return { kind: "failed", failure: cliStartFailure(error, startupFailure) };
 }
 
-export async function probeInitialize(services: ClaudeCodeServices, cwd: string): Promise<ProbeOutcome> {
+/** `signal` aborts the probe: it stops waiting, and its CLI is closed before this resolves. */
+export async function probeInitialize(
+	services: ClaudeCodeServices,
+	cwd: string,
+	signal: AbortSignal,
+): Promise<ProbeOutcome> {
 	const { cli, clock } = services;
 	if (!cli.found) return failed(new Error(`the Claude Code binary was not found: ${cli.reason}`), undefined);
+	if (signal.aborted) return failed(new Error("the catalogue was closed"), undefined);
 	const inbox = createInbox();
 	const seen: { refusal?: StartupFailure } = {};
+	const deadline = initializeDeadline(clock, signal);
 	let query: Query | undefined;
 	let drained: Promise<void> = Promise.resolve();
-	let cancelTimeout = () => {};
+	let outcome: { readonly answer: ProbeAnswer } | { readonly error: unknown };
 	try {
-		query = services.sdk.query({
-			prompt: inbox.iterable,
-			options: probeOptions(services, cli.path, cwd),
-		});
+		query = services.sdk.query({ prompt: inbox.iterable, options: probeOptions(services, cli.path, cwd) });
 		drained = drain(query, seen);
-		const expired = new Promise<typeof TIMED_OUT>((resolve) => {
-			cancelTimeout = clock.after(PROBE_TIMEOUT_MS, () => resolve(TIMED_OUT));
-		});
-		return { kind: "answered", answer: await answerOf(query, expired) };
+		outcome = { answer: await answerOf(query, deadline) };
 	} catch (error) {
-		query?.close();
-		await settled(drained, clock);
-		return failed(error, seen.refusal);
-	} finally {
-		cancelTimeout();
-		inbox.end();
-		query?.close();
-		await settled(drained, clock);
+		outcome = { error };
 	}
+	deadline.cancel();
+	inbox.end();
+	query?.close();
+	await settled(drained, clock);
+	return "answer" in outcome ? { kind: "answered", answer: outcome.answer } : failed(outcome.error, seen.refusal);
 }

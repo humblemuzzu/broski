@@ -89,7 +89,7 @@ export function taskEndEvents(state: MapperState, frame: SDKTaskNotificationMess
 	const background = known?.background ?? (toolId === undefined || !state.openTools.has(toolId));
 	if (!background) return [];
 	const childSession = taskChildSession(state.seed.sessionId, known?.taskType, taskId);
-	const durationMs = isRecord(frame.usage) ? milliseconds(frame.usage.duration_ms) : undefined;
+	const durationMs = milliseconds(frame.duration_ms ?? frame.usage?.duration_ms);
 	const activity = taskActivity({
 		kind: taskKind(known?.taskType),
 		summary: text(frame.summary),

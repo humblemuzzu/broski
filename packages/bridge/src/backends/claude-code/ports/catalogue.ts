@@ -15,10 +15,15 @@ import type {
 export interface CatalogueAccess {
 	/** A host's answer, else the cache (memory, then `<stateDir>/catalog.json`, 24 h), else a probe. */
 	initialize(cwd: string): Promise<SDKControlInitializeResponse | Rejected>;
-	/** A host's own `initialize` refreshes its cwd's cache and is checked against the expected CLI version (D3). */
-	observe(cwd: string, init: SDKControlInitializeResponse): void;
-	/** Drops one cwd's cache, or all, and emits `catalog_invalidated`. */
+	/**
+	 * A host's own `initialize` answer refreshes its cwd's cache and becomes the newest answer. `mcpSent`: its launch
+	 * carried the bridge's MCP server, which only `mcp_servers_applied: true` says the CLI took (D5).
+	 */
+	observe(cwd: string, init: SDKControlInitializeResponse, mcpSent: boolean): void;
+	/** Drops one cwd's cache, or all, and the settings read; emits `catalog_invalidated`. */
 	invalidate(cwd?: string): void;
+	/** The managed settings set `disableSideloadFlags`, which refuses a launch carrying the bridge's MCP server (D5). */
+	sideloadBlocked(): Promise<boolean>;
 	models(cwd: string | undefined, options?: ModelListOptions): Promise<ModelsListResult>;
 	commands(cwd: string | undefined): Promise<CommandsListResult>;
 	modes(cwd: string | undefined): Promise<ModesListResult>;
@@ -30,4 +35,6 @@ export interface CatalogueAccess {
 	cliVersion(cwd: string): Promise<string | undefined>;
 	/** Never fails (contract `status()`). */
 	status(): Promise<BackendStatus>;
+	/** Ends a probe in flight, its CLI closed before this resolves, and starts none after. */
+	dispose(): Promise<void>;
 }

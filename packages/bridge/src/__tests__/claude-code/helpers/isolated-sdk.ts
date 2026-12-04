@@ -7,6 +7,7 @@
  */
 
 import { Worker } from "node:worker_threads";
+import type { Settings } from "@anthropic-ai/claude-agent-sdk";
 import type { ClaudeSdk, SessionFunctions } from "../../../backends/claude-code/ports/sdk";
 import { createClaudeSdk } from "../../../backends/claude-code/sdk/claude-sdk";
 import type { SessionFunctionName, WorkerCall, WorkerReply } from "./isolated-sdk-protocol";
@@ -14,14 +15,21 @@ import type { SessionFunctionName, WorkerCall, WorkerReply } from "./isolated-sd
 type Waiter = (reply: WorkerReply) => void;
 type ArgsOf<K extends SessionFunctionName> = Parameters<SessionFunctions[K]>;
 
-/** `env` must name the home's `CLAUDE_CONFIG_DIR`; the worker starts on the first call and ends at `dispose()`. */
-export function isolatedClaudeSdk(env: Readonly<Record<string, string>>): ClaudeSdk {
+/**
+ * `env` must name the home's `CLAUDE_CONFIG_DIR`; the worker starts on the first call and ends at `dispose()`.
+ * `policy` stands in for an organization's managed settings, which on macOS live in a system folder no test may write:
+ * every CLI and every settings read gets it as the SDK's own policy tier (`managedSettings`).
+ */
+export function isolatedClaudeSdk(env: Readonly<Record<string, string>>, policy?: Settings): ClaudeSdk {
 	const configDir = env.CLAUDE_CONFIG_DIR;
 	if (configDir === undefined) throw new Error("an isolated Claude SDK needs CLAUDE_CONFIG_DIR in its env");
 	const real = createClaudeSdk();
 	const worker = new WorkerSessionFunctions(env);
 	return {
-		query: real.query,
+		query:
+			policy === undefined
+				? real.query
+				: (params) => real.query({ ...params, options: { ...params.options, managedSettings: policy } }),
 		filterEscalatingDefaultMode: real.filterEscalatingDefaultMode,
 		listSessions: worker.listSessions,
 		getSessionInfo: worker.getSessionInfo,
@@ -30,7 +38,10 @@ export function isolatedClaudeSdk(env: Readonly<Record<string, string>>): Claude
 		listSubagents: worker.listSubagents,
 		forkSession: worker.forkSession,
 		renameSession: worker.renameSession,
-		resolveSettings: worker.resolveSettings,
+		resolveSettings:
+			policy === undefined
+				? worker.resolveSettings
+				: (options) => worker.resolveSettings({ ...options, managedSettings: policy }),
 		configRoot: () => configDir.normalize("NFC"),
 		dispose: async () => {
 			await worker.dispose();

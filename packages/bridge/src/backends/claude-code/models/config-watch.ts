@@ -1,14 +1,21 @@
 /**
- * Watching the folders where commands, skills, agents and output styles live, so a file changed on the Mac (by hand,
- * by a terminal `claude`, by git) reaches the phone as `catalog_invalidated` (parity with the old file watchers).
- * The user's folders are always watched; a project's from `track(cwd)`, up to `MAX_PROJECTS`, the oldest let go first.
+ * Watching where commands, skills, agents, output styles and settings live, so a file changed on the Mac (by hand, by
+ * a terminal `claude`, by git) reaches the phone as `catalog_invalidated` (D7). The user's config dir is always
+ * watched; a project's `.claude` and its `.mcp.json` from `track(cwd)`, up to `MAX_PROJECTS`, the oldest let go first.
+ * The CLI's global config file (`.claude.json`, which holds the user's MCP servers) is not watched: Claude Code
+ * rewrites it for its own bookkeeping (a first start, migrations, notices seen, per-project state), the catalogue's
+ * probes and hosted sessions included, so a watch would drop the catalogue on the CLI's own writes. A host's
+ * `initialize` and the 24 h age bring a user's MCP server's commands in.
  */
 
 import { type FSWatcher, watch } from "node:fs";
 import { join } from "node:path";
 import type { CatalogueAccess } from "../ports";
 
-const FOLDERS = ["commands", "skills", "agents", "output-styles"] as const;
+const FOLDERS: readonly string[] = ["commands", "skills", "agents", "output-styles"];
+const FILES: readonly string[] = ["settings.json", "settings.local.json"];
+const PROJECT_ANCHOR = ".claude";
+const PROJECT_MCP = ".mcp.json";
 const MAX_PROJECTS = 16;
 
 export interface ConfigWatchDeps {
@@ -20,7 +27,7 @@ export interface ConfigWatchDeps {
 export interface ConfigWatch {
 	/** Starts watching the user's folders. Safe to call twice. */
 	start(): void;
-	/** Starts watching `<cwd>/.claude`; already watched, it only becomes the newest. */
+	/** Starts watching `<cwd>/.claude` and `<cwd>/.mcp.json`; already watched, it only becomes the newest. */
 	track(cwd: string): void;
 	dispose(): void;
 }
@@ -29,22 +36,37 @@ class Anchor {
 	private readonly watchers = new Map<string, FSWatcher>();
 	private closed = false;
 
+	/** `project`: the root is that folder's `.claude`, whose appearing, and the folder's `.mcp.json`, are watched too. */
 	constructor(
 		private readonly root: string,
 		private readonly changed: () => void,
+		private readonly project?: string,
 	) {
 		this.refresh();
 	}
 
-	/** Watches `root` for the folders appearing, and each folder that exists for its files changing; opens what is missing. */
+	/**
+	 * Watches each place that exists and the folder above it for the missing ones appearing; opens what is missing. A
+	 * folder's own event in the folder above is no news once it is watched: macOS also reports one for a folder made just
+	 * before its watch began, and one for every change inside it, which its own watch reports.
+	 */
 	refresh(): void {
+		if (this.project !== undefined)
+			this.open(this.project, false, (name) => {
+				if (name === PROJECT_MCP) this.changed();
+				if (name === PROJECT_ANCHOR) this.appeared(this.root);
+			});
 		this.open(this.root, false, (name) => {
-			if (name !== null && FOLDERS.some((folder) => folder === name)) {
-				this.refresh();
-				this.changed();
-			}
+			if (name !== null && FILES.includes(name)) this.changed();
+			if (name !== null && FOLDERS.includes(name)) this.appeared(join(this.root, name));
 		});
 		for (const folder of FOLDERS) this.open(join(this.root, folder), true, () => this.changed());
+	}
+
+	private appeared(path: string): void {
+		if (this.watchers.has(path)) return;
+		this.refresh();
+		this.changed();
 	}
 
 	private open(path: string, recursive: boolean, on: (name: string | null) => void): void {
@@ -99,7 +121,7 @@ export function createConfigWatch(deps: ConfigWatchDeps): ConfigWatch {
 				known.refresh();
 				return;
 			}
-			projects.set(cwd, new Anchor(join(cwd, ".claude"), () => fire(cwd, cwd)));
+			projects.set(cwd, new Anchor(join(cwd, PROJECT_ANCHOR), () => fire(cwd, cwd), cwd));
 			for (const [oldest, anchor] of projects) {
 				if (projects.size <= MAX_PROJECTS) break;
 				anchor.close();

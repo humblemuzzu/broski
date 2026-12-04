@@ -3,7 +3,7 @@
 import type { SDKResultMessage, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
 import { type ErrorCode, MAX_TEXT_CHARS, type RunOutcome } from "../../../contract";
 import { clip } from "../bounds";
-import { refusalNeedsSignIn, refusalText, type StartupFailure, startupFailureOf } from "../models/startup-failures";
+import { refusalErrorCode, refusalText, type StartupFailure, startupFailureOf } from "../models/startup-failures";
 import { phoneText } from "../phone-text";
 
 type Failure = { readonly code: ErrorCode; readonly fallback: string };
@@ -72,8 +72,7 @@ function messageOf(result: SDKResultMessage, fallback: string): string {
 
 /** The CLI refused to start: said in the phone's words for the reason, never its code or the CLI's text. */
 function startupRefusal(failure: StartupFailure): RunOutcome {
-	const code: ErrorCode = refusalNeedsSignIn(failure.reason) ? "auth" : "backend_unavailable";
-	return { kind: "error", error: { code, message: refusalText(failure) } };
+	return { kind: "error", error: { code: refusalErrorCode(failure), message: refusalText(failure) } };
 }
 
 function failure(result: SDKResultMessage, code: ErrorCode, fallback: string): RunOutcome {

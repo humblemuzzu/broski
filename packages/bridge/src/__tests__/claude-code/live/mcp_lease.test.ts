@@ -1,7 +1,8 @@
 /**
  * The bridge's MCP server as each CLI process holds it: a process gets a token of its own, and the token is revoked as
  * the process ends, whether it exits by itself, is replaced, or the host finishes, or never starts. After `/clear` the
- * token speaks for the new session. Only a CLI that reads the initialize request at launch gets the server.
+ * token speaks for the new session. Only a CLI that reads the initialize request at launch gets the server, and only
+ * while the managed settings allow a launch to bring one.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -137,17 +138,20 @@ describe("which CLI gets the server", () => {
 
 	test.each([
 		["the version this SDK was released with", EXPECTED_CLAUDE_CLI_VERSION],
+		["the first that reads MCP servers from initialize", "2.1.326"],
+		["one older than this SDK's", "2.1.330"],
 		["a later one", "9.0.0"],
 	])("%s gets it through the initialize request", async (_name, version) => {
 		const { registry, rig, options } = await launched(version);
 		expect(options?.mcpServersDelivery).toBe("initialize");
 		expect(options?.allowedTools).toEqual(["mcp__broski__broski_notify"]);
 		expect(registry.lookup(tokenOf(options))).toBeDefined();
+		expect(rig.catalogue.observed.map((seen) => seen.mcpSent)).toEqual([true]);
 		await rig.dispose();
 	});
 
 	test.each([
-		["an older one", "2.1.200"],
+		["one older than the first that reads them", "2.1.325"],
 		["one whose version is not known", undefined],
 		["one whose version is no release number", "next"],
 	])("%s gets none, and the session runs all the same", async (_name, version) => {
@@ -156,6 +160,18 @@ describe("which CLI gets the server", () => {
 		expect(options).not.toHaveProperty("mcpServersDelivery");
 		expect(options).not.toHaveProperty("allowedTools");
 		expect(registry.size).toBe(0);
+		expect((await live.control.prompt(promptOf("go"))).status).toBe("accepted");
+		await rig.dispose();
+	});
+
+	test("a launch the managed settings' disableSideloadFlags would refuse gets no server, and the session runs", async () => {
+		const registry = new McpSessionRegistry();
+		const rig = fakeRig([new FakeQuery()], { mcpServer: leases(registry) });
+		rig.catalogue.sideloadBlocked = async () => true;
+		const live = await rig.openNew(tempDir());
+		expect(rig.sdk.started[0]?.options).not.toHaveProperty("mcpServers");
+		expect(registry.size).toBe(0);
+		expect(rig.catalogue.observed.map((seen) => seen.mcpSent)).toEqual([false]);
 		expect((await live.control.prompt(promptOf("go"))).status).toBe("accepted");
 		await rig.dispose();
 	});

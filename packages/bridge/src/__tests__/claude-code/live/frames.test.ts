@@ -149,6 +149,38 @@ describe("the mode and the model the CLI reports", () => {
 		await rig.dispose();
 	});
 
+	test("setMode shows the mode the CLI answers it is in, and the one asked for when the answer names none", async () => {
+		const answers = [{ mode: "default" as const }, undefined];
+		const query = new FakeQuery({ setPermissionMode: async () => answers.shift() });
+		const { rig, live } = await hosted({}, query);
+		expect((await live.control.setMode("permissions", "auto")).status).toBe("accepted");
+		expect((await live.control.setMode("permissions", "plan")).status).toBe("accepted");
+		expect(live.events().filter((event) => event.type === "mode_changed")).toEqual([
+			{ type: "mode_changed", axis: "permissions", value: "default" },
+			{ type: "mode_changed", axis: "permissions", value: "plan" },
+		]);
+		await rig.dispose();
+	});
+
+	test("a mode the CLI refuses is invalid_input in the CLI's words; any other failure is a backend_error", async () => {
+		const refusal = Object.assign(new Error("Cannot set permission mode to auto: \u001B[1mmodel\u001B[0m lacks it"), {
+			errorCode: "auto_mode_model",
+		});
+		const failures: Error[] = [refusal, new Error("Query closed before response received")];
+		const query = new FakeQuery({ setPermissionMode: () => Promise.reject(failures.shift()) });
+		const { rig, live } = await hosted({}, query);
+		expect(await live.control.setMode("permissions", "auto")).toEqual({
+			status: "rejected",
+			rejection: { code: "invalid_input", message: "Cannot set permission mode to auto: model lacks it" },
+		});
+		expect(await live.control.setMode("permissions", "auto")).toMatchObject({
+			status: "rejected",
+			rejection: { code: "backend_error" },
+		});
+		expect(live.events().filter((event) => event.type === "mode_changed")).toEqual([]);
+		await rig.dispose();
+	});
+
 	test("a model the CLI runs on, named by its wire id, is shown by its listed id, once", async () => {
 		const catalogue = standInCatalogue({ "claude-opus-5-5": "opus", "claude-sonnet-5-5": "sonnet" });
 		const { rig, query, live } = await hosted({ catalogue });
@@ -204,7 +236,7 @@ describe("news for the parts around the host", () => {
 		await flush();
 		expect(rig.desk.elicitationsCompleted).toEqual(["e-1"]);
 		expect(rig.catalogue.invalidated).toEqual([project.dir]);
-		expect(rig.catalogue.observed).toEqual([{ cwd: project.dir, version: "2.1.316" }]);
+		expect(rig.catalogue.observed).toEqual([{ cwd: project.dir, version: "2.1.316", mcpSent: false }]);
 		expect(live.events().length).toBeGreaterThan(0);
 		await rig.dispose();
 	});

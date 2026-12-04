@@ -20,8 +20,13 @@ function temp(): string {
 	return dir;
 }
 
-function cacheAt(path: string, clock: { time: number }, cliPath = "/fake/claude"): CatalogCache {
-	return new CatalogCache({ path, cliPath, now: () => clock.time });
+function cacheAt(
+	path: string,
+	clock: { time: number },
+	cliPath = "/fake/claude",
+	cli: { version?: string } = {},
+): CatalogCache {
+	return new CatalogCache({ path, cliPath, cliVersion: () => cli.version, now: () => clock.time });
 }
 
 function entry(clock: { time: number }, skills?: string[]): CatalogEntry {
@@ -71,6 +76,23 @@ describe("the catalogue cache", () => {
 		clock.time = CATALOG_MAX_AGE_MS + 100;
 		await cache.refresh("/p", initAnswer());
 		expect((await cache.get("/p"))?.skills).toBeUndefined();
+	});
+
+	test("an answer from another CLI version is stale once the catalogue knows the version running now", async () => {
+		const path = join(temp(), "catalog.json");
+		const clock = { time: 0 };
+		const cli: { version?: string } = {};
+		const cache = cacheAt(path, clock, "/fake/claude", cli);
+		await cache.set("/p", { at: 0, init: initAnswer({ claude_code_version: "2.1.335" }), skills: ["demo"] });
+		expect(await cache.get("/p")).toBeDefined();
+		cli.version = "2.1.335";
+		expect(await cache.get("/p")).toBeDefined();
+		cli.version = "2.1.336";
+		expect(await cache.get("/p")).toBeUndefined();
+		await cache.refresh("/p", initAnswer({ claude_code_version: "2.1.336" }));
+		const updated = await cacheAt(path, clock, "/fake/claude", cli).get("/p");
+		expect(updated?.init.claude_code_version).toBe("2.1.336");
+		expect(updated?.skills).toBeUndefined();
 	});
 
 	test("drops one cwd or all, durably, and writes nothing when there was nothing to drop", async () => {

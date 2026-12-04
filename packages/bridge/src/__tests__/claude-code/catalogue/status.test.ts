@@ -119,7 +119,18 @@ describe("status()", () => {
 		expect(status.issues[0]?.severity).toBe("warning");
 		expect(status.issues[0]?.message).toContain("2.1.316");
 		expect(status.issues[0]?.message).toContain("2.1.400");
-		expect(status.issues[0]?.message).toContain("get broski_notify only from Claude Code 2.1.400 on.");
+		expect(status.issues[0]?.message).toContain("get broski_notify only from Claude Code 2.1.326 on.");
+	});
+
+	test("the broski_notify sentence names the CLI that first reads MCP servers at launch, and only below it", async () => {
+		const rig = rigOf({
+			queries: [probeQuery(initAnswer({ claude_code_version: "2.1.330" }))],
+			expectedCliVersion: "2.1.400",
+		});
+		const status = await statusOf(rig);
+		expect(status.issues.map((issue) => issue.severity)).toEqual(["warning"]);
+		expect(status.issues[0]?.message).toContain("2.1.330");
+		expect(status.issues[0]?.message).not.toContain("broski_notify");
 	});
 
 	test("no warning when the build bakes in no version or the CLI reports none", async () => {
@@ -136,13 +147,13 @@ describe("status()", () => {
 
 	test("a host's own initialize is checked against the expected version, with no process started for the status", async () => {
 		const rig = rigOf({ expectedCliVersion: "2.1.316" });
-		rig.catalogue.observe("/p", initAnswer({ claude_code_version: "2.1.999" }));
+		rig.catalogue.observe("/p", initAnswer({ claude_code_version: "2.1.999" }), false);
 		const status = await statusOf(rig);
 		expect(status.version).toBe("2.1.999");
 		expect(status.issues.map((issue) => issue.severity)).toEqual(["warning"]);
 		expect(status.issues[0]?.message).not.toContain("broski_notify");
 		expect(rig.sdk.started).toHaveLength(0);
-		rig.catalogue.observe("/p", initAnswer());
+		rig.catalogue.observe("/p", initAnswer(), false);
 		expect((await statusOf(rig)).issues).toEqual([]);
 	});
 

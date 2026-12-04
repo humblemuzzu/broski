@@ -1,12 +1,13 @@
 /**
  * The bridge's MCP server as a host's CLI process holds it: one lease at a time. The server goes in the initialize
- * request, which only the CLI this SDK was released with (or a later one) reads at launch; an older one would end the
- * session, so it gets no server, and a CLI whose version is not known yet gets none either.
+ * request, which a CLI reads at launch from `MIN_CLI_INITIALIZE_MCP` on; an older one would end the session, so it gets
+ * no server, nor does a CLI whose version is not known yet, nor any launch the managed settings' `disableSideloadFlags`
+ * would refuse for carrying a server of its own (D5).
  */
 
 import type { SessionId } from "../../../contract";
 import type { CatalogueAccess } from "../ports/catalogue";
-import { atLeastVersion } from "../process/version-check";
+import { atLeastVersion, MIN_CLI_INITIALIZE_MCP } from "../process/version-check";
 import type { BridgeMcpLease, BridgeMcpServer, ClaudeCodeServices } from "../services";
 
 export interface McpHoldDeps {
@@ -20,13 +21,19 @@ export class McpHold {
 
 	constructor(private readonly deps: McpHoldDeps) {}
 
+	/** The current process was launched with the server. */
+	get held(): boolean {
+		return this.lease !== undefined;
+	}
+
 	/** The next process's server, its predecessor's lease released; undefined when this CLI cannot take one. */
 	async renew(sessionId: () => SessionId): Promise<BridgeMcpServer | undefined> {
 		this.release();
 		const { services, catalogue, cwd } = this.deps;
 		const issue = services.mcpServer;
 		if (issue === undefined || !services.cli.found) return undefined;
-		if (!atLeastVersion(await catalogue.cliVersion(cwd), services.expectedCliVersion)) return undefined;
+		if (!atLeastVersion(await catalogue.cliVersion(cwd), MIN_CLI_INITIALIZE_MCP)) return undefined;
+		if (await catalogue.sideloadBlocked()) return undefined;
 		this.lease = issue(sessionId());
 		return this.lease?.server;
 	}

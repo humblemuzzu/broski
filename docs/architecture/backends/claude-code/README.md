@@ -29,9 +29,10 @@ backends/claude-code/
   ports.ts, ports/  the seams between the parts
   ids.ts cursor.ts bounds.ts json.ts catalog-feed.ts phone-text.ts trash.ts
   permission-modes.ts modes.ts commands.ts status.ts open-session.ts owned.ts
-  sdk/              the ClaudeSdk port over the SDK (D6), command_lifecycle and interrupt typing
-  process/          the CLI's env, a host's options, the open inbox, the probe, the version check, the bypass rule
-  models/           the catalogue: models, startup refusals, the cache, the config watch
+  sdk/              the ClaudeSdk port over the SDK (D6), command_lifecycle, interrupt and control-refusal typing
+  process/          the CLI's env, a host's options, the open inbox, the probe, the wait on initialize, the version
+                    check, the bypass rule
+  models/           the catalogue: models, startup refusals, the cache, the config watch, broski_notify's issues
   live/             one host per hosted session: the CLI process, runs, queue, Stop, settings, children
   mapping/          SDK frames → contract events
   ui/               the ask desk: permissions, questions, forms, plan approval
@@ -60,6 +61,16 @@ ask pending at close is in the next open's snapshot). The process ends when the 
 compaction, retry or queued input) **and** detached, after a 30 s grace (`live/shutdown.ts` `IDLE_GRACE_MS`), and at
 `dispose()`. A process that ended while the host lives is started again on the next need, resuming the session.
 
+A start is done once the CLI answered `initialize` (`live/process-slot.ts`), bounded like a probe by 20 s
+(`process/startup-wait.ts`), so `open` waits for that answer (normally a few hundred ms) and so does the prompt or
+setting that restarts an ended process. A CLI that refuses to start rejects that `open` or prompt in the phone's words
+(`models/startup-failures.ts`, D8): until the answer, a `result` carrying `startup_failure_reason` is the start's answer
+and the process ending is the start failing, so neither reaches the session as a turn or a crash
+(`live/startup_refusal.test.ts`: a broken `.claude.json` rejects the open; a session whose transcript went missing
+under its host rejects the next prompt `not_found`, CLI 2.1.336's `resume_target_not_found`). After `/clear` the
+session counts as not written until the CLI's next `init`, so a process that ends before the new conversation's
+first write is started fresh under the new id, never resumed (`live/clear.test.ts`).
+
 ### D2. The session id is ours from the start
 
 A new session passes a fresh UUID as `Options.sessionId`, so its `SessionRef` exists when `open` resolves, before
@@ -78,7 +89,8 @@ directly unless it ends in `.js`/`.mjs`/`.ts`/`.tsx`/`.jsx` (`sdk.mjs` `Qtt`), s
 
 `EXPECTED_CLAUDE_CLI_VERSION` is the SDK package's `claudeCodeVersion`. The CLI's `initialize` answer names its own
 version, and a different one is a `warning` issue in `status()` that names both (`process/version-check.ts`); the
-session stays usable, since the user's CLI updates on its own schedule.
+session stays usable, since the user's CLI updates on its own schedule. The warning adds that sessions from the phone
+get broski_notify only from `MIN_CLI_INITIALIZE_MCP` (2.1.326, D5) on, and only when the CLI is older than that.
 
 ### D4. The CLI's environment
 
@@ -91,17 +103,27 @@ inherited from a terminal `claude`, so the SDK stamps its own (`process/env.ts`)
 
 ### D5. The options of every host
 
-`process/options.ts`: `cwd`, `env` (D4), `pathToClaudeCodeExecutable` (D3), `permissionMode` always explicit
-(omitted is not `default`), `includePartialMessages` (text and thinking deltas), `forwardSubagentText` (a subagent's
-text, D20), `agentProgressSummaries`, `systemPrompt: {type: "preset", preset: "claude_code"}` (the CLI's own prompt,
-as the terminal has it), `canUseTool` and `onElicitation` (D15), `sessionId` or `resume` (D2), and `model` / `effort`
-when the person chose them. `allowDangerouslySkipPermissions` is passed only where `process/bypass.ts` allows it
-(D13). When `bridgeTools.notify` is enabled and the installed CLI version is at least `EXPECTED_CLAUDE_CLI_VERSION`,
-each host also attaches Broski's loopback HTTP MCP server (`server/claude-code-mcp.ts`, `live/mcp-hold.ts`) via
-`mcpServers` + `mcpServersDelivery: "initialize"` + `allowedTools: ["mcp__broski__broski_notify"]` (exposing only
-`broski_notify`, never duplicating native `AskUserQuestion` or `ExitPlanMode`, and rebinding its lease across
-`conversation_reset`). Never set: `settingSources` (the user's settings load as in the terminal),
-`persistSession: false`, `sessionStore`, `permissionPrompts`, `hooks`.
+`process/options.ts`: `cwd`, `env` (D4), `pathToClaudeCodeExecutable` (D3), `permissionMode` always explicit (omitted is
+not `default`), `includePartialMessages` (text and thinking deltas), `forwardSubagentText` (a subagent's text, D20),
+`agentProgressSummaries`, `systemPrompt: {type: "preset", preset: "claude_code"}` (the CLI's own prompt, as the terminal
+has it), `canUseTool` and `onElicitation` (D15), `sessionId` or `resume` (D2), and `model` / `effort` when the person
+chose them. `allowDangerouslySkipPermissions` is passed only where neither the uid nor the settings turn bypass off
+(D13). When `bridgeTools.notify` is enabled and the installed CLI is at least `MIN_CLI_INITIALIZE_MCP` (2.1.326,
+`process/version-check.ts`: 0.3.336 `sdk.d.ts` `Options.mcpServersDelivery`, "Requires Claude Code 2.1.326 or newer"; an
+older one started with servers fails at startup), each host also attaches Broski's loopback HTTP MCP server
+(`server/claude-code-mcp.ts`, `live/mcp-hold.ts`) via `mcpServers` + `mcpServersDelivery: "initialize"` + `allowedTools:
+["mcp__broski__broski_notify"]` (exposing only `broski_notify`, never duplicating native `AskUserQuestion` or
+`ExitPlanMode`, and rebinding its lease across `conversation_reset`). Never set: `settingSources` (the user's settings
+load as in the terminal), `persistSession: false`, `sessionStore`, `permissionPrompts`, `hooks`.
+
+The bridge's own server never breaks a session. Managed settings that set `disableSideloadFlags` (honoured from managed
+settings only, `Settings.disableSideloadFlags`) refuse a launch that brings MCP servers of its own, the stdin form
+included (`sideload_flags_disabled`, `spike/sideload.test.ts`), and start one without: the catalogue reads it through
+`resolveSettings` as an effective value whose provenance is `managed`, caches it until its next invalidation, and a
+host then launches without the server while `status()` says broski_notify is off and why
+(`integration/mcp_notify.test.ts`). After a launch that carried the server, `initializationResult().mcp_servers_applied`
+must be `true` (absent counts as not applied, `sdk.d.ts`); otherwise one line goes to stderr and `status()` warns that
+broski_notify is not active, until a later launch has it applied (`models/notify-issues.ts`).
 
 `agentProgressSummaries` costs a little: the CLI forks a running subagent's conversation about every 30 s for a
 summary, a small billed call on the subagent's model and prompt cache, made only while the conversation changes
@@ -122,15 +144,23 @@ after their first `await`, so swapping `process.env` around a call would leak be
 Models, commands and the account come from the CLI's `initialize` answer. With no host for the cwd, a probe
 (`process/probe.ts`) starts a `query()` with an empty inbox, `settings: {disableAllHooks: true}` (a project's
 `SessionStart` hook would otherwise run) and `persistSession: false`, awaits `initializationResult()` and the skill
-names `reloadSkills()` lists, and closes it; it is bounded by 20 s, since no control request has a timeout of its
-own. A probe without a project runs in the bridge's state dir, never the user's home, whose `.claude` the CLI would
-read as a project's. Answers are cached per cwd in memory and in `<stateDir>/catalog.json` for 24 h; a host's own
-`initialize`, `commands_changed`, and a change the config watch sees in the user's or a tracked project's settings
-refresh them (`models/catalog.ts`, `catalog-cache.ts`, `config-watch.ts`).
+names `reloadSkills()` lists, and closes it once (answered or failed, after its frames drained, so a refusal's
+`result` is read); it is bounded by 20 s (`process/startup-wait.ts`), since no control request has a timeout of its
+own, and the catalogue's `dispose()` (first after the config watch in `backend.ts`) aborts a probe in flight, its CLI
+closed before dispose resolves, and starts none after. A probe without a project runs in the bridge's state dir, never
+the user's home, whose `.claude` the CLI would read as a project's. Answers are cached per cwd in memory and in
+`<stateDir>/catalog.json` for 24 h, keyed by the binary's realpath (the native installer's `~/.local/bin/claude` link
+points at each new version) and dropped once the catalogue knows the CLI reports another `claude_code_version` than an
+answer's; a host's own `initialize`, `commands_changed`, and a change the config watch sees refresh them
+(`models/catalog.ts`, `catalog-cache.ts`, `config-watch.ts`). The watch covers the user's config dir and each tracked
+project's `.claude`: the commands, skills, agents and output-styles folders, `settings.json` and
+`settings.local.json`, and the project's `.mcp.json`, each also when it appears later. `.claude.json` (the user's MCP
+servers) is not watched: Claude Code rewrites it for its own bookkeeping, probes and hosted sessions included.
 
 `status()` reuses an answer younger than a minute, else probes: not installed, refused at startup (in words for the
 reason, `models/startup-failures.ts`), signed out (`firstParty` with no key, token or sign-in, `models/account-state.ts`),
-or answered; the version warning (D3) and a hook that a URL list blocks (D29) are added. It never fails.
+or answered; the version warning (D3), a hook that a URL list blocks (D29) and broski_notify left off or not applied
+(D5) are added, all from one read of the user's and managed settings. It never fails.
 
 Commands (`commands.ts`): what a user, project, plugin or MCP server defined first, then the CLI's own, each group in
 the CLI's order; skills are marked from `reloadSkills()`; the built-ins the CLI tags terminal-oriented (`color`,
@@ -151,10 +181,16 @@ before the CLI began it.
 A turn's outcome (`mapping/outcome.ts`) reads `terminal_reason` first: `aborted_streaming`/`aborted_tools` are
 `aborted` although the subtype is `error_during_execution` and `is_error` is true; `max_turns`, `budget_exhausted`
 are `limit`; `tool_deferred` is `deferred`; a `refusal` stop reason is an error (`content_filter`), never
-`completed`; a `startup_failure_reason` is an error in the phone's words (`auth` when signing in again is the fix,
-else `backend_unavailable`), naming the file for `config_file_invalid` (`invalid_config_file.path`, proven with a
-broken `.claude.json`, `real_catalogue.test.ts`); the remaining failure reasons map to their `ErrorCode`s, an API
-error by its HTTP status. The first turn of a run that failed decides the run's outcome.
+`completed`; a `startup_failure_reason` is an error in the phone's words, naming the file for `config_file_invalid`
+(`invalid_config_file.path`, proven with a broken `.claude.json`, `real_catalogue.test.ts`) and, for
+`consumer_terms_accept_on_web`, the page to accept the terms on: the first https URL of the result's `errors` (0.3.336
+types none), sanitised, and nothing else of them. Each reason has one kind in `models/startup-failures.ts`, from which
+both codes come: `auth` (signing in again, or answering the Consumer Terms, is the fix: `org_pin_mismatch`,
+`gateway_signin_required`, `org_config_refused`, `org_signin_ended`, both `consumer_terms_*`) is `auth` on a run and on
+a rejection; `missing` (`resume_target_not_found`) is `not_found` on a rejection and `backend_unavailable` on a run,
+whose `ErrorCode`s have no `not_found`; every other reason, `sideload_flags_disabled` included, is `backend_error` on a
+rejection and `backend_unavailable` on a run. The remaining failure reasons map to their `ErrorCode`s, an API error by
+its HTTP status. The first turn of a run that failed decides the run's outcome.
 
 ### D9. Steer goes to the CLI; queue stays in the adapter; Stop
 
@@ -199,14 +235,24 @@ request. The model a turn runs on is read from `init.model` and shown by its lis
 
 The SDK's `PermissionMode`s, in this order: `default`, `acceptEdits`, `plan`, `auto` (only when a listed model
 `supportsAutoMode`), `dontAsk`, `bypassPermissions` (`modes.ts`, labels and descriptions there; the description of
-bypass warns). `setMode` is `setPermissionMode`; a mode the CLI reports (`init`, `status.permissionMode`, a plan
-approval's `setMode`) is shown as `mode_changed`. When the phone does not specify a mode, new and resumed sessions
-inherit the user's configured `permissions.defaultMode` resolved via `sdk.resolveSettings` +
-`sdk.filterEscalatingDefaultMode` (falling back to `default` when unset or filtered out).
+bypass warns), less the modes the settings disable. The axis is the backend's (`listModes(cwd)` names no model), and
+every model the CLI lists today supports `auto`. `setMode` is `setPermissionMode`, and what shows is the mode its answer
+names (0.3.336 `sdk.d.ts`: "record `mode`, not the argument"; the argument when the answer names none). The CLI's
+refusal is `invalid_input` in its own words: the SDK rejects with an `Error` carrying the control response's
+`error_code` as `errorCode` (`sdk/control-error.ts`; the 2.1.336 binary's `set_permission_mode` codes `invalid_mode`,
+`bypass_*`, `auto_mode_*`), and any other failure is `backend_error` (`live/settings.test.ts`). A mode the CLI reports
+(`init`, `status.permissionMode`, a plan approval's `setMode`) is shown as `mode_changed`, so a session the CLI moves
+out of `auto` with a model that lacks it (agent-sdk docs, permissions) shows `default` from the `status` frame
+(`live/frames.test.ts`). When the phone does not specify a mode, new and resumed sessions inherit the user's configured
+`permissions.defaultMode`.
 
-Bypass is offered, and `allowDangerouslySkipPermissions` passed, only outside the case where the CLI exits at
-startup: uid 0 without `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` (read in the 2.1.325 binary: `bypass_root`;
-`process/bypass.ts`).
+One in-process settings read decides the default and the disabled modes (`permission-modes.ts` `permissionSettings`):
+`sdk.resolveSettings` + `sdk.filterEscalatingDefaultMode` for the default (falling back to `default` when unset,
+filtered out or disabled), and `disableAutoMode` (top-level or under `permissions`) and
+`permissions.disableBypassPermissionsMode` read as the 2.1.336 binary reads them. Bypass is also off where the CLI
+exits at startup: uid 0 without `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` (read in the 2.1.325 binary: `bypass_root`;
+`process/bypass.ts`). A host's launch makes the same read, and passes `allowDangerouslySkipPermissions` only where
+bypass is not off.
 
 ### D14. Usage and the context figure
 
@@ -305,12 +351,12 @@ mapper's `system` switch is exhaustive the same way (`mapping/system-frames.ts`)
 | `system/task_updated` | a task moved to the background (`patch.is_backgrounded`) ends as an activity |
 | `system/background_tasks_changed` | `background_tasks_changed`, ambient tasks left out |
 | `system/task_progress` | `tool_updated(progress)` on the call that started the task |
-| `tool_progress` | `tool_updated(progress)` while the call runs |
+| `tool_progress` | `tool_updated(progress)` while the call runs: its run time; a heartbeat (its own `<call>-heartbeat-<n>` id under the call's `parent_tool_use_id`, every 30 s) only when it carries the call's `description` (0.3.336: Bash, PowerShell, Agent, Monitor), and nothing else |
 | `rate_limit_event` | `extension(rate_limit)`: `resetsAt` epoch seconds → milliseconds, `utilization` fraction → percent |
 | `conversation_reset` | `session_replaced` (`/clear`, a plan-exit context clear): the host goes on under the new id |
 | `system/session_state_changed` | the host's: `idle` ends the run, `running` may start one (D8) |
 | `system/commands_changed` | the host's: the command catalogue is invalidated |
-| `system/task_notification` | the host ends the subagent's feed; a task in the background (not `skip_transcript`, not ambient) is an `activity` led by the CLI's `summary`, with its status, command, duration and child session; a foreground task ends with its call's `tool_result` |
+| `system/task_notification` | the host ends the subagent's feed; a task in the background (not `skip_transcript`, not ambient) is an `activity` led by the CLI's `summary`, with its status, command, duration (a shell task's own `duration_ms`, 0.3.336, else `usage.duration_ms`) and child session; a foreground task ends with its call's `tool_result` |
 | `system/elicitation_complete` | the host's: it withdraws a URL ask |
 | `prompt_suggestion`, `auth_status`, `tool_use_summary`, `system/hook_started`, `system/hook_progress`, `system/hook_response`, `system/thinking_tokens`, `system/memory_recall`, `system/files_persisted`, `system/control_request_progress` | nothing: not asked for, or no contract home |
 
@@ -533,3 +579,10 @@ scripted `Query` (`helpers/fake-query.ts`).
   binary, not run), and `system/session_writes_lost` from a real full disk (mapped from `sdk.d.ts`).
 - `canUseTool` with `bypassPermissions` logs the SDK's `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED` warning when such a session
   starts: in that mode the CLI asks nothing, which is what the person chose.
+- `disableSideloadFlags` is proven with the SDK's own policy tier (`managedSettings`, given to every CLI and settings
+  read of a test home): the managed-settings file the CLI reads on macOS is in `/Library/Application
+  Support/ClaudeCode/`, which no test writes, so that read path is the SDK's (`resolveSettings` "matches CLI startup"),
+  not run. A CLI that answers `mcp_servers_applied: false` is covered by unit tests only: no offline launch was found
+  that makes one.
+- A session moved out of `auto` by a model without it is shown from the `status` frame (D13), proven on frames, not on
+  the real CLI: every model CLI 2.1.336 lists supports `auto`.

@@ -67,7 +67,10 @@ const InitializeAnswer = z.object({
 		.optional(),
 });
 
-/** Only the typed fields survive a round trip, and `SDKControlInitializeResponse` accepts exactly them. */
+/**
+ * What the catalogue reads of an answer survives a round trip; the rest of `SDKControlInitializeResponse` (the
+ * `*_applied` facts, `pid`, `capabilities`, ...) concerns the process that answered, so a cached answer drops it.
+ */
 export function parseInitializeAnswer(value: unknown): SDKControlInitializeResponse | undefined {
 	const parsed = InitializeAnswer.safeParse(value);
 	return parsed.success ? parsed.data : undefined;

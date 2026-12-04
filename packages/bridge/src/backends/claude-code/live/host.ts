@@ -268,13 +268,14 @@ export class SessionHost {
 	private processSlot(): ProcessSlot {
 		return new ProcessSlot({
 			sdk: this.deps.services.sdk,
+			clock: this.deps.services.clock,
 			launch: () => this.launchOptions(),
 			finished: () => this.finished,
 			frame: (message) => this.frames.handle(message),
 			fault: (error) => this.fault(`a frame could not be handled: ${errorText(error)}`),
 			ended: (process, error) => this.processEnded(process, error),
 			unlaunched: () => this.mcp.release(),
-			initialized: (init) => this.deps.catalogue.observe(this.cwd, init),
+			initialized: (init) => this.deps.catalogue.observe(this.cwd, init, this.mcp.held),
 		});
 	}
 
@@ -342,6 +343,7 @@ export class SessionHost {
 		};
 		if (!startNewConversation(deps, newId)) return;
 		this.id = newId;
+		this.persisted = false;
 		this.mcp.rebind(newId);
 		this.hooks.renamed(this, previous);
 		this.live.emit({ type: "session_replaced", session: this.ref });

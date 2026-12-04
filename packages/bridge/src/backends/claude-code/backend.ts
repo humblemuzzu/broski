@@ -99,6 +99,7 @@ export function claudeCodeBackendOf(parts: ClaudeCodeParts): AgentBackend {
 		dispose: async () => {
 			try {
 				configWatch.dispose();
+				await catalogue.dispose();
 				await terminal.dispose();
 				await live.dispose();
 				store.dispose();

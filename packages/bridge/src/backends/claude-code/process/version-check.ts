@@ -6,16 +6,21 @@ import { clip } from "../bounds";
 const MAX_VERSION_CHARS = 64;
 const RELEASE = /^(\d+)\.(\d+)\.(\d+)/;
 
+/**
+ * The first CLI that reads MCP servers from the initialize request (`sdk.d.ts` `Options.mcpServersDelivery`): an
+ * older one started with them fails at startup, so it gets no broski_notify (D5).
+ */
+export const MIN_CLI_INITIALIZE_MCP = "2.1.326";
+
 /** Absent on either side is no finding: a CLI that predates the field, or a build that did not bake one in. */
 export function versionIssue(reported: string | undefined, expected: string | undefined): StatusIssue | undefined {
 	if (reported === undefined || expected === undefined || reported === expected) return undefined;
-	const made = clip(expected, MAX_VERSION_CHARS);
-	const notify = atLeastVersion(reported, expected)
+	const notify = atLeastVersion(reported, MIN_CLI_INITIALIZE_MCP)
 		? ""
-		: ` Sessions started from the phone get broski_notify only from Claude Code ${made} on.`;
+		: ` Sessions started from the phone get broski_notify only from Claude Code ${MIN_CLI_INITIALIZE_MCP} on.`;
 	return {
 		severity: "warning",
-		message: `Claude Code ${clip(reported, MAX_VERSION_CHARS)} is running, but this Broski build was made for ${made}; some features may not work until they match.${notify}`,
+		message: `Claude Code ${clip(reported, MAX_VERSION_CHARS)} is running, but this Broski build was made for ${clip(expected, MAX_VERSION_CHARS)}; some features may not work until they match.${notify}`,
 	};
 }
 

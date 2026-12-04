@@ -66,10 +66,12 @@ export const STAND_IN_AXIS: ModeAxis = {
 };
 
 export interface StandInCatalogue extends CatalogueAccess {
-	readonly observed: { cwd: string; version: string | undefined }[];
+	readonly observed: { cwd: string; version: string | undefined; mcpSent: boolean }[];
 	readonly invalidated: (string | undefined)[];
 	/** What `cliVersion` answers: the version this build expects unless a test names another. */
 	version: string | undefined;
+	/** Never blocked unless a test replaces it. */
+	sideloadBlocked: () => Promise<boolean>;
 }
 
 /** Lists the four models and the six modes; a wire id resolves to the listed id `wires` names. */
@@ -81,8 +83,8 @@ export function standInCatalogue(wires: Readonly<Record<string, ModelId>> = {}):
 		invalidated,
 		version: EXPECTED_CLAUDE_CLI_VERSION,
 		initialize: async () => notBuilt("stand-in catalogue: initialize"),
-		observe: (cwd, init) => {
-			observed.push({ cwd, version: init.claude_code_version });
+		observe: (cwd, init, mcpSent) => {
+			observed.push({ cwd, version: init.claude_code_version, mcpSent });
 		},
 		invalidate: (cwd) => {
 			invalidated.push(cwd);
@@ -93,7 +95,9 @@ export function standInCatalogue(wires: Readonly<Record<string, ModelId>> = {}):
 		model: async (_cwd, id) => STAND_IN_MODELS.find((candidate) => candidate.id === id),
 		listedModelId: async (_cwd, wire) => wires[wire],
 		cliVersion: async () => catalogue.version,
+		sideloadBlocked: async () => false,
 		status: async () => ({ installed: true, auth: "unknown", usable: true, issues: [] }),
+		dispose: async () => undefined,
 	};
 	return catalogue;
 }

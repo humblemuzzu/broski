@@ -10,6 +10,8 @@ export interface HostOptionsInput {
 	readonly cwd: string;
 	readonly start: { readonly sessionId: string } | { readonly resume: string };
 	readonly permissionMode: PermissionMode;
+	/** The settings and the uid leave `bypassPermissions` on (`permissionSettings`, D13). */
+	readonly allowBypass: boolean;
 	readonly model?: string;
 	readonly effort?: EffortLevel;
 	readonly canUseTool: CanUseTool;
@@ -45,7 +47,7 @@ export function hostOptions(input: HostOptionsInput): Options | Rejected {
 		env: { ...services.cliEnv },
 		pathToClaudeCodeExecutable: services.cli.path,
 		permissionMode: input.permissionMode,
-		...(services.mayBypassPermissions && { allowDangerouslySkipPermissions: true }),
+		...(input.allowBypass && { allowDangerouslySkipPermissions: true }),
 		includePartialMessages: true,
 		forwardSubagentText: true,
 		agentProgressSummaries: true,

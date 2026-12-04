@@ -1,4 +1,7 @@
-/** `initialize` answers by cwd: memory, then `<stateDir>/catalog.json`; 24 h, or until invalidated (D7). */
+/**
+ * `initialize` answers by cwd: memory, then `<stateDir>/catalog.json`; 24 h, until invalidated, or until the CLI is
+ * another binary or reports another version (D7).
+ */
 
 import { readFile, stat } from "node:fs/promises";
 import type { SDKControlInitializeResponse } from "@anthropic-ai/claude-agent-sdk";
@@ -20,6 +23,8 @@ export interface CatalogCacheOptions {
 	readonly path: string;
 	/** The binary the answers came from: another binary has other models and commands, so its answers are not kept. */
 	readonly cliPath: string;
+	/** The newest `claude_code_version` the catalogue knows: an answer from another version is stale (an update). */
+	readonly cliVersion: () => string | undefined;
 	readonly now: () => number;
 }
 
@@ -81,6 +86,8 @@ export class CatalogCache {
 	}
 
 	private fresh(entry: CatalogEntry): boolean {
+		const version = this.options.cliVersion();
+		if (version !== undefined && entry.init.claude_code_version !== version) return false;
 		return this.options.now() - entry.at < CATALOG_MAX_AGE_MS;
 	}
 

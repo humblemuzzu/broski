@@ -62,7 +62,7 @@ export interface ClaudeCodeServices {
 	readonly cli: CliLocation;
 	/** The environment of every CLI (D4). */
 	readonly cliEnv: Readonly<Record<string, string>>;
-	/** `bypassPermissions` can be offered and its flag passed (`process/bypass.ts`). */
+	/** The uid allows `bypassPermissions` (`process/bypass.ts`); settings may turn it off (`permissionSettings`). */
 	readonly mayBypassPermissions: boolean;
 	readonly stateDir: string;
 	readonly expectedCliVersion: string | undefined;
