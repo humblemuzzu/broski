@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { loadOrCreateHookToken } from "../../../server/claude-code-hooks";
 import { createClaudeCodeWiring } from "../../../server/claude-code-wiring";
 import { E2E_TEST_TIMEOUT_MS, setupTestEnv, startBridge, type TestEnv } from "../../e2e/harness";
 import { type ClaudeHome, createClaudeHome } from "../../helpers/claude-home";
@@ -56,6 +57,7 @@ describe("a bridge with Claude Code wired", () => {
 				version: "0.0.0-e2e",
 				log: () => undefined,
 				planFile: join(claude.root, "claude-plan.json"),
+				hookTokenFile: join(claude.root, "hook-token.json"),
 			});
 			const bridge = await startBridge({ claudeCode: wiring });
 			try {
@@ -84,7 +86,7 @@ describe("a bridge with Claude Code wired", () => {
 			claude = createClaudeHome();
 			process.env.CLAUDE_CONFIG_DIR = claude.configDir;
 			const settingsPath = join(claude.configDir, "settings.json");
-			const options = { hookTokenFile: join(claude.root, "broski", "hook-token.json") };
+			const hookTokenFile = join(claude.root, "broski", "hook-token.json");
 			const planFile = join(claude.root, "broski", "claude-plan.json");
 			const wired = () =>
 				createClaudeCodeWiring({
@@ -93,12 +95,13 @@ describe("a bridge with Claude Code wired", () => {
 					version: "0.0.0-e2e",
 					log: () => undefined,
 					planFile,
+					hookTokenFile,
 				});
-			const first = await startBridge({ ...options, claudeCode: wired() });
+			const first = await startBridge({ claudeCode: wired() });
 			await settingsWritten(settingsPath);
 			const written = { text: readFileSync(settingsPath, "utf8"), mtime: statSync(settingsPath).mtimeMs };
 			await first.stop();
-			const second = await startBridge({ ...options, port: first.port, claudeCode: wired() });
+			const second = await startBridge({ port: first.port, claudeCode: wired() });
 			try {
 				await Bun.sleep(300);
 				expect(second.hookToken).toBe(first.hookToken);
@@ -106,6 +109,37 @@ describe("a bridge with Claude Code wired", () => {
 				expect(statSync(settingsPath).mtimeMs).toBe(written.mtime);
 			} finally {
 				await second.stop();
+			}
+		},
+		E2E_TEST_TIMEOUT_MS,
+	);
+
+	test(
+		"with terminal asks off keeps no token on disk, and retires one an earlier run kept",
+		async () => {
+			env = setupTestEnv();
+			claude = createClaudeHome();
+			process.env.CLAUDE_CONFIG_DIR = claude.configDir;
+			const hookTokenFile = join(claude.root, "broski", "hook-token.json");
+			const kept = await loadOrCreateHookToken(hookTokenFile);
+			const bridge = await startBridge({
+				claudeCode: createClaudeCodeWiring({
+					settings: { terminalAsks: false },
+					cli: () => ({ ok: false, reason: "not needed", notes: [] }),
+					version: "0.0.0-e2e",
+					log: () => undefined,
+					planFile: join(claude.root, "broski", "claude-plan.json"),
+					hookTokenFile,
+				}),
+			});
+			try {
+				expect(bridge.hookToken).not.toBe(kept);
+				const deadline = Date.now() + 5_000;
+				while (existsSync(hookTokenFile) && Date.now() < deadline) await Bun.sleep(20);
+				expect(existsSync(hookTokenFile)).toBe(false);
+				expect(existsSync(join(claude.configDir, "settings.json"))).toBe(false);
+			} finally {
+				await bridge.stop();
 			}
 		},
 		E2E_TEST_TIMEOUT_MS,

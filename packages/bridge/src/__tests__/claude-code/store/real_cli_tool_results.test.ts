@@ -53,7 +53,11 @@ beforeAll(async () => {
 		await spike.close();
 	}
 	escapes = spike.server.escapes();
-	const mapper = CLAUDE_CODE_MAPPING.createMapper({ sessionId, paths: { cwd: home.projectDir, home: home.homeDir } });
+	const mapper = CLAUDE_CODE_MAPPING.createMapper({
+		sessionId,
+		paths: { cwd: home.projectDir, home: home.homeDir },
+		ownedPrompt: () => false,
+	});
 	const names = new Map<string, string>();
 	for (const message of spike.messages) {
 		for (const { event } of mapper.map(message))

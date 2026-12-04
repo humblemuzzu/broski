@@ -7,6 +7,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { stopHolders } from "../../../adapter-kit/holder/holders";
 import { claudeCodeBackendFactory } from "../../../backends/claude-code/factory";
 import type { AgentBackend, AgentEvent, SessionRef, ToolUpdatedEvent } from "../../../contract";
 import { CatalogRecorder, LiveSession, SessionRecorder } from "../../../contract/testing/conformance-harness";
@@ -14,6 +15,7 @@ import { claudeTestEnv, createClaudeHome } from "../../helpers/claude-home";
 import { type ScriptedTurn, serveScriptedAnthropic } from "../../helpers/scripted-anthropic-server";
 import { isolatedClaudeSdk } from "../helpers/isolated-sdk";
 import { testClaudeBinary } from "../helpers/test-claude-cli";
+import { testHolders } from "../helpers/test-holders";
 import { expectNoOrphans } from "../spike/rig/orphans";
 
 expectNoOrphans();
@@ -45,15 +47,18 @@ async function world(background: boolean) {
 	];
 	const server = serveScriptedAnthropic(turns, { sideRequests: { subagent: SUBAGENT_TURNS } });
 	const env = claudeTestEnv({ url: server.url, home, proxy: server.proxyUrl });
+	const holders = testHolders(home.root);
 	const backend = await claudeCodeBackendFactory({
 		cli: { found: true, path: testClaudeBinary() },
 		env,
 		stateDir: join(home.root, "broski-state"),
+		holders,
 		clientApp: "broski/test",
 		sdk: isolatedClaudeSdk(env),
 	})({ catalog: new CatalogRecorder(WAIT_MS) });
 	cleanups.push(async () => {
 		await backend.dispose();
+		await stopHolders(holders.root);
 		const escapes = server.escapes();
 		server.stop();
 		home.cleanup();

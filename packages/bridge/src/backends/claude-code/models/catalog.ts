@@ -61,6 +61,8 @@ class Catalogue implements CatalogueAccess {
 	/** Only the user's and the managed settings: they hold for every project, as a status does. */
 	private settings: Promise<ResolvedSettings | undefined> | undefined;
 	private mcpNotApplied = false;
+	/** The CLI refused a launch for the bridge's MCP server: managed settings block it whatever `resolveSettings` says. */
+	private refusedSideload = false;
 
 	constructor(
 		private readonly services: ClaudeCodeServices,
@@ -95,18 +97,20 @@ class Catalogue implements CatalogueAccess {
 		this.generation += 1;
 		this.inflight.clear();
 		this.settings = undefined;
+		this.refusedSideload = false;
 		if (cwd === undefined) this.latest = undefined;
 		void this.cache.drop(cwd);
 		for (const scope of CATALOG_SCOPES) this.feed.emit({ type: "catalog_invalidated", scope });
 	}
 
 	async sideloadBlocked(): Promise<boolean> {
+		if (this.refusedSideload) return true;
 		const resolved = await this.userSettings(false);
 		return resolved !== undefined && sideloadBlockedBy(resolved);
 	}
 
 	sideloadRefused(): void {
-		this.settings = undefined;
+		this.refusedSideload = true;
 	}
 
 	models(cwd: string | undefined): Promise<ModelsListResult> {
@@ -176,10 +180,7 @@ class Catalogue implements CatalogueAccess {
 		await Promise.allSettled([...this.running]);
 	}
 
-	/**
-	 * A status reads the settings afresh; a launch takes the last read until an invalidation, or a launch the CLI refused
-	 * for its MCP server, drops it.
-	 */
+	/** A status reads the settings afresh; a launch takes the last read until an invalidation drops it. */
 	private userSettings(fresh: boolean): Promise<ResolvedSettings | undefined> {
 		if (fresh || this.settings === undefined)
 			this.settings = this.services.sdk.resolveSettings({ settingSources: ["user"] }).catch(() => undefined);
@@ -194,7 +195,7 @@ class Catalogue implements CatalogueAccess {
 
 	private notifyIssue(resolved: ResolvedSettings | undefined): StatusIssue | undefined {
 		if (this.services.mcpServer === undefined) return undefined;
-		if (resolved !== undefined && sideloadBlockedBy(resolved)) return SIDELOAD_BLOCKED;
+		if (this.refusedSideload || (resolved !== undefined && sideloadBlockedBy(resolved))) return SIDELOAD_BLOCKED;
 		return this.mcpNotApplied ? MCP_NOT_APPLIED : undefined;
 	}
 

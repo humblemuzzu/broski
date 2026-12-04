@@ -25,6 +25,7 @@ import {
 import type { CatalogEvent } from "../../../contract";
 import { type FakeClaudeSdk, fakeClaudeSdk } from "../helpers/fake-claude-sdk";
 import { FakeQuery } from "../helpers/fake-query";
+import { testHolders } from "../helpers/test-holders";
 
 /** The five rows the CLI answers offline (held to the real CLI by `spike/catalog.test.ts` and `real_catalogue.test.ts`). */
 export const FIVE_MODELS: ModelInfo[] = [
@@ -152,6 +153,7 @@ export function catalogueRig(options: RigOptions = {}): Rig {
 		cli: options.cli ?? { found: true, path: "/fake/claude" },
 		env: { PATH: "/usr/bin" },
 		stateDir,
+		holders: testHolders(stateDir),
 		clientApp: "broski/test",
 		expectedCliVersion: options.expectedCliVersion,
 		sdk,

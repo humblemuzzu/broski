@@ -103,7 +103,7 @@ describe("a session another process holds", () => {
 		const processes = new CliProcesses(
 			join(home.configDir, "sessions"),
 			FAST_CLOCK,
-			(id) => hosted.has(id),
+			{ session: (id) => hosted.has(id), process: () => false },
 			() => {},
 		);
 		const attended = async (id: string) => (await processes.holder(id))?.attended;
@@ -113,6 +113,23 @@ describe("a session another process holds", () => {
 		expect(await attended("app")).toBe(false);
 		hosted.add("app");
 		expect(await processes.holder("app")).toBeUndefined();
+		processes.dispose();
+	});
+
+	test("a CLI this bridge's holder runs is never another writer, whatever session its entry names (/clear)", async () => {
+		home = createClaudeHome();
+		const sessionId = crypto.randomUUID();
+		const moved = await holding(home, sessionId);
+		const own = new Set<number>();
+		const processes = new CliProcesses(
+			join(home.configDir, "sessions"),
+			FAST_CLOCK,
+			{ session: () => false, process: (pid) => own.has(pid) },
+			() => {},
+		);
+		expect(await processes.holder(sessionId)).toMatchObject({ pid: moved.pid });
+		own.add(moved.pid);
+		expect(await processes.holder(sessionId)).toBeUndefined();
 		processes.dispose();
 	});
 

@@ -192,7 +192,10 @@ command with `--link-socket <bridge-socket> --link-key-file <home>/bridge.key`, 
 stdout and stderr to the log, and restarts it 1 s to 30 s after it exits, resetting the backoff once
 a run lasted 60 s. `{"t":"bridge_restart"}` asks for a restart, at most once a second, and the
 restart it gets counts against that backoff like any other early exit — a paired phone cannot
-respawn the bridge faster than the supervisor itself would. A dial is the unix connect plus the websocket upgrade
+respawn the bridge faster than the supervisor itself would. A restart, a stop and the daemon's own
+shutdown end the bridge with SIGTERM, so its teardown runs (it lets the agents' holders go on, and
+the runs they hold survive the restart), and with SIGKILL only if it is still there 10 s later
+(`supervisor.rs` `STOP_GRACE`; the bridge bounds its teardown at 5 s). A dial is the unix connect plus the websocket upgrade
 and gives up after 5 s (`Durations::dial_timeout`, shrunk in tests), which counts as a failed dial:
 the socket is dropped and the bridge backoff runs again.
 

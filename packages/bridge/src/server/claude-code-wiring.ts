@@ -20,6 +20,8 @@ export interface ClaudeCodeSettings {
 export interface ClaudeCodeWiring {
 	/** Our `PermissionRequest` hook is installed (else removed). */
 	readonly terminalAsks: boolean;
+	/** Where the hook's token is kept across starts while the hook is installed (`hookTokenFile()`). */
+	readonly hookTokenFile: string;
 	readonly backend: BackendFactory;
 	readonly receiver: TerminalHookReceiver | undefined;
 	/** Claude's plan usage, as the hosted sessions reported it (`usage/claude-plan.ts`). */
@@ -38,6 +40,7 @@ export interface ClaudeCodeWiringDeps {
 	readonly mcp?: BroskiMcpIssuer;
 	/** Where Claude's plan readings are kept across restarts: `~/.broski/usage/claude.json`. */
 	readonly planFile: string;
+	readonly hookTokenFile: string;
 }
 
 const NOT_YET = {
@@ -58,6 +61,7 @@ export function createClaudeCodeWiring(deps: ClaudeCodeWiringDeps): ClaudeCodeWi
 		: undefined;
 	return {
 		terminalAsks,
+		hookTokenFile: deps.hookTokenFile,
 		backend: claudeCodeBackend({
 			cli: deps.cli,
 			version: deps.version,

@@ -8,7 +8,7 @@ import type { AskDeskFactory } from "./asks";
 import type { CatalogueAccess } from "./catalogue";
 import type { MappingPort } from "./mapping";
 import type { Ownership, SessionStore } from "./store";
-import type { TerminalPresence } from "./terminal";
+import type { Hosted, TerminalPresence } from "./terminal";
 
 export interface OwnershipDeps {
 	readonly services: ClaudeCodeServices;
@@ -42,8 +42,11 @@ export interface TerminalDeps {
 	readonly services: ClaudeCodeServices;
 	readonly catalog: CatalogFeed;
 	readonly mapping: MappingPort;
-	/** Sessions this bridge hosts, or ended and whose process may still run: their register entries are its own. */
-	readonly hosted: (sessionId: SessionId) => boolean;
+	/**
+	 * Sessions this bridge hosts, or ended and whose process may still run, and the CLIs its holders run: their register
+	 * entries are its own.
+	 */
+	readonly hosted: Hosted;
 	/** A terminal session's row changed (its process came, went, or changed status): the list is told. */
 	readonly announce: (sessionId: SessionId) => void;
 }

@@ -14,7 +14,7 @@ export const idle = () => frame({ type: "system", subtype: "session_state_change
 export const requiresAction = () =>
 	frame({ type: "system", subtype: "session_state_changed", state: "requires_action" });
 
-export const init = (extra: { model?: string; permissionMode?: string } = {}) =>
+export const init = (extra: { model?: string; permissionMode?: string; session_id?: string } = {}) =>
 	frame({ type: "system", subtype: "init", model: "claude-opus-5-5", permissionMode: "default", ...extra });
 
 export const status = (extra: object) => frame({ type: "system", subtype: "status", status: null, ...extra });
@@ -44,5 +44,16 @@ export const streamEvent = () =>
 		event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "x" } },
 	});
 
-export const conversationReset = (newConversationId: string) =>
-	frame({ type: "conversation_reset", new_conversation_id: newConversationId, trigger: "clear" });
+export function conversationReset(): SDKMessage {
+	const uuid = crypto.randomUUID();
+	return frame({ type: "conversation_reset", new_conversation_id: uuid, uuid, trigger: "clear" });
+}
+
+/**
+ * `/clear` as CLI 2.1.336 writes it: the reset names no session (its `new_conversation_id` is its own uuid), and the
+ * `init` that follows names the one the conversation goes on as (`spike` of D32's work: the transcript and the register
+ * both use the `init`'s id).
+ */
+export function clearTo(sessionId: string): SDKMessage[] {
+	return [conversationReset(), init({ session_id: sessionId })];
+}

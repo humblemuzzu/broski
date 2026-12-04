@@ -12,6 +12,11 @@ export interface PathBase {
 export interface MappingSeed {
 	readonly sessionId: SessionId;
 	readonly paths: PathBase;
+	/**
+	 * A send this bridge made, as the owner journal recorded it (D10): a `user` frame carrying it (a holder's replay, D32)
+	 * shows its prompt with the uuid as `clientRequestId`, as history does.
+	 */
+	readonly ownedPrompt: (uuid: string) => boolean;
 }
 
 export interface MappedEvent {

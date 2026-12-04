@@ -7,6 +7,9 @@
 import { z } from "zod";
 import { MAX_USAGE_POINTS, type PlanId, UsagePoint, type UsageSpan, type UsageWindow } from "../contract";
 import { jsonFile } from "./json-file";
+import type { WindowReading } from "./plan-source";
+
+export type MeasuredWindow = Required<WindowReading>;
 
 export const SPAN_MS: Readonly<Record<UsageSpan, number>> = { five_hour: 5 * 3_600_000, week: 7 * 86_400_000 };
 const STEPS = 120;
@@ -26,12 +29,12 @@ export class UsageHistory {
 		this.series = new Map(Object.entries(store?.load() ?? {}));
 	}
 
-	/** Records a reading of `plan`'s windows taken at `at`, and answers the windows with their history. */
-	record(plan: PlanId, windows: readonly UsageWindow[], at: number): UsageWindow[] {
-		const read = windows.map((window) => this.recordOne(`${plan}:${window.id}`, window, at));
+	/** Records `plan`'s windows, each at the time it was measured, and answers them with their history. */
+	record(plan: PlanId, readings: readonly MeasuredWindow[], now: number): UsageWindow[] {
+		const read = readings.map(({ window, readAt }) => this.recordOne(`${plan}:${window.id}`, window, readAt));
 		for (const [key, points] of this.series) {
 			const last = points.at(-1);
-			if (!last || at - last.at > FORGET_AFTER_MS) this.series.delete(key);
+			if (!last || now - last.at > FORGET_AFTER_MS) this.series.delete(key);
 		}
 		this.store?.save(Object.fromEntries(this.series));
 		return read;

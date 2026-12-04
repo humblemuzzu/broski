@@ -51,12 +51,17 @@ const week = (usedPercent: number): UsageWindow => ({
 });
 
 describe("Claude's plan, as its hosted sessions reported it", () => {
-	test("with nothing reported there is no meter; each window is its last reading, as of the oldest of them", async () => {
+	test("with nothing reported there is no meter; each window is its last reading, as of when it was reported", async () => {
 		const plan = planAt(join(temp(), "usage", "claude.json"));
 		expect(await plan.source.read()).toBeUndefined();
 		plan.note([fiveHour(10), week(25)], NOW - HOUR);
 		plan.note([week(30)], NOW - 1_000);
-		expect(await plan.source.read()).toEqual({ windows: [fiveHour(10), week(30)], readAt: NOW - HOUR });
+		expect(await plan.source.read()).toEqual({
+			windows: [
+				{ window: fiveHour(10), readAt: NOW - HOUR },
+				{ window: week(30), readAt: NOW - 1_000 },
+			],
+		});
 	});
 
 	test("a restarted bridge reads back what was reported, without a window past its reset", async () => {
@@ -64,9 +69,45 @@ describe("Claude's plan, as its hosted sessions reported it", () => {
 		planAt(path).note([fiveHour(40), week(60)], NOW - 2_000);
 		expect(statSync(path).mode & 0o777).toBe(0o600);
 		const restarted = planAt(path);
-		expect(await restarted.source.read()).toEqual({ windows: [fiveHour(40), week(60)], readAt: NOW - 2_000 });
+		expect(await restarted.source.read()).toEqual({
+			windows: [
+				{ window: fiveHour(40), readAt: NOW - 2_000 },
+				{ window: week(60), readAt: NOW - 2_000 },
+			],
+		});
 		const later = planAt(path, NOW + 2 * HOUR);
-		expect(await later.source.read()).toEqual({ windows: [week(60)], readAt: NOW - 2_000 });
+		expect(await later.source.read()).toEqual({ windows: [{ window: week(60), readAt: NOW - 2_000 }] });
+	});
+
+	test("each window's history advances at its own reading, and the meter is as of the newest", async () => {
+		let now = NOW;
+		const clock = () => now;
+		const plan = claudePlan(join(temp(), "usage", "claude.json"), () => undefined, clock);
+		const reader = usageReader([plan.source], clock);
+		const short = { ...fiveHour(10), resetsAt: NOW + 4 * HOUR };
+		plan.note([short, week(20)], NOW);
+		await reader.read();
+		for (const [later, used] of [
+			[3 * HOUR, 25],
+			[3.5 * HOUR, 30],
+		] as const) {
+			now = NOW + later;
+			plan.note([week(used)], now);
+			await reader.read();
+		}
+		const result = await reader.read();
+		if (result.status !== "accepted") throw new Error("usage was not read");
+		expect(result.meters[0]?.readAt).toBe(NOW + 3.5 * HOUR);
+		expect(result.meters[0]?.windows.map((window) => [window.id, window.history])).toEqual([
+			["five_hour", [{ at: NOW, usedPercent: 10 }]],
+			[
+				"seven_day",
+				[
+					{ at: NOW, usedPercent: 20 },
+					{ at: NOW + 3.5 * HOUR, usedPercent: 30 },
+				],
+			],
+		]);
 	});
 });
 
@@ -90,15 +131,17 @@ describe("a window's history", () => {
 	test("keeps a point per step, the latest within one, and starts over with the window", () => {
 		const store = memoryStore();
 		const history = new UsageHistory(store);
-		history.record("claude", [window(10)], NOW);
-		history.record("claude", [window(12)], NOW + STEP / 2);
-		const [read] = history.record("claude", [window(15)], NOW + STEP * 2);
+		const record = (usedPercent: number, at: number, reset = resetsAt) =>
+			history.record("claude", [{ window: window(usedPercent, reset), readAt: at }], at);
+		record(10, NOW);
+		record(12, NOW + STEP / 2);
+		const [read] = record(15, NOW + STEP * 2);
 		expect(read?.history).toEqual([
 			{ at: NOW + STEP / 2, usedPercent: 12 },
 			{ at: NOW + STEP * 2, usedPercent: 15 },
 		]);
 		const next = resetsAt + SPAN_MS.five_hour;
-		const [restarted] = history.record("claude", [window(1, next)], resetsAt + STEP);
+		const [restarted] = record(1, resetsAt + STEP, next);
 		expect(restarted?.history).toEqual([{ at: resetsAt + STEP, usedPercent: 1 }]);
 		expect(store.saved).toEqual({ "claude:five_hour": [{ at: resetsAt + STEP, usedPercent: 1 }] });
 	});
@@ -106,7 +149,7 @@ describe("a window's history", () => {
 	test("what the store kept is where a restarted bridge goes on from", () => {
 		const stored = { "claude:five_hour": [{ at: NOW - HOUR, usedPercent: 4 }] };
 		const history = new UsageHistory({ load: () => stored, save: () => {} });
-		const [read] = history.record("claude", [window(9)], NOW);
+		const [read] = history.record("claude", [{ window: window(9), readAt: NOW }], NOW);
 		expect(read?.history).toEqual([...stored["claude:five_hour"], { at: NOW, usedPercent: 9 }]);
 	});
 });
@@ -126,7 +169,7 @@ describe("the usage reader", () => {
 		let now = NOW;
 		const window = { id: "weekly_all", span: "week", usedPercent: 10 } as const;
 		const claude = scripted("claude", "Claude", [
-			{ windows: [window], tier: "Pro" },
+			{ windows: [{ window }], tier: "Pro" },
 			{ problem: "Claude answered 429." },
 		]);
 		const signedOut = scripted("codex", "Codex", [undefined]);
@@ -159,7 +202,7 @@ describe("the usage reader", () => {
 	test("Claude's plan and a source given beside the built-in ones are sampled and answered together", async () => {
 		const broskiDir = temp();
 		const window = { id: "weekly", span: "week", usedPercent: 30 } as const;
-		const codex = scripted("codex", "Codex", [{ windows: [window], tier: "Plus" }]);
+		const codex = scripted("codex", "Codex", [{ windows: [{ window }], tier: "Plus" }]);
 		const shadow = scripted("claude", "Not Claude", [{ windows: [] }]);
 		const logged: string[] = [];
 		const claude = planAt(join(broskiDir, "usage", "claude.json"));

@@ -3,8 +3,9 @@
  * while it runs and removes it at exit (CLI 2.1.336: `pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`
  * of `busy | shell | idle | waiting`, and more): a terminal REPL (`cli`), an IDE or desktop app, `claude -p`
  * (`sdk-cli`) and any SDK app (`sdk-ts`), so every process that writes a session holds it here. A live entry is
- * another writer of its session, unless the session is one this bridge hosts, and its status is the session's in the
- * list.
+ * another writer of its session, unless the session is one this bridge hosts or the process is a CLI this bridge's
+ * holders run (whose entry names the session it went on as after `/clear` before the host hears of it), and its status
+ * is the session's in the list.
  */
 
 import { execFile } from "node:child_process";
@@ -14,6 +15,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { SessionId, SessionStatus } from "../../../contract";
 import type { LiveRow } from "../ports/store";
+import type { Hosted } from "../ports/terminal";
 import type { Clock } from "../ports/time";
 
 /** A dropped file is caught by the watch; a killed process, which leaves its file, by this sweep. */
@@ -111,11 +113,11 @@ export class CliProcesses {
 	private applied = 0;
 	private stopped = true;
 
-	/** `hosted`: the sessions this bridge hosts, whose processes are its own and never another writer. */
+	/** `hosted`: the sessions and the processes that are this bridge's own and never another writer. */
 	constructor(
 		private readonly dir: string,
 		private readonly clock: Clock,
-		private readonly hosted: (sessionId: SessionId) => boolean,
+		private readonly hosted: Hosted,
 		private readonly changed: (sessionId: SessionId, transition: ProcessTransition) => void,
 		private readonly startOf: StartOf = processStart,
 	) {}
@@ -128,7 +130,7 @@ export class CliProcesses {
 
 	/** What the list shows of `sessionId` while another process holds it, as last read; a session hosted since is not. */
 	row(sessionId: SessionId): LiveRow | undefined {
-		const status = this.hosted(sessionId) ? undefined : this.held.get(sessionId)?.status;
+		const status = this.hosted.session(sessionId) ? undefined : this.held.get(sessionId)?.status;
 		return status === undefined ? undefined : { status };
 	}
 
@@ -205,7 +207,7 @@ export class CliProcesses {
 		const seen = new Set<string>();
 		const held = new Map<SessionId, CliProcess>();
 		for (const record of records) {
-			if (record === undefined || this.hosted(record.sessionId)) continue;
+			if (record === undefined || this.hosted.session(record.sessionId) || this.hosted.process(record.pid)) continue;
 			const key = `${record.pid}:${record.procStart ?? ""}`;
 			seen.add(key);
 			if (!(await this.alive(record, key))) continue;

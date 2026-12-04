@@ -2,9 +2,10 @@
 
 import { expect, test } from "bun:test";
 import { FakeQuery } from "../helpers/fake-query";
+import { registerEntryOf } from "../helpers/terminal-repl";
 import { expectNoOrphans } from "../spike/rig/orphans";
 import { flush, promptOf, tempProject } from "./helpers/fake-host";
-import { conversationReset, idle, init, result, running } from "./helpers/frames";
+import { clearTo, idle, init, result, running } from "./helpers/frames";
 import { fakeRig, realRig } from "./helpers/rig";
 
 expectNoOrphans();
@@ -28,6 +29,9 @@ test("a clear replaces the session inside its run; the old one keeps its history
 		expect(rig.live.isHosted(next)).toBe(true);
 		expect(rig.live.isHosted(old)).toBe(false);
 		expect(rig.ownership.claimed).toEqual([old, next]);
+		expect(await rig.store.locate(next)).toMatchObject({ sessionId: next });
+		const entry = registerEntryOf(rig.home.configDir, next);
+		expect(entry?.pid !== undefined && rig.live.isHostedProcess(entry.pid)).toBe(true);
 		live.assertSettled();
 
 		await live.run("who am I?");
@@ -40,21 +44,21 @@ test("a clear replaces the session inside its run; the old one keeps its history
 	}
 }, 30_000);
 
-test("a process that ends after a clear, before the new conversation was written, starts it afresh, never resumes it", async () => {
+test("a process that ends after a clear resumes the conversation the clear began, whose file the CLI wrote at once", async () => {
 	const project = tempProject();
 	const first = new FakeQuery();
 	const rig = fakeRig([first, new FakeQuery()]);
 	try {
 		const live = await rig.openNew(project.dir);
 		const next = crypto.randomUUID();
-		first.push(running(), init(), conversationReset(next), result(), idle());
+		first.push(running(), init(), ...clearTo(next), result(), idle());
 		await flush();
 		expect(live.session.session.sessionId).toBe(next);
 		first.end();
 		await flush();
 		expect((await live.control.prompt(promptOf("go"))).status).toBe("accepted");
-		expect(rig.sdk.started[1]?.options).toMatchObject({ sessionId: next });
-		expect(rig.sdk.started[1]?.options.resume).toBeUndefined();
+		expect(rig.sdk.started[1]?.options).toMatchObject({ resume: next });
+		expect(rig.sdk.started[1]?.options.sessionId).toBeUndefined();
 	} finally {
 		await rig.dispose();
 		project.remove();

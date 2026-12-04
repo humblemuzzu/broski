@@ -2,37 +2,27 @@
 
 Work left over on purpose, with what is already known, so the next session starts from facts.
 
-## 1. Claude Code runs started from the phone still end when the bridge restarts
+## 1. Claude Code runs started from the phone outlive a bridge restart (done)
 
-**Symptom.** A Claude Code session the bridge hosts (started or continued from the phone) stops mid-run
-whenever the bridge process dies: a daemon restart (`tmux respawn-pane -k -t broski-daemon`, an upgrade), a
-crash, `broski restart`. The phone then shows the run ended and the person has to say "continue".
+A Claude Code session the bridge hosts used to stop mid-run whenever the bridge process died: the SDK spawned
+`claude` with stdio pipes the bridge owned. It is done the way Pi's was (Claude Code README D32, Pi README §1.1):
 
-**Why.** The Claude Code adapter drives `claude` through the Agent SDK in the bridge's own process
-(`packages/bridge/src/backends/claude-code/live/`): the SDK spawns the CLI with stdio pipes owned by the
-bridge, so the CLI dies with it. The supervisor kills the bridge with SIGKILL
-(`packages/link/daemon/src/supervisor.rs`), so no graceful path runs. The conformance driver declares
-`runsSurviveRestart: false` for Claude Code (`src/contract/testing/`), and contract README rule 11 allows
-it.
+- **A holder per hosted CLI**, on a holder kit both backends share (`packages/bridge/src/adapter-kit/holder/`):
+  `<bridge> __cc-holder <dir>` owns `claude`'s stdio through the SDK's `Options.spawnClaudeCodeProcess`, keeps a
+  replay since the session was last at rest, and a new bridge takes it over at start with a fresh `query()` that joins
+  the running CLI (a repeated `initialize`; the CLI sends again the requests it is blocked on). The run reopens under a
+  new RunId with its prompt, abortable; an ask pending across the restart is answered once.
+- **The daemon stops a bridge gracefully** (`packages/link/daemon/src/supervisor.rs`): SIGTERM, then SIGKILL after
+  10 s, so its teardown lets the holders go instead of the CLIs dying with it.
+- **A holder that died too** (a reboot): the next bridge has the CLI re-run the interrupted turn
+  (`CLAUDE_CODE_RESUME_INTERRUPTED_TURN`, for that one launch).
 
-**Already solved for Pi, the model to follow.** Hosted Pi sessions run under a holder process
-(`packages/bridge/src/backends/pi/holder/`, Pi README §1.1): detached, owns `pi`'s stdio, keeps a replay since
-the session was last at rest, and a new bridge adopts it at start (`live/session-hosts.ts` `adoptAll`,
-`session-host.ts` `adopt`). Tests: `src/__tests__/pi/holder_*.test.ts`, `host_restart.test.ts`.
+The conformance driver declares `runsSurviveRestart: true` and passes `sessionsSurviveARestart` on the real CLI;
+`integration/bridge_restart.test.ts` SIGKILLs a bridge running in a process of its own mid-tool and sees the run
+finish on the next, with an ask pending across it, and with the holder killed too.
 
-**What to work out first.**
-- Whether the SDK can attach to a CLI it did not spawn, or whether the adapter must speak the CLI's
-  `stream-json` stdio itself so a holder can own the process (the SDK's control protocol, permission
-  callbacks and hooks would then cross the holder too).
-- How a new bridge rebuilds a run mid-way: the CLI keeps no replay, so the holder would keep one (as for Pi),
-  or the transcript tail plus the CLI's own `~/.claude/sessions/<pid>.json` status
-  (`backends/claude-code/terminal/cli-processes.ts`) gives a coarser resume.
-- The terminal route already survives restarts (watch-only + `PermissionRequest` hook); hosting phone-started
-  sessions as terminal-style processes is the alternative to weigh.
-
-**Done when.** The Claude Code driver declares `runsSurviveRestart: true` and passes
-`sessionsSurviveARestart` (run reopened under a new RunId with its prompt, abortable, a pending ask
-answerable once), plus a real-CLI test that SIGKILLs a bridge mid-tool and sees the run finish on the next.
+What is left: the same live check under launchd as §2 asks for Pi (`__cc-holder` and its `claude` alive after
+`launchctl kickstart -k`, the phone showing the run going on).
 
 ## 2. Bridge restarts under the installed services are not verified live
 

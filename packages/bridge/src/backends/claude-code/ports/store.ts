@@ -61,8 +61,11 @@ export interface SessionStore {
 	transcript(sessionId: SessionId, page: PageRequest, live: LiveOverlay): Promise<TranscriptReadResult>;
 	attachment(sessionId: SessionId, attachment: AttachmentId, variant?: ImageVariant): Promise<AttachmentReadResult>;
 	locate(sessionId: SessionId): Promise<StoredSession | Rejected>;
-	/** The newest entry of the session's chain; null for a session with none. */
-	lastChainUuid(sessionId: SessionId): Promise<string | null | Rejected>;
+	/**
+	 * The newest entry of the session's chain, or with `before` the one just before it (where a run that began with the
+	 * send `before` was cut); null for a session with none.
+	 */
+	lastChainUuid(sessionId: SessionId, before?: string): Promise<string | null | Rejected>;
 	rename(sessionId: SessionId, title: string, live: LiveOverlay): Promise<ActionResult>;
 	/** The fork is claimed in the owner journal and announced with `session_updated`. */
 	fork(sessionId: SessionId, at: ForkPoint | undefined, live: LiveOverlay): Promise<NewSessionResult>;

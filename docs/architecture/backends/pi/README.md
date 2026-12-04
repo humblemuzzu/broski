@@ -25,7 +25,7 @@ The bridge finds `pi` from the config key `pi.cliPath`, else `pi` on the login s
 | Directory | What lives there |
 |---|---|
 | `rpc/` | The wire, on the adapter kit's `JsonlSplitter` (`adapter-kit/jsonl.ts`: LF-only records, CR stripped, 64 MiB cap) and `StdioChild` (`adapter-kit/stdio-child.ts`: its own process group, stderr tail, the stop ladder): `isRunDump` (`jsonl.ts`, Pi's `agent_end` among the oversized records), zod frames for responses, events and UI requests, `RpcClient` (request ids, deadlines, ordered delivery, backpressure), `PiProcess` (one `pi --mode rpc` on `StdioChild`). |
-| `holder/` | The holder of a hosted session's `pi` (§1.1): the process itself (`holder.ts`, `main.ts`), what it keeps for the next bridge (`replay-log.ts`), how long it keeps an unattached `pi` (`orphan-policy.ts`), the socket protocol (`protocol.ts`) and the bridge's end of it (`link.ts`, `holders.ts`). The holder process loads only `node:` built-ins, `adapter-kit/jsonl.ts`, `adapter-kit/stdio-child.ts`, `rpc/child.ts`, `rpc/jsonl.ts` and `contract/clip.ts`. |
+| `holder/` | The holder of a hosted session's `pi` (§1.1), on the holder kit Claude Code's holder shares (`adapter-kit/holder/`: the process, the socket protocol and the bridge's end of it, the backlog watch, how long an unattached agent is kept, the replay's bounded buffer, discovery): Pi's plug into the kit (`holder.ts`, `main.ts`), what it keeps for the next bridge (`replay-log.ts`), Pi's spec and `holder.json` (`protocol.ts`, `holders.ts`); `link.ts` and `orphan-policy.ts` are the kit's. The holder process loads only `node:` built-ins, the kit, `adapter-kit/jsonl.ts`, `adapter-kit/stdio-child.ts`, `rpc/child.ts`, `rpc/jsonl.ts` and `contract/clip.ts`. |
 | `live/` | A hosted session: `SessionHost` driving the parts `host-parts.ts` wires (a `PiChild`, the run tracker, prompt desk, queue mirror, settings, usage feed, the event bridge, the entry cursor), and `SessionHosts` (the registry with its locks, revive, idle end and the bound on hosts). |
 | `host/` | The bridge's own extension (`extension/{index,ask}.ts`), written into `~/.broski/pi/` and loaded with `-e`: the permission gate, the fallback `broski_ask` tool (registered `defaultActive: false`, additively enabled in new phone sessions unless a cooperating extension claims `broski:ask-tool`/`broski:probe-ask-tool`) and the `broski.*` records. `extension/` is agent code, read by the rest of the adapter only as text. |
 | `ui/` | Extension dialogs as interactions (`dialogs.ts`, `interactions.ts`) and permission asks (`permission-asks.ts`, `permission-request.ts`). |
@@ -84,10 +84,10 @@ imports only Pi's packages, `node:` built-ins and itself, and that everything el
 
 ### 1.1 Holders: a run outlives the bridge
 
-`pi --mode rpc` ends its run when its stdin closes, and a bridge's death closes it: the daemon restarts a bridge with
-SIGKILL (`packages/link/daemon/src/supervisor.rs`), so no graceful shutdown runs. So a hosted `pi` is never the
-bridge's child. `startHost` starts a holder, the bridge binary again with `__pi-holder <dir>` (`src/index.ts`,
-`src/bootstrap.ts`; from source `bun <entry> __pi-holder`, `server/pi-holder-command.ts`), detached into a session of
+`pi --mode rpc` ends its run when its stdin closes, and a bridge's death closes it: a crash, or the daemon's SIGKILL
+when a bridge does not end within 10 s of its SIGTERM (`packages/link/daemon/src/supervisor.rs`). So a hosted `pi` is
+never the bridge's child. `startHost` starts a holder, the bridge binary again with `__pi-holder <dir>` (`src/index.ts`,
+`src/bootstrap.ts`; from source `bun <entry> __pi-holder`, `server/holder-command.ts`), detached into a session of
 its own, stdio ignored but for stdin, over which the bridge writes the launch spec once (the `pi` path, args, cwd and
 environment, which holds secrets: never argv, never a file) and closes it. The holder runs with `PATH`, `HOME`,
 `TMPDIR` and `LANG` alone.
@@ -112,7 +112,7 @@ environment, which holds secrets: never argv, never a file) and closes it. The h
   `resynced`, and no run ends. When no holder answers any more the run ends `backend_unavailable` ("Pi stopped while
   the bridge was reconnecting to it"); when the attempts run out it ends saying the run may still be going on, and
   the next action takes the holder over. A takeover that fails lets the holder go: it never stops its `pi`.
-- **`pi` is never made to wait.** The holder reads its stdout without pause (`holder/backlog.ts`). A backlog alone is
+- **`pi` is never made to wait.** The holder reads its stdout without pause (`adapter-kit/holder/backlog.ts`). A backlog alone is
   no stall: one tool's progress record may be as large as the 64 MiB cap (a subagent tool that reports its whole
   conversation sends tens of MB each time; real session files hold tool results of 17 and 36 MB), and a burst of them
   outruns any reader for a moment. A bridge is dropped when its backlog, beyond what is left of its replay, stays past
@@ -129,7 +129,7 @@ environment, which holds secrets: never argv, never a file) and closes it. The h
   signal, §8.4) and the last `setStatus` per key. A replayed dialog's `timeout` is what is left of it. Past 64 MiB the
   deltas of messages and outputs of tools that have ended, and outputs a later one replaces, go first; if the rest is
   still too much the replay is `truncated` to its asks and statuses until the next rest.
-- **Unattached** (`orphan-policy.ts`), a holder keeps an idle `pi` 10 minutes (from when it went idle), a running one
+- **Unattached** (`adapter-kit/holder/orphan-policy.ts`), a holder keeps an idle `pi` 10 minutes (from when it went idle), a running one
   4 hours, one asking a human 24 hours, then stops it, which persists the run in the session file as any stop does. It
   also stops `pi` when its directory is gone, and on SIGTERM, SIGINT or SIGHUP. A holder killed outright closes `pi`'s
   stdin, which ends it.
@@ -145,7 +145,8 @@ environment, which holds secrets: never argv, never a file) and closes it. The h
   whose `holder.json` cannot be read, is stopped; one whose `pi` runs another version of the bridge's extension is
   taken over and ends once idle (`retiring`). A run that ended with no bridge is taken over idle, and its `pi` ends.
 - **Shutdown**: an idle host stops its `pi` as before; a host with work under way is let go, its holder keeping it.
-  `broski stop` and `broski uninstall` stop every holder (`holders.ts`, `stopHolders`); `broski restart` spares them.
+  `broski stop` and `broski uninstall` stop every holder (`adapter-kit/holder/holders.ts` `stopHolders`); `broski restart`
+  spares them.
 - **Supervisors**: launchd kills a job's process group, which a holder has left.
 
 ## 2. Status

@@ -71,7 +71,6 @@ async function bindBridgeServer(
 					port: effectivePort,
 					version: packageMeta.version ?? "0.1.0",
 					auth,
-					hookTokenFile: hookTokenFile(),
 					linkSocket: cli.linkSocket,
 					linkKeyFile: cli.linkKeyFile,
 					bridgeLogger: logger,
@@ -152,6 +151,7 @@ export async function runServe(cli: CliOptions, config: BroskiConfig): Promise<v
 		log: bridgeLogger.info,
 		appendSystemPrompt: phoneWriting(config.phoneWriting),
 		planFile: join(homedir(), ".broski", "usage", "claude.json"),
+		hookTokenFile: hookTokenFile(),
 		...(config.bridgeTools.notify && { mcp: mcp.issuer("claude-code") }),
 	});
 

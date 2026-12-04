@@ -22,12 +22,13 @@ export interface ReplOptions {
 }
 
 export interface TerminalRepl {
-	/** Types `text` and presses Return, as a person at the terminal does. */
+	/** Types `text` and presses Return, as a person at the terminal does; a send that fails ends the REPL. */
 	send(text: string): Promise<void>;
 	stop(): Promise<void>;
 }
 
 export interface RegisterEntry {
+	readonly pid?: number;
 	readonly entrypoint?: string;
 	readonly status?: string;
 }
@@ -43,7 +44,7 @@ export function registerEntryOf(configDir: string, sessionId: string): RegisterE
 	return undefined;
 }
 
-/** Started once the REPL waits at its prompt. */
+/** Started once the REPL waits at its prompt; a start that fails ends the REPL it opened. */
 export async function startRepl(options: ReplOptions): Promise<TerminalRepl> {
 	ensureNativePtyLibrary();
 	answerFirstStart(options.configDir, options.projectDir);
@@ -53,24 +54,37 @@ export async function startRepl(options: ReplOptions): Promise<TerminalRepl> {
 	const pty = await nativeCreatePty({ command: "/usr/bin/env", args, cwd: options.projectDir, rows: 40, cols: 120 });
 	if (pty === null) throw new Error("no terminal could be opened");
 	const stop = async () => void (await nativeDeletePty(pty.id));
-	const terminal = nativeConnectPty(pty.id);
+	return stoppedOnFailure(stop, async () => {
+		const terminal = nativeConnectPty(pty.id);
+		await atPrompt(options);
+		const keys = new TextEncoder();
+		return {
+			send: (text) =>
+				stoppedOnFailure(stop, async () => {
+					terminal?.write(keys.encode(text));
+					await Bun.sleep(300);
+					terminal?.write(keys.encode("\r"));
+				}),
+			stop,
+		};
+	});
+}
+
+async function atPrompt(options: ReplOptions): Promise<void> {
 	const deadline = Date.now() + START_MS;
 	while (registerEntryOf(options.configDir, options.sessionId)?.status !== "idle") {
-		if (Date.now() > deadline) {
-			await stop();
-			throw new Error("the REPL did not reach its prompt");
-		}
+		if (Date.now() > deadline) throw new Error("the REPL did not reach its prompt");
 		await Bun.sleep(50);
 	}
-	const keys = new TextEncoder();
-	return {
-		send: async (text) => {
-			terminal?.write(keys.encode(text));
-			await Bun.sleep(300);
-			terminal?.write(keys.encode("\r"));
-		},
-		stop,
-	};
+}
+
+async function stoppedOnFailure<T>(stop: () => Promise<void>, work: () => Promise<T>): Promise<T> {
+	try {
+		return await work();
+	} catch (error) {
+		await stop();
+		throw error;
+	}
 }
 
 function answerFirstStart(configDir: string, projectDir: string): void {

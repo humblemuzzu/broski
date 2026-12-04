@@ -71,12 +71,10 @@ export async function startBridge(overrides: Partial<BridgeServerOptions> = {}):
 		token: E2E_TOKEN,
 		createdAt: Date.now(),
 	};
-	const tokenDir = mkdtempSync(join(tmpdir(), "broski-hook-token-"));
 	const server = await createBridgeServer({
 		port: 0,
 		version: "0.0.0-e2e",
 		auth,
-		hookTokenFile: join(tokenDir, "hook-token.json"),
 		...overrides,
 	});
 	return {
@@ -84,11 +82,7 @@ export async function startBridge(overrides: Partial<BridgeServerOptions> = {}):
 		port: server.port(),
 		token: server.authToken(),
 		hookToken: server.hookToken(),
-		stop: async () => {
-			const stopped = await server.stop(true);
-			rmSync(tokenDir, { recursive: true, force: true });
-			return stopped;
-		},
+		stop: () => server.stop(true),
 	};
 }
 

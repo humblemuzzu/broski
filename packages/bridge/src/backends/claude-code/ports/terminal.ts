@@ -43,3 +43,9 @@ export interface TerminalOptions {
 	/** The server's hook receiver takes the adapter's handler here once, at start (D29). */
 	readonly hookAsks?: (handler: TerminalAskHandler) => void;
 }
+
+/** What this bridge hosts: sessions, and the CLI processes its hosts' holders run (D28, D32). */
+export interface Hosted {
+	session(sessionId: SessionId): boolean;
+	process(pid: number): boolean;
+}

@@ -10,6 +10,7 @@ import {
 	type CatalogEvent,
 } from "../../../contract";
 import { fakeClaudeSdk } from "../helpers/fake-claude-sdk";
+import { testHolders } from "../helpers/test-holders";
 
 const SESSION = crypto.randomUUID();
 
@@ -19,6 +20,7 @@ async function skeleton(): Promise<{ backend: AgentBackend; events: CatalogEvent
 		cli: { found: false, reason: "not needed" },
 		env: {},
 		stateDir: "/nonexistent/claude-code-state",
+		holders: testHolders("/nonexistent/claude-code-state"),
 		clientApp: "broski/test",
 		sdk: fakeClaudeSdk(),
 	});

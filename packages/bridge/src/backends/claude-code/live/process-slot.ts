@@ -19,6 +19,7 @@ import type { Clock } from "../ports/time";
 import { initializeDeadline, initializedBy } from "../process/startup-wait";
 import type { FrameSink } from "./consumer";
 import { errorText } from "./error-text";
+import type { HeldProcess } from "./held-process";
 import { HostProcess } from "./host-process";
 
 export interface ProcessSlotDeps {
@@ -35,6 +36,8 @@ export interface ProcessSlotDeps {
 	/** A launch that started no process: what it was given for the process is let go. */
 	readonly unlaunched: () => void;
 	readonly initialized: (init: SDKControlInitializeResponse) => void;
+	/** Who runs the next process: a new holder, or (`adopted`) the CLI a holder kept for this host. */
+	readonly held: () => { readonly process: HeldProcess; readonly adopted: boolean };
 }
 
 interface StartFailure {
@@ -56,6 +59,11 @@ export class ProcessSlot {
 	/** The process runs and has not been told to close. */
 	get alive(): HostProcess | undefined {
 		return this.process && !this.process.isClosing ? this.process : undefined;
+	}
+
+	/** The CLI's own pid, once known. */
+	get cliPid(): number | undefined {
+		return this.process?.cliPid;
 	}
 
 	push(message: SDKUserMessage): void {
@@ -83,6 +91,13 @@ export class ProcessSlot {
 	/** Closes the process, if any; it is released when its consumer sees it end. */
 	close(): void {
 		this.process?.close();
+	}
+
+	/** Empties the slot and lets its CLI go on under its holder, for a bridge that takes it over. */
+	letGo(): void {
+		const process = this.process;
+		this.process = undefined;
+		process?.release();
 	}
 
 	/** Empties the slot and closes the process it held. */
@@ -133,9 +148,11 @@ export class ProcessSlot {
 				else started.exit = { error };
 			},
 		};
+		const held = this.deps.held();
 		try {
-			started.process = new HostProcess(this.deps.sdk, options, sink);
+			started.process = new HostProcess(this.deps.sdk, options, sink, held.process);
 		} catch (error) {
+			held.process.release();
 			return { rejected: rejected("backend_error", `Claude Code could not be started: ${errorText(error)}`) };
 		}
 		const spawned = started.process;
@@ -149,7 +166,8 @@ export class ProcessSlot {
 			return this.deps.finished() ? { rejected: CLOSED } : undefined;
 		} catch (error) {
 			if (this.process === spawned) this.process = undefined;
-			spawned.close();
+			if (held.adopted) spawned.release();
+			else spawned.close();
 			await spawned.closed();
 			if (this.deps.finished()) return { rejected: CLOSED };
 			return {

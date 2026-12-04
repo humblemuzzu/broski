@@ -16,7 +16,7 @@ import { EXPECTED_CLAUDE_CLI_VERSION } from "../../../server/claude-code-backend
 import { refusalQuery } from "../catalogue/rig";
 import { FakeQuery } from "../helpers/fake-query";
 import { flush, promptOf } from "./helpers/fake-host";
-import { conversationReset, idle, result, running } from "./helpers/frames";
+import { clearTo, idle, result, running } from "./helpers/frames";
 import { fakeRig } from "./helpers/rig";
 
 const dirs: string[] = [];
@@ -93,7 +93,7 @@ describe("a CLI process's MCP token", () => {
 		const token = tokenOf(rig.sdk.started[0]?.options);
 		const next = crypto.randomUUID();
 		await live.control.prompt(promptOf("/clear"));
-		query.push(running(), conversationReset(next), result(), idle());
+		query.push(running(), ...clearTo(next), result(), idle());
 		await flush();
 		expect(live.session.session.sessionId).toBe(next);
 		expect(registry.lookup(token)?.session).toEqual({ backend: "claude-code", sessionId: next });

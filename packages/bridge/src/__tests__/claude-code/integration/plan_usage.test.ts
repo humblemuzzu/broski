@@ -11,6 +11,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { stopHolders } from "../../../adapter-kit/holder/holders";
 import { claudeCodeBackendFactory } from "../../../backends/claude-code/factory";
 import type { AgentBackend } from "../../../contract";
 import { CatalogRecorder, SessionRecorder } from "../../../contract/testing/conformance-harness";
@@ -20,6 +21,7 @@ import { type ClaudeHome, claudeTestEnv, createClaudeHome } from "../../helpers/
 import { type ScriptedAnthropic, serveScriptedAnthropic } from "../../helpers/scripted-anthropic-server";
 import { isolatedClaudeSdk } from "../helpers/isolated-sdk";
 import { testClaudeBinary } from "../helpers/test-claude-cli";
+import { testHolders } from "../helpers/test-holders";
 import { expectNoOrphans } from "../spike/rig/orphans";
 
 expectNoOrphans();
@@ -69,10 +71,13 @@ async function world(): Promise<World> {
 	};
 	const planFile = join(home.root, "broski", "usage", "claude.json");
 	const plan = claudePlan(planFile, () => undefined);
+	const holders = testHolders(home.root);
+	cleanups.push(async () => void (await stopHolders(holders.root)));
 	const backend = await claudeCodeBackendFactory({
 		cli: { found: true, path: testClaudeBinary() },
 		env,
 		stateDir: join(home.root, "broski-state"),
+		holders,
 		clientApp: "broski/test",
 		sdk: isolatedClaudeSdk(env),
 		planReadings: plan.note,

@@ -29,8 +29,10 @@ export interface LiveSessions extends LiveOverlay {
 	open(target: OpenTarget, sink: SessionSink): Promise<OpenResult>;
 	/** Watch-only; its parent's host forwards the child's live work while it runs it (D20). */
 	openChild(ref: SessionRef, child: ChildPart, sink: SessionSink): Promise<OpenResult>;
-	/** A host runs the session, or one that ended still has a process running it (D28). */
+	/** A host runs the session, or one that ended still has a process running it, or a holder left for it (D28, D32). */
 	isHosted(sessionId: SessionId): boolean;
+	/** `pid` is a CLI a host's holder runs (D28, D32). */
+	isHostedProcess(pid: number): boolean;
 	/** The working directory of a live hosted session, even before its first turn writes a transcript file. */
 	cwdOf(sessionId: SessionId): string | undefined;
 	/** A live hosted session's summary, used before the CLI has flushed the session's first transcript entry. */

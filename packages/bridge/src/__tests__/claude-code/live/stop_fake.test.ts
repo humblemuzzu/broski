@@ -187,14 +187,14 @@ describe("prompts at the edges", () => {
 		await rig.dispose();
 	});
 
-	test("dispose closes the CLI and silences the sink", async () => {
+	test("dispose lets the CLI of a run under way go on under its holder and silences the sink", async () => {
 		const { rig, query, live } = await hosted(new FakeQuery());
 		await live.control.prompt(promptOf("work"));
 		const before = live.recorder.items.length;
 		await rig.live.dispose();
 		query.push(running(), idle());
 		await flush();
-		expect(query.closed).toBe(true);
+		expect(query.closed).toBe(false);
 		expect(live.recorder.items.length).toBe(before);
 		expect(await live.control.prompt(promptOf("too late"))).toMatchObject({ status: "rejected" });
 	});

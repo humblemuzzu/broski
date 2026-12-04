@@ -3,12 +3,12 @@
  * 1.5.2 `docs/cli.md`) and the bridge's extension (`-e`), or the holder an earlier bridge left running, taken over.
  */
 
-import { existsSync } from "node:fs";
+import { attachHolder as attachTo } from "../../../adapter-kit/holder/holders";
+import type { HelloFrame } from "../../../adapter-kit/holder/protocol";
 import { rejected } from "../../../adapter-kit/rejections";
 import type { Rejected, SessionId } from "../../../contract";
-import { holderDirs, readMeta, removeStale } from "../holder/holders";
 import { HolderLink, type HolderSetup } from "../holder/link";
-import { type HelloFrame, HOLDER_VERSION, type HolderMeta, holderDirOf } from "../holder/protocol";
+import { HOLDER_VERSION, holderDirOf } from "../holder/protocol";
 import { ensureHostExtension, PROMPT_NOTE_FLAG } from "../host/install";
 import { childEnv, type PiInstall } from "../pi-install";
 import type { SessionStore } from "../ports";
@@ -70,38 +70,18 @@ export function hostArgs(install: PiInstall, file: string, extension: string): s
 	return ["--session", file, "-e", extension, ...(note === undefined ? [] : [`--${PROMPT_NOTE_FLAG}=${note}`])];
 }
 
-/** Every holder an earlier bridge left: its session `adopt`ed, or, when this bridge cannot read it, stopped. */
-export async function adoptLeftHolders(root: string, adopt: (meta: HolderMeta) => Promise<void>): Promise<void> {
-	const adoptions = holderDirs(root).map(async (dir) => {
-		const meta = readMeta(dir);
-		if (meta !== undefined) return adopt(meta);
-		const attached = await HolderLink.connect(dir);
-		if (attached === "absent") removeStale(dir);
-		else if (typeof attached !== "string") await attached.link.stop();
-	});
-	await Promise.all(adoptions.map((adoption) => adoption.catch(() => undefined)));
-}
-
 /**
- * The holder of `sessionId`, attached; undefined when none runs. A directory nothing listens in is left over and goes;
- * a holder that accepts but does not greet may still run `pi` on the file, so the session is refused rather than
- * started a second time; a holder of another version or session is asked to stop, since this bridge cannot take it over.
+ * The holder of `sessionId`, attached; undefined when none runs (`attachHolder` of the kit). One that does not greet
+ * may still run `pi` on the file, so the session is refused rather than started a second time.
  */
 export async function attachHolder(
 	holders: HolderSetup,
 	sessionId: SessionId,
 ): Promise<Attached | Rejected | undefined> {
 	const dir = holderDirOf(holders.root, sessionId);
-	if (!existsSync(dir)) return undefined;
-	const attached = await HolderLink.connect(dir);
-	if (attached === "absent") {
-		removeStale(dir);
-		return undefined;
-	}
+	const attached = await attachTo(dir, (hello) => hello.version === HOLDER_VERSION && hello.sessionId === sessionId);
 	if (attached === "silent") return rejected("busy", "the session's Pi is running but not answering yet; try again");
-	if (attached.hello.version === HOLDER_VERSION && attached.hello.sessionId === sessionId) return attached;
-	await attached.link.stop();
-	return undefined;
+	return attached;
 }
 
 /** A host over a holder's `pi`: the session as the store reads it, and what the holder's replay needs. */
@@ -130,7 +110,7 @@ export async function adoptedStart(
 			seed: recent.entries,
 			prompts: recent.prompts,
 			truncated: hello.truncated,
-			retiring: !("hash" in extension) || extension.hash !== hello.extension,
+			retiring: !("hash" in extension) || extension.hash !== hello.frame.extension,
 			...(hello.runStartedAt !== undefined && { runStartedAt: hello.runStartedAt }),
 		},
 	};

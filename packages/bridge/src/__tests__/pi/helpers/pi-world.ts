@@ -21,7 +21,7 @@ import { PROVIDER } from "./scenarios";
 /** The `pi` of the devDependency, run as the user's own would be: the executable `bin` npm and bun install. */
 export const PI_BIN = resolve(import.meta.dir, "../../../../node_modules/.bin/pi");
 
-/** A holder as the bridge starts one from source (`server/pi-holder-command.ts`). */
+/** A holder as the bridge starts one from source (`server/holder-command.ts`). */
 export const HOLDER_COMMAND: readonly string[] = [
 	process.execPath,
 	resolve(import.meta.dir, "../../../backends/pi/holder/main.ts"),

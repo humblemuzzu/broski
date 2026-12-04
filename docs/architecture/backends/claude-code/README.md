@@ -11,7 +11,7 @@ It serves no ops, custom tools, hook activities or prompt suggestions: the phone
 
 Evidence below cites the installed SDK (`sdk.d.ts`, `sdk.mjs` of 0.3.336), the hooks reference
 (<https://code.claude.com/docs/en/hooks>), and the tests that hold each fact to the real CLI. Decisions are numbered
-D1–D31; the code cites them by these numbers.
+D1–D32; the code cites them by these numbers.
 
 **Contents.** [1 Layout](#1-layout) · [2 Process and hosting](#2-process-and-hosting) ·
 [3 Runs and input](#3-runs-and-input) · [4 Asks](#4-asks) · [5 Mapping](#5-mapping-sdk-frames-to-contract-events) ·
@@ -33,7 +33,9 @@ backends/claude-code/
   process/          the CLI's env, a host's options, the open inbox, the probe, the wait on initialize, the version
                     check, the bypass rule
   models/           the catalogue: models, startup refusals, the cache, the config watch, broski_notify's issues
-  live/             one host per hosted session: the CLI process, runs, queue, Stop, settings, children
+  holder/           the process that keeps a hosted session's claude across bridge restarts, its replay log (D32)
+  live/             one host per hosted session: the CLI process and its holder, runs, queue, Stop, settings,
+                    children, taking over what an earlier bridge's holders kept (D32)
   mapping/          SDK frames → contract events
   ui/               the ask desk: permissions, questions, forms, plan approval
   store/            sessions, history, forks and titles read from the CLI's files
@@ -45,6 +47,7 @@ src/server/
   claude-code-backend.ts   the factory options production passes; EXPECTED_CLAUDE_CLI_VERSION
   claude-code-wiring.ts    the hook receiver and the factory, from claudeCode.terminalAsks
   claude-code-hooks.ts     the hook installed into, or removed from, the user's settings after listen
+  holder-command.ts        the bridge binary started again as a holder (D32)
   cc-terminal-hook.ts      the hook's receiver behind the loopback listener
 src/tls-loopback.ts        the loopback certificate a terminal claude trusts (D29)
 src/doctor/checks/claude-cli.ts   the doctor's check of the same binary
@@ -59,7 +62,8 @@ A host (`live/host.ts`) owns one `query()` whose prompt is an `AsyncIterable` in
 frames (`live/consumer.ts`). `OpenSession.close()` detaches the sink only: contract rule 25 (close aborts nothing, an
 ask pending at close is in the next open's snapshot). The process ends when the host is idle (no run, ask,
 compaction, retry or queued input) **and** detached, after a 30 s grace (`live/shutdown.ts` `IDLE_GRACE_MS`), and at
-`dispose()`. A process that ended while the host lives is started again on the next need, resuming the session.
+`dispose()`, where a host with work under way lets its CLI go on under its holder instead (D32). A process that ended
+while the host lives is started again on the next need, resuming the session.
 
 A start is done once the CLI answered `initialize` (`live/process-slot.ts`), bounded like a probe by 20 s
 (`process/startup-wait.ts`), so `open` waits for that answer (normally a few hundred ms) and so does the prompt or
@@ -70,9 +74,11 @@ and the process ending is the start failing, so neither reaches the session as a
 under its host rejects the next prompt `not_found`, CLI 2.1.336's `resume_target_not_found`). The one refusal a start
 gets past is `sideload_flags_disabled` for the bridge's own MCP server: the slot makes the same start once more without
 it (D5). A start that failed wrote nothing, so a restart after it is not taken for a resume, and a new session whose
-start failed is not recorded as the bridge's (D25). After `/clear` the
-session counts as not written until the CLI's next `init`, so a process that ends before the new conversation's
-first write is started fresh under the new id, never resumed (`live/clear.test.ts`).
+start failed is not recorded as the bridge's (D25). After `/clear` the conversation goes on under the session the
+CLI's next `init` names, which it writes at once: CLI 2.1.336's `conversation_reset` names no session (its
+`new_conversation_id` is the frame's own `uuid`, and neither the transcript, the register nor the frames that follow
+use it), so the host waits for the first frame naming another session (`live/frame-handler.ts`), and the session
+counts as not written until that `init` (`live/clear.test.ts`: the new id has the CLI's transcript and register entry).
 
 ### D2. The session id is ours from the start
 
@@ -116,8 +122,9 @@ chose them. `allowDangerouslySkipPermissions` is passed only where neither the u
 older one started with servers fails at startup), each host also attaches Broski's loopback HTTP MCP server
 (`server/claude-code-mcp.ts`, `live/mcp-hold.ts`) via `mcpServers` + `mcpServersDelivery: "initialize"` + `allowedTools:
 ["mcp__broski__broski_notify"]` (exposing only `broski_notify`, never duplicating native `AskUserQuestion` or
-`ExitPlanMode`, and rebinding its lease across `conversation_reset`). Never set: `settingSources` (the user's settings
-load as in the terminal), `persistSession: false`, `sessionStore`, `permissionPrompts`, `hooks`.
+`ExitPlanMode`, and rebinding its lease across `conversation_reset`). `spawnClaudeCodeProcess` hands the spawn to the
+session's holder (D32). Never set: `settingSources` (the user's settings load as in the terminal), `persistSession:
+false`, `sessionStore`, `permissionPrompts`, `hooks`.
 
 The bridge's own server never breaks a session. Managed settings that set `disableSideloadFlags` (honoured from managed
 settings only, `Settings.disableSideloadFlags`) refuse a launch that brings MCP servers of its own, the stdin form
@@ -125,10 +132,12 @@ included (`sideload_flags_disabled`, `spike/sideload.test.ts`), and start one wi
 `resolveSettings` as an effective value whose provenance is `managed`, and a host then launches without the server while
 `status()` says broski_notify is off and why (`integration/mcp_notify.test.ts`). `status()` reads the settings afresh
 every time and keeps that read; a launch takes the last read, which a config-watch invalidation drops. A policy that
-arrives after that read (an MDM profile installed later; the managed files are not watched) lets one launch carry the
-server: the CLI refuses it, the host's process slot (`live/process-slot.ts`) drops the catalogue's read and makes the
-same start once more without the server, which the CLI does not refuse, so the open or prompt goes on and the next read
-finds the policy. After a launch that carried the server, `initializationResult().mcp_servers_applied`
+arrives after that read (an MDM profile installed later; the managed files are not watched), or one `resolveSettings`
+does not show at all, lets one launch carry the server: the CLI refuses it, the host's process slot
+(`live/process-slot.ts`) tells the catalogue and makes the same start once more without the server, which the CLI does
+not refuse, so the open or prompt goes on. The catalogue remembers the refusal until the next invalidation: every later
+launch goes without the server and `status()` says broski_notify is off, so no launch is spawned twice for it
+(`catalogue/settings_reads.test.ts`). After a launch that carried the server, `initializationResult().mcp_servers_applied`
 must be `true` (absent counts as not applied, `sdk.d.ts`); otherwise one line goes to stderr and `status()` warns that
 broski_notify is not active, until a later launch has it applied (`models/notify-issues.ts`).
 
@@ -181,6 +190,73 @@ Commands (`commands.ts`): what a user, project, plugin or MCP server defined fir
 the CLI's order; skills are marked from `reloadSkills()`; the built-ins the CLI tags terminal-oriented (`color`,
 `doctor`, `exit`, `focus`, `reload-plugins`, `send-to-project`, `statusline`; `init.terminal_slash_commands`, held to
 the real CLI by `catalogue/real_catalogue.test.ts`) are not listed.
+
+### D32. A run outlives the bridge: the holder
+
+A hosted `claude` is never the bridge's child. Before, the SDK spawned it with stdio pipes the bridge owned, so a bridge
+that died (a crash, an upgrade, a restart) took the CLI and its run with it: a backend killed mid-tool reopened the
+session with no run. Every hosted CLI now runs under a holder, as Pi's does (Pi README §1.1), on the same kit
+(`adapter-kit/holder/`: the protocol, the holder process, the bridge's link, the backlog watch, the orphan policy, the
+replay buffer, discovery); Claude Code adds its spec, its replay log and its takeover.
+
+- **The holder** is the bridge binary again with `__cc-holder <dir>` (`src/index.ts`, `src/bootstrap.ts`; from source
+  `bun <entry> __cc-holder`, `server/holder-command.ts`), detached into a session of its own with `PATH`, `HOME`,
+  `TMPDIR` and `LANG` alone. The bridge writes its spec once on its stdin (`holder/records.ts`): the command,
+  arguments, folder and environment the SDK would have spawned `claude` with, the session id, and the MCP token the
+  CLI is given (D5); never argv, never a file. Its directory is `~/.broski/cc-hosts/<12 hex of sha256(session id)>/`
+  (`0700`): `sock` and `holder.json` (`holderVersion`, `pid`, `cliPid`, `sessionId`, `cwd`, `running`), rewritten when
+  the session the CLI holds changes (`/clear`, the `init` that follows) or a turn starts or ends. A session's holder is
+  found by what `holder.json` says the CLI holds now.
+- **The seam** is `Options.spawnClaudeCodeProcess` (`sdk.d.ts` "Custom function to spawn the Claude Code process"):
+  it returns `live/held-process.ts`, a `SpawnedProcess` whose stdin goes over the holder's socket and whose stdout is
+  what the CLI writes. The SDK's own close (`sdk.mjs` `ProcessTransport.close`: stdin's end, 2 s, SIGTERM, 5 s,
+  SIGKILL) is asked of the holder step by step (`eof`, then `signal`), so an intentional close (idle, delete,
+  `dispose` of an idle host) ends the CLI as before. A kill that comes without that close is the SDK reaping its
+  processes as the bridge exits (`process.on("exit")`): the CLI outlives it. The holder's own stop (`broski stop`, the
+  orphan deadline: idle 10 min, running 4 h, asking 24 h, Pi's) runs the kit's ladder.
+- **The replay** (`holder/replay-log.ts`) is the session since it was last at rest (`session_state_changed` `idle`):
+  the CLI's frames, and the bridge's own sends in their place (the CLI never echoes a prompt). Not kept: the answers to
+  the dead bridge's control requests, which only it could match, and `keep_alive`. An ask (`control_request`) stays
+  until a bridge answers it or the CLI withdraws it (`control_cancel_request`); at rest only a send the CLI has not
+  finished (`command_lifecycle`) stays. Past 64 MiB the stream deltas of a message whose `assistant` frame is in go
+  first, then all but the asks, and the replay says it is truncated.
+- **Taking over** (`live/registry.ts`): at start the backend takes over every holder under its root, each under its
+  session's lock; every open waits for that, and an open of a session whose holder runs takes the holder over rather
+  than start a second CLI. The host's first `query()` joins the CLI the holder runs (`live/holder-starts.ts`): the SDK
+  sends `initialize`, which the CLI answers again ("a repeated initialize from the process that owns the CLI's stdin",
+  `sdk.d.ts` `hooks_applied`), and the CLI sends again every request it is still blocked on
+  (`pending_permission_requests`, "Receivers must tolerate the same request_id also arriving as a live or replayed
+  control_request frame and render it once"): the desk raises each request id once (D15). The replay goes through the
+  same SDK, frame handler and mapper as live frames. The send it begins with starts the run (trigger `system`, a new
+  RunId), and its `user_message` carries its `clientRequestId` from the owner journal (D10, D25); the run is cut where
+  that send began (`store.lastChainUuid(session, before)`), so history and run do not overlap (D26). The CLI's MCP
+  token comes back in the hello and is admitted again (`mcp/session-tokens.ts`), so `broski_notify` goes on working.
+  A takeover that fails lets the holder go and never stops its CLI.
+- **Shutdown**: `dispose` lets a host with work under way go (its socket closed, no stdin EOF; the SDK's query ends as
+  if its process had exited cleanly) and ends the idle ones as before (43 ms for one of each, measured). The daemon
+  ends a bridge with SIGTERM, so its teardown runs ([daemon](../../connectivity-v2/daemon.md#bridge-supervision)).
+- **A socket lost** while both run on (a backlog dropped by the holder, `backlog.ts`): the host ends what it shows (its
+  run `backend_unavailable`, its asks expired for the phone; nothing reaches the CLI) and the registry takes the holder
+  over again in a new host, which replays the session's state. `replaced` (another bridge took it): the host ends its
+  run saying so and lets the session be (`live/process-end.ts` `endText`).
+- **The register** (D28): the CLI's pid comes in the hello, so its entry is the bridge's own whatever session it names.
+- **A holder that is gone** (a reboot, a kill): when its `holder.json` says a turn was under way, the next bridge
+  resumes the session at start with `CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1`, `CLAUDE_CODE_RESUME_REASON=bridge_restart`
+  and `CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS` of 4 h, the time a holder itself keeps an unattended run
+  (`process/env.ts`; read in the 2.1.336 binary: unset, no age limit). The CLI re-runs the interrupted turn (its frames
+  carry `resume_reason: "bridge_restart"`); the phone sees a `system` run after history, which holds the prompt and
+  the interrupted attempt. Only that one launch carries the variables: a turn the person stopped is not re-run by the
+  CLI, but one a Stop ended by closing the process (`INTERRUPT_DEADLINE_MS`) would be.
+- `broski stop` and `broski uninstall` stop every holder (`commands/daemon-service.ts`); `broski restart` and
+  `scripts/dev-daemon.sh` spare them (`--all` stops them).
+
+`integration/bridge_restart.test.ts` runs a bridge's backend in a process of its own and SIGKILLs it: at rest, the
+next backend takes the CLI over and ends it after the idle grace (D1), as it does any host nobody views; mid-tool, the
+next backend shows the run under a new RunId with its prompt and it finishes there, one model request per turn (the
+same test on the code before this decision reopened the session with no run); with an ask pending, it is raised again
+and its answer is the only one; with the holder and its CLI killed too, the CLI re-runs the turn. The conformance
+driver declares `runsSurviveRestart: true` and passes `sessionsSurviveARestart` on the real CLI
+(`conformance/driver.ts`). `holder/replay_log.test.ts` holds the replay's rules.
 
 ## 3. Runs and input
 
@@ -298,7 +374,8 @@ from `unifiedWindows`, which `sdk.d.ts` does not declare and the 2.1.336 runtime
 event carries no `utilization` at all (`integration/plan_usage.test.ts`), so the meter would have no figure. The
 factory's `planReadings` option takes each reading with the time it came; the server's wiring
 (`server/claude-code-wiring.ts`) hands it to `usage/claude-plan.ts`, which keeps the last reading of each window in
-`~/.broski/usage/claude.json` and answers it as the plan's meter, "as of" the oldest reading it shows; a window past its
+`~/.broski/usage/claude.json` and answers it as the plan's meter: each window as of its own reading, so its history
+(`usage/usage-history.ts`) gets a point at the time the CLI reported it, and the meter "as of" the newest; a window past its
 reset is left out until a session reports it again, and with no reading there is no Claude meter. The CLI reports
 these only for a plan's sign-in (claude.ai, or a Cloud gateway), as its `/usage` does; the `get_usage` control request
 is no substitute: on a fresh process it answers no windows, and after a turn only what that turn's response named.
@@ -479,7 +556,8 @@ sidecar, is `user`; otherwise `first_prompt` when the shown text is the first pr
 ### D25. The owner journal
 
 `<stateDir>/owned.jsonl` (`owned.ts`) records the sessions this bridge made (`origin: broski`) and each prompt it
-sent with its image names (D10). Bounded; compacted past twice its capacity. A new session is recorded once its CLI
+sent with its image names (D10), which is how a send a holder replays carries its `clientRequestId` (D32). Bounded;
+compacted past twice its capacity. A new session is recorded once its CLI
 took it (answered `initialize`): a start the CLI refused made nothing to own (`live/startup_refusal.test.ts`). Which
 writes to a file are the bridge's own is not recorded: the CLI's register says who writes a session (D28), so a file
 the bridge just renamed, forked or wrote through a host that ended opens with control
@@ -519,7 +597,9 @@ terminal REPL (`entrypoint: "cli"`, driven in a terminal by `integration/registe
 writes none only for a process that keeps no transcript of its own (a remote, diskless session; a nested session with
 persistence off) or a team's agent, whose work is a child session the phone never resumes (D20). An entry counts when
 its session is not one this bridge hosts (its own hosts are `sdk-ts` too; a host that ended counts as hosted until
-its process is gone), its pid lives (`kill(pid, 0)`) and, when it names a `procStart`, `ps -o lstart=` in UTC still
+its process is gone, and a holder left by an earlier bridge until it is taken over), its process is not a CLI this
+bridge's holders run (D32: after `/clear` the entry names the new session a moment before the host hears of it), its
+pid lives (`kill(pid, 0)`) and, when it names a `procStart`, `ps -o lstart=` in UTC still
 gives that start, so a killed CLI's entry on a reused pid does not count (checked once per process). The register is
 the only truth: how long ago the transcript was written decides nothing, so a writer that thinks or runs a tool for
 minutes is never resumed in a second `claude`, and a file the bridge itself just wrote is never taken for another
@@ -561,7 +641,8 @@ host and whichever decides first applies.
   on WebSocket upgrades, kept `0600` in `~/.broski/hook-token.json` across starts, so the user's `settings.json` (or the
   dotfiles file it links to) is written only when the port, the certificate or the token changed
   (`integration/terminal_route.test.ts`: a bridge started again leaves it byte for byte). Taking the hook out deletes
-  the token; the next install makes a new one.
+  the token; the next install makes a new one. With `terminalAsks` off nothing is kept: the hook routes take a token
+  of that run alone, which no settings file names, and a token an earlier run kept is deleted.
 - **The receiver** (`server/cc-terminal-hook.ts`, mounted at `/cc-terminal-hook` and `/hook/claude-code` via
   `server/hook-ingress.ts`) checks the body and hands the ask to the adapter, which decides whether to raise it
   (`terminal/hook-asks.ts`): only when the CLI's register names a live process a person sits at for the session
@@ -637,6 +718,8 @@ scripted `Query` (`helpers/fake-query.ts`).
   `hosted_hook.test.ts`, `own_writes.test.ts`, `ids_three_ways.test.ts`, `register_writers.test.ts` (a REPL in a
   terminal on the bridge's native PTY, `claude -p` and an SDK app, each held mid-turn), `plan_usage.test.ts` (the
   scripted endpoint's `anthropic-ratelimit-unified-*` headers to the plan meter).
+- `integration/bridge_restart.test.ts`: a bridge's backend in its own process, SIGKILLed mid-run (D32); `holder/`:
+  the holder's replay log.
 - `spike/`: the real CLI's behaviour the adapter relies on, the regression suite for every pin bump; the frame
   fixtures (`fixtures/frames/`) are re-recorded with `CC_SPIKE_RECORD=1` after a bump and the diff reviewed.
 - One directory per part: `catalogue/`, `live/`, `mapping/`, `asks/`, `store/`, `terminal/`, `foundation/`.
@@ -661,5 +744,9 @@ scripted `Query` (`helpers/fake-query.ts`).
   Support/ClaudeCode/`, which no test writes, so that read path is the SDK's (`resolveSettings` "matches CLI startup"),
   not run. A CLI that answers `mcp_servers_applied: false` is covered by unit tests only: no offline launch was found
   that makes one.
+- Across a bridge restart (D32), input queued in the bridge (not yet sent to the CLI) is lost with it; a run taken
+  over is a `system` run; a run whose replay passed 64 MiB is taken over truncated (its asks kept). A lost socket ends
+  the run the phone sees and starts a new view of the same CLI. A CLI that re-runs a turn after its holder died is a
+  run after history, its prompt not repeated in it.
 - A session moved out of `auto` by a model without it is shown from the `status` frame (D13), proven on frames, not on
   the real CLI: every model CLI 2.1.336 lists supports `auto`.

@@ -99,6 +99,7 @@ describe("the hook ingress", () => {
 				version: "0.0.0-e2e",
 				log: () => undefined,
 				planFile: join(claude.root, "claude-plan.json"),
+				hookTokenFile: join(claude.root, "hook-token.json"),
 			});
 			const bridge = await startBridge({ claudeCode: wiring });
 			try {

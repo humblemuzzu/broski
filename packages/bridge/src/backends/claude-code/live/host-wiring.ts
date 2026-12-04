@@ -99,6 +99,7 @@ export function frameHandlerOf(host: HostParts, prompts: PromptDesk): FrameHandl
 			services.planReadings?.(windows, services.clock.now());
 		},
 		sessionId: () => host.sessionId,
+		ownedSend: (uuid) => host.deps.ownership.prompt(host.sessionId, uuid) !== undefined,
 		...(host.deps.images !== undefined && { images: host.deps.images }),
 	});
 }

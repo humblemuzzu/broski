@@ -27,6 +27,7 @@ const wiring = createClaudeCodeWiring({
 	version: "0.0.0-test",
 	log: () => undefined,
 	planFile: join(tmpdir(), "broski-pi-registration", "claude-plan.json"),
+	hookTokenFile: join(tmpdir(), "broski-pi-registration", "hook-token.json"),
 });
 
 const options = () =>

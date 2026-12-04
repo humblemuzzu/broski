@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { utimesSync } from "node:fs";
 import { join } from "node:path";
+import { stopHolders } from "../../../adapter-kit/holder/holders";
 import { claudeCodeBackendFactory } from "../../../backends/claude-code/factory";
 import type { QueryParams } from "../../../backends/claude-code/ports";
 import type { AgentBackend, CatalogEvent } from "../../../contract";
@@ -17,6 +18,7 @@ import { serveScriptedAnthropic } from "../../helpers/scripted-anthropic-server"
 import { writeFixtureSession } from "../helpers/fixture-transcripts";
 import { isolatedClaudeSdk } from "../helpers/isolated-sdk";
 import { testClaudeBinary } from "../helpers/test-claude-cli";
+import { testHolders } from "../helpers/test-holders";
 import { expectNoOrphans } from "../spike/rig/orphans";
 import { standInClaude } from "../terminal/register";
 
@@ -54,10 +56,13 @@ async function world(): Promise<World> {
 	const sdk = isolatedClaudeSdk(env);
 	const started: QueryParams[] = [];
 	const catalog = new CatalogRecorder(WAIT_MS);
+	const holders = testHolders(home.root);
+	cleanups.push(async () => void (await stopHolders(holders.root)));
 	const backend = await claudeCodeBackendFactory({
 		cli: { found: true, path: testClaudeBinary() },
 		env,
 		stateDir: join(home.root, "broski-state"),
+		holders,
 		clientApp: "broski/test",
 		sdk: {
 			...sdk,

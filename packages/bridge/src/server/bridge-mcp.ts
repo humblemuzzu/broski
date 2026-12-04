@@ -28,8 +28,11 @@ export interface McpLease extends McpEndpoint {
 export interface BroskiMcpIssuer {
 	/** Undefined until the loopback listener is bound. */
 	endpoint(): McpEndpoint | undefined;
-	/** Undefined before the listener is bound, or when the config leaves the session no tool. */
-	issue(sessionId: SessionId, tools: McpTools): McpLease | undefined;
+	/**
+	 * Undefined before the listener is bound, or when the config leaves the session no tool. `token`: one issued before
+	 * a restart that a process which outlived it still quotes, admitted again (`McpSessionRegistry.issue`).
+	 */
+	issue(sessionId: SessionId, tools: McpTools, token?: string): McpLease | undefined;
 }
 
 export interface BridgeMcp {
@@ -70,11 +73,11 @@ export function createBridgeMcp(options: BridgeMcpOptions): BridgeMcp {
 		},
 		issuer: (backend) => ({
 			endpoint: () => endpoint,
-			issue: (sessionId, tools) => {
+			issue: (sessionId, tools, token) => {
 				if (endpoint === undefined) return undefined;
 				const granted = { ...tools, notify: tools.notify && options.notify };
 				if (!granted.ask && !granted.plan && !granted.notify) return undefined;
-				const credential = registry.issue({ session: { backend, sessionId }, tools: granted });
+				const credential = registry.issue({ session: { backend, sessionId }, tools: granted }, token);
 				return {
 					...endpoint,
 					token: credential.token,

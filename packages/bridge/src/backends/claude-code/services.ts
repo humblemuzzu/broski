@@ -1,5 +1,6 @@
 /** The factory's options (what the server layer hands the adapter) and the services every part shares. */
 
+import type { HolderSetup } from "../../adapter-kit/holder/link";
 import type { ImageFitter } from "../../adapter-kit/ports";
 import type { SessionId, UsageWindow } from "../../contract";
 import type { ClaudeSdk } from "./ports/sdk";
@@ -32,7 +33,8 @@ export interface BridgeMcpLease {
 	release(): void;
 }
 
-export type BridgeMcpServers = (sessionId: SessionId) => BridgeMcpLease | undefined;
+/** `token`: one the CLI a holder kept still quotes, admitted again rather than a new one issued. */
+export type BridgeMcpServers = (sessionId: SessionId, token?: string) => BridgeMcpLease | undefined;
 
 /** Claude's plan windows a hosted session's CLI reported at `at` (epoch ms), from its `rate_limit_event` (D14). */
 export type PlanReadings = (windows: readonly UsageWindow[], at: number) => void;
@@ -43,6 +45,8 @@ export interface ClaudeCodeFactoryOptions {
 	readonly env: Readonly<Record<string, string>>;
 	/** The owner journal and the catalogue cache: `~/.broski/claude-code/` in production. */
 	readonly stateDir: string;
+	/** Where hosted sessions' holders live (`~/.broski/cc-hosts`) and the command that starts one (D32). */
+	readonly holders: HolderSetup;
 	/** `CLAUDE_AGENT_SDK_CLIENT_APP`, `broski/<version>` (D4). */
 	readonly clientApp: string;
 	/** The SDK package's `claudeCodeVersion`, baked in at build time (D3). */
@@ -70,6 +74,7 @@ export interface ClaudeCodeServices {
 	/** The uid allows `bypassPermissions` (`process/bypass.ts`); settings may turn it off (`permissionSettings`). */
 	readonly mayBypassPermissions: boolean;
 	readonly stateDir: string;
+	readonly holders: HolderSetup;
 	readonly expectedCliVersion: string | undefined;
 	readonly terminal: TerminalOptions;
 	readonly appendSystemPrompt: string | undefined;
@@ -87,6 +92,7 @@ export function createClaudeCodeServices(options: ClaudeCodeFactoryOptions): Cla
 		cliEnv: env,
 		mayBypassPermissions: mayBypassPermissions("uid" in options ? options.uid : processUid(), env),
 		stateDir: options.stateDir,
+		holders: options.holders,
 		expectedCliVersion: options.expectedCliVersion,
 		terminal: options.terminal ?? {},
 		appendSystemPrompt: options.appendSystemPrompt,

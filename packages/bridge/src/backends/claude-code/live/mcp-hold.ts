@@ -2,7 +2,8 @@
  * The bridge's MCP server as a host's CLI process holds it: one lease at a time. The server goes in the initialize
  * request, which a CLI reads at launch from `MIN_CLI_INITIALIZE_MCP` on; an older one would end the session, so it gets
  * no server, nor does a CLI whose version is not known yet, nor any launch the managed settings' `disableSideloadFlags`
- * would refuse for carrying a server of its own, nor the launch made again after the CLI refused one for it (D5).
+ * would refuse for carrying a server of its own, nor any launch after the CLI refused one for it, until the catalogue's
+ * next invalidation (D5). A CLI an earlier bridge's holder kept quotes that bridge's token, which is admitted again.
  */
 
 import type { SessionId } from "../../../contract";
@@ -26,16 +27,29 @@ export class McpHold {
 		return this.lease !== undefined;
 	}
 
-	/** The next process's server, its predecessor's lease released; undefined when this CLI cannot take one. */
-	async renew(sessionId: () => SessionId, wanted: boolean): Promise<BridgeMcpServer | undefined> {
+	/** The token the current process quotes. */
+	get token(): string | undefined {
+		return this.lease?.server.token;
+	}
+
+	/**
+	 * The next process's server, its predecessor's lease released; undefined when this CLI cannot take one. `kept`: the
+	 * token of the CLI a holder kept, which launched with the server already.
+	 */
+	async renew(sessionId: () => SessionId, wanted: boolean, kept?: string): Promise<BridgeMcpServer | undefined> {
 		this.release();
+		this.lease =
+			kept === undefined ? await this.fresh(sessionId, wanted) : this.deps.services.mcpServer?.(sessionId(), kept);
+		return this.lease?.server;
+	}
+
+	private async fresh(sessionId: () => SessionId, wanted: boolean): Promise<BridgeMcpLease | undefined> {
 		const { services, catalogue, cwd } = this.deps;
 		const issue = services.mcpServer;
 		if (!wanted || issue === undefined || !services.cli.found) return undefined;
 		if (!atLeastVersion(await catalogue.cliVersion(cwd), MIN_CLI_INITIALIZE_MCP)) return undefined;
 		if (await catalogue.sideloadBlocked()) return undefined;
-		this.lease = issue(sessionId());
-		return this.lease?.server;
+		return issue(sessionId());
 	}
 
 	rebind(sessionId: SessionId): void {

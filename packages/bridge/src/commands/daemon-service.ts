@@ -2,7 +2,9 @@ import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import packageMeta from "../../package.json";
-import { defaultHoldersRoot, holderPids, stopHolders } from "../backends/pi/holder/holders";
+import { stopHolders } from "../adapter-kit/holder/holders";
+import * as claudeHolders from "../backends/claude-code/holder/holders";
+import * as piHolders from "../backends/pi/holder/holders";
 import {
 	checkPortInUse,
 	type DaemonConfig,
@@ -113,7 +115,7 @@ export async function runUninstall(): Promise<void> {
 		console.error(`  Failed to uninstall service: ${err}`);
 		return;
 	}
-	await stopPiSessions();
+	await stopHostedSessions();
 	await removeTerminalHook();
 
 	console.log("\n  Broski background service uninstalled.");
@@ -196,15 +198,30 @@ async function printUpdateState(): Promise<void> {
 	}
 }
 
-/** The hosted Pi sessions outlive the bridge in their holders (`backends/pi/holder/`): stopping Broski stops them too. */
-async function stopPiSessions(): Promise<void> {
-	const stopped = await stopHolders(defaultHoldersRoot());
-	if (stopped > 0) console.log(`  Stopped ${stopped} Pi session${stopped === 1 ? "" : "s"} the bridge was running`);
+/** Hosted sessions outlive the bridge in their holders (`adapter-kit/holder/`): stopping Broski stops them too. */
+async function stopHostedSessions(): Promise<void> {
+	const roots = [
+		["Pi", piHolders.defaultHoldersRoot()],
+		["Claude Code", claudeHolders.defaultHoldersRoot()],
+	] as const;
+	for (const [agent, root] of roots) {
+		const stopped = await stopHolders(root);
+		if (stopped > 0)
+			console.log(`  Stopped ${stopped} ${agent} session${stopped === 1 ? "" : "s"} the bridge was running`);
+	}
+}
+
+/** The holders and the agents they run, which a sweep of stray bridge processes leaves alone. */
+function heldPids(): ReadonlySet<number> {
+	return new Set([
+		...piHolders.holderPids(piHolders.defaultHoldersRoot()),
+		...claudeHolders.holderPids(claudeHolders.defaultHoldersRoot()),
+	]);
 }
 
 export async function runStop(): Promise<void> {
 	console.log("Stopping Broski bridge...\n");
-	await stopPiSessions();
+	await stopHostedSessions();
 
 	const status = await getDaemonStatus();
 	if (status.installed) {
@@ -254,7 +271,7 @@ export async function runRestart(): Promise<void> {
 		await Bun.sleep(300);
 	}
 
-	const held = holderPids(defaultHoldersRoot());
+	const held = heldPids();
 	const orphans = findBroskiServers().filter((pid) => !held.has(pid));
 	for (const pid of orphans) {
 		killProcess(pid);

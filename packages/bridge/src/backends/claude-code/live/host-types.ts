@@ -1,6 +1,7 @@
 /** What a host is started with, what it asks of the registry, and the control its views share. */
 
 import type { ActionResult, QueueItemId, SessionControl, SessionId, SessionSnapshot } from "../../../contract";
+import type { Held } from "./holder-starts";
 import type { SessionHost } from "./host";
 
 export interface HostStart {
@@ -14,6 +15,10 @@ export interface HostStart {
 	readonly tail: string | null | undefined;
 	/** The model the person named, if they did. */
 	readonly model?: string;
+	/** The CLI an earlier bridge's holder kept running for the session, which this host takes over (D32). */
+	readonly held?: Held;
+	/** The session's holder died with its CLI mid-turn: the first process re-runs that turn (D32). */
+	readonly interruptedTurn?: boolean;
 }
 
 export interface HostHooks {
@@ -25,6 +30,8 @@ export interface HostHooks {
 	released(host: SessionHost): void;
 	/** The conversation went on under a new session id (`/clear`). */
 	renamed(host: SessionHost, previous: SessionId): void;
+	/** The host lost its CLI, which runs on under its holder (`replaced`: another bridge took it). */
+	lost(host: SessionHost, replaced: boolean): void;
 }
 
 /** `SessionControl` with the methods a session this bridge hosts always has. */

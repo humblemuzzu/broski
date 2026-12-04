@@ -22,9 +22,12 @@ export interface CatalogueAccess {
 	observe(cwd: string, init: SDKControlInitializeResponse, mcpSent: boolean): void;
 	/** Drops one cwd's cache, or all, and the settings read; emits `catalog_invalidated`. */
 	invalidate(cwd?: string): void;
-	/** The managed settings set `disableSideloadFlags`, which refuses a launch carrying the bridge's MCP server (D5). */
+	/**
+	 * The managed settings set `disableSideloadFlags`, which refuses a launch carrying the bridge's MCP server (D5), or
+	 * the CLI refused such a launch since the last invalidation.
+	 */
 	sideloadBlocked(): Promise<boolean>;
-	/** The CLI refused a launch for the bridge's MCP server: the settings read it was let through by is dropped. */
+	/** The CLI refused a launch for the bridge's MCP server: later launches go without it until an invalidation. */
 	sideloadRefused(): void;
 	models(cwd: string | undefined, options?: ModelListOptions): Promise<ModelsListResult>;
 	commands(cwd: string | undefined): Promise<CommandsListResult>;

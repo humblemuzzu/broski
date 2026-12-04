@@ -2,7 +2,8 @@
 
 import type { AgentEvent, SessionId } from "../../../contract";
 import type { SessionEmitter } from "../ports/live";
-import type { FrameMapper, MappedEvent, MappingPort, PathBase } from "../ports/mapping";
+import type { FrameMapper, MappedEvent, MappingPort, MappingSeed, PathBase } from "../ports/mapping";
+import type { Ownership } from "../ports/store";
 import type { ChildRouter } from "./child-router";
 import type { RunTracker } from "./run-tracker";
 
@@ -12,6 +13,7 @@ export interface MappedRoutingDeps {
 	readonly runs: RunTracker;
 	readonly children: ChildRouter;
 	readonly paths: PathBase;
+	readonly ownership: Pick<Ownership, "prompt">;
 }
 
 export class MappedRouting {
@@ -21,7 +23,7 @@ export class MappedRouting {
 		private readonly deps: MappedRoutingDeps,
 		sessionId: SessionId,
 	) {
-		this.mapper = deps.mapping.createMapper({ sessionId, paths: deps.paths });
+		this.mapper = deps.mapping.createMapper(this.seed(sessionId));
 	}
 
 	get current(): FrameMapper {
@@ -38,7 +40,12 @@ export class MappedRouting {
 	/** The conversation goes on under a new session id: what the old mapper held open closes, a fresh mapper starts. */
 	restart(sessionId: SessionId): void {
 		this.emit(this.mapper.settle("completed"));
-		this.mapper = this.deps.mapping.createMapper({ sessionId, paths: this.deps.paths });
+		this.mapper = this.deps.mapping.createMapper(this.seed(sessionId));
+	}
+
+	private seed(sessionId: SessionId): MappingSeed {
+		const { paths, ownership } = this.deps;
+		return { sessionId, paths, ownedPrompt: (uuid) => ownership.prompt(sessionId, uuid) !== undefined };
 	}
 
 	/** A compaction the CLI reports failed while a Stop was asked for was stopped (it calls it "Request was aborted"). */

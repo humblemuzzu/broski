@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { createClaudeCodeServices } from "../../../backends/claude-code/services";
 import { moveToTrash, type TrashTarget, trashTargetOf } from "../../../backends/claude-code/trash";
 import { fakeClaudeSdk } from "../helpers/fake-claude-sdk";
+import { testHolders } from "../helpers/test-holders";
 
 let root: string;
 beforeEach(() => {
@@ -86,6 +87,7 @@ describe("trashTargetOf", () => {
 			cli: { found: false, reason: "n/a" },
 			env,
 			stateDir: join(root, "state"),
+			holders: testHolders(root),
 			clientApp: "broski/test",
 			sdk: fakeClaudeSdk(),
 			clock: { now: () => Date.now(), after: () => () => undefined },

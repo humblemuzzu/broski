@@ -5,7 +5,7 @@ import type { UsageReader } from "../core/ports";
 import { antigravitySource } from "./antigravity-usage";
 import type { PlanReading, PlanSource } from "./plan-source";
 import type { UsageSystem } from "./system";
-import { fileHistoryStore, UsageHistory } from "./usage-history";
+import { fileHistoryStore, type MeasuredWindow, UsageHistory } from "./usage-history";
 
 /** How long one reading answers every phone, so phones asking together start one read of each plan. */
 export const FRESH_FOR_MS = 60_000;
@@ -75,9 +75,9 @@ export function usageReader(
 		const tier = reading.tier ?? earlier?.tier;
 		const named = tier === undefined ? {} : { tier: clip(tier, MAX_NAME_CHARS) };
 		if ("windows" in reading) {
-			const measured = reading.readAt ?? at;
-			const windows = history.record(source.plan, reading.windows.map(fitted), measured);
-			return { plan: source.plan, displayName: source.displayName, ...named, windows, readAt: measured };
+			const measured = reading.windows.map(({ window, readAt }) => ({ window: fitted(window), readAt: readAt ?? at }));
+			const windows = history.record(source.plan, measured, at);
+			return { plan: source.plan, displayName: source.displayName, ...named, windows, readAt: newestOf(measured, at) };
 		}
 		return {
 			plan: source.plan,
@@ -119,6 +119,11 @@ async function settle(source: PlanSource): Promise<PlanReading | undefined> {
 			problem: `Reading the ${source.plan} plan failed: ${error instanceof Error ? error.message : String(error)}`,
 		};
 	}
+}
+
+/** When the newest of the windows was measured, so the meter says how fresh its freshest figure is. */
+function newestOf(measured: readonly MeasuredWindow[], at: number): number {
+	return measured.length === 0 ? at : Math.max(...measured.map((entry) => entry.readAt));
 }
 
 function fitted(window: UsageWindow): UsageWindow {

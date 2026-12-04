@@ -46,17 +46,28 @@ export interface FrameDeps {
 	readonly cancelledBeforeStart: () => void;
 	/** Asks the CLI to stop the run again. */
 	readonly stopAgain: () => void;
-	readonly conversationReset: (newConversationId: string) => void;
+	/** The conversation goes on under the session the CLI's next frame names (`/clear`). */
+	readonly conversationReset: (sessionId: SessionId) => void;
 	/** The plan windows a `rate_limit_event` reported (D14). */
 	readonly planReading: (windows: readonly UsageWindow[]) => void;
-	readonly sessionId?: () => SessionId;
+	readonly sessionId: () => SessionId;
+	/** A send this bridge made in this session (the owner journal, D10). */
+	readonly ownedSend: (uuid: string) => boolean;
 	readonly images?: LiveImageCache;
 }
 
 export class FrameHandler {
+	/** A `conversation_reset` came: the next frame naming another session names the one the conversation went on as. */
+	private resetting = false;
+
 	constructor(private readonly deps: FrameDeps) {}
 
 	handle(frame: SDKMessage): void {
+		const named = "session_id" in frame ? frame.session_id : undefined;
+		if (this.resetting && named !== undefined && named !== this.deps.sessionId()) {
+			this.resetting = false;
+			this.deps.conversationReset(named);
+		}
 		const lifecycle = asCommandLifecycle(frame);
 		if (lifecycle) {
 			this.lifecycle(lifecycle);
@@ -71,7 +82,7 @@ export class FrameHandler {
 				break;
 			case "assistant":
 			case "user":
-				if (frame.type === "user") this.cacheFrameImages(frame);
+				if (frame.type === "user") this.userFrame(frame);
 				this.entry(frame);
 				this.began();
 				break;
@@ -79,7 +90,7 @@ export class FrameHandler {
 				this.began();
 				break;
 			case "conversation_reset":
-				this.deps.conversationReset(frame.new_conversation_id);
+				this.resetting = true;
 				return;
 			case "rate_limit_event": {
 				const windows = planWindowsOf(frame.rate_limit_info);
@@ -120,6 +131,16 @@ export class FrameHandler {
 				break;
 		}
 		this.show(frame);
+	}
+
+	/**
+	 * A send of this bridge's own comes back only in a holder's replay, ahead of the turn it began (D32): with no run
+	 * active, it begins the run under way.
+	 */
+	private userFrame(frame: Extract<SDKMessage, { type: "user" }>): void {
+		const { uuid } = frame;
+		if (!this.deps.runs.current && uuid !== undefined && this.deps.ownedSend(uuid)) this.deps.systemRun();
+		this.cacheFrameImages(frame);
 	}
 
 	/**
@@ -174,10 +195,10 @@ export class FrameHandler {
 
 	private cacheFrameImages(frame: Extract<SDKMessage, { type: "user" }>): void {
 		const cache = this.deps.images;
-		const sessionId = this.deps.sessionId?.();
+		const sessionId = this.deps.sessionId();
 		const uuid = frame.uuid;
 		const content = frame.message.content;
-		if (cache === undefined || sessionId === undefined || !uuid || !Array.isArray(content)) return;
+		if (cache === undefined || !uuid || !Array.isArray(content)) return;
 		content.forEach((block, blockIndex) => {
 			const top = base64ImageOf(block);
 			if (top !== undefined) {

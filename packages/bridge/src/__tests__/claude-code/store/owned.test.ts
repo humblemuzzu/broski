@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { createOwnership } from "../../../backends/claude-code/owned";
 import { createClaudeCodeServices } from "../../../backends/claude-code/services";
 import { fakeClaudeSdk } from "../helpers/fake-claude-sdk";
+import { testHolders } from "../helpers/test-holders";
 
 let root: string;
 beforeEach(() => {
@@ -31,6 +32,7 @@ function journal(stateDir = join(root, "state")) {
 		cli: { found: false, reason: "n/a" },
 		env: {},
 		stateDir,
+		holders: testHolders(stateDir),
 		clientApp: "broski/test",
 		sdk: fakeClaudeSdk(),
 	});

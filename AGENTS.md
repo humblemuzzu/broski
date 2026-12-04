@@ -202,10 +202,12 @@ packages/bridge/src/
   core/          the bridge core on the contract
   adapter-kit/   what adapters share (asks ledger, cursors, phone text, trash, image cache and reads, JSONL, stdio
                  child, CLI version, bounded JSON, unified diff, live state, the watch-only view a terminal's letting go
-                 promotes, the clock, the file-lock and image-fit ports); the core may not import it
+                 promotes, the clock, the file-lock and image-fit ports, and `holder/`: the holder process that keeps a
+                 hosted agent running through a bridge restart); the core may not import it
   backends/pi/   the Pi adapter (one `pi --mode rpc` per hosted session, kept by a holder process that outlives the
                  bridge, so a run goes on through a restart; no Pi package imported)
-  backends/claude-code/  the Claude Code adapter (Claude Agent SDK driving the user's `claude`)
+  backends/claude-code/  the Claude Code adapter (Claude Agent SDK driving the user's `claude`, each hosted one kept by
+                 a holder process that outlives the bridge)
   backends/antigravity/  the Antigravity adapter (the user's `agy` over `agy acp`: one `--process-per-session` front for
                  live sessions, short jobs for reads; `acp/` is an agent-neutral ACP v1 client)
   server/        wiring: listeners, the contract seam, the link feed, the Claude Code hook receiver
@@ -323,12 +325,12 @@ Follow these rules in every session so background servers never pile up and buil
   **Never** start ad-hoc bridges or daemons (`bun dev`, `broski`, `broski-link run`, extra tmux sessions, or background
   bash jobs). Always use:
   - `scripts/dev-daemon.sh restart` (or `--build` after Rust daemon changes; auto-rebuilds when stale) — cleanly stops
-    any prior/stray `broski-link` or bridge processes while **sparing** live Pi holders in `~/.broski/pi-hosts` so
-    phone-hosted Pi runs survive, truncates oversized debug logs, starts one clean `broski-daemon` session, and waits
+    any prior/stray `broski-link` or bridge processes while **sparing** live session holders in `~/.broski/pi-hosts`
+    and `~/.broski/cc-hosts` so phone-hosted Pi and Claude Code runs survive, truncates oversized debug logs, starts one clean `broski-daemon` session, and waits
     for `broski-link status` to report `bridge up`.
   - `scripts/dev-daemon.sh status` — shows `broski-link status`, active Broski processes, tmux sessions, and booted
     simulators.
-  - `scripts/dev-daemon.sh stop` (pass `--all` to also stop live Pi holders) — stops the daemon, stray bridges, and
+  - `scripts/dev-daemon.sh stop` (pass `--all` to also stop live Pi and Claude Code holders) — stops the daemon, stray bridges, and
     `broski-phone`.
 - **Installing on the user's iPhone.**
   - **At home (Wi-Fi / USB, preferred):** run `scripts/install-ios-wifi.sh`. It reuses `apps/ios/Broski/build/phone`

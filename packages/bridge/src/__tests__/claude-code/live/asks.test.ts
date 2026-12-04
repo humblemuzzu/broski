@@ -6,6 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { holderDirs } from "../../../adapter-kit/holder/holders";
 import { expectNoOrphans } from "../spike/rig/orphans";
 import { humanDesk } from "./helpers/human-desk";
 import { realRig } from "./helpers/rig";
@@ -119,16 +120,20 @@ describe("an ask the CLI raises", () => {
 	);
 
 	test(
-		"dispose expires it",
+		"dispose answers nothing: the CLI goes on waiting for it under its holder, for the next bridge",
 		async () => {
 			const desk = humanDesk();
 			const rig = realRig([WRITE], { createDesk: desk.factory });
-			const live = await rig.openNew(rig.home.projectDir);
-			await live.prompt("write a file");
-			await live.waitFor("interaction_requested");
-			await rig.live.dispose();
-			expect(desk.pending()).toEqual([]);
-			await rig.dispose();
+			try {
+				const live = await rig.openNew(rig.home.projectDir);
+				await live.prompt("write a file");
+				const asked = await live.waitFor("interaction_requested");
+				await rig.live.dispose();
+				expect(desk.pending()).toEqual([asked.interaction.id]);
+				expect(holderDirs(rig.services.holders.root)).toHaveLength(1);
+			} finally {
+				await rig.dispose();
+			}
 		},
 		CLI_TEST_MS,
 	);

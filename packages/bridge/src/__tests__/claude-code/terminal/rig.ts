@@ -12,6 +12,7 @@ import { createTerminalWatch } from "../../../backends/claude-code/terminal/watc
 import type { OpenResult, Rejected, SessionRef, SessionSink, SinkRecord } from "../../../contract";
 import type { ClaudeHome } from "../../helpers/claude-home";
 import { fakeClaudeSdk } from "../helpers/fake-claude-sdk";
+import { testHolders } from "../helpers/test-holders";
 
 export const FAST_CLOCK: Clock = {
 	now: () => SYSTEM_CLOCK.now(),
@@ -56,6 +57,7 @@ export function terminalRig(home: ClaudeHome, options: RigOptions = {}): Termina
 		cli: { found: false, reason: "not needed" },
 		env: {},
 		stateDir: join(home.root, "state"),
+		holders: testHolders(home.root),
 		clientApp: "broski/test",
 		sdk: fakeClaudeSdk({ configRoot: home.configDir }),
 		clock,
@@ -70,7 +72,7 @@ export function terminalRig(home: ClaudeHome, options: RigOptions = {}): Termina
 		services,
 		catalog: new CatalogFeed({ emit: () => undefined }),
 		mapping: CLAUDE_CODE_MAPPING,
-		hosted: (sessionId) => hosted.has(sessionId),
+		hosted: { session: (sessionId) => hosted.has(sessionId), process: () => false },
 		announce: (sessionId) => announced.push(sessionId),
 	});
 	const sink: SessionSink = { emit: (record) => records.push(record) };

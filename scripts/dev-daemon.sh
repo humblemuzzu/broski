@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Single entrypoint for running, replacing, stopping or inspecting the local dev broski-link daemon
 # and its supervised bridge on this Mac. Guarantees only one daemon and one bridge exist at a time,
-# stopping any prior or stray daemon/bridge processes while sparing live Pi session holders.
+# stopping any prior or stray daemon/bridge processes while sparing live Pi and Claude Code session holders.
 #
 # Usage:
 #   scripts/dev-daemon.sh [restart|start|stop|status] [--build] [--all]
@@ -9,7 +9,7 @@
 #                        start one clean tmux session `broski-daemon`, wait for `bridge up`
 #     start              same as restart (never spawns a second instance)
 #     stop               stop `broski-daemon`, stray daemon/bridge processes, and `broski-phone`;
-#                        pass --all to also stop live Pi holders under ~/.broski/pi-hosts
+#                        pass --all to also stop live holders under ~/.broski/pi-hosts and ~/.broski/cc-hosts
 #     status             show broski-link status, active Broski processes, booted simulators and build sizes
 set -euo pipefail
 
@@ -71,8 +71,8 @@ daemon_is_stale() {
     -type f -newer "$DAEMON_BIN" -print -quit 2>/dev/null) ]]
 }
 
-# Lists PIDs of running broski-link daemon or broski bridge processes, sparing live Pi holders
-# (which exist to keep phone-hosted Pi runs alive across bridge restarts) and test-machine helpers.
+# Lists PIDs of running broski-link daemon or broski bridge processes, sparing live session holders
+# (which exist to keep phone-hosted Pi and Claude Code runs alive across bridge restarts) and test-machine helpers.
 find_stray_pids() {
   /usr/bin/python3 - "$$" "$PPID" <<'PY'
 import glob, json, os, subprocess, sys
@@ -80,10 +80,12 @@ import glob, json, os, subprocess, sys
 self_pids = {int(sys.argv[1]), int(sys.argv[2])}
 spared = set(self_pids)
 
-for meta in glob.glob(os.path.expanduser("~/.broski/pi-hosts/*/holder.json")):
+holders = glob.glob(os.path.expanduser("~/.broski/pi-hosts/*/holder.json"))
+holders += glob.glob(os.path.expanduser("~/.broski/cc-hosts/*/holder.json"))
+for meta in holders:
     try:
         data = json.load(open(meta))
-        for key in ("pid", "piPid"):
+        for key in ("pid", "piPid", "cliPid"):
             val = data.get(key)
             if isinstance(val, int) and val > 0:
                 spared.add(val)
@@ -98,7 +100,7 @@ for line in out.splitlines():
         continue
     pid = int(parts[0])
     cmd = parts[1]
-    if pid in spared or "__pi-holder" in cmd or cmd.startswith("tmux "):
+    if pid in spared or "__pi-holder" in cmd or "__cc-holder" in cmd or cmd.startswith("tmux "):
         continue
     if "broski-link run" in cmd or "packages/bridge/bin/broski.ts" in cmd or "packages/bridge/src/index.ts" in cmd:
         found.append(pid)
@@ -136,7 +138,8 @@ stop_existing() {
     for pid in "${pane_pids[@]}"; do
       kill -TERM "$pid" 2>/dev/null || true
     done
-    wait_pids_gone 3 "${pane_pids[@]}" || true
+    # The daemon gives its bridge up to 10 s after SIGTERM to let go of its holders (supervisor.rs STOP_GRACE).
+    wait_pids_gone 12 "${pane_pids[@]}" || true
     tmux kill-session -t "$SESSION" 2>/dev/null || true
   fi
 
@@ -186,7 +189,7 @@ print_status() {
 
   echo ""
   echo "=== Broski processes ==="
-  ps -ax -o pid=,ppid=,etime=,command= | grep -E 'broski-link run|broski-relay|packages/bridge/bin/broski\.ts|packages/bridge/src/index\.ts|__pi-holder|test-machine|dev-fake-bridge|phone-install-server' | grep -v grep || echo "(none)"
+  ps -ax -o pid=,ppid=,etime=,command= | grep -E 'broski-link run|broski-relay|packages/bridge/bin/broski\.ts|packages/bridge/src/index\.ts|__pi-holder|__cc-holder|test-machine|dev-fake-bridge|phone-install-server' | grep -v grep || echo "(none)"
 
   echo ""
   echo "=== tmux sessions ==="
@@ -215,7 +218,7 @@ if [[ $cmd == stop ]]; then
     tmux kill-session -t broski-phone 2>/dev/null || true
   fi
   if ((stop_all == 1)); then
-    echo "==> Stopping live Pi holders"
+    echo "==> Stopping live Pi and Claude Code holders"
     (cd "$ROOT/packages/bridge" && bun bin/broski.ts stop) || true
   fi
   echo "==> Stopped"

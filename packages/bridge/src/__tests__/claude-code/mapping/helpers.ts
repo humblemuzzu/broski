@@ -35,7 +35,7 @@ export function deepFreeze<T>(value: T): T {
 export const NO_PATHS: PathBase = { cwd: undefined, home: undefined };
 
 export function newMapper(now: () => number = () => NOW, paths: PathBase = NO_PATHS): FrameMapper {
-	return createFrameMapper({ sessionId: SESSION_ID, paths }, now);
+	return createFrameMapper({ sessionId: SESSION_ID, paths, ownedPrompt: () => false }, now);
 }
 
 interface Wire {

@@ -1,6 +1,10 @@
-/** The `LiveSessions` `backend.ts` builds: one host per hosted session (D1), opened, reached and ended here. */
+/**
+ * The `LiveSessions` `backend.ts` builds: one host per hosted session (D1), opened, reached and ended here. Every
+ * hosted CLI runs under a holder that outlives the bridge (D32): at start the registry takes over every holder an
+ * earlier bridge left (`adopting`), and a shutdown with work under way lets go of the holder instead of ending it.
+ */
 
-import { statSync } from "node:fs";
+import { adoptLeftHolders, holderDirs } from "../../../adapter-kit/holder/holders";
 import { CLOSED, isRejected, rejected } from "../../../adapter-kit/rejections";
 import {
 	emptySnapshot,
@@ -12,31 +16,25 @@ import {
 	type SessionId,
 	type SessionRef,
 	type SessionSink,
-	type SessionSnapshot,
 } from "../../../contract";
 import { clip } from "../bounds";
+import { readMeta } from "../holder/holders";
+import type { HolderMeta } from "../holder/records";
 import { type ChildPart, isUuid, parseChildRef } from "../ids";
-import { PERMISSIONS_AXIS, permissionSettings } from "../permission-modes";
 import type { LiveDeps } from "../ports/deps";
 import type { LiveSessions } from "../ports/live";
-import type { LiveOverlay, LiveRow, StoredSession } from "../ports/store";
+import type { LiveOverlay, LiveRow } from "../ports/store";
 import { errorText } from "./error-text";
+import { attachHeld } from "./holder-starts";
 import { SessionHost } from "./host";
 import type { HostHooks, HostStart } from "./host-types";
 import { KeyedLock } from "./keyed-lock";
 import { newSessionState } from "./new-session";
 import { openView } from "./open-view";
+import { isDirectory, storedStart } from "./stored-start";
 
 function notASession(sessionId: string): Rejected {
 	return rejected("not_found", `no Claude Code session ${clip(sessionId, 64)}`);
-}
-
-function isDirectory(path: string): boolean {
-	try {
-		return statSync(path).isDirectory();
-	} catch {
-		return false;
-	}
 }
 
 class Registry implements LiveSessions, LiveOverlay {
@@ -44,6 +42,10 @@ class Registry implements LiveSessions, LiveOverlay {
 	private readonly locks = new KeyedLock();
 	/** Hosts that ended but whose process may still run, by session id: its register entry is still this bridge's (D28). */
 	private readonly ending = new Map<SessionId, SessionHost>();
+	/** The holders an earlier bridge left, by the session their CLI holds, until each is taken over or let be. */
+	private readonly left = new Map<SessionId, HolderMeta>();
+	/** Taking them over: every open waits for it, so no second CLI ever starts on a session a holder runs. */
+	private readonly adopting: Promise<void>;
 	private disposing: Promise<void> | undefined;
 
 	private readonly hooks: HostHooks = {
@@ -64,9 +66,19 @@ class Registry implements LiveSessions, LiveOverlay {
 			if (this.hosts.get(previous) === host) this.hosts.delete(previous);
 			this.hosts.set(host.sessionId, host);
 		},
+		lost: (host, replaced) => {
+			void this.locks.run(host.sessionId, async () => {
+				host.release();
+				if (!replaced) await this.adoptHolder(host.sessionId);
+			});
+		},
 	};
 
-	constructor(private readonly deps: LiveDeps) {}
+	constructor(private readonly deps: LiveDeps) {
+		const { root } = deps.services.holders;
+		for (const meta of holderDirs(root).map(readMeta)) if (meta !== undefined) this.left.set(meta.sessionId, meta);
+		this.adopting = adoptLeftHolders(root, readMeta, (meta) => this.adoptLeft(meta));
+	}
 
 	row(sessionId: SessionId): LiveRow | undefined {
 		const child = parseChildRef(sessionId);
@@ -76,7 +88,13 @@ class Registry implements LiveSessions, LiveOverlay {
 
 	isHosted(sessionId: SessionId): boolean {
 		const host = this.hosts.get(sessionId);
-		return (host !== undefined && !host.ended) || this.ending.has(sessionId);
+		return (host !== undefined && !host.ended) || this.ending.has(sessionId) || this.left.has(sessionId);
+	}
+
+	isHostedProcess(pid: number): boolean {
+		for (const host of [...this.hosts.values(), ...this.ending.values()]) if (host.cliPid === pid) return true;
+		for (const meta of this.left.values()) if (meta.cliPid === pid) return true;
+		return false;
 	}
 
 	cwdOf(sessionId: SessionId): string | undefined {
@@ -89,10 +107,11 @@ class Registry implements LiveSessions, LiveOverlay {
 		return host !== undefined && !host.ended ? host.summary() : undefined;
 	}
 
-	open(target: OpenTarget, sink: SessionSink): Promise<OpenResult> {
+	async open(target: OpenTarget, sink: SessionSink): Promise<OpenResult> {
+		await this.adopting;
 		if (target.kind === "new") return this.openNew(target.options, sink);
 		const { sessionId } = target.session;
-		if (!isUuid(sessionId)) return Promise.resolve(notASession(sessionId));
+		if (!isUuid(sessionId)) return notASession(sessionId);
 		return this.locks.run(sessionId, () => this.openExisting(sessionId, sink));
 	}
 
@@ -120,8 +139,9 @@ class Registry implements LiveSessions, LiveOverlay {
 		return this.disposing;
 	}
 
+	/** Every host ends at once; one with work under way is let go instead, its holder keeping it for the next bridge. */
 	private async endAll(): Promise<void> {
-		await Promise.all([...this.hosts.values()].map((host) => host.finish()));
+		await Promise.all([...this.hosts.values()].map((host) => (host.worthKeeping ? host.release() : host.finish())));
 	}
 
 	private async openNew(options: NewSessionOptions, sink: SessionSink): Promise<OpenResult> {
@@ -141,42 +161,56 @@ class Registry implements LiveSessions, LiveOverlay {
 		return this.locks.run(sessionId, () => this.hostAndAttach(start, sink));
 	}
 
+	/** Under the lock: the host this bridge has, else the CLI a holder runs taken over, else a host resuming the file. */
 	private async openExisting(sessionId: SessionId, sink: SessionSink): Promise<OpenResult> {
-		if (this.disposing) return CLOSED;
-		const existing = this.hosts.get(sessionId);
-		if (existing && !existing.ended) return this.attach(existing, sink);
-		const stored = await this.deps.store.locate(sessionId);
-		if (isRejected(stored)) return stored;
-		const cwd = stored.cwd;
-		if (cwd === undefined) return rejected("not_found", "the session records no working directory");
-		if (!isDirectory(cwd)) return rejected("not_found", `the session's working directory ${cwd} no longer exists`);
-		const snapshot = await this.existingSnapshot(stored);
-		const tail = await this.deps.store.lastChainUuid(sessionId);
-		const start = {
-			sessionId,
-			cwd,
-			resume: true,
-			snapshot,
-			tail: typeof tail === "object" && tail !== null ? undefined : tail,
-		};
-		return this.hostAndAttach(start, sink);
+		const held = await this.adoptHolder(sessionId);
+		if (held !== undefined) return isRejected(held) ? held : this.attach(held, sink);
+		const start = await storedStart(this.deps, this, sessionId);
+		return isRejected(start) ? start : this.hostAndAttach(start, sink);
 	}
 
-	private async existingSnapshot(stored: StoredSession): Promise<SessionSnapshot> {
-		const found = await this.deps.store.get(stored.sessionId, this);
-		const recorded = found.status === "accepted" ? found.summary.modelId : undefined;
-		const [listed, permissions] = await Promise.all([
-			recorded !== undefined && stored.cwd !== undefined
-				? this.deps.catalogue.listedModelId(stored.cwd, recorded)
-				: Promise.resolve(undefined),
-			permissionSettings(this.deps.services.sdk, stored.cwd, this.deps.services.mayBypassPermissions),
-		]);
-		const modelId = listed ?? recorded;
-		return {
-			...emptySnapshot(),
-			modes: [{ axis: PERMISSIONS_AXIS, value: permissions.defaultMode }],
-			...(modelId !== undefined && { modelId }),
-		};
+	/** A holder an earlier bridge left: taken over, or, when it died with its CLI mid-turn, the turn re-run (D32). */
+	private async adoptLeft(meta: HolderMeta): Promise<void> {
+		try {
+			await this.locks.run(meta.sessionId, async () => {
+				const held = await this.adoptHolder(meta.sessionId);
+				if (held === undefined && meta.running) await this.resumeInterrupted(meta.sessionId);
+			});
+		} finally {
+			this.left.delete(meta.sessionId);
+		}
+	}
+
+	/** Under the session lock: a host whose CLI re-runs the turn left interrupted on disk, shown as a run of its own. */
+	private async resumeInterrupted(sessionId: SessionId): Promise<void> {
+		const start = await storedStart(this.deps, this, sessionId);
+		if (isRejected(start) || this.disposing) return;
+		const host = new SessionHost(this.deps, this, { ...start, interruptedTurn: true }, this.hooks);
+		this.hosts.set(host.sessionId, host);
+		if ((await host.begin()) || this.disposing) await host.finish();
+	}
+
+	/**
+	 * Under the session lock: the host this bridge has, else the session's holder taken over, else undefined. A takeover
+	 * that fails lets the holder go: it never stops the CLI, whose run goes on, and the next open tries again.
+	 */
+	private async adoptHolder(sessionId: SessionId): Promise<SessionHost | Rejected | undefined> {
+		if (this.disposing) return CLOSED;
+		const existing = this.hosts.get(sessionId);
+		if (existing && !existing.ended) return existing;
+		const held = await attachHeld(this.deps.services.holders, sessionId);
+		if (held === undefined || isRejected(held)) return held;
+		const start = this.disposing ? CLOSED : await storedStart(this.deps, this, sessionId, held);
+		if (isRejected(start)) {
+			held.link.detach();
+			return start;
+		}
+		const host = new SessionHost(this.deps, this, start, this.hooks);
+		this.hosts.set(host.sessionId, host);
+		const failure = await host.begin();
+		if (!failure && !this.disposing) return host;
+		host.release();
+		return failure ?? CLOSED;
 	}
 
 	private async hostAndAttach(start: HostStart, sink: SessionSink): Promise<OpenResult> {

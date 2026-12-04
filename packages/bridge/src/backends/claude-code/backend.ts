@@ -45,7 +45,7 @@ export function createClaudeCodeParts(host: BackendHost, services: ClaudeCodeSer
 		services,
 		catalog,
 		mapping: CLAUDE_CODE_MAPPING,
-		hosted: (sessionId) => live.isHosted(sessionId),
+		hosted: { session: (sessionId) => live.isHosted(sessionId), process: (pid) => live.isHostedProcess(pid) },
 		announce: (sessionId) => void store.announce(sessionId, overlay),
 	});
 	const store = createSessionStore({ services, catalog, ownership, terminal });

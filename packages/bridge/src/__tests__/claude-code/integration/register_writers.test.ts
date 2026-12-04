@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
+import { stopHolders } from "../../../adapter-kit/holder/holders";
 import { claudeCodeBackendFactory } from "../../../backends/claude-code/factory";
 import type { QueryParams } from "../../../backends/claude-code/ports";
 import { createInbox } from "../../../backends/claude-code/process/inbox";
@@ -19,6 +20,7 @@ import { type ScriptedAnthropic, serveScriptedAnthropic } from "../../helpers/sc
 import { isolatedClaudeSdk } from "../helpers/isolated-sdk";
 import { type RegisterEntry, registerEntryOf, startRepl } from "../helpers/terminal-repl";
 import { testClaudeBinary } from "../helpers/test-claude-cli";
+import { testHolders } from "../helpers/test-holders";
 import { expectNoOrphans } from "../spike/rig/orphans";
 
 expectNoOrphans();
@@ -61,10 +63,13 @@ async function world(): Promise<World> {
 	};
 	const sdk = isolatedClaudeSdk(env);
 	const started: QueryParams[] = [];
+	const holders = testHolders(home.root);
+	cleanups.push(async () => void (await stopHolders(holders.root)));
 	const backend = await claudeCodeBackendFactory({
 		cli: { found: true, path: testClaudeBinary() },
 		env,
 		stateDir: join(home.root, "broski-state"),
+		holders,
 		clientApp: "broski/test",
 		sdk: {
 			...sdk,

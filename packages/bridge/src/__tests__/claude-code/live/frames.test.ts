@@ -8,6 +8,7 @@ import { FakeQuery } from "../helpers/fake-query";
 import { flush, promptOf, tempProject } from "./helpers/fake-host";
 import {
 	assistant,
+	clearTo,
 	conversationReset,
 	frame,
 	idle,
@@ -247,7 +248,7 @@ describe("the conversation going on under a new id (/clear)", () => {
 		const { rig, query, live } = await hosted();
 		const old = live.ref.sessionId;
 		const next = crypto.randomUUID();
-		query.push(running(), conversationReset(next), result(), idle());
+		query.push(running(), ...clearTo(next), result(), idle());
 		await flush();
 		expect(live.events().find((event) => event.type === "session_replaced")).toEqual({
 			type: "session_replaced",
@@ -271,11 +272,17 @@ describe("the conversation going on under a new id (/clear)", () => {
 		await rig.dispose();
 	});
 
-	test("a reset to the same id changes nothing", async () => {
+	test("a reset whose next frames still name the session changes nothing", async () => {
 		const { rig, query, live } = await hosted();
-		query.push(running(), conversationReset(live.ref.sessionId), idle());
+		const own = { session_id: live.ref.sessionId };
+		query.push(
+			running(),
+			conversationReset(),
+			frame({ ...own, type: "system", subtype: "background_tasks_changed", tasks: [] }),
+		);
 		await flush();
-		expect(types(live.events())).toEqual(["run_started", "run_finished"]);
+		expect(types(live.events())).toEqual(["run_started"]);
+		expect(live.session.session.sessionId).toBe(own.session_id);
 		await rig.dispose();
 	});
 });

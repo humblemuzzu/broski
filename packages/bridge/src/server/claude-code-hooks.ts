@@ -2,7 +2,8 @@
  * The Claude Code terminal hook in the user's settings (adapter README D29), set once the loopback listener is bound:
  * the adapter's `PermissionRequest` hook is installed while `claudeCode.terminalAsks` is on and removed otherwise. A
  * refusal is logged and never stops the bridge. The token the hook quotes is kept across starts, so the settings file
- * is written only when the port, the certificate or the token changed; taking the hook out retires its token.
+ * is written only when the port, the certificate or the token changed; taking the hook out retires its token, and a
+ * bridge without the hook keeps no token on disk.
  */
 
 import { rm } from "node:fs/promises";
@@ -46,6 +47,16 @@ export function hookTokenFile(): string {
 	return join(homedir(), ".broski", "hook-token.json");
 }
 
+/**
+ * The token the hook routes take: while the hook is wanted, the one kept in its file (else a new one kept there);
+ * without it, one for this run alone, which no settings file names.
+ */
+export async function hookTokenFor(
+	hook: { readonly terminalAsks: boolean; readonly hookTokenFile: string } | undefined,
+): Promise<string> {
+	return hook?.terminalAsks ? loadOrCreateHookToken(hook.hookTokenFile) : generateAuthToken();
+}
+
 /** The token the hook quotes on the hook routes alone: the one kept in `file`, else a new one kept there. */
 export async function loadOrCreateHookToken(file: string): Promise<string> {
 	const kept = await readTokenState(file);
@@ -69,7 +80,7 @@ async function terminalHook(listener: HookPlace | HookListener): Promise<void> {
 						...(listener.certPath !== undefined && { caCertPath: listener.certPath }),
 					})
 				: await removeTerminalHook(configRoot, listener.certPath);
-		if (result.status === "removed") await forgetToken(listener.tokenFile);
+		if (!("port" in listener)) await forgetToken(listener.tokenFile);
 		const why = result.status === "refused" ? `: ${result.reason}` : "";
 		listener.log(`[CC terminal hook] ${result.status} in ${result.path}${why}`);
 	} catch (error) {

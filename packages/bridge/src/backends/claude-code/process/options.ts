@@ -4,6 +4,7 @@ import type { CanUseTool, EffortLevel, OnElicitation, Options, PermissionMode } 
 import { rejected } from "../../../adapter-kit/rejections";
 import type { Rejected } from "../../../contract";
 import type { BridgeMcpServer, ClaudeCodeServices } from "../services";
+import { RESUME_INTERRUPTED_TURN_ENV } from "./env";
 
 export interface HostOptionsInput {
 	readonly services: ClaudeCodeServices;
@@ -17,6 +18,8 @@ export interface HostOptionsInput {
 	readonly canUseTool: CanUseTool;
 	readonly onElicitation: OnElicitation;
 	readonly mcpServer?: BridgeMcpServer;
+	/** The CLI re-runs the turn its holder's death interrupted (`RESUME_INTERRUPTED_TURN_ENV`, D32). */
+	readonly interruptedTurn?: boolean;
 }
 
 /**
@@ -44,7 +47,7 @@ export function hostOptions(input: HostOptionsInput): Options | Rejected {
 	if (!services.cli.found) return rejected("backend_error", `Claude Code is not available: ${services.cli.reason}`);
 	return {
 		cwd: input.cwd,
-		env: { ...services.cliEnv },
+		env: { ...services.cliEnv, ...(input.interruptedTurn === true && RESUME_INTERRUPTED_TURN_ENV) },
 		pathToClaudeCodeExecutable: services.cli.path,
 		permissionMode: input.permissionMode,
 		...(input.allowBypass && { allowDangerouslySkipPermissions: true }),

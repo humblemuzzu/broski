@@ -109,6 +109,29 @@ describe("the status", () => {
 		expect(reads).toBe(3);
 	});
 
+	test("a launch refused for broski_notify is remembered until an invalidation, though no settings read shows why", async () => {
+		let reads = 0;
+		const rig = rigOf({
+			queries: scripted(1),
+			mcpServer: NOTIFY,
+			sdk: {
+				resolveSettings: () => {
+					reads += 1;
+					return settingsFrom("user", {})();
+				},
+			},
+		});
+		expect(await rig.catalogue.sideloadBlocked()).toBe(false);
+		rig.catalogue.sideloadRefused();
+		expect(await rig.catalogue.sideloadBlocked()).toBe(true);
+		expect(await rig.catalogue.sideloadBlocked()).toBe(true);
+		expect(reads).toBe(1);
+		const issues = (await rig.catalogue.status()).issues.map((issue) => issue.message);
+		expect(issues).toEqual([expect.stringContaining("disableSideloadFlags")]);
+		rig.catalogue.invalidate();
+		expect(await rig.catalogue.sideloadBlocked()).toBe(false);
+	});
+
 	test("warns while the last launch that carried broski_notify did not have it applied", async () => {
 		const rig = rigOf({ queries: scripted(1), mcpServer: NOTIFY });
 		const issuesOf = async () => (await rig.catalogue.status()).issues.map((issue) => issue.message);

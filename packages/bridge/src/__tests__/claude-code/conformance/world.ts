@@ -7,12 +7,14 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Settings } from "@anthropic-ai/claude-agent-sdk";
+import { stopHolders } from "../../../adapter-kit/holder/holders";
 import { type ClaudeCodeFactoryOptions, claudeCodeBackendFactory } from "../../../backends/claude-code/factory";
 import type { AgentBackend, BackendHost } from "../../../contract";
 import { type ClaudeHome, claudeTestEnv, createClaudeHome, README_TEXT } from "../../helpers/claude-home";
 import { type ScriptedAnthropic, serveScriptedAnthropic } from "../../helpers/scripted-anthropic-server";
 import { isolatedClaudeSdk } from "../helpers/isolated-sdk";
 import { testClaudeBinary, testClaudeVersion } from "../helpers/test-claude-cli";
+import { testHolders } from "../helpers/test-holders";
 import { installElicitServer } from "./elicit-server";
 import { ModelEcho } from "./model-echo";
 import { Activity, type Observed, observe } from "./observed-backend";
@@ -78,6 +80,7 @@ export class ClaudeWorld {
 			cli: { found: true, path: cliPath },
 			env,
 			stateDir: join(home.root, "broski-state"),
+			holders: testHolders(home.root),
 			clientApp: "broski/conformance",
 			expectedCliVersion: testClaudeVersion(),
 			terminal: { hookAsks: terminalAsks.hookAsks },
@@ -112,6 +115,7 @@ export class ClaudeWorld {
 	}
 
 	async dispose(): Promise<void> {
+		await stopHolders(this.options.holders.root);
 		await this.terminalAsks.dispose();
 		this.server.stop();
 		this.home.cleanup();

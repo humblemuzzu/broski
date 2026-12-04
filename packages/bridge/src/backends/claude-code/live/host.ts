@@ -1,7 +1,10 @@
-/** One hosted session: one `query()`, its inbox, its consumer, its desk and mapper, its live state (D1). */
+/**
+ * One hosted session: one `query()`, its inbox, its consumer, its desk and mapper, its live state (D1), and the CLI its
+ * holder runs, which outlives this bridge (D32).
+ */
 
 import { LiveState } from "../../../adapter-kit/live-state";
-import { CLOSED, isRejected } from "../../../adapter-kit/rejections";
+import { CLOSED } from "../../../adapter-kit/rejections";
 import {
 	type ActionResult,
 	type InteractionAnswer,
@@ -24,14 +27,13 @@ import { startCompaction } from "./compaction";
 import { errorText } from "./error-text";
 import type { FrameHandler } from "./frame-handler";
 import { HostEmitter } from "./host-emitter";
-import { launchOptions } from "./host-launch";
+import { HostLaunches } from "./host-launch";
 import type { HostProcess } from "./host-process";
 import type { HostControl, HostHooks, HostStart } from "./host-types";
 import { frameHandlerOf, promptDeskOf, runEndOf } from "./host-wiring";
 import { IdleWatch } from "./idle-watch";
 import { MappedRouting } from "./mapped-routing";
-import { McpHold } from "./mcp-hold";
-import { processEnded } from "./process-end";
+import { endText, processEnded } from "./process-end";
 import { ProcessSlot } from "./process-slot";
 import type { PromptDesk } from "./prompt-desk";
 import { InputQueue } from "./queue";
@@ -59,11 +61,8 @@ export class SessionHost {
 	readonly routing: MappedRouting;
 	readonly slot: ProcessSlot;
 	private sink: SessionSink | undefined;
-	private persisted: boolean;
-	/** Processes that started (answered `initialize`); a refused start wrote nothing. */
-	private launched = 0;
 	private finished = false;
-	private readonly mcp: McpHold;
+	private readonly launches: HostLaunches;
 	private readonly watch: IdleWatch;
 
 	constructor(
@@ -74,7 +73,6 @@ export class SessionHost {
 	) {
 		this.cwd = start.cwd;
 		this.id = start.sessionId;
-		this.persisted = start.resume;
 		const now = () => deps.services.clock.now();
 		this.createdAt = now();
 		this.updatedAt = this.createdAt;
@@ -90,7 +88,14 @@ export class SessionHost {
 		this.children = new ChildRouter({ parentId: () => this.id, now });
 		const paths = { cwd: this.cwd, home: deps.services.cliEnv.HOME };
 		this.routing = new MappedRouting(
-			{ mapping: deps.mapping, live: this.live, runs: this.runs, children: this.children, paths },
+			{
+				mapping: deps.mapping,
+				live: this.live,
+				runs: this.runs,
+				children: this.children,
+				paths,
+				ownership: deps.ownership,
+			},
 			this.id,
 		);
 		this.settings = new SessionSettings(
@@ -105,7 +110,7 @@ export class SessionHost {
 			},
 			{ model: start.model },
 		);
-		this.mcp = new McpHold({ services: deps.services, catalogue: deps.catalogue, cwd: this.cwd });
+		this.launches = new HostLaunches(this, start);
 		this.slot = this.processSlot();
 		this.desk = deps.createDesk({
 			live: this.live,
@@ -129,7 +134,11 @@ export class SessionHost {
 	}
 
 	markPersisted(): void {
-		this.persisted = true;
+		this.launches.markPersisted();
+	}
+
+	get explicitModel(): string | undefined {
+		return this.settings.explicitModel;
 	}
 
 	get ended(): boolean {
@@ -174,6 +183,16 @@ export class SessionHost {
 
 	snapshot(): SessionSnapshot {
 		return this.state.snapshot();
+	}
+
+	/** At bridge shutdown: what the CLI has under way its holder keeps for the next bridge. */
+	get worthKeeping(): boolean {
+		return !this.idle();
+	}
+
+	/** The CLI's own pid, once its holder said it: its register entry is this bridge's whatever session it names (D28). */
+	get cliPid(): number | undefined {
+		return this.slot.cliPid;
 	}
 
 	/** No run, ask, compaction, retry or queued input: the host may end once nothing is attached. */
@@ -231,12 +250,7 @@ export class SessionHost {
 
 	/** Ends the host: asks expire, the sink goes, the process closes; nothing is emitted afterwards. */
 	async finish(): Promise<void> {
-		if (this.finished) return;
-		this.finished = true;
-		this.watch.stop();
-		this.hooks.forget(this);
-		if (this.sink) this.state.detach(this.sink);
-		this.sink = undefined;
+		if (!this.endHere()) return;
 		try {
 			this.desk.expireAll();
 		} catch {
@@ -245,9 +259,28 @@ export class SessionHost {
 		try {
 			await this.slot.end();
 		} finally {
-			this.mcp.release();
+			this.launches.mcp.release();
 			this.hooks.released(this);
 		}
+	}
+
+	/** This bridge lets go: the CLI runs on under its holder for a bridge to take over, and nothing more is emitted. */
+	release(): void {
+		if (!this.endHere()) return;
+		this.slot.letGo();
+		this.launches.mcp.release();
+		this.hooks.released(this);
+	}
+
+	/** False once the host has ended; otherwise it ends here: no idle grace, no place in the registry, no sink. */
+	private endHere(): boolean {
+		if (this.finished) return false;
+		this.finished = true;
+		this.watch.stop();
+		this.hooks.forget(this);
+		if (this.sink) this.state.detach(this.sink);
+		this.sink = undefined;
+		return true;
 	}
 
 	/** A Stop the CLI missed because it came ahead of the message: the same Stop, once the turn is there to stop. */
@@ -270,48 +303,23 @@ export class SessionHost {
 		return new ProcessSlot({
 			sdk: this.deps.services.sdk,
 			clock: this.deps.services.clock,
-			launch: (bridgeMcp) => this.launchOptions(bridgeMcp),
+			launch: (bridgeMcp) => this.launches.options(bridgeMcp),
 			sideloadRefused: () => this.deps.catalogue.sideloadRefused(),
 			finished: () => this.finished,
 			frame: (message) => this.frames.handle(message),
 			fault: (error) => this.fault(`a frame could not be handled: ${errorText(error)}`),
 			ended: (process, error) => this.processEnded(process, error),
-			unlaunched: () => this.mcp.release(),
-			initialized: (init) => {
-				this.launched += 1;
-				this.deps.catalogue.observe(this.cwd, init, this.mcp.held);
-			},
+			unlaunched: () => this.launches.mcp.release(),
+			initialized: (init) => this.launches.initialized(init),
+			held: () => this.launches.held(),
 		});
-	}
-
-	/** A process started again resumes a session the CLI wrote, even when no `init` was seen before it ended. */
-	private async launchOptions(bridgeMcp: boolean) {
-		const resume = this.persisted || (this.launched > 0 && (await this.onDisk()));
-		const mcpServer = await this.mcp.renew(() => this.id, bridgeMcp);
-		return launchOptions({
-			services: this.deps.services,
-			cwd: this.cwd,
-			sessionId: this.id,
-			resume,
-			snapshot: this.state.snapshot(),
-			explicitModel: this.settings.explicitModel,
-			desk: this.desk,
-			mcpServer,
-		});
-	}
-
-	private async onDisk(): Promise<boolean> {
-		try {
-			return !isRejected(await this.deps.store.locate(this.id));
-		} catch {
-			return false;
-		}
 	}
 
 	private processEnded(process: HostProcess, error: unknown): void {
 		if (!this.slot.release(process)) return;
-		this.mcp.release();
+		this.launches.mcp.release();
 		if (this.finished) return;
+		const { lost } = process;
 		processEnded(
 			{
 				live: this.live,
@@ -321,9 +329,10 @@ export class SessionHost {
 				endRun: (outcome) => endRun(runEndOf(this, this.prompts), outcome),
 			},
 			process.isClosing,
-			error,
+			endText(lost, error),
 		);
-		this.reviewIdle();
+		if (lost) this.hooks.lost(this, lost.replaced);
+		else this.reviewIdle();
 	}
 
 	/** A Stop cancelled the only send of a run before the CLI began it: no `idle` is owed, so the run ends here. */
@@ -347,8 +356,7 @@ export class SessionHost {
 		};
 		if (!startNewConversation(deps, newId)) return;
 		this.id = newId;
-		this.persisted = false;
-		this.mcp.rebind(newId);
+		this.launches.renamed(newId);
 		this.hooks.renamed(this, previous);
 		this.live.emit({ type: "session_replaced", session: this.ref });
 	}

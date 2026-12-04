@@ -6,6 +6,7 @@
  */
 
 import { errorText } from "../../../adapter-kit/error-text";
+import { adoptLeftHolders } from "../../../adapter-kit/holder/holders";
 import { CLOSED, rejected } from "../../../adapter-kit/rejections";
 import type {
 	ActionResult,
@@ -17,6 +18,7 @@ import type {
 	SessionSummary,
 } from "../../../contract";
 import type { CatalogFeed } from "../catalog-feed";
+import { readMeta } from "../holder/holders";
 import type { HolderSetup } from "../holder/link";
 import { type ChildSessionPart, parseChildSessionId } from "../ids";
 import { isDirectory } from "../is-directory";
@@ -28,7 +30,7 @@ import type { TerminalRegistry } from "../terminal/registry";
 import { BusyReport } from "./busy-report";
 import { defaultHostedSessions, makeRoom } from "./host-capacity";
 import type { HostEnvironment, HostStart } from "./host-environment";
-import { adoptedStart, adoptLeftHolders, attachHolder, launchedStart, type Target } from "./host-starts";
+import { adoptedStart, attachHolder, launchedStart, type Target } from "./host-starts";
 import { factsOf } from "./hosted-session";
 import type { LiveImageCache } from "./image-cache";
 import { type NewSessionRegistry, openNewSession } from "./open-new";
@@ -97,7 +99,7 @@ export class SessionHosts implements LiveOverlay {
 			},
 			...(deps.images !== undefined && { images: deps.images }),
 		};
-		this.adopting = adoptLeftHolders(deps.holders.root, (meta) => {
+		this.adopting = adoptLeftHolders(deps.holders.root, readMeta, (meta) => {
 			deps.store.sessionDirFor(meta.cwd);
 			return this.adoptAgain(meta.sessionId);
 		});

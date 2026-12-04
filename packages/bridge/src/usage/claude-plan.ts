@@ -47,9 +47,9 @@ export function claudePlan(path: string, log: (message: string) => void, now: ()
 	};
 }
 
-/** The windows still running; `readAt` is the oldest of their readings, so the meter never looks newer than it is. */
+/** The windows still running, each as of when it was reported. */
 function readingOf(entries: readonly Kept[], at: number): PlanReading | undefined {
 	const current = entries.filter(({ window }) => window.resetsAt === undefined || window.resetsAt > at);
 	if (current.length === 0) return undefined;
-	return { windows: current.map(({ window }) => window), readAt: Math.min(...current.map((entry) => entry.at)) };
+	return { windows: current.map((entry) => ({ window: entry.window, readAt: entry.at })) };
 }

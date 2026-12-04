@@ -5,6 +5,7 @@ import { type AntigravityBackendOptions, antigravityBackendFactory } from "../ba
 import { presenceDirOf, voidDirOf } from "../backends/antigravity/install";
 import { piBackendFactory } from "../backends/pi/factory";
 import { defaultHoldersRoot } from "../backends/pi/holder/holders";
+import { HOLDER_SUBCOMMAND } from "../backends/pi/holder/protocol";
 import { agentDirOf } from "../backends/pi/pi-install";
 import { defaultLinkDirectory } from "../backends/pi/terminal/link";
 import { type BroskiConfig, readConfig } from "../config";
@@ -20,10 +21,10 @@ import { antigravityMcp } from "./antigravity-mcp";
 import type { BridgeMcp, BroskiMcpIssuer } from "./bridge-mcp";
 import type { ClaudeCodeWiring } from "./claude-code-wiring";
 import type { ContractOptions } from "./contract-seam";
+import { holderCommand } from "./holder-command";
 import { journalsIn } from "./json-lines-journal";
 import { phoneWriting } from "./phone-writing";
 import { resolvePiCli } from "./pi-cli-path";
-import { holderCommand } from "./pi-holder-command";
 import { loadConfiguredAdapters } from "./plugin-loader";
 
 /**
@@ -41,7 +42,7 @@ const piBackend: ReturnType<typeof piBackendFactory> = async (host) => {
 			appendSystemPrompt: phoneWriting(config.phoneWriting),
 		},
 		hostDir: join(homedir(), ".broski", "pi"),
-		holders: { root: defaultHoldersRoot(), command: holderCommand() },
+		holders: { root: defaultHoldersRoot(), command: holderCommand(HOLDER_SUBCOMMAND) },
 		link: { enabled: config.pi.terminalLink !== false, directory: defaultLinkDirectory() },
 		...(config.pi.maxSessions !== undefined && { maxHosted: config.pi.maxSessions }),
 		fitImage: fitImageBase64,

@@ -1,4 +1,7 @@
-/** `user` frames: tool results (`tool_finished`), and prompts this host did not send (`user_message`). */
+/**
+ * `user` frames: tool results (`tool_finished`), and prompts this host did not send (`user_message`): someone else's,
+ * or this bridge's own replayed by the holder of a CLI an earlier bridge started (D32).
+ */
 
 import type { SDKUserMessage, SDKUserMessageReplay } from "@anthropic-ai/claude-agent-sdk";
 import { type AttachmentRef, MAX_LIST_ITEMS, MAX_TEXT_CHARS } from "../../../contract";
@@ -82,6 +85,7 @@ function promptEvents(state: MapperState, frame: UserFrame): MappedEvent[] {
 		messageId: userItemId(uuid),
 		text: clip(text, MAX_TEXT_CHARS),
 		attachments,
+		...(state.seed.ownedPrompt(uuid) && { clientRequestId: uuid }),
 	}));
 }
 
