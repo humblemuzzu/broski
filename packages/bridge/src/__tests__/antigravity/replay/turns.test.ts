@@ -134,7 +134,9 @@ describe("agy's recorded turns, on the bridge's host", () => {
 		const [denied] = tools(refused.events());
 		expect(denied?.outcome).toBe("failed");
 		const deniedCommand = textArgument(toolInput(refused.front, "run_command"), "CommandLine");
-		expect(denied?.result?.error).toStartWith(`permission check failed for command "${deniedCommand}"`);
+		expect(denied?.result?.error).toStartWith("permission check failed");
+		expect(denied?.result?.error).toContain(`"${deniedCommand}"`);
+		expect(denied?.result?.error).toContain("user denied permission");
 		expect(denied?.result?.exitCode).toBeUndefined();
 		expect(refused.host.snapshot().lastOutcome).toEqual({ kind: "completed" });
 	});

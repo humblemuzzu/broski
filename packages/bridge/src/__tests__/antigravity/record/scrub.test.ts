@@ -1,9 +1,9 @@
 /**
  * The recorder's scrubber on frames built here, shaped as agy's but holding the run's home folder and this Mac's user
  * and host names: a listing row that is not the recording's keeps only its shape whichever of its optional fields it
- * carries, everything agy says under `_meta.antigravity` is redacted whatever its type, the Gemini API key, the home
- * folder and the name of each temp folder are replaced wherever and however they are spelled, and a time written with a
- * UTC offset is the same instant in UTC.
+ * carries, everything agy sends under `_meta.antigravity` is redacted whatever its type while outbound bridge `_meta`
+ * stays intact, the home folder and the name of each temp folder are replaced wherever and however they are spelled,
+ * and a time written with a UTC offset is the same instant in UTC.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -16,7 +16,6 @@ import { scrubbed } from "./scrub";
 const OURS = "11111111-2222-4333-8444-555555555555";
 const FOREIGN = [1, 2, 3, 4, 5, 6].map((n) => `aaaaaaaa-bbbb-4ccc-8ddd-00000000000${n}`);
 const UPDATED = "2026-11-27T09:00:00.000Z";
-const API_KEY = "scrub-test-gemini-key-not-real";
 const SECRETS = ["Plan the launch", "Private title", "Nested secret", "Pro plan", "plan-x", "quota note", "a summary"];
 
 const home = homedir();
@@ -101,7 +100,7 @@ describe("the recorder's scrubber", () => {
 		expect(leaks(JSON.stringify([object, text, none]))).toEqual([]);
 	});
 
-	test("the Gemini API key is replaced wherever it stands", () => {
+	test("outbound client _meta.antigravity stays intact for replay while paths inside it are still scrubbed", () => {
 		const [frame] = scrubbed(
 			[
 				{
@@ -109,12 +108,32 @@ describe("the recorder's scrubber", () => {
 					pid: 2,
 					args: ["acp"],
 					startedAt: 0,
-					frames: [{ at: 0, from: "agent", message: { error: { message: `key ${API_KEY} was refused` } } }],
+					frames: [
+						{
+							at: 0,
+							from: "client",
+							message: {
+								id: 1,
+								method: "session/new",
+								params: {
+									cwd: paths.workspace,
+									_meta: { antigravity: { systemPrompt: { append: `Keep replies short in ${paths.workspace}` } } },
+								},
+							},
+						},
+					],
 				},
 			],
-			{ ...paths, apiKey: API_KEY },
+			paths,
 		);
-		expect(frame?.frames[0]?.message).toEqual({ error: { message: "key <GEMINI_API_KEY> was refused" } });
+		expect(frame?.frames[0]?.message).toEqual({
+			id: 1,
+			method: "session/new",
+			params: {
+				cwd: "<WORKSPACE>",
+				_meta: { antigravity: { systemPrompt: { append: "Keep replies short in <WORKSPACE>" } } },
+			},
+		});
 	});
 
 	test("the home folder, the user and the Mac are replaced in nested strings however they are spelled", () => {

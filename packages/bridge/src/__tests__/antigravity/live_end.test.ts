@@ -28,8 +28,7 @@ const ledgers = tempDirectory("broski-live-end-");
 afterAll(() => rmSync(ledgers, { recursive: true, force: true }));
 
 function guarded(account: Account, backend: AgentBackend): Guarded {
-	const opened = async () => undefined;
-	return guardBackend(backend, { label: "end", account, onApiKey: () => undefined, opened, choice: CHOICE, roots: [] });
+	return guardBackend(backend, { label: "end", account, choice: CHOICE, roots: [] });
 }
 
 async function opened(guard: Guarded): Promise<{ readonly view: OpenSession; readonly recorder: SessionRecorder }> {

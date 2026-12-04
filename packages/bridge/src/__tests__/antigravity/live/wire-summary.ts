@@ -5,7 +5,7 @@
  * title; for a prompt its words; for an answer its error, stop reason, session, the sessions listed or the settings it
  * holds), the run of text chunks between two other frames counted as one line, and the front's children where the tap
  * noted them. The newest `MAX_LINES` are shown, each cut at `MAX_LINE` characters once the
- * world's folders read as their names and the Gemini API key is replaced.
+ * world's folders read as their names.
  *
  * With it go the last `LOG_TAIL` lines, shown the same way, of agy's own log (`profile.ts` `agyLogs`) of each front the
  * test saw and of each worker the wire saw join one while it opened a session in the test: what agy did that the wire
@@ -14,7 +14,7 @@
 
 import { realpathSync } from "node:fs";
 import { isRecord } from "../../../adapter-kit/bounded-json";
-import { type AgyLog, withoutApiKey } from "./profile";
+import type { AgyLog } from "./profile";
 import {
 	appeared,
 	type Exchange,
@@ -102,7 +102,7 @@ function childrenNoted(open: Exchange): boolean {
 }
 
 function shownText(text: string, folders: Readonly<Record<string, string>>): string {
-	const scrubbed = withoutApiKey(withFolders(text, folders));
+	const scrubbed = withFolders(text, folders);
 	return scrubbed.length > MAX_LINE ? `${scrubbed.slice(0, MAX_LINE)}…` : scrubbed;
 }
 
@@ -144,7 +144,7 @@ function chunkOf(frame: Frame): string | undefined {
 
 function described(frame: Frame): string {
 	const { message } = frame;
-	const arrow = frame.from === "client" ? "→" : frame.from === "agent" ? "←" : "tap →";
+	const arrow = frame.from === "client" ? "→" : "←";
 	const id = message.id === undefined ? "" : ` #${String(message.id)}`;
 	const { sessionId } = paramsOf(frame);
 	const session = typeof sessionId === "string" ? ` s:${sessionId.slice(0, 8)}` : "";

@@ -14,7 +14,7 @@ const FRAMES = join(import.meta.dir, "..", "fixtures", "frames");
 
 const RecordedFrame = z.object({
 	at: z.number(),
-	from: z.enum(["client", "agent", "tap"]),
+	from: z.enum(["client", "agent"]),
 	message: z.record(z.string(), z.unknown()),
 });
 

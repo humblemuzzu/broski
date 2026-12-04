@@ -4,8 +4,7 @@
  * each record the bridge sent agy in the recording is the one the code under test must have written by then, the same
  * but for its own request ids. Where the recording shows the bridge speaking and the code has written nothing yet,
  * `act` makes it speak: the person's action on the phone, or a request the bridge makes before the code under test
- * takes over. Nothing reaches the code that agy did not write: the tap's own `authenticate` and its answer, which the
- * backend never saw, are left out.
+ * takes over. Nothing reaches the code that agy did not write.
  */
 
 import { expect } from "bun:test";
@@ -46,8 +45,7 @@ export class Replay {
 	private readonly splitter = new JsonlSplitter();
 
 	constructor(agy: RecordedAgy) {
-		const tapIds = new Set(agy.frames.filter((frame) => frame.from === "tap").map((frame) => frame.message.id));
-		this.frames = agy.frames.filter((frame) => frame.from !== "tap" && !tapIds.has(frame.message.id));
+		this.frames = agy.frames;
 		this.rpc = new JsonRpc(
 			"agy",
 			(record) => this.wrote(record),

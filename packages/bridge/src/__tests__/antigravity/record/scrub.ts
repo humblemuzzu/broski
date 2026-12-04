@@ -4,12 +4,13 @@
  * what agy did differently. The recording's own folders become placeholders (`<WORKSPACE>`, `<VOID>`, `<TMPDIR>`), and
  * the name of each temp folder it made one too (`<WORKSPACE_NAME>`, `<ROOT_NAME>`, …), wherever it stands, as in a path
  * agy wrote from one of them to another (`../../<WORKSPACE_NAME>/notes.txt`); the home folder becomes `/Users/me`, the
- * user's name `me`, the Mac's names `Studio-Mac`, any email `tester@example.com`, and the Gemini API key the run used
- * `<GEMINI_API_KEY>`, wherever they stand in a string and however agy spelled them (percent-encoded or not). A time
+ * user's name `me`, the Mac's names `Studio-Mac`, and any email `tester@example.com`, wherever they stand in a string
+ * and however agy spelled them (percent-encoded or not). A time
  * with a UTC offset (`2026-11-27T17:15:30+05:30`, as agy writes a command's times) becomes the same instant in UTC
  * (`2026-11-27T11:45:30Z`), as the offset is the Mac's time zone. A field that names an account, and everything agy
- * says under `_meta.antigravity` (the plan's `tier`, of whatever type), become `<REDACTED>`; a `null` stays `null`,
- * since it says no account is there. Every session id and every other UUID becomes a placeholder UUID, the same one for
+ * sends under `_meta.antigravity` (the plan's `tier`, of whatever type), become `<REDACTED>`; a `null` stays `null`,
+ * since it says no account is there, and the bridge's own outbound `_meta.antigravity` stays intact for replay. Every
+ * session id and every other UUID becomes a placeholder UUID, the same one for
  * the same id across a scenario, so references between frames survive. A row of a `sessions` list that is not one of
  * the recording's conversations keeps only its shape, whichever fields it carries: its title numbered, its folder a
  * numbered one spelled the way agy spelled the real one (under the temp folder or not, or agy's own folder for a
@@ -32,8 +33,6 @@ export interface ScrubPaths {
 	readonly roots: Readonly<Record<string, string>>;
 	/** The ids of the sessions the recording made. */
 	readonly ours: ReadonlySet<string>;
-	/** The Gemini API key agy ran on. */
-	readonly apiKey?: string;
 }
 
 export interface RecordedAgy {
@@ -86,9 +85,8 @@ function replacements(paths: ScrubPaths): Array<[RegExp, string]> {
 		.map((name) => [name, "Studio-Mac"]);
 	const user = userInfo().username;
 	const words: Array<[RegExp, string]> = user.length >= 4 ? [[new RegExp(`\\b${literal(user)}\\b`, "gi"), "me"]] : [];
-	const key: Array<[string, string]> = paths.apiKey ? [[paths.apiKey, "<GEMINI_API_KEY>"]] : [];
 	return [
-		...[...key, ...named, ...machine]
+		...[...named, ...machine]
 			.sort((a, b) => b[0].length - a[0].length)
 			.map(([from, to]): [RegExp, string] => [new RegExp(literal(from), "gi"), to]),
 		...words,
@@ -134,15 +132,19 @@ class Scrubber {
 		this.rules = replacements(paths);
 	}
 
-	value(value: unknown, key?: string): unknown {
+	value(value: unknown, key?: string, from: Frame["from"] = "agent"): unknown {
 		if (key !== undefined && ACCOUNT_KEYS.test(key)) return redacted(value);
 		if (typeof value === "string") return key === "sessionId" ? this.placeholder(value) : this.text(value);
 		if (Array.isArray(value)) {
-			return value.map((item) => (key === "sessions" && !this.isOurs(item) ? this.foreignRow(item) : this.value(item)));
+			return value.map((item) =>
+				key === "sessions" && !this.isOurs(item) ? this.foreignRow(item) : this.value(item, undefined, from),
+			);
 		}
 		if (!isRecord(value)) return value;
 		return mapFields(value, (field, item) =>
-			key === "_meta" && field === "antigravity" ? this.agyMeta(item) : this.value(item, field),
+			key === "_meta" && field === "antigravity" && from === "agent"
+				? this.agyMeta(item)
+				: this.value(item, field, from),
 		);
 	}
 
@@ -160,7 +162,7 @@ class Scrubber {
 		return made;
 	}
 
-	/** All of it is agy's about the account: the bridge sends agy no `_meta`. */
+	/** Redacts agy's inbound `_meta.antigravity` account fields; outbound client `_meta` stays intact for replay. */
 	private agyMeta(meta: unknown): unknown {
 		return isRecord(meta) ? mapFields(meta, (_field, item) => redacted(item)) : redacted(meta);
 	}
@@ -206,13 +208,13 @@ export function scrubbed(processes: readonly TappedAgy[], paths: ScrubPaths): Re
 		frames: agy.frames.map((frame) => ({
 			at: frame.at,
 			from: frame.from,
-			message: scrubbedRecord(scrubber, frame.message),
+			message: scrubbedRecord(scrubber, frame.from, frame.message),
 		})),
 		...(agy.exit !== undefined && { exit: agy.exit }),
 	}));
 }
 
-function scrubbedRecord(scrubber: Scrubber, message: Frame["message"]): Frame["message"] {
-	const value = scrubber.value(message);
+function scrubbedRecord(scrubber: Scrubber, from: Frame["from"], message: Frame["message"]): Frame["message"] {
+	const value = scrubber.value(message, undefined, from);
 	return isRecord(value) ? value : {};
 }

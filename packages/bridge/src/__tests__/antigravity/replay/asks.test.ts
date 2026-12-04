@@ -9,6 +9,7 @@
 import { describe, expect, test } from "bun:test";
 import { basename } from "node:path";
 import type { AgentEvent, Interaction, InteractionReply } from "../../../contract";
+import { blockTexts } from "../live/runs";
 import { PICKED, picking } from "../record/scenarios";
 import { hostedReplay } from "./host-rig";
 import { chunkText, questionOf, textArgument, toolInput } from "./recorded";
@@ -157,8 +158,7 @@ describe("agy's recorded asks, on the bridge's host", () => {
 				],
 			});
 			expect(resolutions(events)).toEqual(["answered"]);
-			const text = events.flatMap((event) => (event.type === "block_finished" ? [event.text] : []));
-			expect(text.join("")).toBe(chunkText(rig.front, "agent_message_chunk"));
+			expect(blockTexts(events, "text").join("")).toBe(chunkText(rig.front, "agent_message_chunk"));
 			expect(rig.host.snapshot().lastOutcome).toEqual({ kind: "completed" });
 		});
 	}

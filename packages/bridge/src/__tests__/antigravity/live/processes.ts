@@ -1,5 +1,5 @@
 /**
- * The processes of the `agy` the backend started, read from `ps`: a front's workers are its children (agy 1.5.18,
+ * The processes of the `agy` the backend started, read from `ps`: a front's workers are its children (`agy acp`,
  * `--process-per-session`). A test kills only a process it has traced to an `agy` its own wire tap started, never one
  * found by name: the user may run their own `agy`, or a bridge of their own with its front.
  */
@@ -25,18 +25,6 @@ export function processTable(): Process[] {
 
 export function childrenOf(pid: number): Process[] {
 	return processTable().filter((entry) => entry.ppid === pid);
-}
-
-/** `pid` and every process under it, at this moment. */
-export function treeOf(pid: number): Set<number> {
-	const table = processTable();
-	const tree = new Set([pid]);
-	for (let grew = true; grew; ) {
-		const joined = table.filter((entry) => tree.has(entry.ppid) && !tree.has(entry.pid));
-		for (const entry of joined) tree.add(entry.pid);
-		grew = joined.length > 0;
-	}
-	return tree;
 }
 
 export function isAlive(pid: number): boolean {

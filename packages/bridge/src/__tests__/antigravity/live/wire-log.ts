@@ -2,7 +2,7 @@
  * The frames the backend and the real `agy` exchanged, as the wire tap (`wire-tap.ts`) logged them: one log per `agy`
  * the backend started (the live front, each short job), each in the order the tap passed its frames. `install` writes
  * the script the backend runs as its `agy`, so the backend under test is the production one, spawning, stopping and
- * reading its `agy` as it always does; only the bytes are copied on the way, and the tap's own `authenticate` added.
+ * reading its `agy` as it always does; only the bytes are copied on the way.
  */
 
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,8 +17,8 @@ type Fields = Readonly<Record<string, unknown>>;
 export interface Frame {
 	/** Milliseconds since the tap started this `agy`. */
 	readonly at: number;
-	/** The backend, `agy`, or the tap itself (its `authenticate`). */
-	readonly from: "client" | "agent" | "tap";
+	/** The backend or `agy`. */
+	readonly from: "client" | "agent";
 	/** The JSON-RPC message, parsed. */
 	readonly message: Fields;
 	/** On the live front, the pids of agy's children as the tap passed on a session open or its answer. */
@@ -189,7 +189,7 @@ function tappedAgy(tapPid: number, text: string): TappedAgy[] {
 
 function frameOf(record: Fields): Frame[] {
 	const { at, from, line, children } = record;
-	if (typeof at !== "number" || (from !== "client" && from !== "agent" && from !== "tap") || typeof line !== "string") {
+	if (typeof at !== "number" || (from !== "client" && from !== "agent") || typeof line !== "string") {
 		return [];
 	}
 	const pids = Array.isArray(children) ? children.filter((pid): pid is number => typeof pid === "number") : undefined;

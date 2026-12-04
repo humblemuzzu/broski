@@ -1,5 +1,5 @@
 /**
- * The Antigravity conformance driver (contract README §14) on the real `agy` on a Gemini API key: each rule gets a
+ * The Antigravity conformance driver (contract README §14) on the real `agy`: each rule gets a
  * production backend of its own over one shared world (`live/world.ts`: temp folders, the wire tap, the account's
  * guard), so sessions seeded for one rule count for the next. A scenario is what the session's next prompt tells the
  * model (`scenarios.ts`, which declines what agy cannot play), a thinking one at the cheap model's highest level; a
@@ -65,6 +65,7 @@ interface Shared {
 
 export class AntigravityConformanceDriver implements ConformanceDriver {
 	readonly runsSurviveRestart = false;
+	readonly forkAtItem = false;
 	readonly cwd: string;
 	readonly otherCwd: string;
 

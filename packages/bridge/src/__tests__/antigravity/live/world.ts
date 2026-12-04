@@ -1,13 +1,13 @@
 /**
- * One live test's world: its temp folders (`broski-agy-live-…`, removed with the world), the agy profile every `agy` in
- * it runs in (`profile.ts`: its own `~/.gemini` and app data, on the developer's Gemini API key), the wire tap the
- * backend runs as its `agy`, and the production Antigravity backends it starts over them, each behind the account's
- * guard (`guard.ts`). The backend gets what the bridge gives it in production (`server/contract-backends.ts`) except
- * that its folder for `agy`, its presence folder and its journal folder are the world's (the backends a world starts
- * share one, as a bridge restarting does), its environment carries `GEMINI_API_KEY`, and its `agy` is the tap over the
- * real one (`BROSKI_TEST_AGY_CLI`, else the one on `PATH`). Nothing here reads or writes the
- * user's `~/.gemini`, `~/.broski`, `~/.pi` or `~/.claude`. Until it is disposed a world is open, and a failed live test
- * shows the wire and agy's own logs of every open world and ends its turns (`live-test.ts`).
+ * One live test's world: its temp folders (`broski-agy-live-…`, removed with the world), the isolated agy profile
+ * every `agy` in it runs in (`profile.ts`: its own `~/.gemini` and app data, using the user's signed-in account), the
+ * wire tap the backend runs as its `agy`, and the production Antigravity backends it starts over them, each behind the
+ * account's guard (`guard.ts`). The backend gets what the bridge gives it in production (`server/contract-backends.ts`)
+ * except that its folder for `agy`, its presence folder and its journal folder are the world's (the backends a world
+ * starts share one, as a bridge restarting does), and its `agy` is the tap over the real one (`BROSKI_TEST_AGY_CLI`,
+ * else the one on `PATH`). Nothing here reads or writes the user's `~/.gemini`, `~/.broski`, `~/.pi` or `~/.claude`.
+ * Until it is disposed a world is open, and a failed live test shows the wire and agy's own logs of every open world
+ * and ends its turns (`live-test.ts`).
  */
 
 import { rmSync, writeFileSync } from "node:fs";
@@ -33,7 +33,7 @@ import { account } from "./account";
 import { TURN_MS } from "./gate";
 import { type Guarded, type GuardOptions, guardBackend } from "./guard";
 import { type CheapChoice, cheapChoice } from "./model";
-import { type AgyProfile, agyLogs, apiKey, assertApiKey, assertLoggedApiKey, madeProfile } from "./profile";
+import { type AgyProfile, agyLogs, madeProfile } from "./profile";
 import { WireLog } from "./wire-log";
 import { logTails, wireSummary } from "./wire-summary";
 
@@ -97,7 +97,6 @@ export class AgyWorld {
 	readonly faults: string[] = [];
 	private readonly started: LiveBackend[] = [];
 	private sharedSession: Promise<SharedSession> | undefined;
-	private loggedKey: Promise<void> | undefined;
 
 	private constructor(
 		readonly options: WorldOptions,
@@ -167,11 +166,6 @@ export class AgyWorld {
 		return this.profile.presenceDir;
 	}
 
-	/** Throws unless every `agy` so far runs on the Gemini API key (`profile.ts`). */
-	assertApiKey(): void {
-		assertApiKey(this.tap);
-	}
-
 	/** The one session the tests of a suite share, on a backend of its own. */
 	shared(): Promise<SharedSession> {
 		this.sharedSession ??= this.start().then(async (backend) => ({ backend, live: await backend.openNew() }));
@@ -196,7 +190,7 @@ export class AgyWorld {
 		const raw = await antigravityBackendFactory({
 			install: {
 				cli: { found: true, path: this.cliPath },
-				env: { ...bridgeEnv(), GEMINI_API_KEY: apiKey() },
+				env: bridgeEnv(),
 				voidDir: this.voidDir,
 				presenceDir: this.presenceDir,
 			},
@@ -207,20 +201,13 @@ export class AgyWorld {
 			...(options.maxSessions !== undefined && { maxSessions: options.maxSessions }),
 			log: (message) => this.faults.push(message),
 		})({ catalog: sink });
-		const choice = await cheapChoice(raw, this.cwd)
-			.finally(() => this.assertApiKey())
-			.catch(async (error: unknown) => {
-				await raw.dispose();
-				throw error;
-			});
+		const choice = await cheapChoice(raw, this.cwd).catch(async (error: unknown) => {
+			await raw.dispose();
+			throw error;
+		});
 		const guarded = guardBackend(raw, {
 			label: this.options.label,
 			account,
-			onApiKey: () => this.assertApiKey(),
-			opened: () => {
-				this.loggedKey ??= assertLoggedApiKey(this.profile);
-				return this.loggedKey;
-			},
 			choice,
 			roots: this.roots,
 			...(options.rewrite !== undefined && { rewrite: options.rewrite }),

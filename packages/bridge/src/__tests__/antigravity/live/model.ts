@@ -1,9 +1,10 @@
 /**
- * The cheapest way to run a live prompt, chosen from what the user's `agy` lists rather than from an id that may not
- * exist in their version: the Gemini Flash family (not its Lite variant, should one be listed) at its lowest thinking
- * level, in agy's `default` mode, where agy's own permission policy decides what it asks before it runs a command or
- * writes a file. That mode is chosen by its name, not as the catalog's default: the user may have made another mode
- * their default. Flash streams no thinking at its lowest level, so a turn that must show thinking runs at its highest.
+ * The cheapest/lightest way to run a live prompt, chosen from what the user's `agy` lists rather than from an id that
+ * may not exist in their version: `BROSKI_TEST_AGY_MODEL` if set, else a non-lite Gemini Flash model if listed, else
+ * agy's default non-orchestrator Gemini model, else the first Gemini model or the first listed model — at its lowest
+ * thinking level, in agy's `default` mode, where agy's own permission policy decides what it asks before it runs a
+ * command or writes a file. That mode is chosen by its name, not as the catalog's default: the user may have made
+ * another mode their default. A turn that must show thinking runs at the model's highest thinking level.
  */
 
 import type { AgentBackend, ModelSummary } from "../../../contract";
@@ -38,15 +39,7 @@ export function cheapChoice(backend: AgentBackend, cwd: string): Promise<CheapCh
 async function choose(backend: AgentBackend, cwd: string): Promise<CheapChoice> {
 	const models = await backend.listModels(cwd);
 	if (models.status === "rejected") throw new Error(`agy listed no models: ${models.rejection.message}`);
-	const flash = models.models.filter((model) => {
-		const name = `${model.id} ${model.displayName}`;
-		return /gemini/i.test(name) && /flash/i.test(name) && !/lite/i.test(name);
-	});
-	const [model] = flash;
-	if (model === undefined) {
-		const listed = models.models.map((candidate) => candidate.id).join(", ");
-		throw new Error(`agy lists no Gemini Flash model to run the live tests on (it lists ${listed})`);
-	}
+	const model = pickModel(models.models, process.env.BROSKI_TEST_AGY_MODEL?.trim());
 	const modes = await backend.listModes(cwd);
 	if (modes.status === "rejected") throw new Error(`agy listed no modes: ${modes.rejection.message}`);
 	const axis = modes.modes.find((candidate) => candidate.options.some((option) => option.value === ASKING_MODE));
@@ -57,6 +50,36 @@ async function choose(backend: AgentBackend, cwd: string): Promise<CheapChoice> 
 		);
 	}
 	return { modelId: model.id, ...thinkingOf(model), mode: { axis: axis.id, value: ASKING_MODE } };
+}
+
+function pickModel(models: readonly ModelSummary[], requested: string | undefined): ModelSummary {
+	const listed = models.map((candidate) => candidate.id).join(", ");
+	if (requested) {
+		const match = models.find((candidate) => candidate.id === requested);
+		if (match === undefined) {
+			throw new Error(`BROSKI_TEST_AGY_MODEL=${requested} is not in agy's listed models (${listed})`);
+		}
+		return match;
+	}
+	const named = (candidate: ModelSummary) => `${candidate.id} ${candidate.displayName}`;
+	const flash = models.find(
+		(candidate) =>
+			/gemini/i.test(named(candidate)) && /flash/i.test(named(candidate)) && !/lite/i.test(named(candidate)),
+	);
+	const geminiDirect = models.filter(
+		(candidate) => /gemini/i.test(named(candidate)) && !/orchestrator/i.test(named(candidate)),
+	);
+	const chosenModel =
+		flash ??
+		geminiDirect.find((candidate) => candidate.isDefault) ??
+		geminiDirect[0] ??
+		models.find((candidate) => /gemini/i.test(named(candidate))) ??
+		models.find((candidate) => candidate.isDefault) ??
+		models[0];
+	if (chosenModel === undefined) {
+		throw new Error("agy lists no models to run the live tests on");
+	}
+	return chosenModel;
 }
 
 function thinkingOf(model: ModelSummary): Pick<CheapChoice, "thinking" | "deepThinking"> {

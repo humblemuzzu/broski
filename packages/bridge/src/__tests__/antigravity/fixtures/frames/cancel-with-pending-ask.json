@@ -1,7 +1,7 @@
 {
 	"scenario": "cancel-with-pending-ask",
 	"about": "session/cancel while agy's question is pending: the elicitation is answered cancel, the prompt ends cancelled.",
-	"agy": "1.5.18",
+	"agy": "1.5.24",
 	"processes": [
 		{
 			"args": [
@@ -10,7 +10,7 @@
 			],
 			"frames": [
 				{
-					"at": 1,
+					"at": 2,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -36,28 +36,7 @@
 					}
 				},
 				{
-					"at": 49,
-					"from": "tap",
-					"message": {
-						"jsonrpc": "2.0",
-						"id": "broski-tap-auth",
-						"method": "authenticate",
-						"params": {
-							"methodId": "gemini-api-key"
-						}
-					}
-				},
-				{
-					"at": 135,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"result": {},
-						"id": "broski-tap-auth"
-					}
-				},
-				{
-					"at": 135,
+					"at": 54,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -76,14 +55,16 @@
 									"close": {},
 									"load": {},
 									"list": {},
-									"additionalDirectories": {}
+									"additionalDirectories": {},
+									"fork": {}
 								},
 								"session_capabilities": {
 									"resume": {},
 									"close": {},
 									"load": {},
 									"list": {},
-									"additionalDirectories": {}
+									"additionalDirectories": {},
+									"fork": {}
 								},
 								"mcpCapabilities": {
 									"http": true
@@ -103,7 +84,7 @@
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.18"
+								"version": "1.5.24"
 							},
 							"authMethods": [
 								{
@@ -132,7 +113,7 @@
 					}
 				},
 				{
-					"at": 164,
+					"at": 84,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -145,7 +126,7 @@
 					}
 				},
 				{
-					"at": 280,
+					"at": 4404,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -170,12 +151,12 @@
 										"name": "Gemini 4 Neon (Low)"
 									},
 									{
-										"modelId": "gemini-4-carbon-high",
-										"name": "Gemini 4 Carbon (High)"
-									},
-									{
 										"modelId": "gemini-4-carbon-medium",
 										"name": "Gemini 4 Carbon (Medium)"
+									},
+									{
+										"modelId": "gemini-4-carbon-high",
+										"name": "Gemini 4 Carbon (High)"
 									},
 									{
 										"modelId": "gemini-4-carbon-low",
@@ -198,63 +179,43 @@
 										"name": "Gemini 4 Hydrogen (Low)"
 									},
 									{
-										"modelId": "gemini-4-argon-high",
-										"name": "Gemini 4 Argon (High)"
+										"modelId": "gemini-pro-orchestrator-neon",
+										"name": "Orchestrator (Neon)"
 									},
 									{
-										"modelId": "gemini-4-argon-medium",
-										"name": "Gemini 4 Argon (Medium)"
+										"modelId": "gemini-pro-orchestrator",
+										"name": "Orchestrator (Carbon)"
 									},
 									{
-										"modelId": "gemini-4-argon-low",
-										"name": "Gemini 4 Argon (Low)"
+										"modelId": "gemini-pro-orchestrator-argon",
+										"name": "Orchestrator (Argon)"
 									},
 									{
-										"modelId": "gemini-3.8-flash-high",
-										"name": "Gemini 3.8 Flash (High)"
+										"modelId": "claude-opus-5-5-low",
+										"name": "Claude Opus 5.5 (Low)"
 									},
 									{
-										"modelId": "gemini-3.8-flash-medium",
-										"name": "Gemini 3.8 Flash (Medium)"
+										"modelId": "claude-opus-5-5-medium",
+										"name": "Claude Opus 5.5 (Medium)"
 									},
 									{
-										"modelId": "gemini-3.8-flash-low",
-										"name": "Gemini 3.8 Flash (Low)"
+										"modelId": "claude-opus-5-5-high",
+										"name": "Claude Opus 5.5 (High)"
 									},
 									{
-										"modelId": "gemini-3.7-flash-high",
-										"name": "Gemini 3.7 Flash (High)"
+										"modelId": "claude-sonnet-5-5-low",
+										"name": "Claude Sonnet 5.5 (Low)"
 									},
 									{
-										"modelId": "gemini-3.7-flash-medium",
-										"name": "Gemini 3.7 Flash (Medium)"
+										"modelId": "claude-sonnet-5-5-medium",
+										"name": "Claude Sonnet 5.5 (Medium)"
 									},
 									{
-										"modelId": "gemini-3.7-flash-low",
-										"name": "Gemini 3.7 Flash (Low)"
-									},
-									{
-										"modelId": "gemini-3.6-flash-high",
-										"name": "Gemini 3.6 Flash (High)"
-									},
-									{
-										"modelId": "gemini-3.6-flash-medium",
-										"name": "Gemini 3.6 Flash (Medium)"
-									},
-									{
-										"modelId": "gemini-3.6-flash-low",
-										"name": "Gemini 3.6 Flash (Low)"
-									},
-									{
-										"modelId": "gemini-3.1-pro-high",
-										"name": "Gemini 3.1 Pro (High)"
-									},
-									{
-										"modelId": "gemini-3.1-pro-low",
-										"name": "Gemini 3.1 Pro (Low)"
+										"modelId": "claude-sonnet-5-5-high",
+										"name": "Claude Sonnet 5.5 (High)"
 									}
 								],
-								"currentModelId": "gemini-3.1-pro-low"
+								"currentModelId": "gemini-4-neon-high"
 							},
 							"modes": {
 								"currentModeId": "default",
@@ -270,6 +231,11 @@
 										"description": "Approve file edits in the workspace without asking."
 									},
 									{
+										"id": "auto",
+										"name": "Auto",
+										"description": "Approve edits and safe commands; ask before irreversible actions."
+									},
+									{
 										"id": "plan",
 										"name": "Plan",
 										"description": "Plan carefully before executing a task."
@@ -282,7 +248,7 @@
 									"name": "Model",
 									"category": "model",
 									"type": "select",
-									"currentValue": "gemini-3.1-pro",
+									"currentValue": "gemini-4-neon",
 									"options": [
 										{
 											"value": "gemini-4-neon",
@@ -297,24 +263,24 @@
 											"name": "Gemini 4 Hydrogen"
 										},
 										{
-											"value": "gemini-4-argon",
-											"name": "Gemini 4 Argon"
+											"value": "gemini-pro-orchestrator-neon",
+											"name": "Orchestrator (Neon)"
 										},
 										{
-											"value": "gemini-3.8-flash",
-											"name": "Gemini 3.8 Flash"
+											"value": "gemini-pro-orchestrator",
+											"name": "Orchestrator (Carbon)"
 										},
 										{
-											"value": "gemini-3.7-flash",
-											"name": "Gemini 3.7 Flash"
+											"value": "gemini-pro-orchestrator-argon",
+											"name": "Orchestrator (Argon)"
 										},
 										{
-											"value": "gemini-3.6-flash",
-											"name": "Gemini 3.6 Flash"
+											"value": "claude-opus-5-5",
+											"name": "Claude Opus 5.5"
 										},
 										{
-											"value": "gemini-3.1-pro",
-											"name": "Gemini 3.1 Pro"
+											"value": "claude-sonnet-5-5",
+											"name": "Claude Sonnet 5.5"
 										}
 									]
 								},
@@ -323,15 +289,23 @@
 									"name": "Thinking Level",
 									"category": "thought_level",
 									"type": "select",
-									"currentValue": "low",
+									"currentValue": "high",
 									"options": [
 										{
 											"value": "low",
 											"name": "Low"
 										},
 										{
+											"value": "medium",
+											"name": "Medium"
+										},
+										{
 											"value": "high",
 											"name": "High"
+										},
+										{
+											"value": "xhigh",
+											"name": "Extra"
 										}
 									]
 								},
@@ -353,19 +327,29 @@
 											"description": "Approve file edits in the workspace without asking."
 										},
 										{
+											"value": "auto",
+											"name": "Auto",
+											"description": "Approve edits and safe commands; ask before irreversible actions."
+										},
+										{
 											"value": "plan",
 											"name": "Plan",
 											"description": "Plan carefully before executing a task."
 										}
 									]
 								}
-							]
+							],
+							"_meta": {
+								"antigravity": {
+									"tier": "<REDACTED>"
+								}
+							}
 						},
 						"id": 2
 					}
 				},
 				{
-					"at": 280,
+					"at": 4405,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -400,8 +384,16 @@
 										"description": "Interview me to align on a plan."
 									},
 									{
+										"name": "teamwork",
+										"description": "Invoke a team of agents to autonomously tackle large projects."
+									},
+									{
 										"name": "learn",
 										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
+									},
+									{
+										"name": "boost",
+										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
 									},
 									{
 										"name": "agy-customizations",
@@ -425,7 +417,7 @@
 					}
 				},
 				{
-					"at": 280,
+					"at": 4405,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -441,7 +433,7 @@
 					}
 				},
 				{
-					"at": 281,
+					"at": 4405,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -449,13 +441,13 @@
 						"method": "session/set_config_option",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"configId": "model",
-							"value": "gemini-3.8-flash"
+							"configId": "thought_level",
+							"value": "low"
 						}
 					}
 				},
 				{
-					"at": 282,
+					"at": 4406,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -466,7 +458,7 @@
 									"name": "Model",
 									"category": "model",
 									"type": "select",
-									"currentValue": "gemini-3.8-flash",
+									"currentValue": "gemini-4-neon",
 									"options": [
 										{
 											"value": "gemini-4-neon",
@@ -481,24 +473,24 @@
 											"name": "Gemini 4 Hydrogen"
 										},
 										{
-											"value": "gemini-4-argon",
-											"name": "Gemini 4 Argon"
+											"value": "gemini-pro-orchestrator-neon",
+											"name": "Orchestrator (Neon)"
 										},
 										{
-											"value": "gemini-3.8-flash",
-											"name": "Gemini 3.8 Flash"
+											"value": "gemini-pro-orchestrator",
+											"name": "Orchestrator (Carbon)"
 										},
 										{
-											"value": "gemini-3.7-flash",
-											"name": "Gemini 3.7 Flash"
+											"value": "gemini-pro-orchestrator-argon",
+											"name": "Orchestrator (Argon)"
 										},
 										{
-											"value": "gemini-3.6-flash",
-											"name": "Gemini 3.6 Flash"
+											"value": "claude-opus-5-5",
+											"name": "Claude Opus 5.5"
 										},
 										{
-											"value": "gemini-3.1-pro",
-											"name": "Gemini 3.1 Pro"
+											"value": "claude-sonnet-5-5",
+											"name": "Claude Sonnet 5.5"
 										}
 									]
 								},
@@ -520,6 +512,10 @@
 										{
 											"value": "high",
 											"name": "High"
+										},
+										{
+											"value": "xhigh",
+											"name": "Extra"
 										}
 									]
 								},
@@ -541,6 +537,11 @@
 											"description": "Approve file edits in the workspace without asking."
 										},
 										{
+											"value": "auto",
+											"name": "Auto",
+											"description": "Approve edits and safe commands; ask before irreversible actions."
+										},
+										{
 											"value": "plan",
 											"name": "Plan",
 											"description": "Plan carefully before executing a task."
@@ -553,7 +554,7 @@
 					}
 				},
 				{
-					"at": 282,
+					"at": 4406,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -568,7 +569,7 @@
 										"name": "Model",
 										"category": "model",
 										"type": "select",
-										"currentValue": "gemini-3.8-flash",
+										"currentValue": "gemini-4-neon",
 										"options": [
 											{
 												"value": "gemini-4-neon",
@@ -583,24 +584,24 @@
 												"name": "Gemini 4 Hydrogen"
 											},
 											{
-												"value": "gemini-4-argon",
-												"name": "Gemini 4 Argon"
+												"value": "gemini-pro-orchestrator-neon",
+												"name": "Orchestrator (Neon)"
 											},
 											{
-												"value": "gemini-3.8-flash",
-												"name": "Gemini 3.8 Flash"
+												"value": "gemini-pro-orchestrator",
+												"name": "Orchestrator (Carbon)"
 											},
 											{
-												"value": "gemini-3.7-flash",
-												"name": "Gemini 3.7 Flash"
+												"value": "gemini-pro-orchestrator-argon",
+												"name": "Orchestrator (Argon)"
 											},
 											{
-												"value": "gemini-3.6-flash",
-												"name": "Gemini 3.6 Flash"
+												"value": "claude-opus-5-5",
+												"name": "Claude Opus 5.5"
 											},
 											{
-												"value": "gemini-3.1-pro",
-												"name": "Gemini 3.1 Pro"
+												"value": "claude-sonnet-5-5",
+												"name": "Claude Sonnet 5.5"
 											}
 										]
 									},
@@ -622,6 +623,10 @@
 											{
 												"value": "high",
 												"name": "High"
+											},
+											{
+												"value": "xhigh",
+												"name": "Extra"
 											}
 										]
 									},
@@ -643,6 +648,11 @@
 												"description": "Approve file edits in the workspace without asking."
 											},
 											{
+												"value": "auto",
+												"name": "Auto",
+												"description": "Approve edits and safe commands; ask before irreversible actions."
+											},
+											{
 												"value": "plan",
 												"name": "Plan",
 												"description": "Plan carefully before executing a task."
@@ -655,7 +665,7 @@
 					}
 				},
 				{
-					"at": 283,
+					"at": 4407,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -673,7 +683,7 @@
 					}
 				},
 				{
-					"at": 285,
+					"at": 4411,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -708,8 +718,16 @@
 										"description": "Interview me to align on a plan."
 									},
 									{
+										"name": "teamwork",
+										"description": "Invoke a team of agents to autonomously tackle large projects."
+									},
+									{
 										"name": "learn",
 										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
+									},
+									{
+										"name": "boost",
+										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
 									},
 									{
 										"name": "agy-customizations",
@@ -733,7 +751,7 @@
 					}
 				},
 				{
-					"at": 2221,
+					"at": 7150,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -742,13 +760,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Request To Ask Question"
+								"title": "Tool Use And Response Request"
 							}
 						}
 					}
 				},
 				{
-					"at": 3618,
+					"at": 9811,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -757,14 +775,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 10019,
+								"used": 9772,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 3626,
+					"at": 9829,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -773,7 +791,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_9645462879285185274",
+								"toolCallId": "call_10040187940030783026",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -807,7 +825,7 @@
 					}
 				},
 				{
-					"at": 3627,
+					"at": 9831,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -816,7 +834,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_9645462879285185274",
+								"toolCallId": "call_10040187940030783026",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -850,15 +868,15 @@
 					}
 				},
 				{
-					"at": 3628,
+					"at": 9831,
 					"from": "agent",
 					"message": {
-						"id": "jetski-acp-front:4",
+						"id": "jetski-acp-front:2",
 						"jsonrpc": "2.0",
 						"method": "elicitation/create",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"toolCallId": "call_9645462879285185274",
+							"toolCallId": "call_10040187940030783026",
 							"mode": "form",
 							"message": "The agent has a question.",
 							"requestedSchema": {
@@ -889,7 +907,7 @@
 					}
 				},
 				{
-					"at": 3634,
+					"at": 9833,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -900,18 +918,18 @@
 					}
 				},
 				{
-					"at": 3634,
+					"at": 9833,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
-						"id": "jetski-acp-front:4",
+						"id": "jetski-acp-front:2",
 						"result": {
 							"action": "cancel"
 						}
 					}
 				},
 				{
-					"at": 3635,
+					"at": 9834,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -920,7 +938,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_9645462879285185274",
+								"toolCallId": "call_10040187940030783026",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -954,7 +972,7 @@
 					}
 				},
 				{
-					"at": 3636,
+					"at": 9834,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -963,7 +981,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_9645462879285185274",
+								"toolCallId": "call_10040187940030783026",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -997,19 +1015,19 @@
 					}
 				},
 				{
-					"at": 3638,
+					"at": 9835,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "cancelled",
 							"usage": {
-								"inputTokens": 9978,
-								"outputTokens": 41,
+								"inputTokens": 9666,
+								"outputTokens": 106,
 								"cachedReadTokens": 0,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 0,
-								"totalTokens": 10019
+								"thoughtTokens": 62,
+								"totalTokens": 9772
 							}
 						},
 						"id": 4

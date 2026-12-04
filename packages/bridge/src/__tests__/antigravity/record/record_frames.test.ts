@@ -1,15 +1,15 @@
 /**
  * Layer A's recorder (`BROSKI_AGY_RECORD=1`, as Claude Code's `CC_SPIKE_RECORD=1`): the real JSON-RPC frames the
- * production backend and the real `agy`, on a Gemini API key in a profile of its own (`live/profile.ts`), exchange in
- * each scenario of `scenarios.ts`, both ways, in order, timed from each `agy`'s start, copied on the way by the wire
- * tap, as `fixtures/frames/<scenario>.json` (or the name of what agy did instead, `scenarios.ts`). Every frame is
- * scrubbed (`scrub.ts`); a fixture reaches the repository only once `scripts/check-personal-info.sh --files` passes on
- * it.
+ * production backend and the real `agy` (on the user's signed-in account in an isolated temp profile, `live/profile.ts`)
+ * exchange in each scenario of `scenarios.ts`, both ways, in order, timed from each `agy`'s start, copied on the way by
+ * the wire tap, as `fixtures/frames/<scenario>.json` (or the name of what agy did instead, `scenarios.ts`). Every frame
+ * is scrubbed (`scrub.ts`); a fixture reaches the repository only once `scripts/check-personal-info.sh --files` passes
+ * on it.
  *
- * Re-record after an `agy` update with `GEMINI_API_KEY` set (twelve prompts), then read the diff of `fixtures/frames/`
- * (each fixture names the `agy` it was recorded on) and run the tests that replay them, as CI does (`replay/`):
+ * Re-record after an `agy` update (twelve prompts), then read the diff of `fixtures/frames/` (each fixture names the
+ * `agy` it was recorded on) and run the tests that replay them, as CI does (`replay/`):
  *
- *   GEMINI_API_KEY=… BROSKI_AGY_RECORD=1 bun test src/__tests__/antigravity/record/record_frames.test.ts
+ *   BROSKI_AGY_RECORD=1 bun test src/__tests__/antigravity/record/record_frames.test.ts
  *   bun test src/__tests__/antigravity/replay
  */
 
@@ -20,7 +20,6 @@ import type { SessionRef } from "../../../contract";
 import { account } from "../live/account";
 import { gated, RECORD, testMs } from "../live/gate";
 import { liveTest } from "../live/live-test";
-import { apiKey } from "../live/profile";
 import { resultOf, type TappedAgy } from "../live/wire-log";
 import { AgyWorld } from "../live/world";
 import { type Recording, SCENARIOS, type Scenario } from "./scenarios";
@@ -64,7 +63,6 @@ describe.skipIf(!RECORD.runs)(gated("agy's frames, recorded through the producti
 					voidDir: world.voidDir,
 					roots: { ROOT: world.root, OTHER: world.otherCwd },
 					ours,
-					apiKey: apiKey(),
 				});
 				publish(world, recording.played ?? scenario, version ?? "unknown", frames);
 			},

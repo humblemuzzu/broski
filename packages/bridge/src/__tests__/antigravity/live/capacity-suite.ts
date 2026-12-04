@@ -5,7 +5,7 @@
  * is killed, every session it hosted is lost the same way and the next prompt starts another front. A turn is held
  * mid-way on agy's question, which it asks on any permission policy. A session's worker is the child that joined the
  * front while it made or loaded the session (the tap notes the front's children around each), since the front may have
- * children of its own: on a Gemini API key it had one more than it had sessions. A worker lost on that question may
+ * helper children of its own besides session workers. A worker lost on that question may
  * leave the model to ask it again in the turn that reloads the session, which is declined. Only processes traced to the
  * tap's own `agy` are killed (`processes.ts`), and each test's backend is disposed at its end. Three prompts each, nine
  * in all.

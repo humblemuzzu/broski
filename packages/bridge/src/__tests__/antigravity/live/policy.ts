@@ -1,6 +1,6 @@
 /**
  * What agy's permission policy (the live profile's: agy's default) did in a session's newest turn, as the wire shows
- * it. agy sends `session/request_permission` only for a tool its policy asks about; one its policy approves, agy 1.5.18
+ * it. agy sends `session/request_permission` only for a tool its policy asks about; one its policy approves, `agy`
  * runs with no request, so no ask can reach the bridge. The tests read what agy did, never the policy itself, and know
  * a tool by what it acted on (its command, the files it changed), not by how agy titles it.
  */
