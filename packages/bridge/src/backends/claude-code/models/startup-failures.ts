@@ -91,6 +91,24 @@ const REFUSALS: { readonly [R in SDKStartupFailureReason]: StartupRefusal } = {
 	initialize_fields_not_delivered: {
 		text: "Claude Code was started expecting settings through initialize that did not match its flags. If `claude` on this computer is a wrapper script, check the options it adds.",
 	},
+	sideload_flags_disabled: {
+		text: "Your organization's managed settings do not allow a launch that brings its own MCP servers, plugins or agents.",
+	},
+	resume_target_not_found: {
+		text: "This conversation's file is missing or cannot be read right now.",
+	},
+	consumer_terms_review_in_terminal: {
+		text: "Anthropic's updated Consumer Terms need your answer. Run `claude` in a terminal on this computer once to review them.",
+		signIn: true,
+	},
+	consumer_terms_accept_on_web: {
+		text: "Anthropic's updated Consumer Terms need to be accepted on claude.ai before Claude Code can start.",
+		signIn: true,
+	},
+	org_signin_ended: {
+		text: "Your organization sign-in has ended. Run `claude` in a terminal on this computer and sign in again; logging out first would delete your saved MCP and plugin logins.",
+		signIn: true,
+	},
 };
 
 /** Why the CLI would not start, and the file to repair when a configuration file does not parse. */

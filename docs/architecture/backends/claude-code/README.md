@@ -2,14 +2,14 @@
 
 The contract backend for Claude Code (`packages/bridge/src/backends/claude-code/`). It implements `AgentBackend`
 (`src/contract/backend.ts`, [contract README](../../contract/README.md) §5) on `@anthropic-ai/claude-agent-sdk`
-**0.3.330** (exact pin), whose package names the CLI it was released with: `claudeCodeVersion` **2.1.330**. It drives
+**0.3.336** (exact pin), whose package names the CLI it was released with: `claudeCodeVersion` **2.1.336**. It drives
 the `claude` the user installed; the bridge carries no Claude Code binary. It is registered in every bridge
 (`server/contract-backends.ts`) and passes all 29 conformance rules against the real CLI
 (`src/__tests__/claude-code/conformance/`).
 
 It serves no ops, custom tools, hook activities or prompt suggestions: the phone is not where those are managed.
 
-Evidence below cites the installed SDK (`sdk.d.ts`, `sdk.mjs` of 0.3.330), the hooks reference
+Evidence below cites the installed SDK (`sdk.d.ts`, `sdk.mjs` of 0.3.336), the hooks reference
 (<https://code.claude.com/docs/en/hooks>), and the tests that hold each fact to the real CLI. Decisions are numbered
 D1–D31; the code cites them by these numbers.
 

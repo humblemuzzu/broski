@@ -234,7 +234,7 @@ Keep files under 400 lines and functions under 50; a new concern gets a new file
 
 ## SDK notes
 
-- **Claude Code** (`@anthropic-ai/claude-agent-sdk` 0.3.330, exact pin, released with CLI 2.1.330). The SDK's
+- **Claude Code** (`@anthropic-ai/claude-agent-sdk` 0.3.336, exact pin, released with CLI 2.1.336). The SDK's
   JavaScript spawns `claude`; the bridge embeds no binary and runs the user's installed one, found from the
   `claudeCode.cliPath` config key or the login shell's `PATH` (`server/claude-cli-path.ts`); a different version is a
   status warning. Tests run the SDK's own platform package (`testClaudeBinary()`; `BROSKI_TEST_CLAUDE_CLI` names
