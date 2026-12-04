@@ -26,3 +26,6 @@ apps/ios/Broski/Extensions/Widgets/RunActivityViews.swift | Text(run.phase.title
 apps/ios/Broski/Extensions/Widgets/RunActivityViews.swift | Text(phase.title) | the app's own run phase names
 apps/ios/Broski/Extensions/Widgets/RunActivityViews.swift | Text(state.phase.title) | the app's own run phase names
 apps/android/app/src/main/kotlin/com/muzammil/broski/feature/chat/work/TextSheet.kt | Text(page.title, | the core's row label of the call or activity the sheet opened from
+apps/ios/Broski/Sources/Features/Settings/Terminal/TerminalThemeScreen.swift | Text(choice.title) | the app's own terminal theme names (TerminalThemeChoice)
+apps/ios/Broski/Sources/Features/Settings/Terminal/KeyBarLayoutScreen.swift | Text(KeyBarKey.characters.title) | the app's own key bar key names (KeyBarKey)
+apps/ios/Broski/Sources/Features/Workspace/Terminal/TerminalMenus.swift | Text("\(chord.title) | the app's own control chord names (ControlChord)

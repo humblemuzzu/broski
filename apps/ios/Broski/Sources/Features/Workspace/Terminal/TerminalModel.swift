@@ -26,8 +26,11 @@ final class TerminalModel {
     private(set) var phase: Phase = .opening
     /// A keystroke or resize the terminal refused.
     private(set) var problem: WorkspaceProblem?
+    /// Where the terminal started: known for one opened here, asked of the bridge for one attached.
+    private(set) var folder: String?
 
-    @ObservationIgnored let state = TerminalViewState()
+    @ObservationIgnored let state: TerminalViewState
+    @ObservationIgnored private var applied: TerminalSettings
     @ObservationIgnored private var id: String?
     @ObservationIgnored private let emulator: GhosttyScreen
     @ObservationIgnored private let start: Start
@@ -42,20 +45,24 @@ final class TerminalModel {
     @ObservationIgnored private var attachment = 0
 
     init(
-        start: Start, requests: WorkspaceRequests, fontSize: Float?,
+        start: Start, requests: WorkspaceRequests, settings: TerminalSettings,
         attach: @escaping (String) throws -> any TerminalChannel
     ) {
         self.start = start
         self.requests = requests
         self.attach = attach
-        if case .attach(let id) = start { self.id = id }
+        applied = settings
+        state = TerminalViewState(theme: settings.terminalTheme, terminalConfiguration: settings.configuration)
+        switch start {
+        case .attach(let id): self.id = id
+        case .open(let cwd): folder = cwd
+        }
         let (items, sink) = AsyncStream.makeStream(of: TerminalOutgoing.self)
         let session = InMemoryTerminalSession(
             write: { sink.yield(.input($0)) },
             resize: { sink.yield(.resize(TerminalGrid($0))) })
         emulator = GhosttyScreen(session: session)
-        state.controller.setTheme(Self.terminalTheme)
-        state.configuration = TerminalSurfaceOptions(backend: .inMemory(session), fontSize: fontSize)
+        state.configuration = TerminalSurfaceOptions(backend: .inMemory(session), fontSize: settings.fontSize)
         state.inputAccessoryItems = []
         forwarding = Task { [weak self] in
             for await item in items { self?.forward(item) }
@@ -72,26 +79,38 @@ final class TerminalModel {
         state.controller.setColorScheme(scheme == .dark ? .dark : .light)
     }
 
-    private static let lightBackground: UInt32 = 0xFFFFFF
-    private static let darkBackground: UInt32 = 0x111114
+    /// Draws with new settings in place, keeping the screen and its scrollback. A new size reaches
+    /// the open surface too, unless a pinch already took it there.
+    func apply(_ settings: TerminalSettings) {
+        guard settings != applied else { return }
+        let resized = settings.fontSize != applied.fontSize
+        applied = settings
+        state.controller.setTheme(settings.terminalTheme)
+        state.controller.setTerminalConfiguration(settings.configuration)
+        if resized, state.fontSize != settings.fontSize {
+            state.performBindingAction("set_font_size:\(String(format: "%g", settings.fontSize))")
+        }
+    }
 
-    /// The terminal's own background, which the screen around the surface takes too, so the bar
-    /// over it and the terminal read as one surface.
-    static let background = Color(light: lightBackground, dark: darkBackground)
+    /// Ends the terminal's process on the machine and lets go of it; false with the problem shown
+    /// when the machine refused.
+    func close() async -> Bool {
+        guard let id else { return true }
+        do throws(WorkspaceProblem) {
+            try await requests.closeTerminal(id: id)
+            hide()
+            return true
+        } catch {
+            problem = error
+            return false
+        }
+    }
 
-    private static let terminalTheme = TerminalTheme(
-        light: TerminalConfiguration {
-            $0.withBackground(hex(lightBackground))
-            $0.withForeground("#1C1C1E")
-            $0.withCursorColor("#5B5FC7")
-        },
-        dark: TerminalConfiguration {
-            $0.withBackground(hex(darkBackground))
-            $0.withForeground("#F2F2F7")
-            $0.withCursorColor("#C0C1FF")
-        })
-
-    private static func hex(_ rgb: UInt32) -> String { String(format: "#%06X", rgb) }
+    /// The folder of a terminal attached from a list, for the screen's subtitle.
+    func loadFolder() async {
+        guard folder == nil, let id, let terminals = try? await requests.terminals() else { return }
+        folder = terminals.first { $0.id == id }?.cwd
+    }
 
     /// Opens the terminal when this screen made it, then attaches; a call while attached or
     /// opening does nothing.

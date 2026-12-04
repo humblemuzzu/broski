@@ -399,17 +399,24 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   width) or the untracked file, the newest ten
   commits, a commit field with **Commit** inside one glass capsule, built like the composer (a 36 pt ink
   pill 8 pt in, so field and button share one height); Branches with a
-  confirmed checkout whose refusal shows git's words. **Terminal**: the emulator with a glass key row (esc, sticky
-  ctrl and tab fixed, then arrows that repeat while held, `|`, `~`, `/`, the system Paste button,
-  scrolling under a fading edge when the row is narrow), a clear bar over the terminal's own
-  background (`TerminalModel.background`); pinch zoom is
+  confirmed checkout whose refusal shows git's words. **Terminal**: the emulator under the program's
+  title and its folder, over a key bar of three glass pieces (`TerminalKeyBar`): the terminal's
+  commands (clear, text size, reset, settings, close) and Compose (a long command or script, sent
+  as a paste, with its recent ones) on the left; the person's keys in the middle, scrolling under
+  fading edges (sticky ctrl and alt, esc, tab, characters, control chords and function keys as
+  menus, arrows and navigation keys that repeat while held, the system Paste button), laid out in
+  Settings › Terminal › Key Bar › Layout (`KeyBarLayout`); the arrow pad (`TerminalJoystick`, drag
+  to press, hold to repeat at the person's timing) and the keyboard toggle on the right. Settings ›
+  Terminal sets the font, size, cursor, contrast and a light/dark theme pair from Ghostty's
+  catalog (`TerminalSettings`, `TerminalLook`), shown in a live preview the emulator draws, and
+  applied to open terminals in place; the screen takes the theme's background. Pinch zoom is
   Ghostty's and the size is kept for the next terminal.
 
 ## Design system
 
 | File | What |
 |---|---|
-| `Palette` | accent (`AccentColor`, blue-violet, AA in light and dark), needs you / working / done / failed / caution, neutral mark colors; `InboxState.title/.tint` |
+| `Palette` | accent (`AccentColor`, ink: near black in light, near white in dark), `ink` (the same colour read by name, for screens that set it as their tint because the global accent resolves to the system blue at runtime), needs you / working / done / failed / caution, neutral mark colors; `InboxState.title/.tint` |
 | `Typography` | `Font.screenTitle`, `.rowTitle`, `.rowDetail`, `.code`, `.codeSmall` (all Dynamic Type) |
 | `Metrics` | `Spacing` (4-pt grid), `Radius` |
 | `Motion` | `Motion.spring/snappy/crossfade`, `(reduceMotion:)` variants, `AnyTransition.rise`, `.springAnimation(value:)` |

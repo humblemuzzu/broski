@@ -2,11 +2,12 @@ import BroskiCore
 import SwiftUI
 
 /// Settings: the paired Macs on top, then what the phone does (notifications, appearance, voice),
-/// then about, with the version beneath.
+/// then the Mac's terminal and screen, then about, with the version beneath.
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.startPairing) private var startPairing
     @AppStorage(Preference.appearance) private var appearance: Appearance = .system
+    @AppStorage(TerminalPreference.theme) private var terminalTheme: TerminalThemeChoice = .broski
     @State private var hasVoiceKey = false
 
     var body: some View {
@@ -17,34 +18,37 @@ struct SettingsScreen: View {
                     NavigationLink {
                         NotificationSettingsScreen()
                     } label: {
-                        SettingsRow(title: "Notifications", symbol: "bell.badge.fill", tint: .red, value: notificationsValue)
+                        SettingsRow(title: "Notifications", symbol: "bell.badge.fill", value: notificationsValue)
                     }
                     NavigationLink {
                         AppearanceSettingsScreen()
                     } label: {
-                        SettingsRow(title: "Appearance", symbol: "circle.lefthalf.filled", tint: .blue, value: appearance.label)
+                        SettingsRow(title: "Appearance", symbol: "circle.lefthalf.filled", value: appearance.label)
                     }
                     NavigationLink {
                         VoiceSettingsScreen()
                     } label: {
-                        SettingsRow(title: "Voice", symbol: "waveform", tint: .orange, value: hasVoiceKey ? "Grok" : "On device")
+                        SettingsRow(title: "Voice", symbol: "waveform", value: hasVoiceKey ? "Grok" : "On Device")
+                    }
+                }
+                Section {
+                    NavigationLink {
+                        TerminalSettingsScreen()
+                    } label: {
+                        SettingsRow(title: "Terminal", symbol: "apple.terminal.fill", value: terminalTheme.title)
                     }
                     NavigationLink {
                         ExperimentalSettingsScreen()
                     } label: {
-                        SettingsRow(title: "Experimental", symbol: "flask.fill", tint: .purple, value: model.remoteScreenEnabled ? "On" : "Off")
+                        SettingsRow(title: "Remote Screen", symbol: "display", value: model.remoteScreenEnabled ? "On" : "Off")
                     }
                 }
                 Section {
                     NavigationLink {
                         AboutScreen()
                     } label: {
-                        SettingsRow(title: "About", symbol: "info", tint: .gray)
+                        SettingsRow(title: "About", symbol: "info", value: Bundle.main.appVersion)
                     }
-                } footer: {
-                    Text("Broski \(Bundle.main.appVersion) (\(Bundle.main.buildNumber))")
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, Spacing.l)
                 }
             }
             .listStyle(.insetGrouped)
@@ -64,6 +68,7 @@ struct SettingsScreen: View {
             .backSwipeHaptic()
             .routeDestinations()
         }
+        .tint(Palette.ink)
     }
 
     /// Each Mac as its live link, opening Machines; then pairing another.

@@ -6,6 +6,10 @@ import SwiftUI
 /// while work in progress stays neutral beside its orb. Agents wear their own colours (`AgentBrand`).
 enum Palette {
     static let accent = Color.accentColor
+    /// The accent read from the asset catalog by name. The system's global accent (`accentColor`,
+    /// and the tint every control falls back to) resolves to the system blue at runtime even though
+    /// `NSAccentColorName` names this ink, so screens that set `.tint(Palette.ink)` draw the ink.
+    static let ink = Color("AccentColor")
     /// Text and symbols on an accent fill: prominent buttons draw their label white whatever the
     /// tint, which vanishes on the dark appearance's near-white ink.
     static let onAccent = Color(light: 0xFFFFFF, dark: 0x1C1C1E)
