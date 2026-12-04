@@ -1,22 +1,27 @@
 package com.muzammil.broski.design
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.core.view.WindowCompat
 import com.muzammil.broski.R
 import com.muzammil.broski.core.settings.Appearance
 
@@ -56,6 +61,38 @@ fun BroskiTheme(appearance: Appearance, dynamicColor: Boolean = false, content: 
             motionScheme = MotionScheme.expressive(),
             typography = BroskiTypography,
         ) {
+            CompositionLocalProvider(LocalContentColor provides colors.onSurface, content = content)
+        }
+    }
+}
+
+/**
+ * A page that is a dark stage while [active], whatever the app's appearance, as a video player is: the
+ * Mac's screen sits on black, so its title, controls and the system bars' icons take the dark scheme.
+ * The composition keeps one shape either way, so state under it survives the switch.
+ */
+@Composable
+fun DarkStage(active: Boolean, content: @Composable () -> Unit) {
+    val colors = if (active) BroskiDarkColors else MaterialTheme.colorScheme
+    val semantic = if (active) DarkSemanticColors else LocalSemanticColors.current
+    val view = LocalView.current
+    DisposableEffect(active, view) {
+        val window = (view.context as? Activity)?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        val light = bars?.isAppearanceLightStatusBars to bars?.isAppearanceLightNavigationBars
+        if (active && bars != null) {
+            bars.isAppearanceLightStatusBars = false
+            bars.isAppearanceLightNavigationBars = false
+        }
+        onDispose {
+            if (active && bars != null) {
+                light.first?.let { bars.isAppearanceLightStatusBars = it }
+                light.second?.let { bars.isAppearanceLightNavigationBars = it }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalSemanticColors provides semantic) {
+        MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive(), typography = BroskiTypography) {
             CompositionLocalProvider(LocalContentColor provides colors.onSurface, content = content)
         }
     }

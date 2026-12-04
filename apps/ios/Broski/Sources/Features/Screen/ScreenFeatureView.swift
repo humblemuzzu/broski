@@ -2,11 +2,13 @@ import BroskiCore
 import SwiftUI
 
 /// The Mac's screen over Broski Link: its picture edge to edge on black, the pointer and keys on
-/// a control bar under it that rides on the keyboard while the person types into the Mac.
+/// a control bar under it that rides on the keyboard while the person types into the Mac. On black,
+/// it is dark whatever the app's appearance, as a video player is; its sheets keep the app's own.
 struct ScreenFeatureView: View {
     let machineId: String
     @Environment(AppModel.self) private var appModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var model: ScreenModel
     @State private var showingPasswordSheet = false
     @State private var showingTextSheet = false
@@ -39,6 +41,8 @@ struct ScreenFeatureView: View {
                     }
                 }
             }
+            .environment(\.colorScheme, showsCanvas ? .dark : colorScheme)
+            .toolbarColorScheme(showsCanvas ? .dark : nil, for: .navigationBar)
             .navigationTitle(model.desktopName.isEmpty ? (machine?.name ?? "Mac Screen") : model.desktopName)
             .navigationSubtitle(subtitle)
             .navigationBarTitleDisplayMode(.inline)

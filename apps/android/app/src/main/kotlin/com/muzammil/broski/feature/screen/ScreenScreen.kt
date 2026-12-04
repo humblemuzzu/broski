@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muzammil.broski.R
 import com.muzammil.broski.core.PhoneSession
+import com.muzammil.broski.design.DarkStage
 import com.muzammil.broski.design.EmptyState
 import com.muzammil.broski.design.PrimaryButton
 import com.muzammil.broski.feature.workspace.PathTopBar
@@ -81,46 +82,48 @@ fun ScreenScreen(
     SyncMacClipboard(context, state.clipboardFromMac)
     LaunchedEffect(state.pointerMode) { preferences.store.setPointerMode(state.pointerMode) }
 
-    Scaffold(
-        containerColor = if (state.phase.showsCanvas) Color.Black else MaterialTheme.colorScheme.surface,
-        topBar = {
-            PathTopBar(
-                title = state.desktopName.ifBlank { machineName },
-                path = subtitle(state),
-                onBack = onBack,
-                containerColor = Color.Transparent,
-                mono = false,
-            )
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-            ScreenBody(
-                state = state,
-                machineName = machineName,
-                viewModel = viewModel,
-                naturalScrolling = preferences.naturalScrolling,
-                modifier = Modifier.weight(1f),
-            )
-            if (state.phase == ScreenPhase.Live) {
-                ScreenControlBar(
-                    state = state,
-                    viewModel = viewModel,
-                    feel = terminal.feel,
-                    keyboardShown = imeVisible,
-                    actions = ScreenBarActions(
-                        typeText = { textDialogMode = false },
-                        typePassword = { textDialogMode = true },
-                        paste = { readPhoneClipboard(context)?.let(viewModel::pasteClipboard) },
-                        toggleKeyboard = { if (imeVisible) keyboardController?.hide() else typing.show() },
-                    ),
-                    modifier = Modifier
-                        .screenInput(
-                            ScreenTyping(viewModel::typeLive, { viewModel.tapKey(BACKSPACE) }, { viewModel.tapKey(RETURN) }),
-                            typing.requests,
-                        )
-                        .focusRequester(typing.focus)
-                        .focusable(),
+    DarkStage(state.phase.showsCanvas) {
+        Scaffold(
+            containerColor = if (state.phase.showsCanvas) Color.Black else MaterialTheme.colorScheme.surface,
+            topBar = {
+                PathTopBar(
+                    title = state.desktopName.ifBlank { machineName },
+                    path = subtitle(state),
+                    onBack = onBack,
+                    containerColor = Color.Transparent,
+                    mono = false,
                 )
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+                ScreenBody(
+                    state = state,
+                    machineName = machineName,
+                    viewModel = viewModel,
+                    naturalScrolling = preferences.naturalScrolling,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.phase == ScreenPhase.Live) {
+                    ScreenControlBar(
+                        state = state,
+                        viewModel = viewModel,
+                        feel = terminal.feel,
+                        keyboardShown = imeVisible,
+                        actions = ScreenBarActions(
+                            typeText = { textDialogMode = false },
+                            typePassword = { textDialogMode = true },
+                            paste = { readPhoneClipboard(context)?.let(viewModel::pasteClipboard) },
+                            toggleKeyboard = { if (imeVisible) keyboardController?.hide() else typing.show() },
+                        ),
+                        modifier = Modifier
+                            .screenInput(
+                                ScreenTyping(viewModel::typeLive, { viewModel.tapKey(BACKSPACE) }, { viewModel.tapKey(RETURN) }),
+                                typing.requests,
+                            )
+                            .focusRequester(typing.focus)
+                            .focusable(),
+                    )
+                }
             }
         }
     }
