@@ -38,11 +38,29 @@ struct ScreenAuthSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
+                    VStack(spacing: Spacing.s) {
+                        Image(systemName: "laptopcomputer")
+                            .font(.system(size: 40, weight: .light))
+                            .foregroundStyle(.secondary)
+                        Text(machineName)
+                            .font(.title3.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                        Text("Sign in with your Mac's username and password to see its screen.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                }
+                if let errorMessage {
+                    Section {
+                        Banner(style: .error, message: errorMessage)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
+                Section {
                     if needsUsername {
                         TextField("Mac username", text: $username)
                             .textContentType(.username)
@@ -51,28 +69,28 @@ struct ScreenAuthSheet: View {
                     }
                     SecureField("Mac password", text: $password)
                         .textContentType(.password)
-                    Toggle("Remember on this iPhone", isOn: $remember)
-                } header: {
-                    Text("Sign in to \(machineName)")
+                    Toggle("Remember on This iPhone", isOn: $remember)
                 } footer: {
-                    Text("Sent end-to-end encrypted through Broski Link directly to macOS Screen Sharing. Saved only in this iPhone's Keychain when remembered.")
+                    Label("Sent end-to-end encrypted to your Mac's Screen Sharing. Remembered only in this iPhone's keychain.", systemImage: "lock.fill")
                 }
             }
             .navigationTitle("Mac Login")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", action: onCancel)
+                    Button("Cancel", systemImage: "xmark", action: onCancel)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Connect") {
+                    Button("Connect", systemImage: "checkmark") {
                         onSubmit(username.trimmingCharacters(in: .whitespacesAndNewlines), password, remember)
                         password = ""
                     }
+                    .prominentStyle()
                     .disabled(password.isEmpty || (needsUsername && username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 }
             }
         }
+        .inkTint()
     }
 }
 
@@ -96,12 +114,12 @@ struct ScreenTextEntrySheet: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
-                    Toggle("Press Return after typing", isOn: $pressReturn)
+                    Toggle("Press Return", isOn: $pressReturn)
                 } footer: {
                     Text(
                         isPassword
-                            ? "Use Face ID / Passwords AutoFill here, then send straight into the Mac's active password field. Cleared immediately."
-                            : "Types directly into the active window on your Mac."
+                            ? "Fill it from Passwords with Face ID, then send it into the field your Mac has open. It is cleared once sent."
+                            : "Types into the window your Mac has in front, all at once."
                     )
                 }
             }
@@ -109,18 +127,20 @@ struct ScreenTextEntrySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", action: onCancel)
+                    Button("Cancel", systemImage: "xmark", action: onCancel)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Send") {
+                    Button("Send", systemImage: "arrow.up") {
                         let toSend = text
                         text = ""
                         onSend(toSend, pressReturn)
                     }
+                    .prominentStyle()
                     .disabled(text.isEmpty)
                 }
             }
         }
+        .inkTint()
     }
 }
 
@@ -136,7 +156,7 @@ struct ScreenDisabledView: View {
             Text("On \(machineName), open System Settings → General → Sharing and turn on Screen Sharing once.\n\n\(detail)")
         } actions: {
             Button("Try Again", action: onRetry)
-                .buttonStyle(.borderedProminent)
+                .primaryActionStyle()
         }
         .padding()
     }

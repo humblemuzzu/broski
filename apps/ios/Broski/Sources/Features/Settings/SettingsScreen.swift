@@ -9,9 +9,10 @@ struct SettingsScreen: View {
     @AppStorage(Preference.appearance) private var appearance: Appearance = .system
     @AppStorage(TerminalPreference.theme) private var terminalTheme: TerminalThemeChoice = .broski
     @State private var hasVoiceKey = false
+    @State private var path: [Route] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 machines
                 Section {
@@ -52,6 +53,7 @@ struct SettingsScreen: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .toolbar(tabBar, for: .tabBar)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(removing: .title)
@@ -66,9 +68,18 @@ struct SettingsScreen: View {
             }
             .onAppear { hasVoiceKey = VoiceKeyStore().key() != nil }
             .backSwipeHaptic()
-            .routeDestinations()
+            .navigationDestination(for: Route.self) { route in
+                RouteDestination(route: route).toolbar(tabBar, for: .tabBar)
+            }
+            .inkTint()
         }
-        .tint(Palette.ink)
+    }
+
+    /// Hidden on every screen of the stack while the top one hides it. A screen under the top one
+    /// re-renders on its own (each Mac's link beats every second, Machines follows each status), and
+    /// whichever re-rendered last decides the tab bar; so they all decide the same.
+    private var tabBar: Visibility {
+        path.last?.hidesTabBar == true ? .hidden : .automatic
     }
 
     /// Each Mac as its live link, opening Machines; then pairing another.

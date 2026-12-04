@@ -63,7 +63,7 @@ struct TerminalComposeSheet: View {
             }
             .onAppear { editing = true }
         }
-        .tint(Palette.ink)
+        .inkTint()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }

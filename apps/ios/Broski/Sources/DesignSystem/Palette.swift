@@ -8,7 +8,7 @@ enum Palette {
     static let accent = Color.accentColor
     /// The accent read from the asset catalog by name. The system's global accent (`accentColor`,
     /// and the tint every control falls back to) resolves to the system blue at runtime even though
-    /// `NSAccentColorName` names this ink, so screens that set `.tint(Palette.ink)` draw the ink.
+    /// `NSAccentColorName` names this ink, so screens that set `.inkTint()` draw the ink.
     static let ink = Color("AccentColor")
     /// Text and symbols on an accent fill: prominent buttons draw their label white whatever the
     /// tint, which vanishes on the dark appearance's near-white ink.

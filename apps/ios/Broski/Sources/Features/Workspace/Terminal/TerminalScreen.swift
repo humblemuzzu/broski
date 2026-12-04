@@ -40,7 +40,7 @@ struct TerminalScreen: View {
             .navigationSubtitle(model.folder.map(\.lastPathComponent) ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .background(background.ignoresSafeArea())
-            .tint(Palette.ink)
+            .inkTint()
             .toolbar(.hidden, for: .tabBar)
             .task(id: active) {
                 if active { await model.show() } else { model.hide() }
@@ -70,7 +70,7 @@ struct TerminalScreen: View {
                 NavigationStack {
                     TerminalSettingsScreen(closes: true)
                 }
-                .tint(Palette.ink)
+                .inkTint()
             }
             .confirmationDialog("Close this terminal?", isPresented: $confirmingClose, titleVisibility: .visible) {
                 Button("Close Terminal", role: .destructive) {

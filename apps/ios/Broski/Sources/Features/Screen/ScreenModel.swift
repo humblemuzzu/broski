@@ -39,7 +39,7 @@ final class ScreenModel {
     private(set) var savedUsername = ""
     private(set) var hasSavedCredentials = false
 
-    var pointerMode: PointerMode = .trackpad
+    var pointerMode: PointerMode = UserDefaults.standard.string(forKey: Preference.screenPointer).flatMap(PointerMode.init) ?? .trackpad
     var activeModifiers: ModifierKeys = []
 
     @ObservationIgnored private var view: ScreenView?
@@ -193,6 +193,42 @@ final class ScreenModel {
         guard !text.isEmpty else { return }
         view?.typeText(text: text)
     }
+
+    /// What the live keyboard typed: the text, under any modifiers held for it, which then let go.
+    func typeLive(_ text: String) {
+        if text == "\n" {
+            tapKey(ScreenKeysym.return)
+        } else {
+            typeText(text)
+            releaseAllModifiers()
+        }
+    }
+
+    func doubleClick() {
+        click(button: 1)
+        click(button: 1)
+    }
+
+    /// Puts `text` on the Mac's clipboard and pastes it where the Mac's focus is.
+    func paste(_ text: String) {
+        guard !text.isEmpty else { return }
+        view?.setClipboard(text: text)
+        view?.shortcut(shortcut: .paste)
+    }
+
+    #if DEBUG
+        /// A still desktop with no Mac behind it, for looking at the screen's controls in a simulator
+        /// whose Mac has no Screen Sharing to offer (`-screen-demo`). Input goes nowhere.
+        func showDemo(_ image: CGImage, name: String) {
+            disconnect()
+            desktopName = name
+            frameWidth = image.width
+            frameHeight = image.height
+            frameImage = image
+            cursorPos = CGPoint(x: image.width / 2, y: image.height / 2)
+            phase = .live
+        }
+    #endif
 
     func sendShortcut(_ shortcut: ScreenShortcut) {
         view?.shortcut(shortcut: shortcut)

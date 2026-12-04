@@ -31,6 +31,20 @@ extension View {
     }
 }
 
+extension View {
+    /// The ink accent for this view and everything it pushes or presents, with switches left in
+    /// the system's green: an ink switch is near white on near white in dark mode.
+    func inkTint() -> some View {
+        tint(Palette.ink).toggleStyle(SystemSwitch())
+    }
+}
+
+private struct SystemSwitch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration).toggleStyle(.switch).tint(.green)
+    }
+}
+
 /// A button label that fills its row, for stacked full-width actions.
 struct WideLabel: View {
     let title: String

@@ -1,6 +1,8 @@
 import BroskiCore
 import SwiftUI
 
+/// The Mac's screen over Broski Link: its picture edge to edge on black, the pointer and keys on
+/// a control bar under it that rides on the keyboard while the person types into the Mac.
 struct ScreenFeatureView: View {
     let machineId: String
     @Environment(AppModel.self) private var appModel
@@ -8,7 +10,7 @@ struct ScreenFeatureView: View {
     @State private var model: ScreenModel
     @State private var showingPasswordSheet = false
     @State private var showingTextSheet = false
-    @State private var showToolbar = true
+    @State private var typing = false
 
     init(machineId: String) {
         self.machineId = machineId
@@ -20,52 +22,51 @@ struct ScreenFeatureView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            content
-            if showToolbar, case .live = model.phase {
-                ScreenToolbarView(
-                    model: model,
-                    onPasswordTap: { showingPasswordSheet = true },
-                    onTypeTextTap: { showingTextSheet = true }
-                )
-            }
-        }
-        .navigationTitle(model.desktopName.isEmpty ? (machine?.name ?? "Mac Screen") : model.desktopName)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(.hidden, for: .tabBar)
-        .toolbar { toolbarItems }
-        .onAppear(perform: connectOnAppear)
-        .onDisappear { model.disconnect() }
-        .sheet(isPresented: authPresented) { authSheet }
-        .sheet(isPresented: $showingPasswordSheet) { textSheet(isPassword: true) }
-        .sheet(isPresented: $showingTextSheet) { textSheet(isPassword: false) }
-    }
-
-    @ToolbarContentBuilder
-    private var toolbarItems: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if case .live = model.phase {
-                Button {
-                    showToolbar.toggle()
-                } label: {
-                    Image(systemName: showToolbar ? "keyboard.chevron.compact.down" : "keyboard")
-                }
-                Button {
-                    model.refresh()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                if model.hasSavedCredentials {
-                    Menu {
-                        Button("Forget Saved Login", systemImage: "key.slash", role: .destructive) {
-                            model.forgetSavedCredentials()
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
+        content
+            .background(showsCanvas ? Color.black.ignoresSafeArea() : nil)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if case .live = model.phase {
+                    ScreenControlBar(
+                        model: model,
+                        typing: $typing,
+                        typeText: { showingTextSheet = true },
+                        typePassword: { showingPasswordSheet = true })
+                    .overlay(alignment: .topLeading) {
+                        ScreenKeyboard(active: $typing, type: model.typeLive) { model.tapKey(ScreenKeysym.backspace) }
+                            .frame(width: 1, height: 1)
+                            .opacity(0)
+                            .accessibilityHidden(true)
                     }
                 }
             }
+            .navigationTitle(model.desktopName.isEmpty ? (machine?.name ?? "Mac Screen") : model.desktopName)
+            .navigationSubtitle(subtitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .tabBar)
+            .keepsTabBarHidden()
+            .inkTint()
+            .onAppear(perform: connectOnAppear)
+            .onDisappear { model.disconnect() }
+            .onChange(of: model.pointerMode) { _, mode in
+                UserDefaults.standard.set(mode.rawValue, forKey: Preference.screenPointer)
+            }
+            .sheet(isPresented: authPresented) { authSheet }
+            .sheet(isPresented: $showingPasswordSheet) { textSheet(isPassword: true) }
+            .sheet(isPresented: $showingTextSheet) { textSheet(isPassword: false) }
+    }
+
+    private var showsCanvas: Bool {
+        switch model.phase {
+        case .connecting, .live, .authRequired: true
+        case .disabled, .closed: false
         }
+    }
+
+    /// The screen's size and how the pointer moves, once it shows.
+    private var subtitle: String {
+        guard case .live = model.phase, model.frameWidth > 0 else { return "" }
+        let mode = model.pointerMode == .trackpad ? "Trackpad" : "Touch"
+        return "\(model.frameWidth) \u{00D7} \(model.frameHeight) \u{00B7} \(mode)"
     }
 
     @ViewBuilder
@@ -79,7 +80,7 @@ struct ScreenFeatureView: View {
                 onSubmit: { user, pass, remember in model.submitCredentials(username: user, password: pass, remember: remember) },
                 onCancel: { dismiss() }
             )
-            .presentationDetents([.medium])
+            .presentationDetents([.medium, .large])
         }
     }
 
@@ -99,6 +100,12 @@ struct ScreenFeatureView: View {
     }
 
     private func connectOnAppear() {
+        #if DEBUG
+            if ScreenDemo.isOn, let desktop = ScreenDemo.desktop() {
+                model.showDemo(desktop, name: "Studio Mac")
+                return
+            }
+        #endif
         if let machine {
             model.connect(using: machine)
         } else {
@@ -125,7 +132,7 @@ struct ScreenFeatureView: View {
             } actions: {
                 if machine != nil {
                     Button("Reconnect") { model.retry() }
-                        .buttonStyle(.borderedProminent)
+                        .primaryActionStyle()
                 }
             }
         }

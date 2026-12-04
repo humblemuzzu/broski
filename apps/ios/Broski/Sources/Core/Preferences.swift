@@ -19,6 +19,10 @@ enum Preference {
     static let inboxMachine = "inbox.machine"
     static let inboxFolder = "inbox.folder"
     static let remoteScreen = "experimental.remoteScreen"
+    /// `PointerMode`: how a Mac's screen opens, and the mode last picked on its bar.
+    static let screenPointer = "screen.pointer"
+    /// Two fingers move the Mac's content the way they go; off, the way a mouse wheel turns.
+    static let screenNaturalScrolling = "screen.naturalScrolling"
 }
 
 enum KeepScreenAwake: String, CaseIterable, Identifiable {

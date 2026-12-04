@@ -15,6 +15,17 @@ enum Route: Hashable {
     case text(TextPage)
 }
 
+extension Route {
+    /// The screens that draw their own bottom edge (a composer, a key bar) and hide the tab bar.
+    var hidesTabBar: Bool {
+        switch self {
+        case .screen, .session, .newSession: true
+        case .workspace(_, .terminal), .workspace(_, .newTerminal): true
+        case .machines, .workspace, .toolDiff, .text: false
+        }
+    }
+}
+
 struct RouteDestination: View {
     let route: Route
 

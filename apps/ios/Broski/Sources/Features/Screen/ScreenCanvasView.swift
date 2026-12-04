@@ -1,6 +1,10 @@
 import CoreGraphics
 import SwiftUI
+import ThinkingOrbsKit
 
+/// The Mac's screen, fitted and zoomable: one finger moves the pointer (trackpad) or points
+/// (touch), a tap clicks and two quick taps double-click; two fingers scroll, and tapped together
+/// right-click; a pinch zooms, and the zoom's chip puts it back.
 struct ScreenCanvasView: View {
     let model: ScreenModel
     @State private var zoom: CGFloat = 1.0
@@ -8,6 +12,10 @@ struct ScreenCanvasView: View {
     @State private var pan = CGSize.zero
     @State private var basePan = CGSize.zero
     @State private var lastDrag: CGPoint?
+    @State private var pinching = false
+    @State private var scrollSteps = ScrollSteps()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(Preference.screenNaturalScrolling) private var naturalScrolling = true
 
     var body: some View {
         GeometryReader { geo in
@@ -25,9 +33,12 @@ struct ScreenCanvasView: View {
                         .scaleEffect(zoom)
                         .offset(pan)
                 } else {
-                    ProgressView("Connecting to Mac screen…")
-                        .tint(.white)
-                        .foregroundStyle(.white)
+                    VStack(spacing: Spacing.m) {
+                        Orb(.connecting, side: 28)
+                        Text("Connecting to the Mac's screen…")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -35,6 +46,14 @@ struct ScreenCanvasView: View {
             .contentShape(Rectangle())
             .gesture(dragGesture(fitted: fitted, container: geo.size))
             .simultaneousGesture(magnifyGesture)
+            .gesture(TwoFingerDrag { moved in
+                guard !pinching else { return }
+                let way: CGFloat = naturalScrolling ? 1 : -1
+                let steps = scrollSteps.steps(for: CGSize(width: moved.width * way, height: moved.height * way))
+                if steps.x != 0 || steps.y != 0 { model.scroll(deltaX: steps.x, deltaY: steps.y) }
+            })
+            .gesture(TwoFingerTap { model.click(button: 4) })
+            .overlay(alignment: .top) { zoomChip }
             .onTapGesture { location in
                 if model.pointerMode == .trackpad {
                     model.click(button: 1)
@@ -100,12 +119,43 @@ struct ScreenCanvasView: View {
     private var magnifyGesture: some Gesture {
         MagnifyGesture()
             .onChanged { value in
+                pinching = abs(value.magnification - 1) > 0.04
                 zoom = min(max(baseZoom * value.magnification, 1.0), 5.0)
                 if zoom <= 1.01 { pan = .zero; basePan = .zero }
             }
             .onEnded { _ in
+                pinching = false
                 baseZoom = zoom
             }
+    }
+
+    /// How far it is zoomed, on glass at the top while it is; a tap fits the whole screen again.
+    @ViewBuilder
+    private var zoomChip: some View {
+        if zoom > 1.01 {
+            Button {
+                withAnimation(Motion.snappy(reduceMotion: reduceMotion)) {
+                    zoom = 1
+                    baseZoom = 1
+                    pan = .zero
+                    basePan = .zero
+                }
+            } label: {
+                Label {
+                    Text("\(zoom, format: .number.precision(.fractionLength(1)))×").monospacedDigit()
+                } icon: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                }
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, Spacing.m)
+                .padding(.vertical, Spacing.s)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.top, Spacing.s)
+            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            .accessibilityLabel("Zoomed in, fit the whole screen")
+        }
     }
 
     private func trackpadScale(fitted: CGRect) -> CGFloat {
