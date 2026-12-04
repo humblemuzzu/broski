@@ -202,6 +202,48 @@ desk, phone text, bounded JSON, unified diffs, page cursors, the image cache and
 the `FileLock` and `ImageFitter` ports, the clock, and the promotable view. The phone apps draw Antigravity from its descriptor
 like any backend; its mark is iOS `AgentBrand`/`AgentMark` and Android `AgentMark`/`Agent`.
 
+## What is agy's own, and what Broski stands in for
+
+A record of where the adapter rests on what agy and ACP offer, and where it does something itself because agy 1.5.24
+does not offer it yet. Each stand-in names what agy would have to ship for it to go; when agy ships it, the stand-in is
+removed, not kept beside it.
+
+**Official: used as agy and ACP offer them.**
+
+| What | Where agy or ACP offers it |
+|---|---|
+| `agy acp`, `agy acp --process-per-session` | agy's ACP guide (flags) |
+| `initialize`, `session/new`, `session/load`, `session/list`, `session/close`, `session/fork`, `session/prompt`, `session/cancel`, `session/set_config_option` | ACP v1; each as agy advertises it in `initialize` |
+| `session/request_permission`, `elicitation/create` (forms), `$/cancel_request` | ACP v1 |
+| Every `session/update` kind the adapter reads | ACP v1 |
+| Steering: a second `session/prompt` mid-turn | agy's ACP guide, "Steering"; agy 1.5.0 |
+| `broski_notify` as a stdio MCP server | ACP v1 ("All Agents MUST support the stdio transport") |
+| The phone-writing note as `_meta.antigravity.systemPrompt.append` | advertised by agy in `initialize` |
+| The plan's name, `_meta.antigravity.tier` | agy's `session/new` and `session/load` answers |
+| `agy usage --json`, `agy conversations clean --yes <id>`, `agy --version` | agy's own subcommands |
+
+**Broski's stand-ins, until agy ships the real thing.**
+
+| Stand-in | Why, and what replaces it |
+|---|---|
+| A run agy starts itself (a daemon's end) is over 2 s after agy's step closes with nothing more, or after 2 min of nothing (`live/wake.ts`, §8) | agy sends no end of a turn it starts with no prompt. Replaced by an end signal for such turns. |
+| A daemon is told by its `rawInput.IsDaemon` (`mapping/tools.ts`, §8) | `IsDaemon` is an argument of agy's own tool, not an ACP field. Replaced by a documented field. |
+| Three of agy's errors are told by their English words: a lost worker (`-32603` "… process serving this session exited unexpectedly"), a prompt refused while an ask waits ("the running prompt is waiting for a permission or question answer"), and `agy conversations clean`'s `conversation "<id>" not found` (§11, §8, §13) | Each shares its code with other errors, or has none. Replaced by codes of their own. |
+| A steer while agy's ask waits is held by the bridge and sent once the ask is answered (§8) | agy refuses a prompt then. Replaced by agy taking the steer itself. |
+| A terminal `agy` is found by agy's presence lock file, which the bridge also takes, looked at every 3 s; such a session is watch-only (§10) | ACP has no way to say a conversation is open elsewhere, nor a feed of a terminal's turn, and agy's banner does not keep a terminal out. Replaced by a session status or lock agy enforces, and a live feed. |
+| Models, modes and commands are read by opening a session, selecting each model in turn, closing it, then deleting its empty conversation with `agy conversations clean` (§4) | ACP offers config options and commands only on a session, and agy writes an empty conversation for it. Replaced by reading them without a session. |
+| A model's context window in the catalog is the size agy reported while that model's selection waited (§4) | No config option carries it. Replaced by a context size on the model option. |
+| `session/list` is filtered by folder, its paths percent-decoded and realpathed, a void-folder `cwd` read as none (§5) | agy ignores `cwd` and writes paths several ways. Replaced by `session/list` honouring `cwd` with one spelling of a path. |
+| The bridge journals the sessions it made, with their first prompt as a title until agy stores them, and makes a lost first chat again in its place (§5, §7) | agy keeps no record of the client that made a session, and does not store one before its first turn is done. Replaced by agy storing a session as it is made. |
+| Replayed history has positional ids, the session's time on every item, images from the bridge's own cache, and a hosted chat's history from its host rather than a second `agy` (§6, §9) | `session/load` replays no ids, times or images, and a second process's replay can lack the latest turn. Replaced by message ids, times and images in the replay, and one consistent store. |
+| Delete is `agy conversations clean --yes <id>`; there is no rename, and fork is of the whole conversation only (§13, §14) | agy offers no `session/delete`, `session/rename` or session cursors. Replaced by those methods. |
+| The sign-in is read from the answers agy gives anyway (`tier`, `-32000`) (§3) | ACP v1 has no method to ask it. Replaced by one. |
+| `agy usage --json` runs with a 30 s timeout, its process group ended at it, and is kept 5 min (Usage) | It starts the user's MCP servers each run (`#2169`). Replaced by a usage read that starts none. |
+
+**Removed, as agy no longer needs them or never did:** the trust store an `SSL_CERT_FILE` replaced for `broski_notify`
+over HTTP (now stdio); the hold on the first prompt after a load (agy 1.5.24 answers it, §1); stopping a turn to
+send a steer (agy steers); a dismissed question sent as `decline` (ACP's dismissal is `cancel`).
+
 ## 1. agy facts the code relies on
 
 Each fact says where it was seen: **rec** in the 1.5.24 recordings (`fixtures/frames/`, the fixture named), **run** in a
