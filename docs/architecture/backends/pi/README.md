@@ -453,8 +453,9 @@ BROSKI_TEST_PI="$(which pi)" bun test src/__tests__/pi      # the user's own
   terminal stays unlinked until it restarts with the copy the older bridge installs.
 - Pi tells an extension nothing when it drops a prompt, so the link keeps every prompt of the terminal's that passed
   its `input` handler (at most 16) until a run starts from it or Pi delivers it ([terminal-link.md](terminal-link.md)).
-  One that gives the phone's exact text keeps that text from getting the phone's id, held or dropped alike, until then,
-  until 16 newer prompts are kept, or until the session starts anew; the phone then shows that prompt twice. A prompt
+  One that gives the phone's exact text keeps that text from getting the phone's id, held or dropped alike (the link
+  sees no difference), until then, until 16 newer prompts are kept, or until a session starts; the phone then shows
+  that prompt twice. A prompt
   another extension's `input` handler rewrites into exactly the phone's text is the one case no extension can tell
   apart (Pi lets a handler return any text and names no source in `before_agent_start`).
 - A last line is parsed once more to tell whether a crash tore it: 80 to 150 ms to read and parse a 42 MB line of

@@ -1,7 +1,8 @@
 /**
  * A prompt of the terminal's that Pi turns into the very text it makes of the phone's template: the link cannot tell
- * whose run that text starts, so the run gets no id, whether that prompt is still held or Pi dropped it; another text
- * is named as usual, and the phone's own earlier prompt never stands in the way of the same text sent again.
+ * whose run that text starts, so the run gets no id, whether that prompt is still held or Pi dropped it, until sixteen
+ * newer prompts push it out; another text is named as usual, and the phone's own earlier prompt never stands in the way
+ * of the same text sent again.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -65,6 +66,22 @@ describe("a prompt of the terminal's that gives the phone's own text leaves the 
 			[`${TEMPLATE_MARKER} other`, other],
 			[`${TEMPLATE_MARKER} same`, undefined],
 		]);
+		await live.close();
+	});
+
+	test("typed and dropped, then sixteen more dropped: the first is forgotten, and the same text is named again", async () => {
+		const { t, terminal, live, id } = await rigs.watched();
+		const mark = live.recorder.items.length;
+		const restore = await withoutKey(t, terminal);
+		for (const text of ["same", ...Array.from({ length: 16 }, (_, i) => `filler ${i}`)]) {
+			await expect(terminal.session.prompt(`/${TEMPLATE_NAME} ${text}`)).rejects.toThrow(/No API key found/);
+		}
+		await restore();
+
+		t.router.script(id, [say("Same.")]);
+		const same = await sendTemplate(live, "same");
+		await live.waitFor("run_finished", () => true, mark);
+		expect(usersSince(live, mark)).toEqual([[`${TEMPLATE_MARKER} same`, same]]);
 		await live.close();
 	});
 

@@ -29,6 +29,15 @@ interface Pending {
 	seen: boolean;
 }
 
+/** `matchOf(text)`, worked out when first asked, as Pi expands a prompt only after every `input` handler. */
+function later(matchOf: (text: string) => PromptMatch, text: string): PromptMatch {
+	let match: PromptMatch | undefined;
+	return (prompt) => {
+		match ??= matchOf(text);
+		return match(prompt);
+	};
+}
+
 function sameImages(a: readonly ImageContent[], b: readonly ImageContent[]): boolean {
 	return a.length === b.length && a.every((image, i) => image.data === b[i]?.data && image.mimeType === b[i]?.mimeType);
 }
@@ -59,7 +68,7 @@ export class PhoneRun {
 			this.keep({ matches: pending.matches, images, phoneId: pending.id });
 			return;
 		}
-		const kept: Kept = { matches: this.matchOf(event.text), images };
+		const kept: Kept = { matches: later(this.matchOf, event.text), images };
 		this.keep(kept);
 		if (pending) this.others.add(kept);
 	}
