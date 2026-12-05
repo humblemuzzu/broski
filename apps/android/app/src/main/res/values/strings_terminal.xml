@@ -18,7 +18,6 @@
     <string name="terminal_show_keyboard">Show Keyboard</string>
     <string name="terminal_hide_keyboard">Hide Keyboard</string>
     <string name="terminal_commands">Terminal Commands</string>
-    <string name="terminal_compose">Compose</string>
 
     <!-- The key bar's sections -->
     <string name="terminal_section_primary">Primary</string>
@@ -48,12 +47,6 @@
     <string name="terminal_reset">Reset Terminal</string>
     <string name="terminal_settings">Terminal Settings</string>
 
-    <!-- Compose -->
-    <string name="terminal_compose_placeholder" translatable="false" tools:ignore="TypographyDashes">git log --oneline -20</string>
-    <string name="terminal_compose_return">Press Return</string>
-    <string name="terminal_compose_footer">Sent as a paste, so a script of several lines arrives whole. Without Return it waits at the prompt for you to check it.</string>
-    <string name="terminal_compose_recent">Recent</string>
-    <string name="terminal_compose_send">Send</string>
 
     <!-- Settings › Terminal -->
     <string name="terminal_settings_typography">Typography</string>
@@ -98,8 +91,7 @@
     <string name="key_bar_arrow_pad_footer">Drag the pad toward an arrow to press it; keep holding and it repeats. Up and down repeat slower, for menus and history.</string>
     <string name="key_bar_note_modifiers">Tap ctrl or alt, then a key, to send the pair. It lets go after one key; tap it twice to keep it on.</string>
     <string name="key_bar_note_commands">The first key holds the terminal\'s commands: clear, text size, reset, settings and close.</string>
-    <string name="key_bar_note_compose">Compose writes a long command or a script in peace, then sends it whole.</string>
-    <string name="key_bar_note_keyboard">The last key shows and hides the keyboard; the bar stays either way.</string>
+    <string name="key_bar_note_keyboard">The bar rides on the keyboard while you type into the terminal. Hide the keyboard and the prompt bar takes its place, to write or dictate a command and run it whole; tap the terminal to type into it again.</string>
     <string name="key_bar_order">Order</string>
     <string name="key_bar_order_footer">Touch and hold a section, then drag it to change the order of the bar\'s sections, left to right.</string>
     <string name="key_bar_reset">Reset Layout</string>

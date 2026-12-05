@@ -35,6 +35,8 @@ import com.muzammil.broski.feature.workspace.terminal.KeyBarFeel
 import com.muzammil.broski.feature.workspace.terminal.KeyBarHeight
 import com.muzammil.broski.feature.workspace.terminal.KeyButton
 import com.muzammil.broski.feature.workspace.terminal.KeyCapState
+import com.muzammil.broski.feature.workspace.terminal.TerminalJoystick
+import com.muzammil.broski.terminal.Key
 import uniffi.broski_core.ScreenShortcut
 
 /** A key of the screen's bar: its name, its icon, its X11 keysym and whether it repeats. */
@@ -45,11 +47,16 @@ private val Keys = listOf(
     ScreenKey(R.string.terminal_key_tab, R.drawable.ic_keyboard_tab, 0xff09U),
     ScreenKey(R.string.terminal_key_backspace, R.drawable.ic_key_backspace, 0xff08U, repeats = true),
     ScreenKey(R.string.terminal_key_return, R.drawable.ic_key_return, 0xff0dU),
-    ScreenKey(R.string.terminal_key_left, R.drawable.ic_keyboard_arrow_left, 0xff51U, repeats = true),
-    ScreenKey(R.string.terminal_key_up, R.drawable.ic_keyboard_arrow_up, 0xff52U, repeats = true),
-    ScreenKey(R.string.terminal_key_down, R.drawable.ic_keyboard_arrow_down, 0xff54U, repeats = true),
-    ScreenKey(R.string.terminal_key_right, R.drawable.ic_keyboard_arrow_right, 0xff53U, repeats = true),
 )
+
+/** The X11 keysym of the arrow the pad presses. */
+private val Key.keysym: UInt
+    get() = when (this) {
+        Key.ArrowLeft -> 0xff51U
+        Key.ArrowUp -> 0xff52U
+        Key.ArrowRight -> 0xff53U
+        else -> 0xff54U
+    }
 
 private val ModifierIcons = mapOf(
     ModifierKey.Command to R.drawable.ic_key_command,
@@ -67,7 +74,6 @@ private val ModifierNames = mapOf(
 
 /** What the bar's outer keys do. */
 class ScreenBarActions(
-    val typeText: () -> Unit,
     val typePassword: () -> Unit,
     val paste: () -> Unit,
     val toggleKeyboard: () -> Unit,
@@ -75,7 +81,7 @@ class ScreenBarActions(
 
 /**
  * The Mac's keys and controls as three pieces of glass under its screen, laid out as the terminal's
- * key bar is: the Mac's commands and Type Text on the left; held modifiers, keys, arrows, scrolling,
+ * key bar is: the Mac's commands on the left; held modifiers round the arrow pad, then keys, scrolling,
  * right click and paste in the middle, scrolling under fading edges; the pointer's mode and the live
  * keyboard on the right. A modifier is held down on the Mac until the next key lets it go.
  */
@@ -96,23 +102,13 @@ fun ScreenControlBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlassSurface(CircleShape, Modifier.height(KeyBarHeight)) {
-            Row {
-                MacCommandsKey(state, viewModel, feel, actions.typePassword)
-                IconKey(R.string.screen_action_type, R.drawable.ic_text_fields, feel, KeyAction(press = actions.typeText))
-            }
+            MacCommandsKey(state, viewModel, feel, actions.typePassword)
         }
         GlassSurface(CircleShape, Modifier.weight(1f).height(KeyBarHeight)) {
             FadingKeyRow(Modifier.fillMaxWidth()) {
-                ModifierKey.entries.forEach { modifier ->
-                    val held = modifier in state.activeModifiers
-                    KeyButton(
-                        stringResource(ModifierNames.getValue(modifier)),
-                        KeyAction { viewModel.toggleModifier(modifier) },
-                        feel.haptics,
-                        enabled = true,
-                        state = if (held) KeyCapState.Armed else KeyCapState.Idle,
-                    ) { Icon(painterResource(ModifierIcons.getValue(modifier)), contentDescription = null, modifier = Modifier.size(22.dp)) }
-                }
+                ModifierKey.entries.take(2).forEach { HeldKey(it, state, viewModel, feel) }
+                TerminalJoystick(feel, enabled = true) { viewModel.tapKey(it.keysym) }
+                ModifierKey.entries.drop(2).forEach { HeldKey(it, state, viewModel, feel) }
                 Keys.forEach { key ->
                     IconKey(key.title, key.icon, feel, KeyAction(key.repeats, delay, every) { viewModel.tapKey(key.keysym) })
                 }
@@ -140,6 +136,18 @@ fun ScreenControlBar(
             }
         }
     }
+}
+
+@Composable
+private fun HeldKey(modifier: ModifierKey, state: ScreenUiState, viewModel: ScreenViewModel, feel: KeyBarFeel) {
+    val held = modifier in state.activeModifiers
+    KeyButton(
+        stringResource(ModifierNames.getValue(modifier)),
+        KeyAction { viewModel.toggleModifier(modifier) },
+        feel.haptics,
+        enabled = true,
+        state = if (held) KeyCapState.Armed else KeyCapState.Idle,
+    ) { Icon(painterResource(ModifierIcons.getValue(modifier)), contentDescription = null, modifier = Modifier.size(22.dp)) }
 }
 
 @Composable

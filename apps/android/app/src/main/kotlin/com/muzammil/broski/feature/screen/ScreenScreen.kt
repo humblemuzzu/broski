@@ -35,18 +35,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muzammil.broski.R
 import com.muzammil.broski.core.PhoneSession
 import com.muzammil.broski.design.DarkStage
+import com.muzammil.broski.feature.promptbar.PromptBar
+import com.muzammil.broski.feature.promptbar.rememberPromptState
 import com.muzammil.broski.design.EmptyState
 import com.muzammil.broski.design.PrimaryButton
 import com.muzammil.broski.feature.workspace.PathTopBar
@@ -74,9 +76,12 @@ fun ScreenScreen(
         ?: stringResource(R.string.screen_default_title)
     val context = LocalContext.current
     val terminal by rememberTerminalPreferences()
-    var textDialogMode by remember { mutableStateOf<Boolean?>(null) }
+    var typingPassword by remember { mutableStateOf(false) }
     val typing = remember { LiveTyping() }
+    val prompt = rememberPromptState()
+    var writing by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
+    val typingLive = imeVisible && !writing
     val keyboardController = LocalSoftwareKeyboardController.current
 
     SyncMacClipboard(context, state.clipboardFromMac)
@@ -103,15 +108,14 @@ fun ScreenScreen(
                     naturalScrolling = preferences.naturalScrolling,
                     modifier = Modifier.weight(1f),
                 )
-                if (state.phase == ScreenPhase.Live) {
+                if (state.phase == ScreenPhase.Live && !writing) {
                     ScreenControlBar(
                         state = state,
                         viewModel = viewModel,
                         feel = terminal.feel,
                         keyboardShown = imeVisible,
                         actions = ScreenBarActions(
-                            typeText = { textDialogMode = false },
-                            typePassword = { textDialogMode = true },
+                            typePassword = { typingPassword = true },
                             paste = { readPhoneClipboard(context)?.let(viewModel::pasteClipboard) },
                             toggleKeyboard = { if (imeVisible) keyboardController?.hide() else typing.show() },
                         ),
@@ -124,6 +128,16 @@ fun ScreenScreen(
                             .focusable(),
                     )
                 }
+                if (state.phase == ScreenPhase.Live && !typingLive) {
+                    PromptBar(
+                        id = "screen:$machineId",
+                        state = prompt,
+                        enabled = true,
+                        folder = null,
+                        onSend = { viewModel.typeText(it, false) },
+                        modifier = Modifier.onFocusChanged { writing = it.hasFocus },
+                    )
+                }
             }
         }
     }
@@ -132,14 +146,14 @@ fun ScreenScreen(
         phase = state.phase,
         machineName = machineName,
         initialUsername = state.savedUsername,
-        textDialogMode = textDialogMode,
+        typingPassword = typingPassword,
         onSubmitAuth = viewModel::submitCredentials,
         onCancelAuth = onBack,
-        onSendText = { text, submit ->
-            textDialogMode = null
+        onSendPassword = { text, submit ->
+            typingPassword = false
             viewModel.typeText(text, submit)
         },
-        onDismissText = { textDialogMode = null },
+        onDismissPassword = { typingPassword = false },
     )
 }
 
@@ -218,11 +232,11 @@ private fun ScreenDialogs(
     phase: ScreenPhase,
     machineName: String,
     initialUsername: String,
-    textDialogMode: Boolean?,
+    typingPassword: Boolean,
     onSubmitAuth: (String, String, Boolean) -> Unit,
     onCancelAuth: () -> Unit,
-    onSendText: (String, Boolean) -> Unit,
-    onDismissText: () -> Unit,
+    onSendPassword: (String, Boolean) -> Unit,
+    onDismissPassword: () -> Unit,
 ) {
     if (phase is ScreenPhase.AuthRequired) {
         ScreenAuthDialog(
@@ -234,9 +248,7 @@ private fun ScreenDialogs(
             onDismiss = onCancelAuth,
         )
     }
-    textDialogMode?.let { isPassword ->
-        ScreenTextDialog(isPassword = isPassword, onSend = onSendText, onDismiss = onDismissText)
-    }
+    if (typingPassword) ScreenPasswordDialog(onSend = onSendPassword, onDismiss = onDismissPassword)
 }
 
 @Composable
@@ -304,26 +316,23 @@ private fun ScreenAuthDialog(
 }
 
 @Composable
-private fun ScreenTextDialog(
-    isPassword: Boolean,
+private fun ScreenPasswordDialog(
     onSend: (String, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var text by remember { mutableStateOf("") }
     var pressReturn by remember { mutableStateOf(true) }
-    val titleRes = if (isPassword) R.string.screen_type_password_title else R.string.screen_type_text_title
-    val hintRes = if (isPassword) R.string.screen_auth_password else R.string.screen_type_text_hint
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(titleRes)) },
+        title = { Text(stringResource(R.string.screen_type_password_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text(stringResource(hintRes)) },
-                    visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-                    singleLine = isPassword,
+                    label = { Text(stringResource(R.string.screen_auth_password)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {

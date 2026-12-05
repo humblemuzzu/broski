@@ -3,6 +3,9 @@ package com.muzammil.broski.feature.workspace.terminal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -21,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -33,6 +37,9 @@ import com.muzammil.broski.app.FeatureContext
 import com.muzammil.broski.app.TerminalRoute
 import com.muzammil.broski.app.TerminalSettingsRoute
 import com.muzammil.broski.terminal.Key
+import com.muzammil.broski.feature.promptbar.PromptBar
+import com.muzammil.broski.feature.promptbar.PromptFolder
+import com.muzammil.broski.feature.promptbar.rememberPromptState
 import com.muzammil.broski.feature.workspace.Answer
 import com.muzammil.broski.feature.workspace.MachineBanner
 import com.muzammil.broski.feature.workspace.MachineGate
@@ -43,9 +50,11 @@ import com.muzammil.broski.feature.workspace.sentence
 import kotlinx.coroutines.launch
 
 /**
- * One terminal of a Mac, full size, under the folder it runs in, with the key bar docked above the
- * keyboard. Settings › Terminal changes how it looks, in place.
+ * One terminal of a Mac, full size, under the folder it runs in. While the keyboard is up for the
+ * terminal the key bar rides on it; otherwise the chat's composer waits under the terminal, to write or
+ * dictate a command and run it whole. Settings › Terminal changes how it looks, in place.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TerminalScreen(context: FeatureContext, route: TerminalRoute) {
     MachineGate(context.phone, route.machineId) { machine, machineState ->
@@ -61,7 +70,9 @@ fun TerminalScreen(context: FeatureContext, route: TerminalRoute) {
         val scope = rememberCoroutineScope()
         val resources = LocalResources.current
         var closing by rememberSaveable { mutableStateOf(false) }
-        var composing by rememberSaveable { mutableStateOf(false) }
+        var writing by remember { mutableStateOf(false) }
+        val prompt = rememberPromptState()
+        val typing = WindowInsets.isImeVisible && !writing
         val theme = preferences.settings.theme.current()
         val background = Color(theme.background)
         val commands = TerminalCommands(
@@ -82,26 +93,28 @@ fun TerminalScreen(context: FeatureContext, route: TerminalRoute) {
                 MachineBanner(machineState)
                 TerminalNote(state)
                 TerminalBody(terminal, keyboard, clipboard, state, preferences, Modifier.weight(1f))
-                TerminalKeyBar(
-                    keyboard = keyboard,
-                    preferences = preferences,
-                    commands = commands,
-                    enabled = state == TerminalState.Live,
-                    onCompose = { composing = true },
-                    onPaste = clipboard.paste,
-                )
+                if (typing) {
+                    TerminalKeyBar(
+                        keyboard = keyboard,
+                        preferences = preferences,
+                        commands = commands,
+                        enabled = state == TerminalState.Live,
+                        onPaste = clipboard.paste,
+                    )
+                } else {
+                    PromptBar(
+                        id = "terminal:${route.machineId}",
+                        state = prompt,
+                        enabled = state == TerminalState.Live,
+                        folder = PromptFolder(machine, route.machineId, route.cwd),
+                        onSend = { text ->
+                            terminal.paste(text)
+                            keyboard.key(Key.Enter)
+                        },
+                        modifier = Modifier.onFocusChanged { writing = it.hasFocus },
+                    )
+                }
             }
-        }
-        if (composing) {
-            TerminalComposeSheet(
-                preferences = preferences.store,
-                onSend = { text, pressReturn ->
-                    composing = false
-                    terminal.paste(text)
-                    if (pressReturn) keyboard.key(Key.Enter)
-                },
-                onDismiss = { composing = false },
-            )
         }
         if (closing) {
             CloseTerminalDialog(

@@ -209,7 +209,6 @@
     <string name="screen_mode_trackpad">Trackpad</string>
     <string name="screen_mode_touch">Touch</string>
     <string name="screen_action_password">Type Password</string>
-    <string name="screen_action_type">Type Text</string>
     <string name="screen_action_right_click">Right Click</string>
     <string name="screen_action_paste">Paste</string>
     <string name="screen_action_send">Send</string>
@@ -252,7 +251,5 @@
     <string name="screen_auth_connect">Connect</string>
     <string name="screen_forget_login">Forget saved login</string>
     <string name="screen_type_password_title">Type password</string>
-    <string name="screen_type_text_title">Type text</string>
-    <string name="screen_type_text_hint">Text to type on Mac</string>
     <string name="screen_press_return">Press Return after typing</string>
 </resources>

@@ -60,8 +60,7 @@ fun KeyBarSettingsScreen(open: (Route) -> Unit, onBack: () -> Unit) {
             FormHeader("")
             Note(0, R.drawable.ic_key_control, R.string.key_bar_note_modifiers)
             Note(1, R.drawable.ic_key_command, R.string.key_bar_note_commands)
-            Note(2, R.drawable.ic_edit_square, R.string.key_bar_note_compose)
-            Note(3, R.drawable.ic_keyboard, R.string.key_bar_note_keyboard)
+            Note(2, R.drawable.ic_keyboard, R.string.key_bar_note_keyboard)
         }
     }
 }
@@ -83,7 +82,7 @@ private fun Seconds(index: Int, @StringRes title: Int, seconds: Double, range: C
 
 @Composable
 private fun Note(index: Int, @DrawableRes icon: Int, @StringRes text: Int) {
-    FormRow(index, 4) {
+    FormRow(index, 3) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
             Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             Text(stringResource(text), style = IosText.subheadline, color = MaterialTheme.colorScheme.onSurfaceVariant)

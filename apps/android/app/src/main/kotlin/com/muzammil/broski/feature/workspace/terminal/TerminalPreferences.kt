@@ -9,10 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 
 /**
  * The terminal's look and its key bar, in their own preferences file: the app's settings store is
@@ -41,12 +37,6 @@ class TerminalPreferences(private val preferences: SharedPreferences) {
             horizontalInterval = seconds(HORIZONTAL_INTERVAL, KeyBarFeel.STANDARD_HORIZONTAL, KeyBarFeel.INTERVAL_RANGE),
         )
 
-    /** The compose sheet's last commands, newest first. */
-    val recentCommands: List<String>
-        get() = preferences.getString(RECENT_COMMANDS, null)?.let(::commandsOf).orEmpty()
-
-    val composeReturns: Boolean get() = preferences.getBoolean(COMPOSE_RETURNS, true)
-
     fun setTypeface(typeface: TerminalTypeface) = preferences.edit { putString(TYPEFACE, typeface.name) }
 
     fun setFontSize(size: Float) = preferences.edit { putFloat(FONT_SIZE, size.coerceIn(TerminalFontSizes)) }
@@ -70,14 +60,6 @@ class TerminalPreferences(private val preferences: SharedPreferences) {
     fun setVerticalInterval(seconds: Double) = preferences.edit { putFloat(VERTICAL_INTERVAL, seconds.toFloat()) }
 
     fun setHorizontalInterval(seconds: Double) = preferences.edit { putFloat(HORIZONTAL_INTERVAL, seconds.toFloat()) }
-
-    fun setComposeReturns(returns: Boolean) = preferences.edit { putBoolean(COMPOSE_RETURNS, returns) }
-
-    /** Keeps [command] first among the recent ones, at most [KEPT_COMMANDS]. */
-    fun remember(command: String) = setRecentCommands((listOf(command) + recentCommands.filter { it != command }).take(KEPT_COMMANDS))
-
-    fun setRecentCommands(commands: List<String>) =
-        preferences.edit { putString(RECENT_COMMANDS, Json.encodeToString(Commands, commands)) }
 
     fun listen(listener: SharedPreferences.OnSharedPreferenceChangeListener) =
         preferences.registerOnSharedPreferenceChangeListener(listener)
@@ -107,21 +89,8 @@ class TerminalPreferences(private val preferences: SharedPreferences) {
         private const val REPEAT_DELAY = "repeat_delay"
         private const val VERTICAL_INTERVAL = "vertical_interval"
         private const val HORIZONTAL_INTERVAL = "horizontal_interval"
-        private const val RECENT_COMMANDS = "recent_commands"
-        private const val COMPOSE_RETURNS = "compose_returns"
-        private const val KEPT_COMMANDS = 8
 
         fun of(context: Context) = TerminalPreferences(context.getSharedPreferences(FILE, Context.MODE_PRIVATE))
-
-        private val Commands = ListSerializer(String.serializer())
-
-        private fun commandsOf(stored: String): List<String> = try {
-            Json.decodeFromString(Commands, stored)
-        } catch (_: SerializationException) {
-            emptyList()
-        } catch (_: IllegalArgumentException) {
-            emptyList()
-        }
     }
 }
 

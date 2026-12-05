@@ -23,8 +23,8 @@ import com.muzammil.broski.R
 import com.muzammil.broski.design.GlassSurface
 
 /**
- * The keys a phone keyboard lacks, as three pieces of glass under the terminal: the terminal's
- * commands and compose on the left; the person's keys in the middle, scrolling under fading edges
+ * The keys a phone keyboard lacks, as three pieces of glass on the keyboard: the terminal's
+ * commands on the left; the person's keys in the middle, scrolling under fading edges
  * when they outgrow it; the arrow pad and the keyboard on the right. The outer pieces stay put so the
  * thumbs learn them. Every key goes through the emulator's encoder.
  */
@@ -35,7 +35,6 @@ fun TerminalKeyBar(
     preferences: TerminalPreferenceState,
     commands: TerminalCommands,
     enabled: Boolean,
-    onCompose: () -> Unit,
     onPaste: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -49,12 +48,7 @@ fun TerminalKeyBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlassSurface(CircleShape, Modifier.height(KeyBarHeight)) {
-            Row {
-                CommandsKey(commands, preferences.settings.fontSize, feel, enabled)
-                KeyButton(stringResource(R.string.terminal_compose), KeyAction(press = onCompose), feel.haptics, enabled = true) {
-                    Icon(painterResource(R.drawable.ic_edit_square), contentDescription = null, modifier = Modifier.size(22.dp))
-                }
-            }
+            CommandsKey(commands, preferences.settings.fontSize, feel, enabled)
         }
         GlassSurface(CircleShape, Modifier.weight(1f).height(KeyBarHeight)) {
             FadingKeyRow(Modifier.fillMaxWidth()) {
