@@ -77,8 +77,8 @@ export async function adoptLeftHolders<Meta>(
 /**
  * The holder in `dir`, attached; undefined when none runs there. A directory nothing listens in is left over and goes;
  * a holder that accepts but does not greet may still run its agent (`silent`), and one ending its agent (`stopping`)
- * runs it until it has, so their session is refused rather than started a second time; one whose hello `accepts`
- * refuses (another version, another session) is asked to stop, since this bridge cannot take it over.
+ * runs it until it has: both are returned, so the caller never starts the agent a second time; one whose hello
+ * `accepts` refuses (another version, another session) is asked to stop, since this bridge cannot take it over.
  */
 export async function attachHolder(
 	dir: string,
