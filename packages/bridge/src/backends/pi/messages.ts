@@ -92,6 +92,7 @@ export interface BashExecutionMessage {
 	readonly cancelled: boolean;
 	readonly truncated: boolean;
 	readonly fullOutputPath?: string | undefined;
+	readonly fullOutputError?: string | undefined;
 	readonly excludeFromContext?: boolean | undefined;
 	readonly timestamp: number;
 }
