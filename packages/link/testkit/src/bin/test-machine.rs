@@ -9,6 +9,9 @@
 //!   terminal) starts a run of the session that plays the scenario, with no phone prompting it
 //! - `{"release":<session>}` → `{"released":<session>}`: ends the hold the run waits in
 //! - `{"restart":true}` → `{"restarted":true}`: the bridge restarts in place, every run ended
+//! - `{"refuse":"<method>","refusal":"<name>"}` → `{"refused":"<method>"}`: the next `open` (an
+//!   attach or a new session), `list` or `prompt` is answered with the named refusal (names in
+//!   `packages/bridge/scripts/dev-fake-bridge/scenarios.ts`)
 //!
 //! A `<session>` is `{"backend":…,"sessionId":…}`; anything else is answered `{"error":"…"}`.
 
@@ -57,6 +60,11 @@ async fn run(mac: &mut Mac, command: &Value) -> Option<Value> {
     if let Some(session) = session(&command["release"]) {
         mac.bridge.release(&session).await;
         return Some(json!({ "released": session }));
+    }
+    if let (Some(method), Some(refusal)) = (command["refuse"].as_str(), command["refusal"].as_str())
+    {
+        mac.bridge.refuse(method, refusal).await;
+        return Some(json!({ "refused": method }));
     }
     if command["restart"] == json!(true) {
         mac.bridge.restart().await;

@@ -39,8 +39,16 @@ const PROJECT_SOURCES = ["settings.json", "extensions", "prompts", "skills"];
 
 export class PiCatalogs {
 	private readonly kept = new Map<string, Kept>();
+	private readonly probing = new Set<Promise<CatalogRead>>();
+	private readonly stopping = new AbortController();
 
 	constructor(private readonly install: PiInstall) {}
+
+	/** Ends the probes under way and waits for their `pi` to be gone; a read after it fails without starting one. */
+	async dispose(): Promise<void> {
+		this.stopping.abort();
+		await Promise.all(this.probing);
+	}
 
 	/** The catalog of a new session in `cwd`; without one, of a session of the agent dir, which holds no project. */
 	read(cwd: string | undefined): Promise<CatalogRead> {
@@ -48,7 +56,9 @@ export class PiCatalogs {
 		const known = this.kept.get(directory);
 		const fresh = known !== undefined && Date.now() - known.at < KEEP_MS;
 		if (fresh && (known.signature === undefined || known.signature === this.signature(cwd))) return known.read;
-		const read = probeCatalog(this.install, directory);
+		const read = probeCatalog(this.install, directory, this.stopping.signal);
+		this.probing.add(read);
+		void read.then(() => this.probing.delete(read));
 		const kept: Kept = { signature: undefined, at: Date.now(), read };
 		this.kept.delete(directory);
 		this.kept.set(directory, kept);

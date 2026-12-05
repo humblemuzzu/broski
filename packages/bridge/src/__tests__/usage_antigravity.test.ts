@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { UsageWindow } from "../contract";
 import { AGY_USAGE_KEEP_MS, AGY_USAGE_TIMEOUT_MS, antigravitySource } from "../usage/antigravity-usage";
 import { machineSystem, type UsageSystem } from "../usage/system";
 import { usageReader } from "../usage/usage-reader";
@@ -40,6 +41,35 @@ const AGY_USAGE_JSON = JSON.stringify({
 	},
 });
 
+/** `AGY_USAGE_JSON`'s windows, read at `START`: an epoch reset of a bucket never used is no reset. */
+const AGY_USAGE_WINDOWS: UsageWindow[] = [
+	{
+		id: "gemini-5h",
+		span: "five_hour",
+		scope: "Gemini",
+		usedPercent: expect.closeTo(4.5, 5),
+		resetsAt: Date.parse("2026-12-04T10:21:12Z"),
+		history: [{ at: START, usedPercent: expect.closeTo(4.5, 5) }],
+	},
+	{
+		id: "gemini-weekly",
+		span: "week",
+		scope: "Gemini",
+		usedPercent: expect.closeTo(53.5, 5),
+		resetsAt: Date.parse("2026-12-08T09:04:33Z"),
+		history: [{ at: START, usedPercent: expect.closeTo(53.5, 5) }],
+	},
+	{
+		id: "3p-5h",
+		span: "five_hour",
+		scope: "Claude and GPT",
+		usedPercent: 25,
+		resetsAt: Date.parse("2026-12-04T11:20:00Z"),
+		history: [{ at: START, usedPercent: 25 }],
+	},
+	{ id: "3p-weekly", span: "week", scope: "Claude and GPT", usedPercent: 0 },
+];
+
 function fakeSystem(run: UsageSystem["run"], now: () => number = () => START): UsageSystem {
 	return { now, run };
 }
@@ -61,38 +91,7 @@ describe("Antigravity's plan usage, from official `agy usage --json`", () => {
 				displayName: "Antigravity",
 				tier: "Google AI Ultra",
 				readAt: START,
-				windows: [
-					{
-						id: "gemini-5h",
-						span: "five_hour",
-						scope: "Gemini",
-						usedPercent: expect.closeTo(4.5, 5),
-						resetsAt: Date.parse("2026-12-04T10:21:12Z"),
-						history: [{ at: START, usedPercent: expect.closeTo(4.5, 5) }],
-					},
-					{
-						id: "gemini-weekly",
-						span: "week",
-						scope: "Gemini",
-						usedPercent: expect.closeTo(53.5, 5),
-						resetsAt: Date.parse("2026-12-08T09:04:33Z"),
-						history: [{ at: START, usedPercent: expect.closeTo(53.5, 5) }],
-					},
-					{
-						id: "3p-5h",
-						span: "five_hour",
-						scope: "Claude and GPT",
-						usedPercent: 25,
-						resetsAt: Date.parse("2026-12-04T11:20:00Z"),
-						history: [{ at: START, usedPercent: 25 }],
-					},
-					{
-						id: "3p-weekly",
-						span: "week",
-						scope: "Claude and GPT",
-						usedPercent: 0,
-					},
-				],
+				windows: AGY_USAGE_WINDOWS,
 			},
 		]);
 	});

@@ -29,6 +29,9 @@ function presenceDir(): string {
 	return dir;
 }
 
+/** A watched session's capabilities: nothing to control, and agy's asks are the terminal's. */
+const WATCH_ONLY = { controllable: false, compact: false, cancelQueued: false, stopTask: false, answer: false };
+
 async function until(condition: () => boolean): Promise<void> {
 	for (let waited = 0; !condition(); waited += 10) {
 		if (waited > 5_000) throw new Error("the view did not change within 5 s");
@@ -47,28 +50,9 @@ describe("a session a terminal agy holds", () => {
 		expect(locks.heldElsewhere(ref.sessionId)).toBe(true);
 		const records: SinkRecord[] = [];
 		const prompts: string[] = [];
-		const opened = await openWatched(
-			{
-				ref,
-				terminalHolds: () => locks.heldElsewhere(ref.sessionId),
-				locate: async () => ({}),
-				openHosted: async () => hostedSession(ref, prompts),
-				pollMs: 20,
-				now: () => 1_000,
-			},
-			{},
-			{ emit: (record) => records.push(record) },
-		);
-		if (opened.status !== "accepted") throw new Error(opened.rejection.message);
-		const view = opened.session;
+		const view = await watchedView(ref, locks, records, prompts);
 		const capabilities = () => sessionCapabilities(view);
-		expect(capabilities()).toEqual({
-			controllable: false,
-			compact: false,
-			cancelQueued: false,
-			stopTask: false,
-			answer: false,
-		});
+		expect(capabilities()).toEqual(WATCH_ONLY);
 		await until(() => records.some((record) => record.event.type === "notice"));
 		expect(records.map((record) => record.event)).toEqual([{ type: "notice", level: "info", text: WATCHING_NOTICE }]);
 
@@ -194,6 +178,29 @@ describe("a session a terminal agy holds", () => {
 		await next.quit();
 	});
 });
+
+/** The view of a session a terminal holds, looking at its lock every 20 ms, hosted on the phone's first action. */
+async function watchedView(
+	ref: SessionRef,
+	locks: PresenceLocks,
+	records: SinkRecord[],
+	prompts: string[],
+): Promise<OpenSession> {
+	const opened = await openWatched(
+		{
+			ref,
+			terminalHolds: () => locks.heldElsewhere(ref.sessionId),
+			locate: async () => ({}),
+			openHosted: async () => hostedSession(ref, prompts),
+			pollMs: 20,
+			now: () => 1_000,
+		},
+		{},
+		{ emit: (record) => records.push(record) },
+	);
+	if (opened.status !== "accepted") throw new Error(opened.rejection.message);
+	return opened.session;
+}
 
 /** What the hosted side gives the view once it takes the session: a controllable session that takes prompts. */
 function hostedSession(ref: SessionRef, prompts: string[]) {

@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync } from "node:fs";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { CLAUDE_CODE_TRAITS } from "../../../backends/claude-code/traits";
-import { emptySnapshot, type SinkRecord } from "../../../contract";
+import { emptySnapshot, type SessionSnapshot, type SinkRecord } from "../../../contract";
 import { streamViolations, unsettledParts } from "../../../contract/testing/stream-rules";
 import { expectNoOrphans } from "../spike/rig/orphans";
 import { isIdle, type SpikeSession, startSpike } from "../spike/rig/session";
@@ -30,6 +30,27 @@ async function turn(spike: SpikeSession, prompt: string): Promise<void> {
 }
 
 const finished = (records: readonly SinkRecord[]) => records.some((r) => r.event.type === "run_finished");
+
+/** The terminal's run as the watch showed it: its prompt, the Read, the answer, and a stream the rules allow. */
+function expectTheWatchedRun(records: readonly SinkRecord[], snapshot: SessionSnapshot): void {
+	const events = records.map((record) => record.event);
+	expect(events.map((event) => event.type)).toEqual([
+		"run_started",
+		"user_message",
+		"tool_started",
+		"tool_finished",
+		"block_started",
+		"block_finished",
+		"run_finished",
+	]);
+	expect(events[0]).toMatchObject({ type: "run_started", trigger: "external" });
+	expect(events[1]).toMatchObject({ type: "user_message", text: "what is the magic word?" });
+	expect(events[2]).toMatchObject({ type: "tool_started", name: "Read", input: { file_path: "README.md" } });
+	expect(events[5]).toMatchObject({ type: "block_finished", text: "The word is PLUMBUS." });
+	expect(events[6]).toMatchObject({ type: "run_finished", outcome: { kind: "completed" } });
+	expect(streamViolations(records, CLAUDE_CODE_TRAITS, snapshot)).toEqual([]);
+	expect(unsettledParts(records, snapshot)).toEqual([]);
+}
 
 describe("watching a session another CLI process writes", () => {
 	test(
@@ -62,23 +83,7 @@ describe("watching a session another CLI process writes", () => {
 				await turn(spike, "what is the magic word?");
 				await rig.waitFor(finished);
 
-				const events = rig.records.map((record) => record.event);
-				expect(events.map((event) => event.type)).toEqual([
-					"run_started",
-					"user_message",
-					"tool_started",
-					"tool_finished",
-					"block_started",
-					"block_finished",
-					"run_finished",
-				]);
-				expect(events[0]).toMatchObject({ type: "run_started", trigger: "external" });
-				expect(events[1]).toMatchObject({ type: "user_message", text: "what is the magic word?" });
-				expect(events[2]).toMatchObject({ type: "tool_started", name: "Read", input: { file_path: "README.md" } });
-				expect(events[5]).toMatchObject({ type: "block_finished", text: "The word is PLUMBUS." });
-				expect(events[6]).toMatchObject({ type: "run_finished", outcome: { kind: "completed" } });
-				expect(streamViolations(rig.records, CLAUDE_CODE_TRAITS, opened.snapshot)).toEqual([]);
-				expect(unsettledParts(rig.records, opened.snapshot)).toEqual([]);
+				expectTheWatchedRun(rig.records, opened.snapshot);
 				expect(opened.session.snapshot().run).toBeUndefined();
 				expect(opened.session.snapshot().lastOutcome).toEqual({ kind: "completed" });
 				await opened.session.close();

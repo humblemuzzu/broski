@@ -6,14 +6,14 @@ import type { BridgeLogger } from "./logging/logger";
 import type { BridgeMcp } from "./server/bridge-mcp";
 import { hookTokenFor, setClaudeCodeTerminalHook } from "./server/claude-code-hooks";
 import type { ClaudeCodeWiring } from "./server/claude-code-wiring";
-import { createConnections } from "./server/connections";
+import { type Connections, createConnections } from "./server/connections";
 import { type ContractOptions, createContractSeam } from "./server/contract-seam";
 import { createHookIngress, type HookHandler } from "./server/hook-ingress";
 import { createHttpFetch } from "./server/http";
-import { createLimits } from "./server/limits";
+import { type BridgeLimits, createLimits } from "./server/limits";
 import { attachLinkDecisionPath } from "./server/link-feed/feed";
 import { startConfiguredLinkIngress } from "./server/link-start";
-import { createLeveledLogger } from "./server/logger";
+import { createLeveledLogger, type LeveledLogger } from "./server/logger";
 import { serveLoopback } from "./server/loopback-listener";
 import { createStop } from "./server/shutdown";
 import { type BridgeState, createBridgeState } from "./server/state";
@@ -79,6 +79,34 @@ export async function createBridgeServer(options: BridgeServerOptions): Promise<
 		limits,
 		log,
 	});
+	listenOnLoopback(options, { state, log, limits, connections });
+	options.mcp?.listen(state.securePort, state.tlsMaterial?.certPath);
+	state.sweepTimer = setInterval(() => sweepBoundedState(), SWEEP_INTERVAL_MS);
+	contract.start();
+	if (options.claudeCode) setTerminalHook(options.claudeCode, state, log.logInfo);
+
+	return {
+		stop: createStop({ state, log, contract, ...(options.mcp && { mcp: options.mcp }) }),
+		connections: () => state.sockets.size,
+		port: () => state.securePort,
+		authToken: () => state.authToken,
+		hookToken: () => state.hookToken,
+		tls: () => ({
+			enabled: !!state.tlsMaterial,
+			certSha256: state.tlsMaterial?.certSha256 ?? null,
+		}),
+	};
+}
+
+interface ListenerParts {
+	readonly state: BridgeState;
+	readonly log: LeveledLogger;
+	readonly limits: BridgeLimits;
+	readonly connections: Connections;
+}
+
+/** The loopback listener: the hook routes, `/mcp`, the status probe and WebSocket upgrades; the link ingress stops if it cannot bind. */
+function listenOnLoopback(options: BridgeServerOptions, { state, log, limits, connections }: ListenerParts): void {
 	try {
 		state.secureServer = serveLoopback({
 			port: options.port,
@@ -98,22 +126,6 @@ export async function createBridgeServer(options: BridgeServerOptions): Promise<
 		throw error;
 	}
 	state.securePort = state.secureServer.port ?? options.port;
-	options.mcp?.listen(state.securePort, state.tlsMaterial?.certPath);
-	state.sweepTimer = setInterval(() => sweepBoundedState(), SWEEP_INTERVAL_MS);
-	contract.start();
-	if (options.claudeCode) setTerminalHook(options.claudeCode, state, log.logInfo);
-
-	return {
-		stop: createStop({ state, log, contract, ...(options.mcp && { mcp: options.mcp }) }),
-		connections: () => state.sockets.size,
-		port: () => state.securePort,
-		authToken: () => state.authToken,
-		hookToken: () => state.hookToken,
-		tls: () => ({
-			enabled: !!state.tlsMaterial,
-			certSha256: state.tlsMaterial?.certSha256 ?? null,
-		}),
-	};
 }
 
 function setTerminalHook(cc: ClaudeCodeWiring, state: BridgeState, log: (message: string) => void): void {

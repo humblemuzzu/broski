@@ -262,7 +262,8 @@ registered with `defaultActive: false` and additively enabled in new phone sessi
 (since Pi does not read stdin before `session_start` finishes). A listing with a hosted session in that directory asks that `pi` instead. The cache
 holds a read for 30 s while the stamps of Pi's sources (auth, models, settings, trust, extensions, prompts, skills, the
 project's `.pi`) are unchanged, stamped once the probe is done: a first `pi` start writes an empty `auth.json` and
-`models-store.json` (experiment). RPC lists only models Pi can run, so `includeUnavailable` adds nothing. A `pi` with no model reports a placeholder
+`models-store.json` (experiment). The backend's `dispose` stops a probe under way and waits for its `pi` to end, so
+none outlives the bridge or writes into a directory its owner removed (`catalog.test.ts`). RPC lists only models Pi can run, so `includeUnavailable` adds nothing. A `pi` with no model reports a placeholder
 (id, provider and api all `unknown`) as `get_state`'s model; `selectedModel` reads it as none, so a session shows no model
 and `setThinking`, `compact` and a prompt (which Pi refuses as "No API key found for the selected model") answer
 `no_model` (`live_no_model.test.ts`).

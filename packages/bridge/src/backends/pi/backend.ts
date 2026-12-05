@@ -70,30 +70,9 @@ export function createPiParts(host: BackendHost, options: PiBackendOptions): PiP
 	const terminal = new TerminalLink(agentDir, options.link, {
 		now: Date.now,
 		busy: (sessionId) => hosts.isBusy(sessionId),
-		changed: (sessionId, path) => announce(sessionId, path),
+		changed: terminalRunShown(store, catalog, () => hosts),
 	});
-	const hosts: SessionHosts = new SessionHosts({
-		install,
-		hostDir: options.hostDir,
-		holders: options.holders,
-		terminals: terminal.registry,
-		models,
-		store,
-		catalog,
-		now: Date.now,
-		images,
-		...(options.maxHosted !== undefined && { maxHosted: options.maxHosted }),
-		busyChanged: (sessionId, busy) => terminal.hosted(sessionId, busy),
-	});
-	/** A session a terminal runs shows its run in the list. Not before it has a file: a store asked for an id no file holds keeps saying so for a while. */
-	const announce = (sessionId: string, path: string): void => {
-		void stat(path)
-			.then(() => store.get(sessionId, hosts))
-			.then((found) => {
-				if (found.status === "accepted") catalog.emit({ type: "session_updated", summary: found.summary });
-			})
-			.catch(() => undefined);
-	};
+	const hosts = sessionHosts(options, { terminal, models, store, catalog, images });
 	const version = install.cli.found ? new CliVersion(install.cli.path, install.env) : undefined;
 	const status = () => piStatus({ cli: install.cli, version, catalogs, linkProblem: () => terminal.problem() });
 	const config = new ConfigWatch(agentDir, catalog, status);
@@ -113,8 +92,47 @@ export function createPiParts(host: BackendHost, options: PiBackendOptions): PiP
 	};
 }
 
+function sessionHosts(
+	options: PiBackendOptions,
+	parts: Pick<PiParts, "terminal" | "models" | "store" | "catalog" | "images">,
+): SessionHosts {
+	const { terminal } = parts;
+	return new SessionHosts({
+		install: options.install,
+		hostDir: options.hostDir,
+		holders: options.holders,
+		terminals: terminal.registry,
+		models: parts.models,
+		store: parts.store,
+		catalog: parts.catalog,
+		now: Date.now,
+		images: parts.images,
+		...(options.maxHosted !== undefined && { maxHosted: options.maxHosted }),
+		busyChanged: (sessionId, busy) => terminal.hosted(sessionId, busy),
+	});
+}
+
+/**
+ * A session a terminal runs shows its run in the list. Not before it has a file: a store asked for an id no file holds
+ * keeps saying so for a while.
+ */
+function terminalRunShown(
+	store: SessionStore,
+	catalog: CatalogFeed,
+	hosts: () => SessionHosts,
+): (sessionId: string, path: string) => void {
+	return (sessionId, path) => {
+		void stat(path)
+			.then(() => store.get(sessionId, hosts()))
+			.then((found) => {
+				if (found.status === "accepted") catalog.emit({ type: "session_updated", summary: found.summary });
+			})
+			.catch(() => undefined);
+	};
+}
+
 export function piBackendOf(parts: PiParts): AgentBackend {
-	const { catalog, store, models, hosts, config, terminal, images, fitImage } = parts;
+	const { models, config } = parts;
 	return {
 		id: "pi",
 		meta: PI_META,
@@ -123,6 +141,22 @@ export function piBackendOf(parts: PiParts): AgentBackend {
 			config.attach();
 			return parts.status();
 		},
+		...sessionReads(parts),
+		listModels: (cwd, options) => models.list(cwd, options),
+		listCommands: (scope) => commandsOf(parts, scope),
+		listModes: async () => listPiModes(),
+		...sessionWrites(parts),
+		dispose: () => disposeParts(parts),
+	};
+}
+
+function sessionReads({
+	store,
+	hosts,
+	images,
+	fitImage,
+}: PiParts): Pick<AgentBackend, "listSessions" | "getSession" | "readTranscript" | "readAttachment"> {
+	return {
 		listSessions: async (query, page) => {
 			await hosts.adopted();
 			return store.list(query, page, hosts);
@@ -143,9 +177,11 @@ export function piBackendOf(parts: PiParts): AgentBackend {
 			}
 			return store.attachment(ref.sessionId, id, variant);
 		},
-		listModels: (cwd, options) => models.list(cwd, options),
-		listCommands: (scope) => commandsOf(parts, scope),
-		listModes: async () => listPiModes(),
+	};
+}
+
+function sessionWrites({ store, hosts }: PiParts): Pick<AgentBackend, "open" | "rename" | "delete" | "fork"> {
+	return {
 		open: async (target, sink) => {
 			if (target.kind === "existing" && target.session.backend !== "pi") return notFound(target.session);
 			const child = target.kind === "existing" ? parseChildSessionId(target.session.sessionId) : undefined;
@@ -163,14 +199,16 @@ export function piBackendOf(parts: PiParts): AgentBackend {
 				? hosts.remove(ref.sessionId, (release) => store.remove(ref.sessionId, release))
 				: notFound(ref),
 		fork: async (ref, at) => (ref.backend === "pi" ? store.fork(ref.sessionId, at, hosts) : notFound(ref)),
-		dispose: async () => {
-			store.dispose();
-			config.stop();
-			await terminal.stop();
-			await hosts.dispose();
-			catalog.silence();
-		},
 	};
+}
+
+async function disposeParts({ store, config, catalogs, terminal, hosts, catalog }: PiParts): Promise<void> {
+	store.dispose();
+	config.stop();
+	await catalogs.dispose();
+	await terminal.stop();
+	await hosts.dispose();
+	catalog.silence();
 }
 
 /** A hosted session's own `pi` knows the commands it loaded; else a `pi` already hosting that directory, else a probe. */

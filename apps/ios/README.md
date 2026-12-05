@@ -100,7 +100,13 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   then sent and become its chat. `SessionScrollPerformanceTests` (a sixth session the machine runs 40 times as a
   terminal, past 1,000 items): the scroll signpost over flings through it, older pages loading back
   to the first answer, and the app's CPU while a `work` run streams into it (`XCTHitchMetric` runs
-  too, but reports nothing on the simulator).
+  too, but reports nothing on the simulator). `SessionTaskStopEndToEndTests` (the fifth session again): the
+  `background` run's open card offers a stop on each task; one stops and leaves while the run and the other
+  go on, the run's Stop ends the run and spares the other, which is then stopped from its row.
+  `SignInRefusalEndToEndTests`: the machine refuses the next attach, prompt or new session as an agent whose
+  sign-in ended (`{"refuse":"open"|"prompt","refusal":"signin"}`); the chat's view-end card, its notice and New
+  Session's banner (light and dark) each lead with the agent's words and their link, which opens its page in
+  the in-app browser, and the session runs once the refusal is gone.
   `WorkspaceEndToEndTests` (the script makes `project/` in the served root a repository with a
   commit, `notes.md` modified, `todo.txt` untracked and a branch `feature`): a seeded session's chat,
   its Files (the root), the folder, the file, the diff, stage by swipe, commit, the log, a checkout;

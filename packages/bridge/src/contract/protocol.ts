@@ -307,7 +307,9 @@ export const StatsSummaryResponse = response("stats.summary", { result: StatsSum
 
 /**
  * A request the bridge could not handle at all. Expected outcomes, including an operation the
- * backend does not support, are results inside the matching response instead.
+ * backend does not support, are results inside the matching response instead. `refused`: the backend
+ * would not open the session for a reason waiting does not lift (a sign-in, a permission), its message
+ * the backend's own words; `internal` may pass if the request is sent again.
  */
 export const ProtocolErrorCode = z.enum([
 	"invalid_message",
@@ -316,6 +318,7 @@ export const ProtocolErrorCode = z.enum([
 	"unknown_session",
 	"not_attached",
 	"rate_limited",
+	"refused",
 	"internal",
 ]);
 export type ProtocolErrorCode = z.infer<typeof ProtocolErrorCode>;

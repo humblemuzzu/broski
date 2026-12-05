@@ -78,62 +78,9 @@ function interactionSteps(kind: InteractionKind): FakeStep[] {
 export function sampleRequest(kind: Exclude<InteractionKind, "tool_permission">): InteractionRequest {
 	switch (kind) {
 		case "questions":
-			return {
-				kind,
-				questions: [
-					{
-						id: "q0",
-						header: "Library",
-						text: "Which library?",
-						options: [{ label: "date-fns", description: "Small" }, { label: "luxon" }],
-						multiSelect: false,
-						allowCustom: true,
-						secret: false,
-						required: true,
-					},
-					{
-						id: "q1",
-						text: "Your token?",
-						options: [],
-						multiSelect: false,
-						allowCustom: true,
-						secret: true,
-						required: false,
-					},
-				],
-			};
+			return { kind, questions: SAMPLE_QUESTIONS };
 		case "form":
-			return {
-				kind,
-				server: "deploy",
-				fields: [
-					{
-						kind: "string",
-						key: "email",
-						required: true,
-						hidden: false,
-						when: [],
-						format: "email",
-						options: [],
-						allowCustom: false,
-					},
-					{ kind: "boolean", key: "notify", required: false, hidden: false, when: [], defaultValue: true },
-					{
-						kind: "multiselect",
-						key: "channels",
-						required: true,
-						hidden: false,
-						when: [{ key: "notify", op: "eq", value: { kind: "boolean", value: true } }],
-						options: [
-							{ value: "mail", label: "Mail" },
-							{ value: "chat", label: "Chat" },
-						],
-						minItems: 1,
-						allowCustom: false,
-					},
-					{ kind: "integer", key: "retries", required: false, hidden: false, when: [], minimum: 0, maximum: 5 },
-				],
-			};
+			return { kind, server: "deploy", fields: SAMPLE_FIELDS };
 		case "plan_approval":
 			return {
 				kind,
@@ -162,3 +109,55 @@ export function sampleRequest(kind: Exclude<InteractionKind, "tool_permission">)
 			return { kind, placeholder: "Branch name", multiline: false };
 	}
 }
+
+/** One choice with a custom answer and one secret, optional text. */
+const SAMPLE_QUESTIONS: Extract<InteractionRequest, { kind: "questions" }>["questions"] = [
+	{
+		id: "q0",
+		header: "Library",
+		text: "Which library?",
+		options: [{ label: "date-fns", description: "Small" }, { label: "luxon" }],
+		multiSelect: false,
+		allowCustom: true,
+		secret: false,
+		required: true,
+	},
+	{
+		id: "q1",
+		text: "Your token?",
+		options: [],
+		multiSelect: false,
+		allowCustom: true,
+		secret: true,
+		required: false,
+	},
+];
+
+/** A field of each kind, one shown only when another is set. */
+const SAMPLE_FIELDS: Extract<InteractionRequest, { kind: "form" }>["fields"] = [
+	{
+		kind: "string",
+		key: "email",
+		required: true,
+		hidden: false,
+		when: [],
+		format: "email",
+		options: [],
+		allowCustom: false,
+	},
+	{ kind: "boolean", key: "notify", required: false, hidden: false, when: [], defaultValue: true },
+	{
+		kind: "multiselect",
+		key: "channels",
+		required: true,
+		hidden: false,
+		when: [{ key: "notify", op: "eq", value: { kind: "boolean", value: true } }],
+		options: [
+			{ value: "mail", label: "Mail" },
+			{ value: "chat", label: "Chat" },
+		],
+		minItems: 1,
+		allowCustom: false,
+	},
+	{ kind: "integer", key: "retries", required: false, hidden: false, when: [], minimum: 0, maximum: 5 },
+];

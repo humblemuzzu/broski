@@ -148,7 +148,7 @@ describe("Pi live & terminal images", () => {
 		expect(cache.get("pi-term-1", `live:${reqId}:0`)?.data).toBe(pngB64);
 	});
 
-	test("terminal-pasted image blocks and tool results emit ts: ImageRefs live", () => {
+	test("a terminal's pasted image block is carried by its index and type, its bytes left behind", () => {
 		const projectedUser = endedMessage({
 			role: "user",
 			timestamp: 42_000,
@@ -163,7 +163,9 @@ describe("Pi live & terminal images", () => {
 			timestamp: 42_000,
 			images: [{ index: 1, mimeType: "image/png" }],
 		});
+	});
 
+	test("terminal-pasted image blocks and tool results emit ts: ImageRefs live", () => {
 		const feed = new TerminalFeed(
 			() => 1_000,
 			() => undefined,

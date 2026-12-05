@@ -144,51 +144,68 @@ function dispatcher(turns: ScriptedTurn[], options: ScriptedAnthropicOptions, se
 	};
 }
 
+/** What the endpoint was asked, in order: every request, the main thread's, those it does not serve. */
+interface Seen {
+	readonly all: ScriptedRequest[];
+	readonly main: ScriptedRequest[];
+	readonly escaped: string[];
+	messages: number;
+}
+
+async function recorded(raw: Request, seen: Seen): Promise<ScriptedRequest> {
+	const url = new URL(raw.url);
+	const request: ScriptedRequest = {
+		method: raw.method,
+		path: url.pathname,
+		search: url.search,
+		headers: recordHeaders(raw.headers),
+		body: await readBody(raw),
+	};
+	seen.all.push(request);
+	return request;
+}
+
+async function respond(
+	request: ScriptedRequest,
+	seen: Seen,
+	dispatch: ReturnType<typeof dispatcher>,
+	options: ScriptedAnthropicOptions,
+): Promise<Response> {
+	const route = `${request.method} ${request.path}`;
+	if (route === "GET /v1/models") return modelsPage(options.models ?? DEFAULT_MODELS);
+	if (route === "POST /v1/messages/count_tokens") return Response.json({ input_tokens: INPUT_TOKENS });
+	if (route === "POST /v1/messages") {
+		const { name, turn } = dispatch.pick(request);
+		if (name === "main") seen.main.push(request);
+		seen.messages += 1;
+		const messageId = `msg_scripted_${seen.messages}`;
+		if (turn.gate) await turn.gate;
+		return answer(turn, request.body, messageId, options.gapMs ?? DEFAULT_CHUNK_GAP_MS);
+	}
+	seen.escaped.push(`${route}${request.search}`);
+	console.error(`[scripted-anthropic] ESCAPE: ${route}${request.search}`);
+	return Response.json(errorBody(404), { status: 404 });
+}
+
 /** Serves `turns` to the CLI's main-thread requests in order, one per `/v1/messages` request. */
 export function serveScriptedAnthropic(
 	turns: ScriptedTurn[],
 	options: ScriptedAnthropicOptions = {},
 ): ScriptedAnthropic {
-	const all: ScriptedRequest[] = [];
-	const main: ScriptedRequest[] = [];
-	const escaped: string[] = [];
+	const seen: Seen = { all: [], main: [], escaped: [], messages: 0 };
 	const served = new Map<string, number>();
 	const dispatch = dispatcher(turns, options, served);
 	const trap = startProxyTrap((line) => {
-		escaped.push(`PROXY ${line}`);
+		seen.escaped.push(`PROXY ${line}`);
 		console.error(`[scripted-anthropic] ESCAPE through the proxy: ${line}`);
 	});
-	let messageCount = 0;
 	const server = Bun.serve({
 		port: 0,
 		hostname: "127.0.0.1",
 		idleTimeout: 0,
-		fetch: async (raw) => {
-			const url = new URL(raw.url);
-			const request: ScriptedRequest = {
-				method: raw.method,
-				path: url.pathname,
-				search: url.search,
-				headers: recordHeaders(raw.headers),
-				body: await readBody(raw),
-			};
-			all.push(request);
-			const route = `${request.method} ${request.path}`;
-			if (route === "GET /v1/models") return modelsPage(options.models ?? DEFAULT_MODELS);
-			if (route === "POST /v1/messages/count_tokens") return Response.json({ input_tokens: INPUT_TOKENS });
-			if (route === "POST /v1/messages") {
-				const { name, turn } = dispatch.pick(request);
-				if (name === "main") main.push(request);
-				messageCount += 1;
-				const messageId = `msg_scripted_${messageCount}`;
-				if (turn.gate) await turn.gate;
-				return answer(turn, request.body, messageId, options.gapMs ?? DEFAULT_CHUNK_GAP_MS);
-			}
-			escaped.push(`${route}${request.search}`);
-			console.error(`[scripted-anthropic] ESCAPE: ${route}${request.search}`);
-			return Response.json(errorBody(404), { status: 404 });
-		},
+		fetch: async (raw) => respond(await recorded(raw, seen), seen, dispatch, options),
 	});
+	const { all, main, escaped } = seen;
 	return {
 		url: `http://127.0.0.1:${server.port}`,
 		proxyUrl: trap.url,

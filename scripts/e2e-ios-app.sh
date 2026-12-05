@@ -5,7 +5,8 @@
 # BroskiE2E scheme's UI tests, which pair from the pasted link, add a session through the machine,
 # pull the inbox to refresh, approve a permission the machine asks for from its inbox row, start a held
 # run from the chat's composer, follow it in the Live Activity and stop it from there, drive the chat
-# (streamed work, permissions, a choice, a queue, Stop, jump to latest, rename, a new session), browse,
+# (streamed work, permissions, a choice, a queue, Stop, jump to latest, rename, a new session, one
+# background task stopped on its own, a sign-in refusal of an attach, a prompt and a new session), browse,
 # diff, stage and commit in a git repository made in the served root, type into a terminal, dictate
 # into a chat (the Mac speaks a line into its own microphone), and save a screenshot of every screen. A second test machine serves `SessionMachineTests`, whose own phone
 # follows real runs and holds the chat's session state equal to the core's view after every update.

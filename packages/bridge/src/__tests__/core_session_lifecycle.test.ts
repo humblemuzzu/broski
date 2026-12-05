@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { AgentBackend, OpenResult } from "../contract";
+import type { AgentBackend, OpenResult, Rejected } from "../contract";
 import { FULL_TRAITS } from "../contract/testing/fake-data";
 import { SESSION_CALL_DEADLINE_MS } from "../core/deadline";
 import { DEFAULT_IDLE_CLOSE_MS } from "../core/keep-open";
@@ -120,6 +120,28 @@ describe("the core's session lifecycle", () => {
 		await attaching;
 		expect(rig.opens.opened).toEqual([session.sessionId, session.sessionId]);
 		expect(rig.log.errors.some((line) => line.includes("did not close the session within"))).toBe(true);
+	});
+
+	test("an open refused for the person to see to is refused in the backend's words; one that may pass is internal", async () => {
+		const refusals: Rejected[] = [
+			{ status: "rejected", rejection: { code: "auth", message: "Sign in again at https://example.com/terms." } },
+			{ status: "rejected", rejection: { code: "busy", message: "the session is starting" } },
+		];
+		const rig = await startCoreRig({
+			adapt: (backend) => ({
+				...backend,
+				open: async (target, sink) => refusals.shift() ?? backend.open(target, sink),
+			}),
+		});
+		const client = await rig.client("a");
+		const session = rig.fake.fake.seed({ cwd: RIG_CWD });
+		expect(await client.request("session.attach", { session })).toMatchObject({
+			error: { code: "refused", message: "Sign in again at https://example.com/terms." },
+		});
+		expect(await client.request("session.attach", { session })).toMatchObject({
+			error: { code: "internal", message: expect.stringContaining("(busy): the session is starting") },
+		});
+		await client.ok("session.attach", { session });
 	});
 
 	test("an open past the deadline fails, and the session it brings later is closed before the next open", async () => {

@@ -71,6 +71,15 @@ class RealMachine private constructor(val offer: String, val root: String, priva
         check(answer["released"] != null) { "released: $answer" }
     }
 
+    /** The machine's next [method] call (`open` for an attach or a new session, or `prompt`) is refused as an agent whose sign-in ended (test-machine's `refuse`). */
+    fun refuseAsSignedOut(method: String) {
+        val answer = command(buildJsonObject {
+            put("refuse", method)
+            put("refusal", "signin")
+        })
+        check(answer["refused"] != null) { "refused: $answer" }
+    }
+
     /** A terminal runs the session through the scenario "permission": it waits on a permission to run bash, which no phone prompted (test-machine's `run`). */
     fun runAsTerminalWithPermission(session: SessionRef) {
         val answer = command(buildJsonObject {

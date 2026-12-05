@@ -290,7 +290,10 @@ which takes over every holder under its root when it starts, is always given a t
 
 A run starts when the adapter dispatches a prompt, or when a turn begins with no run active (trigger `system`: a
 background agent's wake-up turn): at its `session_state_changed: running`, or at its `system/init`, which opens every
-turn and is all a wake-up turn brings when the CLI never went `idle` (`fixtures/frames/subagent-background.jsonl`). A
+turn. A wake-up turn brings `init` alone when nothing stopped the CLI since its last `running`
+(`fixtures/frames/subagent-background.jsonl`), and then the run that launched the agent is still active and carries that
+turn; a Stop's interrupt resets the CLI's state without an `idle`, so after one the wake-up says `running` again
+(measured on CLI 2.1.336 from the frames `integration/children_real.test.ts` and `background_stop_real.test.ts` read). A
 subagent's frames begin no turn of the session's. It ends on `session_state_changed: idle` and, for a run being stopped,
 at its interrupted turn's `result`, or at the interrupt's receipt when no turn of it was under way (D9): `idle` comes
 after the last `result`, not between turns the CLI chains without a send, and it waits for background agents

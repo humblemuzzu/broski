@@ -1,7 +1,7 @@
 /** Finding the user's `pi`, asking it its version, and what the doctor says of both. */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCliVersion } from "../../adapter-kit/cli-version";
@@ -21,7 +21,7 @@ function executable(body: string): string {
 }
 
 afterEach(() => {
-	dirs.length = 0;
+	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 describe("pi executable resolution", () => {

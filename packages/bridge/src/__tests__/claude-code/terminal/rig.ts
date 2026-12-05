@@ -63,11 +63,7 @@ export function terminalRig(home: ClaudeHome, options: RigOptions = {}): Termina
 		clock,
 		terminal: options.terminal,
 	});
-	const locate = async (sessionId: string): Promise<StoredSession | Rejected> => {
-		const path = transcriptOf(home.configDir, sessionId);
-		if (path === undefined) return { status: "rejected", rejection: { code: "not_found", message: "no such session" } };
-		return { sessionId, cwd: home.projectDir, path, origin: "external", lastModified: Date.now() };
-	};
+	const locate = async (sessionId: string) => storedIn(home, sessionId);
 	const watch = createTerminalWatch({
 		services,
 		catalog: new CatalogFeed({ emit: () => undefined }),
@@ -90,14 +86,27 @@ export function terminalRig(home: ClaudeHome, options: RigOptions = {}): Termina
 			if ("status" in stored) return stored;
 			return watch.openWatchOnly(refOf(sessionId), stored, sink);
 		},
-		waitFor: async (match, timeoutMs = 15_000) => {
-			const deadline = Date.now() + timeoutMs;
-			while (!match(records)) {
-				if (Date.now() > deadline) {
-					throw new Error(`timed out; saw ${records.map((record) => record.event.type).join(", ")}`);
-				}
-				await Bun.sleep(20);
-			}
-		},
+		waitFor: (match, timeoutMs = 15_000) => recorded(records, match, timeoutMs),
 	};
+}
+
+/** A session of the home's projects, as the store would locate a terminal's. */
+function storedIn(home: ClaudeHome, sessionId: string): StoredSession | Rejected {
+	const path = transcriptOf(home.configDir, sessionId);
+	if (path === undefined) return { status: "rejected", rejection: { code: "not_found", message: "no such session" } };
+	return { sessionId, cwd: home.projectDir, path, origin: "external", lastModified: Date.now() };
+}
+
+async function recorded(
+	records: readonly SinkRecord[],
+	match: (records: readonly SinkRecord[]) => boolean,
+	timeoutMs: number,
+): Promise<void> {
+	const deadline = Date.now() + timeoutMs;
+	while (!match(records)) {
+		if (Date.now() > deadline) {
+			throw new Error(`timed out; saw ${records.map((record) => record.event.type).join(", ")}`);
+		}
+		await Bun.sleep(20);
+	}
 }

@@ -128,6 +128,14 @@ class RealMachineTest {
     @Test
     fun u_dictationKeepsWordsAndAKeyAndItsRecordingMakesTheRoundTrip() = VoiceFlow(ui, machine).run()
 
+    private val controls = ChatControlFlows(ui, machine, chat)
+
+    @Test
+    fun v_oneBackgroundTaskStopsAloneAndStopSparesTheOthers() = controls.stopOneBackgroundTask()
+
+    @Test
+    fun w_aSignInRefusalSaysTheAgentsWordsAndItsLinkOpens() = controls.signInRefusals()
+
     private companion object {
         const val TIMEOUT = 10_000L
         const val PAIRING_TIMEOUT = 30_000L

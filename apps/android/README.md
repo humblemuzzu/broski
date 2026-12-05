@@ -114,8 +114,8 @@ LAN port into the device with `adb reverse` so the app dials exactly the `127.0.
 names, clears the app's data, and runs `connectedDebugAndroidTest` with the offer and the served directory
 as instrumentation arguments, leaving the app installed. It makes the served directory a git repository (a
 commit, a second branch, a change and an untracked file) and runs `scripts/lib/test-machine-control.py`,
-reversed into the device too, through which the tests send `test-machine` its `seed`, `run`, `script` and
-`release` commands.
+reversed into the device too, through which the tests send `test-machine` its `seed`, `run`, `script`,
+`release` and `refuse` commands.
 
 `RealMachineTest`'s steps run in name order, since an offer pairs once: (a) it puts the link on the
 clipboard, taps **Paste pairing link**, **Pair with …**, waits for the inbox, starts a Pi session through
@@ -137,7 +137,10 @@ message queued while a run holds and Stop, a rename and a draft kept across leav
 folder browsed to from All projects that becomes its chat, Jump to latest after reading up; (q) the chat in dark and at font scale 2.0; (r) about
 a thousand transcript items scrolled to the first message and back with every frame's FrameMetrics
 logged (`ScrollFlow`); (s) the header's Files opening the session's folder and `/review` picked from the
-commands list. Screenshots of each screen (the inbox's row actions, light, dark, font scale 2.0, the
+commands list; (v) the `background` run's open bar stops one task while the run and the other go on, the
+run's Stop ends the run and spares the other, which is stopped last; (w) an attach, a prompt and a new
+session (light and dark) refused as an agent whose sign-in ended (`refuse`) each show the agent's words, and a
+touch on their link opens the browser over the app. Screenshots of each screen (the inbox's row actions, light, dark, font scale 2.0, the
 shade) land in `app/build/outputs/real-machine-shots`.
 Without the arguments these tests are skipped.
 

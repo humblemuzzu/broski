@@ -15,6 +15,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.muzammil.broski.feature.chat.SessionClient
+import com.muzammil.broski.feature.workspace.Requester
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -63,7 +64,7 @@ class ScrollFlow(private val ui: WorkspaceUiDriver, private val machine: RealMac
         val view = phoneMachine.attach(session)
         try {
             check(view.nextUpdate() is SessionUpdate.Reset)
-            val client = SessionClient(phoneMachine) { session }
+            val client = SessionClient(Requester { phoneMachine.request(it) }) { session }
             repeat(RUNS) { run ->
                 machine.script(session, "work")
                 client.prompt(PromptInput(UUID.randomUUID().toString(), PromptMode.START, "Run ${run + 1}", emptyList(), null))

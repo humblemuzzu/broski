@@ -4,7 +4,7 @@
 # into the device with `adb reverse`, so the app dials exactly the route the offer names. The app's
 # data is cleared first: the test pairs a phone that has nothing paired. The served directory is made
 # a git repository, and scripts/lib/test-machine-control.py, reversed too, passes the tests' commands
-# (seed, run, script, release) to test-machine. After the tests the machine stops and the app, left
+# (seed, run, script, release, refuse) to test-machine. After the tests the machine stops and the app, left
 # installed with its data, starts cold: its inbox must show the row RealMachineTest approved, from the
 # cache. Screenshots, the cold start's included, land in app/build/outputs/real-machine-shots.
 #

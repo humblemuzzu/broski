@@ -79,51 +79,11 @@ describe("agy's recorded asks, on the bridge's host", () => {
 		const edited = toolInput(rig.front, "edit_file");
 		const path = textArgument(written, "Path");
 		expect(textArgument(edited, "Path")).toBe(path);
+		const added = `+${textArgument(written, "Content")}`;
+		const changed = `-${textArgument(edited, "Target")}\n+${textArgument(edited, "Replacement")}`;
 		expect(asks(rig.events()).map((ask) => [ask.title, ask.origin?.toolName, ask.request])).toEqual([
-			[
-				basename(path),
-				"write_file",
-				expect.objectContaining({
-					previews: [
-						{
-							kind: "file_changes",
-							changes: [
-								{
-									path,
-									change: "added",
-									diff: expect.stringContaining(`+${textArgument(written, "Content")}`),
-									additions: 1,
-									deletions: 0,
-								},
-							],
-						},
-					],
-					options: AGY_OPTIONS,
-				}),
-			],
-			[
-				basename(path),
-				"edit_file",
-				expect.objectContaining({
-					previews: [
-						{
-							kind: "file_changes",
-							changes: [
-								{
-									path,
-									change: "modified",
-									diff: expect.stringContaining(
-										`-${textArgument(edited, "Target")}\n+${textArgument(edited, "Replacement")}`,
-									),
-									additions: 1,
-									deletions: 1,
-								},
-							],
-						},
-					],
-					options: AGY_OPTIONS,
-				}),
-			],
+			filePermission("write_file", { path, change: "added", diff: added, additions: 1, deletions: 0 }),
+			filePermission("edit_file", { path, change: "modified", diff: changed, additions: 1, deletions: 1 }),
 		]);
 	});
 
@@ -178,3 +138,18 @@ describe("agy's recorded asks, on the bridge's host", () => {
 		expect(rig.host.snapshot()).toMatchObject({ interactions: [], tools: [], lastOutcome: { kind: "aborted" } });
 	});
 });
+
+/** A file tool's permission as the phone sees it: titled by the file, previewing agy's diff of it. */
+function filePermission(
+	toolName: string,
+	change: { path: string; change: "added" | "modified"; diff: string; additions: number; deletions: number },
+) {
+	return [
+		basename(change.path),
+		toolName,
+		expect.objectContaining({
+			previews: [{ kind: "file_changes", changes: [{ ...change, diff: expect.stringContaining(change.diff) }] }],
+			options: AGY_OPTIONS,
+		}),
+	];
+}
