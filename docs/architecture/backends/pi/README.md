@@ -167,6 +167,8 @@ environment, which holds secrets: never argv, never a file) and closes it. The h
   whose `holder.json` cannot be read, is stopped; one whose `pi` runs another version of the bridge's extension is
   taken over and ends once idle (`retiring`). A run that ended with no bridge is taken over idle, and its `pi` ends.
 - **Shutdown**: an idle host stops its `pi` as before; a host with work under way is let go, its holder keeping it.
+  The backend's `dispose` closes the hosts as it begins, so an open that finishes while the probes and the link wind
+  down is answered `closed`.
   `broski stop` and `broski uninstall` stop every holder (`adapter-kit/holder/holders.ts` `stopHolders`); `broski restart`
   spares them.
 - **Supervisors**: launchd kills a job's process group, which a holder has left.
@@ -187,14 +189,14 @@ downloads them only when not offline (`dist/utils/tools-manager.js:13-18, 63-80,
 ## 3. Sessions and listing
 
 Session files are Pi's JSONL (`docs/session-format.md`), read by `store/` without Pi: listing by header cwd, titles,
-paging by keyset cursor, the watch, and v1/v2 files migrated in memory as `session-manager.js:30-85` does (a v1
-compaction's `firstKeptEntryIndex` becomes `firstKeptEntryId` and is dropped). Rename appends a `session_info` line;
-delete goes through `trash`. Fork writes a new v3 file beside its source when the source lies where its cwd's sessions
-go, under the real path (where the bridge and a terminal in that folder file them) or under the header's (where Pi
-keeps them), so whoever listed the source lists the fork; else where Pi's own fork goes, the sessions directory set
-or the header cwd's (`store/mutations.ts`, `dist/core/agent-session-runtime.js:221, 239`). A last line a crash tore,
-which Pi ends with `\n` when it next opens the file and then skips as no JSON, is skipped by the store too
-(`store/jsonl-reader.ts`, `dist/core/session-manager.js:316-326, 371-372`).
+paging by keyset cursor, the watch, and v1/v2 files migrated in memory as `dist/core/session-manager.js:30-85` does
+(a v1 compaction's `firstKeptEntryIndex` becomes `firstKeptEntryId` and is dropped). Rename appends a `session_info`
+line; delete goes through `trash`. Fork writes a new v3 file beside its source when the source lies where its cwd's
+sessions go, under the real path (where the bridge and a terminal in that folder file them) or under the header's
+(where Pi keeps them), so whoever listed the source lists the fork; else where Pi's own fork goes, the sessions
+directory set or the header cwd's (`store/mutations.ts`, `dist/core/agent-session-runtime.js:221, 239`). A last line
+a crash tore, which Pi ends with `\n` when it next opens the file and then skips as no JSON, is skipped by the store
+too (`store/jsonl-reader.ts`, `dist/core/session-manager.js:316-326, 371-372`).
 
 A title from the first prompt is its first 200 characters on one line, with `…` when cut (`mapping/prompt-title.ts`):
 every listing page carries one per row, and whole prompts made a page of 200 rows 176 KB. A search
@@ -264,16 +266,15 @@ says, else its `customType` over its text (`mapping/custom-activity.ts`, [extens
 ### 8.4 Timeouts and cancellation
 
 A dialog's own `timeout` is resolved by Pi; the interaction carries `expiresAt` and is withdrawn at it. A dialog whose
-own signal ends it is resolved by Pi with no message to the client (`dist/modes/rpc/rpc-mode.js:52-84`), so the bridge cannot tell
-which of an extension's dialogs that befell. The permission ask is bound to its tool call's signal (`ctx.signal`): it is
-withdrawn when its run ends, and one the gate raises once the run's abort has begun (a second parallel call, preflighted
-while `clear_queue` is in flight) ends at once with Pi's default, which blocks the call; left alone it would outlive
-`run_finished` as an ask nothing can answer (`live_permissions.test.ts`). `broski_ask`'s card is bound to its tool
-call's signal too (its title says `run: true`) and is withdrawn the same way, however the run ended
+own signal ends it is resolved by Pi with no message to the client (`dist/modes/rpc/rpc-mode.js:52-84`), so the bridge
+cannot tell which of an extension's dialogs that befell. The permission ask is bound to its tool call's signal
+(`ctx.signal`): it is withdrawn when its run ends, and one the gate raises once the run's abort has begun (a second
+parallel call, preflighted while `clear_queue` is in flight) ends at once with Pi's default, which blocks the call; left
+alone it would outlive `run_finished` as an ask nothing can answer (`live_permissions.test.ts`). `broski_ask`'s card is
+bound to its tool call's signal too (its title says `run: true`) and is withdrawn the same way, however the run ended
 (`live_broski_ask.test.ts`). Any other dialog still pending when its run ends is raised again on its own and only a
-human ends it. Shutdown expires every ask; a dialog asked from a `session_shutdown` handler after stdin closed can
-never be answered, and Pi exits once its event loop is empty (`dist/modes/rpc/rpc-mode.js:588-603, 658-661`,
-experiment).
+human ends it. Shutdown expires every ask; a dialog asked from a `session_shutdown` handler after stdin closed can never
+be answered, and Pi exits once its event loop is empty (`dist/modes/rpc/rpc-mode.js:588-603, 658-661`, experiment).
 
 ### 8.5 Re-delivery
 
@@ -347,7 +348,7 @@ compacts, names the run a phone's template or skill starts so its expansion carr
 extension command the phone sends `handled`, and links a terminal whose `ctx.ui` it cannot wrap, with dialogs left to
 the terminal ([terminal-link.md](terminal-link.md)). The bridge lists the sessions of the session directory it
 resolves (§3); a terminal `pi` started with `--session-dir` keeps its sessions elsewhere, so the phone does not list
-them, and one started with `--agent-dir` (1.7.0+, `docs/cli.md:100-101`) reads another agent dir too, which holds
+them, and one started with `--agent-dir` (1.7.0+, `docs/cli.md:100-101`) reads another agent dir, which holds
 neither the link extension nor the sessions the bridge lists. A hosted session in a folder Pi does not trust warns
 as it opens (§15); a terminal `pi` deals with trust itself, by its own prompt or warning.
 
@@ -359,10 +360,12 @@ as it opens (§15); a terminal `pi` deals with trust itself, by its own prompt o
 
 ## 13. Mapping
 
-`mapping/`: stream blocks keyed by content index, tool calls by provider id per response, results with file changes
-for `edit` and `write`, compaction and retry events, error classes (excluding Bedrock `Throttling error:` and
-`Service unavailable:` from overflow), `adapter-kit/phone-text` sanitization on dialogs and questions (mapping cleaned
-option labels back to original labels), and usage + `CacheWindow` from Pi's totals and per-model `promptCache`.
+`mapping/`: stream blocks keyed by content index, tool calls by provider id per response, results with file changes for
+`edit` and `write`, a `!` command's truncation note in Pi's words (with why the full output was not saved, 1.6.1+:
+`dist/core/messages.js:40-46`), compaction and retry events, error classes (overflow by pi-ai's own patterns, in their
+order; excluding Bedrock `Throttling error:` and `Service unavailable:` from overflow), `adapter-kit/phone-text`
+sanitization on dialogs and questions (mapping cleaned option labels back to original labels), and usage + `CacheWindow`
+from Pi's totals and per-model `promptCache`.
 
 ## 14. Facts relied on, and where they come from
 
@@ -371,7 +374,7 @@ option labels back to original labels), and usage + `CacheWindow` from Pi's tota
 | LF-delimited JSON records; responses carry the request id | `docs/rpc.md` |
 | `prompt` answers after its preflight with a disposition; extension commands run at once | `docs/rpc-commands.md:7-42` |
 | `streamingBehavior` is required while streaming | `docs/rpc-commands.md:20-27` |
-| `get_entries` with `since` | `docs/rpc-commands.md:689-718` |
+| `get_entries` with `since` | `docs/rpc-commands.md:689-717` |
 | stdin EOF is an orderly shutdown; a second signal exits | `docs/rpc.md:93-97` |
 | extensions bound before stdin is read; an unanswerable `session_start` dialog ends `pi` with code 0 | `dist/modes/rpc/rpc-mode.js:306, 661-670`; experiment |
 | dialog timeout and signal resolved by Pi, client not told | `dist/modes/rpc/rpc-mode.js:52-84` |
