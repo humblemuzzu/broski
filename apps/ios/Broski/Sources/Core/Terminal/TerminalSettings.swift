@@ -19,9 +19,6 @@ nonisolated enum TerminalPreference {
     static let repeatDelay = "terminal.repeatDelay"
     static let verticalInterval = "terminal.verticalInterval"
     static let horizontalInterval = "terminal.horizontalInterval"
-    /// The compose sheet's last commands, as a JSON list.
-    static let recentCommands = "terminal.recentCommands"
-    static let composeReturns = "terminal.composeReturns"
 }
 
 nonisolated enum TerminalFont: String, CaseIterable, Identifiable {

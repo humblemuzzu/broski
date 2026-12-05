@@ -1,15 +1,14 @@
 import GhosttyTerminal
 import SwiftUI
 
-/// What the bar's two outer buttons open.
+/// What the commands key opens.
 struct TerminalBarActions {
-    var compose: () -> Void
     var settings: () -> Void
     var close: () -> Void
 }
 
-/// The keys a phone keyboard lacks, as three pieces of glass under the terminal: the terminal's
-/// commands and compose on the left; the person's keys in the middle, scrolling under fading
+/// The keys a phone keyboard lacks, as three pieces of glass on the keyboard: the terminal's
+/// commands on the left; the person's keys in the middle, scrolling under fading
 /// edges when they outgrow it; the arrow pad and the keyboard on the right. The outer pieces stay
 /// put so the thumbs learn them. Every key goes through the emulator, which encodes it for the
 /// program's key mode and applies an armed ctrl or alt to it.
@@ -37,16 +36,8 @@ struct TerminalKeyBar: View {
         let feel = feel
         GlassEffectContainer(spacing: Spacing.s) {
             HStack(spacing: Spacing.s) {
-                HStack(spacing: 0) {
-                    TerminalCommandsMenu(state: state, actions: actions)
-                    Button(action: actions.compose) {
-                        Image(systemName: "square.and.pencil").font(.system(size: 17))
-                    }
-                    .buttonStyle(KeyPressStyle(haptics: feel.haptics))
-                    .accessibilityLabel("Compose")
-                    .accessibilityHint("Write a long command, then send it")
-                }
-                .glassEffect(.regular.interactive(), in: .capsule)
+                TerminalCommandsMenu(state: state, actions: actions)
+                    .glassEffect(.regular.interactive(), in: .circle)
 
                 FadingHorizontalScroll {
                     HStack(spacing: 0) {
@@ -60,7 +51,7 @@ struct TerminalKeyBar: View {
                 .glassEffect(.regular, in: .capsule)
 
                 HStack(spacing: 0) {
-                    TerminalJoystick(feel: feel) { state.attachedPlatformView?.sendKey($0) }
+                    TerminalJoystick(feel: feel) { state.attachedPlatformView?.sendKey($0.key) }
                     keyboardButton(feel: feel)
                 }
                 .glassEffect(.regular.interactive(), in: .capsule)

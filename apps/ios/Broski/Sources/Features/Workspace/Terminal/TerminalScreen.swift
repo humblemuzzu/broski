@@ -3,13 +3,19 @@ import GhosttyTerminal
 import SwiftUI
 
 /// A real terminal on the machine: Ghostty's emulator fed by the terminal's bytes, under the
-/// program's title and the folder it runs in, over the key bar. Pinch changes the font size,
-/// which the next terminal keeps; Settings › Terminal changes the rest, in place.
+/// program's title and the folder it runs in. While the terminal has the keyboard the key bar rides
+/// on it; otherwise the prompt bar waits under the terminal, to write or dictate a command and run
+/// it whole. Pinch changes the font size, which the next terminal keeps; Settings › Terminal changes
+/// the rest, in place.
 struct TerminalScreen: View {
+    let machine: Machine
+    let machineId: String
     @State private var model: TerminalModel
     @State private var title = ""
     @State private var background: Color
-    @State private var composing = false
+    @State private var typing = false
+    @State private var writing = false
+    @State private var draft = ComposerDraft()
     @State private var showingSettings = false
     @State private var confirmingClose = false
     @AppStorage(Preference.terminalFontSize) private var fontSize: Double = 0
@@ -18,7 +24,9 @@ struct TerminalScreen: View {
     @Environment(\.workspaceReachable) private var reachable
     @Environment(\.dismiss) private var dismiss
 
-    init(machine: Machine, start: TerminalModel.Start, requests: WorkspaceRequests) {
+    init(machine: Machine, machineId: String, start: TerminalModel.Start, requests: WorkspaceRequests) {
+        self.machine = machine
+        self.machineId = machineId
         let model = TerminalModel(
             start: start, requests: requests, settings: .current(),
             attach: { try machine.terminal(id: $0) })
@@ -30,12 +38,9 @@ struct TerminalScreen: View {
         TerminalSurfaceView(context: model.state)
             .accessibilityLabel("Terminal")
             .accessibilityIdentifier("terminal")
-            .ignoresSafeArea(.container, edges: .bottom)
             .safeAreaInset(edge: .top, spacing: 0) { statusStrip }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                TerminalKeyBar(state: model.state, actions: actions)
-                    .disabled(model.phase != .attached)
-            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+            .animation(.snappy(duration: 0.25), value: typing)
             .navigationTitle(title.isEmpty ? "Terminal" : title)
             .navigationSubtitle(model.folder.map(\.lastPathComponent) ?? "")
             .navigationBarTitleDisplayMode(.inline)
@@ -51,6 +56,7 @@ struct TerminalScreen: View {
             }
             .onDisappear { model.hide() }
             .onReceive(model.state.$title) { title = $0 }
+            .onReceive(model.state.$isFocused) { typing = $0 }
             .onReceive(model.state.$backgroundColor) { color in
                 withAnimation(.easeOut(duration: 0.2)) { background = Color(color) }
             }
@@ -59,12 +65,6 @@ struct TerminalScreen: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
                 model.apply(.current())
-            }
-            .sheet(isPresented: $composing) {
-                TerminalComposeSheet { text, pressReturn in
-                    model.state.paste(text: text)
-                    if pressReturn { model.state.sendKey(.enter) }
-                }
             }
             .sheet(isPresented: $showingSettings) {
                 NavigationStack {
@@ -83,9 +83,26 @@ struct TerminalScreen: View {
 
     private var actions: TerminalBarActions {
         TerminalBarActions(
-            compose: { composing = true },
             settings: { showingSettings = true },
             close: { confirmingClose = true })
+    }
+
+    @ViewBuilder
+    private var bottomBar: some View {
+        if typing {
+            TerminalKeyBar(state: model.state, actions: actions)
+                .disabled(model.phase != .attached)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else {
+            PromptBar(
+                id: "terminal:\(machineId)", isEnabled: model.phase == .attached,
+                draft: $draft, focus: $writing, folder: model.folder.map { PromptFolder(machine: machine, machineId: machineId, cwd: $0) }
+            ) { text in
+                model.state.paste(text: text)
+                model.state.sendKey(.enter)
+            }
+            .transition(.opacity)
+        }
     }
 
     /// Attached only while on screen, in front, and reachable; a backgrounded app keeps no pull.

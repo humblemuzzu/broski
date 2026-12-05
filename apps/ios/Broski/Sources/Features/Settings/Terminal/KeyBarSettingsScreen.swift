@@ -56,8 +56,7 @@ struct KeyBarSettingsScreen: View {
             Section {
                 Note(symbol: "control", text: "Tap ctrl or alt, then a key, to send the pair. It lets go after one key; tap it twice to keep it on.")
                 Note(symbol: "command", text: "The first key holds the terminal's commands: clear, text size, reset, settings and close.")
-                Note(symbol: "square.and.pencil", text: "Compose writes a long command or a script in peace, then sends it whole.")
-                Note(symbol: "keyboard", text: "The last key shows and hides the keyboard; the bar stays either way.")
+                Note(symbol: "keyboard", text: "The bar rides on the keyboard while you type into the terminal. Hide the keyboard and the prompt bar takes its place, to write or dictate a command and run it whole; tap the terminal to type into it again.")
             }
         }
         .headerProminence(.increased)

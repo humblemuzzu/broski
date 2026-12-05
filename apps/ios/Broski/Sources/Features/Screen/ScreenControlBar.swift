@@ -2,41 +2,39 @@ import BroskiCore
 import SwiftUI
 
 /// The Mac's keys and controls as three pieces of glass under its screen, as the terminal's key bar
-/// is laid out: the Mac's commands and Type Text on the left; the modifiers, keys, arrows, right
-/// click, scrolling and paste in the middle, scrolling under fading edges; the pointer's mode and
-/// the live keyboard on the right. A modifier is held down on the Mac until the next key lets it go.
+/// is laid out: the Mac's commands on the left; the modifiers round the arrow pad, then keys, right
+/// click, scrolling and paste in the middle, scrolling under fading edges; the pointer's mode and the
+/// live keyboard on the right. A modifier is held down on the Mac until the next key lets it go.
 struct ScreenControlBar: View {
     let model: ScreenModel
     @Binding var typing: Bool
-    let typeText: () -> Void
     let typePassword: () -> Void
     @AppStorage(TerminalPreference.keyHaptics) private var haptics = true
     @AppStorage(TerminalPreference.repeatDelay) private var repeatDelay = 0.0
+    @AppStorage(TerminalPreference.verticalInterval) private var verticalInterval = 0.0
     @AppStorage(TerminalPreference.horizontalInterval) private var repeatInterval = 0.0
 
-    private var feel: KeyBarFeel { KeyBarFeel(haptics: haptics, storedDelay: repeatDelay, storedHorizontal: repeatInterval) }
+    private var feel: KeyBarFeel {
+        KeyBarFeel(haptics: haptics, storedDelay: repeatDelay, storedVertical: verticalInterval, storedHorizontal: repeatInterval)
+    }
 
     var body: some View {
         let feel = feel
         GlassEffectContainer(spacing: Spacing.s) {
             HStack(spacing: Spacing.s) {
-                HStack(spacing: 0) {
-                    ScreenCommandsMenu(model: model, typePassword: typePassword)
-                    Button(action: typeText) {
-                        Image(systemName: "character.cursor.ibeam").font(.system(size: 17))
-                    }
-                    .buttonStyle(KeyPressStyle(haptics: feel.haptics))
-                    .accessibilityLabel("Type Text")
-                    .accessibilityHint("Write text, then send it to the Mac in one go")
-                }
-                .glassEffect(.regular.interactive(), in: .capsule)
+                ScreenCommandsMenu(model: model, typePassword: typePassword)
+                    .glassEffect(.regular.interactive(), in: .circle)
 
                 FadingHorizontalScroll {
                     HStack(spacing: 0) {
-                        ForEach(ModifierKeys.ordered, id: \.title) { modifier in
+                        ForEach(ModifierKeys.ordered.prefix(2), id: \.title) { modifier in
                             modifierKey(modifier.0, title: modifier.title, symbol: modifier.symbol, feel: feel)
                         }
-                        ForEach(ScreenKey.editing + ScreenKey.arrows) { key in keyButton(key, feel: feel) }
+                        TerminalJoystick(feel: feel) { model.tapKey($0.keysym) }
+                        ForEach(ModifierKeys.ordered.dropFirst(2), id: \.title) { modifier in
+                            modifierKey(modifier.0, title: modifier.title, symbol: modifier.symbol, feel: feel)
+                        }
+                        ForEach(ScreenKey.editing) { key in keyButton(key, feel: feel) }
                         repeating("Scroll Up", symbol: "arrow.up.and.line.horizontal.and.arrow.down", feel: feel) { model.scroll(deltaX: 0, deltaY: 3) }
                         repeating("Scroll Down", symbol: "arrow.down.and.line.horizontal.and.arrow.up", feel: feel) { model.scroll(deltaX: 0, deltaY: -3) }
                         Button { model.click(button: 4) } label: {

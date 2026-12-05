@@ -6,7 +6,7 @@ import SwiftUI
 /// direction switches the arrow without lifting. The pad leans the way it is pushed.
 struct TerminalJoystick: View {
     let feel: KeyBarFeel
-    let press: (TerminalKey) -> Void
+    let press: (Direction) -> Void
     @State private var direction: Direction?
     @State private var lean: CGSize = .zero
 
@@ -56,13 +56,13 @@ struct TerminalJoystick: View {
             .accessibilityHint("Drag in a direction to move the cursor. Hold to repeat.")
             .accessibilityAdjustableAction { change in
                 switch change {
-                case .increment: press(.arrowUp)
-                case .decrement: press(.arrowDown)
+                case .increment: press(.up)
+                case .decrement: press(.down)
                 @unknown default: break
                 }
             }
-            .accessibilityAction(named: "Left Arrow") { press(.arrowLeft) }
-            .accessibilityAction(named: "Right Arrow") { press(.arrowRight) }
+            .accessibilityAction(named: "Left Arrow") { press(.left) }
+            .accessibilityAction(named: "Right Arrow") { press(.right) }
     }
 
     private var drag: some Gesture {
@@ -87,11 +87,11 @@ struct TerminalJoystick: View {
 
     private func repeatArrow() async {
         guard let direction else { return }
-        press(direction.key)
+        press(direction)
         try? await Task.sleep(for: .seconds(feel.repeatDelay))
         let interval = direction.isVertical ? feel.verticalInterval : feel.horizontalInterval
         while !Task.isCancelled {
-            press(direction.key)
+            press(direction)
             try? await Task.sleep(for: .seconds(interval))
         }
     }

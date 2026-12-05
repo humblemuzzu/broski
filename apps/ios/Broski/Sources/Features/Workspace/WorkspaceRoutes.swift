@@ -58,9 +58,9 @@ struct WorkspaceDestination: View {
         case .branches(let cwd):
             BranchesScreen(cwd: cwd, requests: requests)
         case .terminal(let id):
-            TerminalScreen(machine: machine, start: .attach(id), requests: requests)
+            TerminalScreen(machine: machine, machineId: machineId, start: .attach(id), requests: requests)
         case .newTerminal(let cwd):
-            TerminalScreen(machine: machine, start: .open(cwd: cwd), requests: requests)
+            TerminalScreen(machine: machine, machineId: machineId, start: .open(cwd: cwd), requests: requests)
         }
     }
 }

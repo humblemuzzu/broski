@@ -2,8 +2,9 @@ import BroskiCore
 import SwiftUI
 
 /// The Mac's screen over Broski Link: its picture edge to edge on black, the pointer and keys on
-/// a control bar under it that rides on the keyboard while the person types into the Mac. On black,
-/// it is dark whatever the app's appearance, as a video player is; its sheets keep the app's own.
+/// a control bar under it that rides on the keyboard while the person types into the Mac, and under
+/// that the prompt bar, to write or dictate text and type it into the Mac in one go. On black, it is
+/// dark whatever the app's appearance, as a video player is; its sheets keep the app's own.
 struct ScreenFeatureView: View {
     let machineId: String
     @Environment(AppModel.self) private var appModel
@@ -11,8 +12,9 @@ struct ScreenFeatureView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var model: ScreenModel
     @State private var showingPasswordSheet = false
-    @State private var showingTextSheet = false
     @State private var typing = false
+    @State private var writing = false
+    @State private var draft = ComposerDraft()
 
     init(machineId: String) {
         self.machineId = machineId
@@ -27,19 +29,7 @@ struct ScreenFeatureView: View {
         content
             .background(showsCanvas ? Color.black.ignoresSafeArea() : nil)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if case .live = model.phase {
-                    ScreenControlBar(
-                        model: model,
-                        typing: $typing,
-                        typeText: { showingTextSheet = true },
-                        typePassword: { showingPasswordSheet = true })
-                    .overlay(alignment: .topLeading) {
-                        ScreenKeyboard(active: $typing, type: model.typeLive) { model.tapKey(ScreenKeysym.backspace) }
-                            .frame(width: 1, height: 1)
-                            .opacity(0)
-                            .accessibilityHidden(true)
-                    }
-                }
+                if case .live = model.phase { controls }
             }
             .environment(\.colorScheme, showsCanvas ? .dark : colorScheme)
             .toolbarColorScheme(showsCanvas ? .dark : nil, for: .navigationBar)
@@ -55,8 +45,30 @@ struct ScreenFeatureView: View {
                 UserDefaults.standard.set(mode.rawValue, forKey: Preference.screenPointer)
             }
             .sheet(isPresented: authPresented) { authSheet }
-            .sheet(isPresented: $showingPasswordSheet) { textSheet(isPassword: true) }
-            .sheet(isPresented: $showingTextSheet) { textSheet(isPassword: false) }
+            .sheet(isPresented: $showingPasswordSheet) { passwordSheet }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 0) {
+            if !writing {
+                ScreenControlBar(model: model, typing: $typing, typePassword: { showingPasswordSheet = true })
+                    .transition(.opacity)
+            }
+            if !typing {
+                PromptBar(
+                    id: "screen:\(machineId)", isEnabled: true, draft: $draft, focus: $writing,
+                    send: model.typeText)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            ScreenKeyboard(active: $typing, type: model.typeLive) { model.tapKey(ScreenKeysym.backspace) }
+                .frame(width: 1, height: 1)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .animation(.snappy(duration: 0.25), value: writing)
+        .animation(.snappy(duration: 0.25), value: typing)
     }
 
     private var showsCanvas: Bool {
@@ -88,17 +100,15 @@ struct ScreenFeatureView: View {
         }
     }
 
-    private func textSheet(isPassword: Bool) -> some View {
+    private var passwordSheet: some View {
         ScreenTextEntrySheet(
-            isPassword: isPassword,
+            isPassword: true,
             onSend: { text, submit in
-                if isPassword { showingPasswordSheet = false } else { showingTextSheet = false }
+                showingPasswordSheet = false
                 model.typeText(text)
                 if submit { model.sendShortcut(.return) }
             },
-            onCancel: {
-                if isPassword { showingPasswordSheet = false } else { showingTextSheet = false }
-            }
+            onCancel: { showingPasswordSheet = false }
         )
         .presentationDetents([.medium])
     }

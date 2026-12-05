@@ -33,13 +33,17 @@ struct ScreenKey: Identifiable {
         ScreenKey(title: "Delete", symbol: "delete.left", keysym: ScreenKeysym.backspace, repeats: true),
         ScreenKey(title: "Return", symbol: "return", keysym: ScreenKeysym.return),
     ]
+}
 
-    static let arrows = [
-        ScreenKey(title: "Left Arrow", symbol: "arrow.left", keysym: ScreenKeysym.left, repeats: true),
-        ScreenKey(title: "Up Arrow", symbol: "arrow.up", keysym: ScreenKeysym.up, repeats: true),
-        ScreenKey(title: "Down Arrow", symbol: "arrow.down", keysym: ScreenKeysym.down, repeats: true),
-        ScreenKey(title: "Right Arrow", symbol: "arrow.right", keysym: ScreenKeysym.right, repeats: true),
-    ]
+extension TerminalJoystick.Direction {
+    var keysym: UInt32 {
+        switch self {
+        case .up: ScreenKeysym.up
+        case .down: ScreenKeysym.down
+        case .left: ScreenKeysym.left
+        case .right: ScreenKeysym.right
+        }
+    }
 }
 
 extension ModifierKeys {
