@@ -95,6 +95,16 @@ export async function attachHolder(
 	return undefined;
 }
 
+/** Resolves true once the holder in `dir` has ended and removed its directory, false if it is still there after `ms`. */
+export async function holderGone(dir: string, ms: number): Promise<boolean> {
+	const until = Date.now() + ms;
+	while (existsSync(dir)) {
+		if (Date.now() >= until) return false;
+		await new Promise((resolve) => setTimeout(resolve, 50).unref());
+	}
+	return true;
+}
+
 /**
  * Asks every holder under `root` to stop its agent, whatever version it is, and waits until each has; how many did. One
  * already stopping its agent is counted and left to finish.

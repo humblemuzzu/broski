@@ -3,18 +3,19 @@
  * 1.5.2 `docs/cli.md`) and the bridge's extension (`-e`), or the holder an earlier bridge left running, taken over.
  */
 
-import { attachHolder as attachTo, holderDirFor } from "../../../adapter-kit/holder/holders";
+import { attachHolder as attachTo, holderDirFor, holderGone } from "../../../adapter-kit/holder/holders";
 import { endLeftAgent } from "../../../adapter-kit/holder/left-agent";
 import { HolderLink, type HolderSetup } from "../../../adapter-kit/holder/link";
 import type { HelloFrame } from "../../../adapter-kit/holder/protocol";
 import { rejected } from "../../../adapter-kit/rejections";
-import { EXIT_AFTER_TERM_MS } from "../../../adapter-kit/stdio-child";
+import { EXIT_AFTER_TERM_MS, STOP_BUDGET_MS } from "../../../adapter-kit/stdio-child";
 import type { Rejected, SessionId } from "../../../contract";
 import { readMeta } from "../holder/holders";
 import { HOLDER_VERSION } from "../holder/protocol";
 import { ensureHostExtension, PROMPT_NOTE_FLAG } from "../host/install";
 import { childEnv, type PiInstall } from "../pi-install";
 import type { SessionStore } from "../ports";
+import { UNASKED_STOP_AFTER_EOF_MS } from "../rpc/child";
 import type { HostStart } from "./host-environment";
 import { factsOf } from "./hosted-session";
 
@@ -73,15 +74,25 @@ export function hostArgs(install: PiInstall, file: string, extension: string): s
 	return ["--session", file, "-e", extension, ...(note === undefined ? [] : [`--${PROMPT_NOTE_FLAG}=${note}`])];
 }
 
+/** The longest a holder takes to stop its `pi`: Pi's bound on saving a refresh, then the rest of the ladder. */
+const HOLDER_STOP_MS = UNASKED_STOP_AFTER_EOF_MS + STOP_BUDGET_MS;
+
+/**
+ * What to do about a holder stopping its `pi`, which takes no more input: `wait` until it is gone, so the session can
+ * start anew (an open, a revive, a lost socket's takeover); `skip` it, as nothing to take over (a bridge's start, which
+ * no read may wait on for a stop's length).
+ */
+export type WhileStopping = "wait" | "skip";
+
 /**
  * The holder of `sessionId`, attached; undefined when none runs (`attachHolder` of the kit), its `pi` ended if it
- * outlived its holder (`endLeftAgent`). One that does not greet may still run `pi` on the file, and one stopping its
- * `pi` runs it until it has, which may take Pi's whole bound on saving a refresh (`UNASKED_STOP_AFTER_EOF_MS`), so the
- * session is refused rather than started a second time; nobody waits under the session lock for the stop to end.
+ * outlived its holder (`endLeftAgent`). One that does not greet may still run `pi` on the file, so the session is
+ * refused rather than started a second time; so is one still stopping its `pi` past the longest stop.
  */
 export async function attachHolder(
 	holders: HolderSetup,
 	sessionId: SessionId,
+	whileStopping: WhileStopping,
 ): Promise<Attached | Rejected | undefined> {
 	const dir = holderDirFor(holders.root, sessionId);
 	if (dir === undefined) return undefined;
@@ -89,6 +100,7 @@ export async function attachHolder(
 	const attached = await attachTo(dir, (hello) => hello.version === HOLDER_VERSION && hello.sessionId === sessionId);
 	if (attached === "silent") return rejected("busy", "the session's Pi is running but not answering yet; try again");
 	if (attached === "stopping") {
+		if (whileStopping === "skip" || (await holderGone(dir, HOLDER_STOP_MS))) return undefined;
 		return rejected("busy", "the session's Pi is still shutting down; try again in a few seconds");
 	}
 	if (attached === undefined && left?.piPid !== undefined && left.agentStart !== undefined) {

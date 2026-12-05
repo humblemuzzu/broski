@@ -65,8 +65,10 @@ imports only Pi's packages, `node:` built-ins and itself, and that everything el
   it exits (`dist/core/agent-session-runtime.js:329-338`). A stop a bridge asks for (`{"holder":"stop"}`) keeps the
   short ladder (`holder_shutdown.test.ts`): the bridge waits on it at most the ladder and 250 ms
   (`adapter-kit/holder/link.ts`). A holder stopping `pi`, asked or not, greets no bridge: it answers `stopping` and
-  closes the connection, since `pi` takes no more input then, and the session's open, revive or takeover is refused
-  `busy` ("still shutting down") until the holder is gone, never started a second time on the file.
+  closes the connection, since `pi` takes no more input then. A bridge's start skips such a holder, so no read waits
+  on it; an open, a revive or a lost socket's takeover waits until it is gone, at most that stop's whole length, then
+  starts the session anew (or ends the lost run, Pi having stopped), and past it is refused `busy` ("still shutting
+  down"): `pi` never runs twice on the file (`holder_shutdown.test.ts`).
 - **Measured** (5 starts, no extensions, M-series Mac): `get_state` answered 124–141 ms after spawn; RSS about 110 MB
   per `pi`.
 - **New sessions** are written by the bridge before `pi` starts (header and `broski.origin`), because Pi writes no

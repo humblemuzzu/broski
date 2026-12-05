@@ -78,7 +78,7 @@ describe("pi that takes its time to shut down", () => {
 });
 
 describe("a bridge that reaches a holder while it stops pi", () => {
-	test("stopping on its own: is told so, not greeted, and the session is busy until the holder is gone", async () => {
+	test("stopping on its own: is told so, not greeted; a start skips it, an open waits until it is gone", async () => {
 		const clock = new FakeClock();
 		const { world, holder } = await slowToStop(clock);
 		clock.advance(ORPHAN_LIMITS.idleMs);
@@ -89,17 +89,15 @@ describe("a bridge that reaches a holder while it stops pi", () => {
 		expect(raw.records()).toEqual([{ holder: "stopping" }]);
 		expect(await HolderLink.connect(world.dir)).toBe("stopping");
 		const setup = { root: world.holders, command: HOLDER_COMMAND };
-		const attached = await attachHolder(setup, world.sessionId);
-		expect(attached !== undefined && "status" in attached && attached.rejection).toEqual({
-			code: "busy",
-			message: "the session's Pi is still shutting down; try again in a few seconds",
-		});
+		expect(await attachHolder(setup, world.sessionId, "skip")).toBeUndefined();
 		expect(await stopHolders(world.holders)).toBe(1);
 		expect(existsSync(join(world.piDir, "shut"))).toBe(false);
+		expect(existsSync(world.dir)).toBe(true);
 
-		await holder.done;
+		expect(await attachHolder(setup, world.sessionId, "wait")).toBeUndefined();
 		expect(existsSync(join(world.piDir, "shut"))).toBe(true);
-		expect(await attachHolder(setup, world.sessionId)).toBeUndefined();
+		expect(existsSync(world.dir)).toBe(false);
+		await holder.done;
 	});
 
 	test("stopping as another bridge asked: is told so, and the bridge that asked keeps its place and hears pi's exit", async () => {

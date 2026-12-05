@@ -321,7 +321,7 @@ describe("a holder that does not greet", () => {
 		const mute = createServer(() => undefined);
 		await new Promise<void>((resolve) => mute.listen(socketOf(world?.dir ?? ""), resolve));
 		try {
-			const attached = await attachHolder({ root: world.holders, command: HOLDER_COMMAND }, world.sessionId);
+			const attached = await attachHolder({ root: world.holders, command: HOLDER_COMMAND }, world.sessionId, "wait");
 			expect(attached !== undefined && "status" in attached && attached.rejection.code).toBe("busy");
 			expect(existsSync(world.dir)).toBe(true);
 		} finally {
@@ -334,7 +334,9 @@ describe("a holder that does not greet", () => {
 		mkdirSync(world.dir, { recursive: true });
 		writeFileSync(metaOf(world.dir), JSON.stringify({ sessionId: world.sessionId }));
 		writeFileSync(socketOf(world.dir), "");
-		expect(await attachHolder({ root: world.holders, command: HOLDER_COMMAND }, world.sessionId)).toBeUndefined();
+		expect(
+			await attachHolder({ root: world.holders, command: HOLDER_COMMAND }, world.sessionId, "wait"),
+		).toBeUndefined();
 		expect(existsSync(world.dir)).toBe(false);
 	});
 });
