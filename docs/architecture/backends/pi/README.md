@@ -157,7 +157,9 @@ environment, which holds secrets: never argv, never a file) and closes it. The h
 
 `status.ts`: `pi` found or not (with the fix), `pi --version` (cached by the file's stamp; a warning below 1.5.1, the
 release with the RPC shutdown fix and `agent_settled.aborted`), and whether the agent dir's catalog has a model.
-`pi --version` loads no extension (experiment).
+`pi --version` loads no extension (experiment). A `models.json` Pi 1.7.0+ cannot read is reported in Pi's own words,
+which the probe reads from its stderr (`Warning: models.json error: …`, `dist/core/agent-session-services.js:114-117`):
+an error in place of the sign-in hint when no model is left, else a warning.
 
 ## 3. Sessions and listing
 

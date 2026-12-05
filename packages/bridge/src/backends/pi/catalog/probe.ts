@@ -7,7 +7,8 @@
  * fails a hosted session's start (`live/session-host.ts`), instead of holding it to its deadline.
  */
 
-import { phoneName } from "../phone-text";
+import { withoutTerminalEscapes } from "../../../adapter-kit/phone-text";
+import { phoneName, phoneText } from "../phone-text";
 import { childEnv, type PiInstall } from "../pi-install";
 import { PiProcess } from "../rpc/child";
 import { type Delivery, RpcClient } from "../rpc/client";
@@ -20,6 +21,8 @@ export interface Catalog {
 	/** The level it starts at. */
 	readonly thinking: string;
 	readonly commands: readonly PiCommand[];
+	/** Why Pi left out the models of `models.json`, in its words (1.7.0+), when it could not read the file. */
+	readonly modelsError?: string;
 }
 
 export type CatalogRead = Catalog | { readonly failure: string };
@@ -43,12 +46,32 @@ export async function probeCatalog(install: PiInstall, cwd: string, stopping: Ab
 	);
 	const stop = () => asked.resolve(STOPPED);
 	stopping.addEventListener("abort", stop, { once: true });
+	let catalog: CatalogRead;
 	try {
-		return await Promise.race([read(client), asked.promise]);
+		catalog = await Promise.race([read(client), asked.promise]);
 	} finally {
 		stopping.removeEventListener("abort", stop);
 		await client.stop();
 	}
+	const end = await client.ended;
+	const modelsError = end.kind === "exit" ? modelsJsonError(end.stderr) : undefined;
+	return "failure" in catalog || modelsError === undefined ? catalog : { ...catalog, modelsError };
+}
+
+const MODELS_JSON_WARNING = "Warning: models.json error: ";
+
+/**
+ * Pi warns of a `models.json` it cannot read on stderr, over several lines, and goes on without the file's models
+ * (pi-coding-agent 1.8.0 `dist/core/agent-session-services.js:114-117`, `dist/modes/diagnostics-stderr.js:4-9`); each
+ * of its diagnostics starts with `Warning: ` or `Error: `.
+ */
+function modelsJsonError(stderr: string): string | undefined {
+	const lines = withoutTerminalEscapes(stderr).split("\n");
+	const start = lines.findIndex((line) => line.startsWith(MODELS_JSON_WARNING));
+	if (start < 0) return undefined;
+	const next = lines.findIndex((line, at) => at > start && /^(?:Warning|Error): /.test(line));
+	const warning = lines.slice(start, next < 0 ? undefined : next).join("\n");
+	return phoneText(warning.slice("Warning: ".length).trim());
 }
 
 /** Notices and status lines ask nothing; any other request is a dialog nobody can answer. */

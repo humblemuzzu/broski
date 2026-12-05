@@ -13,7 +13,7 @@ import { probeCatalog } from "../../backends/pi/catalog/probe";
 import { CHECKED_PI_VERSION, MIN_PI_VERSION } from "../../backends/pi/pi-install";
 import { BackendStatus, type CommandSummary, type ModelSummary } from "../../contract";
 import { LiveRig } from "./helpers/live-rig";
-import { HOLDER_COMMAND, MODELS, PI_BIN, wireIdOf } from "./helpers/pi-world";
+import { HOLDER_COMMAND, MODELS, PI_BIN, piBinIsAtLeast, wireIdOf } from "./helpers/pi-world";
 import { useWatchdog } from "./helpers/use-watchdog";
 import { until } from "./host_rig";
 
@@ -156,6 +156,35 @@ describe("the status", () => {
 		expect(status).toMatchObject({ installed: true, auth: "signed_out", usable: false });
 		expect(status.issues.map((issue) => issue.message).join("\n")).toContain("/login");
 	});
+
+	test.skipIf(!piBinIsAtLeast("1.7.0"))(
+		"a models.json Pi cannot read is reported in Pi's own words, not as a missing sign-in",
+		async () => {
+			t = await LiveRig.create();
+			const path = join(t.world.env.agentDir, "models.json");
+			const config = JSON.parse(readFileSync(path, "utf8"));
+			for (const provider of Object.values<{ models: object[] }>(config.providers)) {
+				provider.models = provider.models.map((model) => ({ ...model, contextWindow: "32000" }));
+			}
+			writeFileSync(path, JSON.stringify(config));
+			const status = await t.backend.status();
+			expect(status).toMatchObject({ installed: true, auth: "signed_out", usable: false });
+			const errors = status.issues.filter((issue) => issue.severity === "error").map((issue) => issue.message);
+			expect(errors).toHaveLength(1);
+			expect(errors[0]).toContain("models.json error: Invalid models.json schema:");
+			expect(errors[0]).toContain("contextWindow: must be number");
+			expect(errors[0]).toContain(`File: ${path}`);
+			expect(errors[0]).not.toContain("/login");
+
+			const auth = { anthropic: { type: "api_key", key: "sk-test" } };
+			writeFileSync(join(t.world.env.agentDir, "auth.json"), JSON.stringify(auth));
+			const signedIn = await t.backend.status();
+			expect(signedIn).toMatchObject({ auth: "signed_in", usable: true });
+			expect(signedIn.issues.filter((issue) => issue.message.includes("models.json"))).toEqual([
+				{ severity: "warning", message: expect.stringContaining("contextWindow: must be number") },
+			]);
+		},
+	);
 
 	/** The status of a backend whose `pi` only prints `version`. */
 	async function statusOfPiPrinting(rig: LiveRig, version: string): Promise<BackendStatus> {

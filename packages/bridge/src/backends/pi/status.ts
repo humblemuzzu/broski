@@ -53,7 +53,11 @@ export async function piStatus(sources: StatusSources): Promise<BackendStatus> {
 	const catalog = await sources.catalogs.read(undefined);
 	const usable = !("failure" in catalog) && catalog.models.length > 0;
 	if ("failure" in catalog) issues.push(issue("error", `Pi could not start: ${catalog.failure}`));
-	else if (!usable) {
+	else if (catalog.modelsError !== undefined) {
+		issues.push(
+			usable ? issue("warning", catalog.modelsError) : issue("error", `No model is available. ${catalog.modelsError}`),
+		);
+	} else if (!usable) {
 		issues.push(issue("error", "No model is available. Run `pi` and use /login, or set a provider's API key."));
 	}
 	const linkProblem = sources.linkProblem();
