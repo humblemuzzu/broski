@@ -96,64 +96,87 @@ async function compactTerminal(session: TerminalSession, instructions: string | 
 	return answer.ok ? ACCEPTED : refusal(answer);
 }
 
+/** Accepted prompts by id, the oldest forgotten past `REMEMBERED_PROMPTS`. */
+class AcceptedPrompts {
+	private readonly byId = new Map<ClientRequestId, PromptResult>();
+
+	get(id: ClientRequestId): PromptResult | undefined {
+		return this.byId.get(id);
+	}
+
+	remember(id: ClientRequestId, result: PromptResult): void {
+		this.byId.set(id, result);
+		if (this.byId.size > REMEMBERED_PROMPTS) {
+			const oldest = this.byId.keys().next();
+			if (!oldest.done) this.byId.delete(oldest.value);
+		}
+	}
+}
+
+/** The prompt's images, each kept for the phone under an id of the prompt's own (`live:<clientRequestId>:<index>`). */
+function keptImages(session: TerminalSession, input: PromptInput, imageCache: LiveImageCache | undefined) {
+	const images = input.attachments.flatMap((attachment) => (attachment.kind === "image" ? [attachment] : []));
+	const refs: ImageRef[] = images.map((image, index) => {
+		const id = `live:${input.clientRequestId}:${index}`;
+		imageCache?.put(session.sessionId, id, {
+			mimeType: image.mimeType,
+			data: image.data,
+			...(image.name !== undefined && { name: image.name }),
+		});
+		return {
+			kind: "image_ref",
+			id,
+			mimeType: image.mimeType,
+			...(image.name !== undefined && { name: image.name }),
+		};
+	});
+	return { images, refs };
+}
+
+async function promptTerminal(
+	session: TerminalSession,
+	input: PromptInput,
+	accepted: AcceptedPrompts,
+	imageCache: LiveImageCache | undefined,
+): Promise<PromptResult> {
+	const known = accepted.get(input.clientRequestId);
+	if (known) return known;
+	const refused = problem(input);
+	if (refused) return refused;
+	const ref = input.command === undefined ? undefined : parseCommandId(input.command);
+	const text = ref === undefined ? input.text : commandText(ref, input.text);
+	const { images, refs } = keptImages(session, input, imageCache);
+	const expands = ref !== undefined && ref.source !== "extension";
+	session.feed.sent.add(input.clientRequestId, text, input.mode === "start", refs, expands);
+	const answer = await session.command({
+		kind: "prompt",
+		mode: input.mode,
+		text,
+		expand: ref !== undefined,
+		clientRequestId: input.clientRequestId,
+		images: images.map((image) => ({ mimeType: image.mimeType, data: image.data })),
+	});
+	if (!answer.ok) {
+		session.feed.sent.forget(input.clientRequestId);
+		return refusal(answer);
+	}
+	if (answer.disposition === "handled") session.feed.sent.forget(input.clientRequestId);
+	const result: PromptResult = {
+		status: "accepted",
+		disposition:
+			answer.disposition === "started" || answer.disposition === "steered" || answer.disposition === "queued"
+				? answer.disposition
+				: "handled",
+	};
+	accepted.remember(input.clientRequestId, result);
+	return result;
+}
+
 export function terminalControl(session: TerminalSession, deps: TerminalControlDeps = {}): SessionControl {
 	const { models, imageCache } = deps;
-	const accepted = new Map<ClientRequestId, PromptResult>();
-	const remember = (id: ClientRequestId, result: PromptResult): void => {
-		accepted.set(id, result);
-		if (accepted.size > REMEMBERED_PROMPTS) {
-			const oldest = accepted.keys().next();
-			if (!oldest.done) accepted.delete(oldest.value);
-		}
-	};
+	const accepted = new AcceptedPrompts();
 	return {
-		prompt: async (input) => {
-			const known = accepted.get(input.clientRequestId);
-			if (known) return known;
-			const refused = problem(input);
-			if (refused) return refused;
-			const ref = input.command === undefined ? undefined : parseCommandId(input.command);
-			const text = ref === undefined ? input.text : commandText(ref, input.text);
-			const images = input.attachments.flatMap((attachment) => (attachment.kind === "image" ? [attachment] : []));
-			const imageRefs: ImageRef[] = images.map((image, index) => {
-				const id = `live:${input.clientRequestId}:${index}`;
-				imageCache?.put(session.sessionId, id, {
-					mimeType: image.mimeType,
-					data: image.data,
-					...(image.name !== undefined && { name: image.name }),
-				});
-				return {
-					kind: "image_ref",
-					id,
-					mimeType: image.mimeType,
-					...(image.name !== undefined && { name: image.name }),
-				};
-			});
-			const expands = ref !== undefined && ref.source !== "extension";
-			session.feed.sent.add(input.clientRequestId, text, input.mode === "start", imageRefs, expands);
-			const answer = await session.command({
-				kind: "prompt",
-				mode: input.mode,
-				text,
-				expand: ref !== undefined,
-				clientRequestId: input.clientRequestId,
-				images: images.map((image) => ({ mimeType: image.mimeType, data: image.data })),
-			});
-			if (!answer.ok) {
-				session.feed.sent.forget(input.clientRequestId);
-				return refusal(answer);
-			}
-			if (answer.disposition === "handled") session.feed.sent.forget(input.clientRequestId);
-			const result: PromptResult = {
-				status: "accepted",
-				disposition:
-					answer.disposition === "started" || answer.disposition === "steered" || answer.disposition === "queued"
-						? answer.disposition
-						: "handled",
-			};
-			remember(input.clientRequestId, result);
-			return result;
-		},
+		prompt: (input) => promptTerminal(session, input, accepted, imageCache),
 		abort: async (): Promise<ActionResult> => {
 			const answer = await session.command({ kind: "abort" });
 			return answer.ok ? ACCEPTED : refusal(answer);

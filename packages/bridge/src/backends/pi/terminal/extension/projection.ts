@@ -64,40 +64,54 @@ function imageSlots(content: unknown): Json[] {
 }
 
 export function endedMessage(message: unknown): Frame {
-	const role = read(message, "role");
-	if (role === "user") {
-		const content = read(message, "content");
-		const timestamp = read(message, "timestamp");
-		const images = imageSlots(content);
-		return {
-			role,
-			text: textOf(content),
-			...(typeof timestamp === "number" && Number.isFinite(timestamp) && { timestamp }),
-			...(images.length > 0 && { images }),
-		};
+	switch (read(message, "role")) {
+		case "user":
+			return userMessage(message);
+		case "toolResult":
+			return toolResultMessage(message);
+		case "custom":
+			return customMessage(message);
+		case "assistant":
+			return assistantMessage(message);
+		default:
+			return { role: "other" };
 	}
-	if (role === "toolResult") {
-		const timestamp = read(message, "timestamp");
-		return {
-			role,
-			toolCallId: clip(String(read(message, "toolCallId") ?? ""), 256),
-			toolName: clip(String(read(message, "toolName") ?? ""), 1_024),
-			isError: read(message, "isError") === true,
-			...(typeof timestamp === "number" && Number.isFinite(timestamp) && { timestamp }),
-			result: toolResult(message),
-		};
-	}
-	if (role === "custom") {
-		const details = read(message, "details");
-		return {
-			role,
-			customType: clip(String(read(message, "customType") ?? ""), 1_024),
-			display: read(message, "display") === true,
-			text: textOf(read(message, "content")),
-			...(details !== undefined && { details: compact(details) }),
-		};
-	}
-	if (role !== "assistant") return { role: "other" };
+}
+
+function timestampOf(message: unknown): Frame {
+	const timestamp = read(message, "timestamp");
+	return typeof timestamp === "number" && Number.isFinite(timestamp) ? { timestamp } : {};
+}
+
+function userMessage(message: unknown): Frame {
+	const content = read(message, "content");
+	const images = imageSlots(content);
+	return { role: "user", text: textOf(content), ...timestampOf(message), ...(images.length > 0 && { images }) };
+}
+
+function toolResultMessage(message: unknown): Frame {
+	return {
+		role: "toolResult",
+		toolCallId: clip(String(read(message, "toolCallId") ?? ""), 256),
+		toolName: clip(String(read(message, "toolName") ?? ""), 1_024),
+		isError: read(message, "isError") === true,
+		...timestampOf(message),
+		result: toolResult(message),
+	};
+}
+
+function customMessage(message: unknown): Frame {
+	const details = read(message, "details");
+	return {
+		role: "custom",
+		customType: clip(String(read(message, "customType") ?? ""), 1_024),
+		display: read(message, "display") === true,
+		text: textOf(read(message, "content")),
+		...(details !== undefined && { details: compact(details) }),
+	};
+}
+
+function assistantMessage(message: unknown): Frame {
 	const content = read(message, "content");
 	const blocks = (Array.isArray(content) ? content : []).flatMap((block): Json[] => {
 		const type = read(block, "type");
@@ -115,7 +129,7 @@ export function endedMessage(message: unknown): Frame {
 	});
 	const errorMessage = read(message, "errorMessage");
 	return {
-		role,
+		role: "assistant",
 		content: blocks,
 		stopReason: String(read(message, "stopReason") ?? "stop"),
 		provider: String(read(message, "provider") ?? "unknown"),

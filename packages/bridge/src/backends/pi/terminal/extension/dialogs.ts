@@ -31,46 +31,9 @@ export class RemoteDialogs {
 		if (this.local.has(ui)) return;
 		const { select, confirm, input, editor, custom } = ui;
 		this.local.set(ui, { select, input });
-		ui.select = (title, options, opts) =>
-			this.race(
-				{
-					method: "select",
-					title: clip(title, MAX_TEXT),
-					options: options.slice(0, 1_000).map((option) => clip(option, 1_024)),
-					...timeout(opts),
-				},
-				opts,
-				(signal) => select(title, options, { ...opts, signal }),
-				(reply) => {
-					const value = read(reply, "value");
-					return typeof value === "string" && options.includes(value) ? value : undefined;
-				},
-				undefined,
-			);
-		ui.confirm = (title, message, opts) =>
-			this.race(
-				{ method: "confirm", title: clip(title, MAX_TEXT), message: clip(message, MAX_TEXT), ...timeout(opts) },
-				opts,
-				(signal) => confirm(title, message, { ...opts, signal }),
-				(reply) => read(reply, "confirmed") === true,
-				false,
-			);
-		ui.input = (title, placeholder, opts) =>
-			this.race(
-				{
-					method: "input",
-					title: clip(title, MAX_TEXT),
-					...(placeholder !== undefined && { placeholder: clip(placeholder, MAX_TEXT) }),
-					...timeout(opts),
-				},
-				opts,
-				(signal) => input(title, placeholder, { ...opts, signal }),
-				(reply) => {
-					const value = read(reply, "value");
-					return typeof value === "string" ? value : undefined;
-				},
-				undefined,
-			);
+		ui.select = this.mirroredSelect(select);
+		ui.confirm = this.mirroredConfirm(confirm);
+		ui.input = this.mirroredInput(input);
 		if (typeof editor === "function") {
 			ui.editor = (title, prefill) => {
 				const label = typeof title === "string" ? title.trim() : "";
@@ -135,6 +98,55 @@ export class RemoteDialogs {
 	/** What a snapshot carries, so a bridge that connects late still shows what waits. */
 	list(): Json {
 		return [...this.open].map(([id, open]) => ({ id, dialog: open.dialog }));
+	}
+
+	private mirroredSelect(select: ExtensionUIContext["select"]): ExtensionUIContext["select"] {
+		return (title, options, opts) =>
+			this.race(
+				{
+					method: "select",
+					title: clip(title, MAX_TEXT),
+					options: options.slice(0, 1_000).map((option) => clip(option, 1_024)),
+					...timeout(opts),
+				},
+				opts,
+				(signal) => select(title, options, { ...opts, signal }),
+				(reply) => {
+					const value = read(reply, "value");
+					return typeof value === "string" && options.includes(value) ? value : undefined;
+				},
+				undefined,
+			);
+	}
+
+	private mirroredConfirm(confirm: ExtensionUIContext["confirm"]): ExtensionUIContext["confirm"] {
+		return (title, message, opts) =>
+			this.race(
+				{ method: "confirm", title: clip(title, MAX_TEXT), message: clip(message, MAX_TEXT), ...timeout(opts) },
+				opts,
+				(signal) => confirm(title, message, { ...opts, signal }),
+				(reply) => read(reply, "confirmed") === true,
+				false,
+			);
+	}
+
+	private mirroredInput(input: ExtensionUIContext["input"]): ExtensionUIContext["input"] {
+		return (title, placeholder, opts) =>
+			this.race(
+				{
+					method: "input",
+					title: clip(title, MAX_TEXT),
+					...(placeholder !== undefined && { placeholder: clip(placeholder, MAX_TEXT) }),
+					...timeout(opts),
+				},
+				opts,
+				(signal) => input(title, placeholder, { ...opts, signal }),
+				(reply) => {
+					const value = read(reply, "value");
+					return typeof value === "string" ? value : undefined;
+				},
+				undefined,
+			);
 	}
 
 	private race<T>(

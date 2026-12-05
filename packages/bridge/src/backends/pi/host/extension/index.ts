@@ -258,12 +258,20 @@ export default function broskiHost(pi: ExtensionAPI): void {
 	pi.on("tool_call", (event, ctx) => gate.check(event, ctx));
 	registerAsk(pi);
 
+	notePrompts(pi);
+	takeRecords(pi, gate);
+	keepSession(pi);
+}
+
+function notePrompts(pi: ExtensionAPI): void {
 	pi.registerFlag(PROMPT_NOTE_FLAG, { description: "Used by the Broski bridge.", type: "string" });
 	pi.on("before_agent_start", (event, ctx) => {
 		const note = pi.getFlag(PROMPT_NOTE_FLAG);
 		return placeNote(event.systemPromptOptions.sections, ctx, typeof note === "string" ? note : "");
 	});
+}
 
+function takeRecords(pi: ExtensionAPI, gate: PermissionGate): void {
 	pi.registerCommand(COMMAND, {
 		description: "Used by the Broski bridge.",
 		handler: async (args) => {
@@ -275,7 +283,9 @@ export default function broskiHost(pi: ExtensionAPI): void {
 			gate.record(customType, value.data);
 		},
 	});
+}
 
+function keepSession(pi: ExtensionAPI): void {
 	const stay = { cancel: true } as const;
 	pi.on("session_before_switch", (_event, ctx) => {
 		ctx.ui.notify("The phone keeps this session open here; start another one from the phone.", "warning");
