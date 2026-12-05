@@ -73,8 +73,8 @@ itself, and that everything else reads it with `with { type: "text" }`.
   `stopping` and closes the connection, since `pi` takes no more input then. A bridge's start skips such a holder, so
   no read waits on it; an open, a revive or a lost socket's takeover waits until it is gone, at most that stop's whole
   length, then starts the session anew (or ends the lost run, Pi having stopped), and past it is refused `busy` ("still
-  shutting down"): `pi` never runs twice on the file (`holder_shutdown.test.ts`). Claude Code refuses such a session
-  `busy` at once ([Claude Code README](../claude-code/README.md), D32).
+  shutting down"): `pi` never runs twice on the file (`holder_shutdown.test.ts`). Claude Code's open waits the same
+  way, for its own shorter stop ([Claude Code README](../claude-code/README.md), D32).
 - **Measured** (5 starts, no extensions, M-series Mac): `get_state` answered 124–141 ms after spawn; RSS about 110 MB
   per `pi`.
 - **New sessions** are written by the bridge before `pi` starts (header and `broski.origin`), because Pi writes no
@@ -459,7 +459,6 @@ BROSKI_TEST_PI="$(which pi)" bun test src/__tests__/pi      # the user's own
   apart (Pi lets a handler return any text and names no source in `before_agent_start`).
 - A last line is parsed once more to tell whether a crash tore it: 80 to 150 ms to read and parse a 42 MB line of
   escaped text (measured on an M-series Mac, five runs).
-- Claude Code answers `busy` while a holder stops its CLI, for at most the kit's ladder.
 - An edit to an existing template or skill changes no stamp the catalog cache reads (it stamps the folders), so a
   read from the 30 s before is served until it expires, even after `catalog_invalidated`. `~/.agents/skills` lies
   outside the agent dir: the cache stamps it, but nothing watches it.

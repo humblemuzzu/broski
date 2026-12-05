@@ -256,8 +256,11 @@ replay buffer, discovery); Claude Code adds its spec, its replay log and its tak
   run `backend_unavailable`, its asks expired for the phone; nothing reaches the CLI) and the registry takes the holder
   over again in a new host, which replays the session's state. `replaced` (another bridge took it): the host ends its
   run saying so and lets the session be (`live/process-end.ts` `endText`). A holder stopping its CLI answers a bridge
-  that connects `stopping` instead of greeting it (`adapter-kit/holder/holder.ts`), and the session is refused `busy`
-  ("still shutting down") until the holder is gone, rather than started beside the CLI that still runs on it
+  that connects `stopping` instead of greeting it (`adapter-kit/holder/holder.ts`). An open waits until the holder is
+  gone, at most the kit's ladder and the 5 s a holder gives an attached bridge to take the CLI's exit (7.5 s), then
+  starts the session anew; past that it is refused `busy` ("still shutting down"), so the session is never started
+  beside the CLI that still runs on it. A bridge's start and a lost socket's takeover do not wait: they leave such a
+  session be, and a turn the holder left interrupted is not re-run while its CLI stops
   (`integration/holder_stopping.test.ts`).
 - **The register** (D28): the CLI's pid comes in the hello, so its entry is the bridge's own whatever session it names.
 - **A holder that is gone** (a reboot, a kill): a holder killed on its own leaves its CLI running with no stdin and

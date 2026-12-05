@@ -27,7 +27,7 @@ import type { LiveDeps } from "../ports/deps";
 import type { LiveSessions } from "../ports/live";
 import type { LiveOverlay, LiveRow } from "../ports/store";
 import { errorText } from "./error-text";
-import { attachHeld } from "./holder-starts";
+import { attachHeld, type WhileStopping } from "./holder-starts";
 import { SessionHost } from "./host";
 import type { HostHooks, HostStart } from "./host-types";
 import { KeyedLock } from "./keyed-lock";
@@ -71,7 +71,7 @@ class Registry implements LiveSessions, LiveOverlay {
 		lost: (host, replaced) => {
 			void this.locks.run(host.sessionId, async () => {
 				host.release();
-				if (!replaced) await this.adoptHolder(host.sessionId);
+				if (!replaced) await this.adoptHolder(host.sessionId, "refuse");
 			});
 		},
 	};
@@ -165,7 +165,7 @@ class Registry implements LiveSessions, LiveOverlay {
 
 	/** Under the lock: the host this bridge has, else the CLI a holder runs taken over, else a host resuming the file. */
 	private async openExisting(sessionId: SessionId, sink: SessionSink): Promise<OpenResult> {
-		const held = await this.adoptHolder(sessionId);
+		const held = await this.adoptHolder(sessionId, "wait");
 		if (held !== undefined) return isRejected(held) ? held : this.attach(held, sink);
 		const start = await storedStart(this.deps, this, sessionId);
 		return isRejected(start) ? start : this.hostAndAttach(start, sink);
@@ -178,7 +178,7 @@ class Registry implements LiveSessions, LiveOverlay {
 	private async adoptLeft(meta: HolderMeta): Promise<void> {
 		try {
 			await this.locks.run(meta.sessionId, async () => {
-				const held = await this.adoptHolder(meta.sessionId);
+				const held = await this.adoptHolder(meta.sessionId, "refuse");
 				if (held === undefined && meta.running) await this.resumeInterrupted(meta.sessionId);
 			});
 		} finally {
@@ -199,11 +199,14 @@ class Registry implements LiveSessions, LiveOverlay {
 	 * Under the session lock: the host this bridge has, else the session's holder taken over, else undefined. A takeover
 	 * that fails lets the holder go: it never stops the CLI, whose run goes on, and the next open tries again.
 	 */
-	private async adoptHolder(sessionId: SessionId): Promise<SessionHost | Rejected | undefined> {
+	private async adoptHolder(
+		sessionId: SessionId,
+		whileStopping: WhileStopping,
+	): Promise<SessionHost | Rejected | undefined> {
 		if (this.disposing) return CLOSED;
 		const existing = this.hosts.get(sessionId);
 		if (existing && !existing.ended) return existing;
-		const held = await attachHeld(this.deps.services.holders, sessionId);
+		const held = await attachHeld(this.deps.services.holders, sessionId, whileStopping);
 		if (held === undefined || isRejected(held)) return held;
 		const start = this.disposing ? CLOSED : await storedStart(this.deps, this, sessionId, held);
 		if (isRejected(start)) {
