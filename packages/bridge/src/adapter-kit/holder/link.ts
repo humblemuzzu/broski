@@ -40,10 +40,11 @@ const HOLDER_ENV = ["PATH", "HOME", "TMPDIR", "LANG"];
 type Held = HeldItem | { readonly kind: "end" };
 
 /**
- * What a connect found: a holder that greeted, `absent` when nothing listens on the socket (a holder that is gone), or
- * `silent` when something accepted the connection but sent no hello in time, which may be a live holder under load.
+ * What a connect found: a holder that greeted, `absent` when nothing listens on the socket (a holder that is gone),
+ * `silent` when something accepted the connection but sent no hello in time, which may be a live holder under load, or
+ * `stopping` when the holder is ending its agent, which takes no more input, and goes once it has.
  */
-export type Reached = { readonly link: HolderLink; readonly hello: HelloFrame } | "absent" | "silent";
+export type Reached = { readonly link: HolderLink; readonly hello: HelloFrame } | "absent" | "silent" | "stopping";
 
 export class HolderLink {
 	readonly ended: Promise<HolderEnd>;
@@ -56,6 +57,8 @@ export class HolderLink {
 	private starting = false;
 	private stopping = false;
 	private connected = false;
+	/** The holder answered `stopping` instead of `hello`. */
+	private refused = false;
 
 	private constructor(private readonly socket: Socket) {
 		this.ended = this.end.promise;
@@ -78,6 +81,8 @@ export class HolderLink {
 		const hello = await link.hello.promise;
 		clearTimeout(timer);
 		if (hello !== undefined) return { link, hello };
+		link.socket.destroy();
+		if (link.refused) return "stopping";
 		return link.connected ? "silent" : "absent";
 	}
 
@@ -204,6 +209,10 @@ export class HolderLink {
 			case "replaced":
 				this.finish({ kind: "detached", replaced: true });
 				this.socket.destroy();
+				return;
+			case "stopping":
+				this.refused = true;
+				this.hello.resolve(undefined);
 				return;
 		}
 	}

@@ -162,7 +162,16 @@ export class Holder {
 		void child.stop(asked ? undefined : this.plug.unaskedStopAfterEofMs);
 	}
 
+	/**
+	 * A bridge that reaches the holder while it stops its agent is told so and let go: the agent takes no more input
+	 * (`StdioChild.write`), and the bridge attached before keeps its place to hear the agent's exit.
+	 */
 	private attached(socket: Socket): void {
+		if (this.stopping && this.exit === undefined) {
+			socket.on("error", () => undefined);
+			socket.end(controlLine({ holder: "stopping" }));
+			return;
+		}
 		const previous = this.client;
 		if (previous !== undefined) {
 			this.client = undefined;

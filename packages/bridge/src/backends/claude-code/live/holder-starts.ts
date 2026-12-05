@@ -58,8 +58,8 @@ export function adopted(held: Held): HolderLaunch {
 
 /**
  * The holder whose CLI holds `sessionId`, attached; undefined when none runs, its CLI ended if it outlived its holder.
- * One that does not greet may still run the CLI on the session, so the session is refused rather than started a second
- * time.
+ * One that does not greet may still run the CLI on the session, and one stopping its CLI runs it until it has, so the
+ * session is refused rather than started a second time.
  */
 export async function attachHeld(setup: HolderSetup, sessionId: SessionId): Promise<Held | Rejected | undefined> {
 	const dir = holderDirFor(setup.root, sessionId);
@@ -68,6 +68,7 @@ export async function attachHeld(setup: HolderSetup, sessionId: SessionId): Prom
 	const attached = await attachHolder(dir, (hello) => heldHelloOf(hello)?.sessionId === sessionId);
 	if (attached === "silent")
 		return rejected("busy", "the session's Claude Code is running but not answering yet; try again");
+	if (attached === "stopping") return rejected("busy", "the session's Claude Code is still shutting down; try again");
 	if (attached === undefined) {
 		if (left?.cliPid !== undefined && left.agentStart !== undefined) {
 			await endLeftAgent(left.cliPid, left.agentStart, CLI_TERM_GRACE_MS);

@@ -254,7 +254,8 @@ replay buffer, discovery); Claude Code adds its spec, its replay log and its tak
 - **A socket lost** while both run on (a backlog dropped by the holder, `backlog.ts`): the host ends what it shows (its
   run `backend_unavailable`, its asks expired for the phone; nothing reaches the CLI) and the registry takes the holder
   over again in a new host, which replays the session's state. `replaced` (another bridge took it): the host ends its
-  run saying so and lets the session be (`live/process-end.ts` `endText`).
+  run saying so and lets the session be (`live/process-end.ts` `endText`). A holder stopping its CLI answers a bridge
+  that connects `stopping` instead of greeting it, and the session is refused `busy` until the holder is gone.
 - **The register** (D28): the CLI's pid comes in the hello, so its entry is the bridge's own whatever session it names.
 - **A holder that is gone** (a reboot, a kill): a holder killed on its own leaves its CLI running with no stdin and
   nobody reading it, and a CLI in the middle of a turn goes on running tools. So before anything else starts on the

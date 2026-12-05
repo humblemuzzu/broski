@@ -63,9 +63,10 @@ imports only Pi's packages, `node:` built-ins and itself, and that everything el
   waiting on it, so there `pi` gets 16 s after stdin's end (`UNASKED_STOP_AFTER_EOF_MS`): Pi bounds a refresh at 15 s
   (pi-ai `dist/auth/resolve.js:47, 78`, pi-mcp `dist/oauth/client-settings.js:78`) and waits for it to be saved before
   it exits (`dist/core/agent-session-runtime.js:329-338`). A stop a bridge asks for (`{"holder":"stop"}`) keeps the
-  short ladder (`holder_process.test.ts`): the bridge waits on it at most the ladder and 250 ms
-  (`adapter-kit/holder/link.ts`), and a holder still stopping `pi` after that would be taken over by the session's next
-  open.
+  short ladder (`holder_shutdown.test.ts`): the bridge waits on it at most the ladder and 250 ms
+  (`adapter-kit/holder/link.ts`). A holder stopping `pi`, asked or not, greets no bridge: it answers `stopping` and
+  closes the connection, since `pi` takes no more input then, and the session's open, revive or takeover is refused
+  `busy` ("still shutting down") until the holder is gone, never started a second time on the file.
 - **Measured** (5 starts, no extensions, M-series Mac): `get_state` answered 124–141 ms after spawn; RSS about 110 MB
   per `pi`.
 - **New sessions** are written by the bridge before `pi` starts (header and `broski.origin`), because Pi writes no
@@ -110,7 +111,10 @@ environment, which holds secrets: never argv, never a file) and closes it. The h
 - **The protocol** is JSON lines. Pi's records pass through as Pi wrote them; the holder's start with `{"holder":`:
   `hello` (`version`, `sessionId`, `extension`, `replayed`, `truncated`), then the replay, then `live`, then Pi's
   records as they come; `exit` (`code`, `signal`, `error`, `stderr`) when `pi` ends; `replaced` to a bridge another
-  one displaced (one bridge at a time, the newest wins); `oversized` for a record past the 64 MiB cap. From the bridge,
+  one displaced (one bridge at a time, the newest wins); `stopping`, in place of `hello`, to a bridge that connects
+  while the holder stops `pi` (a bridge of before the frame reads it as a holder that does not greet, and refuses the
+  session the same way, so `HOLDER_VERSION` stays 1 and holders survive the upgrade); `oversized` for a record past the
+  64 MiB cap. From the bridge,
   complete lines go to `pi`'s stdin through one writer queue; a half line from a bridge that went is dropped, so the
   next bridge's first command is not glued to it; `{"holder":"stop"}` answers every dialog still open with Pi's
   default (`cancelled`, as a bridge's own stop does) and runs the stop ladder (§1) in the holder. A socket

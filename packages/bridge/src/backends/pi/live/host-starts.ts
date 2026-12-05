@@ -75,8 +75,9 @@ export function hostArgs(install: PiInstall, file: string, extension: string): s
 
 /**
  * The holder of `sessionId`, attached; undefined when none runs (`attachHolder` of the kit), its `pi` ended if it
- * outlived its holder (`endLeftAgent`). One that does not greet may still run `pi` on the file, so the session is
- * refused rather than started a second time.
+ * outlived its holder (`endLeftAgent`). One that does not greet may still run `pi` on the file, and one stopping its
+ * `pi` runs it until it has, which may take Pi's whole bound on saving a refresh (`UNASKED_STOP_AFTER_EOF_MS`), so the
+ * session is refused rather than started a second time; nobody waits under the session lock for the stop to end.
  */
 export async function attachHolder(
 	holders: HolderSetup,
@@ -87,6 +88,9 @@ export async function attachHolder(
 	const left = readMeta(dir);
 	const attached = await attachTo(dir, (hello) => hello.version === HOLDER_VERSION && hello.sessionId === sessionId);
 	if (attached === "silent") return rejected("busy", "the session's Pi is running but not answering yet; try again");
+	if (attached === "stopping") {
+		return rejected("busy", "the session's Pi is still shutting down; try again in a few seconds");
+	}
 	if (attached === undefined && left?.piPid !== undefined && left.agentStart !== undefined) {
 		await endLeftAgent(left.piPid, left.agentStart, EXIT_AFTER_TERM_MS);
 	}

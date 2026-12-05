@@ -13,7 +13,6 @@ import { HolderLink } from "../../adapter-kit/holder/link";
 import { ORPHAN_LIMITS } from "../../adapter-kit/holder/orphan-policy";
 import { metaOf, socketOf } from "../../adapter-kit/holder/protocol";
 import { MAX_RECORD_BYTES } from "../../adapter-kit/jsonl";
-import { STOP_BUDGET_MS } from "../../adapter-kit/stdio-child";
 import { Holder } from "../../backends/pi/holder/holder";
 import { HOLDER_SUBCOMMAND } from "../../backends/pi/holder/protocol";
 import { attachHolder } from "../../backends/pi/live/host-starts";
@@ -268,43 +267,6 @@ describe("pi", () => {
 		rmSync(world.dir, { recursive: true, force: true });
 		await holder.done;
 		expect(world.sawEof()).toBe(true);
-	});
-});
-
-describe("pi that takes its time to shut down, as Pi does to save an OAuth refresh", () => {
-	/** Past the ladder's whole budget, well inside Pi's own bound on a refresh. */
-	const SHUTDOWN_MS = STOP_BUDGET_MS + 500;
-
-	async function slowToStop(clock?: FakeClock) {
-		world = holderWorld();
-		const spec = world.spec();
-		const env = { ...spec.env, FAKE_PI_SHUTDOWN_MS: String(SHUTDOWN_MS) };
-		const holder = new Holder({ dir: world.dir, spec: { ...spec, env }, ...(clock && { clock }), watchMs: 50 });
-		holders.push(holder);
-		await holder.start();
-		await eventually(() => world?.piPid() !== 0, "pi to start");
-		return { world, holder };
-	}
-
-	test("is let finish when the holder stops it on its own, with no bridge waiting on the stop", async () => {
-		const clock = new FakeClock();
-		const { world, holder } = await slowToStop(clock);
-		clock.advance(ORPHAN_LIMITS.idleMs);
-		await holder.done;
-		expect(world.sawEof()).toBe(true);
-		expect(existsSync(join(world.piDir, "shut"))).toBe(true);
-	});
-
-	test("is ended by the ladder when a bridge asks, since the bridge waits on that stop a bounded time", async () => {
-		const { world, holder } = await slowToStop();
-		const client = await attach(world.dir);
-		const asked = performance.now();
-		client.send('{"holder":"stop"}\n');
-		await client.untilRecord((record) => record.holder === "exit", "the exit frame");
-		expect(performance.now() - asked).toBeLessThan(STOP_BUDGET_MS + 500);
-		expect(client.records().at(-1)).toMatchObject({ holder: "exit", signal: "SIGKILL" });
-		expect(existsSync(join(world.piDir, "shut"))).toBe(false);
-		await holder.done;
 	});
 });
 
