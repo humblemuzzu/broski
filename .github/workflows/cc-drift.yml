@@ -1,0 +1,31 @@
+name: Claude Agent SDK drift
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: Pinned SDK vs latest
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: packages/bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Latest Claude Code CLI
+        run: |
+          mkdir -p "$RUNNER_TEMP/claude-latest"
+          npm pack @anthropic-ai/claude-agent-sdk-darwin-arm64@latest --pack-destination "$RUNNER_TEMP/claude-latest"
+          tar xzf "$RUNNER_TEMP"/claude-latest/*.tgz -C "$RUNNER_TEMP/claude-latest"
+      - name: Drift report and the real-CLI suites against the latest CLI
+        run: bun run cc:drift latest --cli "$RUNNER_TEMP/claude-latest/package/claude"

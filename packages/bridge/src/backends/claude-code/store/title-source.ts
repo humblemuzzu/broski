@@ -1,8 +1,9 @@
 /**
  * Whether a session's `customTitle` is the user's. The SDK's lite read folds the AI title into `customTitle` when no
- * custom title exists (`sdk.mjs`: `custom-title(tail) ‖ custom-title.json ‖ custom-title(head) ‖ ai-title(tail) ‖
- * ai-title(head)`), so the store looks where the SDK looked: the last and first 64 KiB of the transcript and the
- * session's `custom-title.json`. Cached by the file's size and mtime.
+ * custom title exists: it takes the first it finds of a `custom-title` entry near the end, the `custom-title.json`
+ * sidecar, one near the start, then an `ai-title` entry near the end or the start. So the store looks where the SDK
+ * looked: the last and first 64 KiB of the transcript and the session's `custom-title.json`. Cached by the file's size
+ * and mtime.
  */
 
 import { open, readFile } from "node:fs/promises";
@@ -11,7 +12,7 @@ import { boundedGrowth } from "./bounded";
 import type { FileLocator } from "./locator";
 import { stampOf } from "./locator";
 
-/** The SDK's lite-read window (`sdk.mjs` `En=65536`). */
+/** How much of each end of a transcript the SDK's lite read reads. */
 const WINDOW_BYTES = 65_536;
 const MAX_CACHED = 4_096;
 const CUSTOM_TITLE_TYPES = ['"type":"custom-title"', '"type": "custom-title"'];
@@ -60,8 +61,8 @@ async function windowAt(handle: Awaited<ReturnType<typeof open>>, from: number, 
 }
 
 /**
- * The newest `custom-title` entry in `text` that holds a title string names a non-empty one, read as the SDK reads it
- * (`sdk.mjs` `Xn`/`mR`): newest line first, a line torn by the window's start read from its own entry.
+ * The newest `custom-title` entry in `text` that holds a title string names a non-empty one, read as the SDK's lite
+ * read reads it: newest line first, a line torn by the window's start read from its own entry.
  */
 function hasCustomTitle(text: string): boolean {
 	const lines = text.split("\n");

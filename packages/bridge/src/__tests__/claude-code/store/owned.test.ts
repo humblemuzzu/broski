@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { createOwnership } from "../../../backends/claude-code/owned";
 import { createClaudeCodeServices } from "../../../backends/claude-code/services";
 import { fakeClaudeSdk } from "../helpers/fake-claude-sdk";
+import { testHolders } from "../helpers/test-holders";
 
 let root: string;
 beforeEach(() => {
@@ -31,6 +32,7 @@ function journal(stateDir = join(root, "state")) {
 		cli: { found: false, reason: "n/a" },
 		env: {},
 		stateDir,
+		holders: testHolders(stateDir),
 		clientApp: "broski/test",
 		sdk: fakeClaudeSdk(),
 	});
@@ -48,20 +50,6 @@ describe("the owner journal", () => {
 		const second = journal();
 		await second.load();
 		expect(second.origin(mine)).toBe("broski");
-	});
-
-	test("until when a session's writes were the bridge's own survives a restart; the newest wins", async () => {
-		const first = journal();
-		await first.load();
-		const session = crypto.randomUUID();
-		expect(first.ownWriteAt(session)).toBeUndefined();
-		await first.noteOwnWrite(session, 1_000);
-		await first.noteOwnWrite(session, 2_000);
-		expect(first.ownWriteAt(session)).toBe(2_000);
-		const second = journal();
-		await second.load();
-		expect(second.ownWriteAt(session)).toBe(2_000);
-		expect(second.origin(session)).toBe("external");
 	});
 
 	test("a prompt has a record exactly when it was noted, with its image names in order", async () => {

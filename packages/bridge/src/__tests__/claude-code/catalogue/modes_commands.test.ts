@@ -2,14 +2,17 @@ import { describe, expect, test } from "bun:test";
 import type { ModelInfo } from "@anthropic-ai/claude-agent-sdk";
 import { commandsOf } from "../../../backends/claude-code/commands";
 import { permissionsAxis } from "../../../backends/claude-code/modes";
-import { PERMISSION_MODES } from "../../../backends/claude-code/permission-modes";
+import { PERMISSION_MODES, type PermissionSettings } from "../../../backends/claude-code/permission-modes";
 import { mayBypassPermissions } from "../../../backends/claude-code/process/bypass";
 import { CommandSummary, MAX_ID_CHARS, MAX_NAME_CHARS, MAX_TEXT_CHARS, ModeAxis } from "../../../contract";
 import { command, FIVE_MODELS } from "./rig";
 
+const OPEN: PermissionSettings = { defaultMode: "default", disabled: new Set() };
+const NO_BYPASS: PermissionSettings = { defaultMode: "default", disabled: new Set(["bypassPermissions"]) };
+
 describe("the permissions axis", () => {
 	test("offers the six permission modes in order, with a warning on bypass, and defaults to default", () => {
-		const axis = permissionsAxis(FIVE_MODELS, true);
+		const axis = permissionsAxis(FIVE_MODELS, OPEN);
 		expect(ModeAxis.safeParse(axis).success).toBe(true);
 		expect(axis.id).toBe("permissions");
 		expect(axis.options.map((option) => option.value)).toEqual([...PERMISSION_MODES]);
@@ -21,7 +24,7 @@ describe("the permissions axis", () => {
 
 	test("lists auto only where a model supports it", () => {
 		const without: ModelInfo[] = FIVE_MODELS.map((model) => ({ ...model, supportsAutoMode: false }));
-		expect(permissionsAxis(without, true).options.map((option) => option.value)).toEqual([
+		expect(permissionsAxis(without, OPEN).options.map((option) => option.value)).toEqual([
 			"default",
 			"acceptEdits",
 			"plan",
@@ -29,12 +32,12 @@ describe("the permissions axis", () => {
 			"bypassPermissions",
 		]);
 		const one = without.map((model, at) => (at === 3 ? { ...model, supportsAutoMode: true } : model));
-		expect(permissionsAxis(one, true).options.map((option) => option.value)).toContain("auto");
-		expect(permissionsAxis([], true).options.map((option) => option.value)).not.toContain("auto");
+		expect(permissionsAxis(one, OPEN).options.map((option) => option.value)).toContain("auto");
+		expect(permissionsAxis([], OPEN).options.map((option) => option.value)).not.toContain("auto");
 	});
 
 	test("leaves bypass out where the CLI would refuse to start with it (root outside a sandbox)", () => {
-		const values = permissionsAxis(FIVE_MODELS, false).options.map((option) => option.value);
+		const values = permissionsAxis(FIVE_MODELS, NO_BYPASS).options.map((option) => option.value);
 		expect(values).not.toContain("bypassPermissions");
 		expect(values).toContain("default");
 		expect(mayBypassPermissions(0, {})).toBe(false);

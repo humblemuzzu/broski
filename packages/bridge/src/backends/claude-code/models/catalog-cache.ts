@@ -1,4 +1,7 @@
-/** `initialize` answers by cwd: memory, then `<stateDir>/catalog.json`; 24 h, or until invalidated (D7). */
+/**
+ * `initialize` answers by cwd: memory, then `<stateDir>/catalog.json`; 24 h, until invalidated, or until the CLI is
+ * another binary or reports another version (D7).
+ */
 
 import { readFile, stat } from "node:fs/promises";
 import type { SDKControlInitializeResponse } from "@anthropic-ai/claude-agent-sdk";
@@ -18,8 +21,10 @@ export interface CatalogEntry {
 
 export interface CatalogCacheOptions {
 	readonly path: string;
-	/** The binary the answers came from: another binary has other models and commands, so its answers are not kept. */
-	readonly cliPath: string;
+	/** The binary the answers came from (realpath, size, mtime): another, or this one updated in place, lists otherwise. */
+	readonly binary: string;
+	/** The newest `claude_code_version` known: also catches an update while the bridge runs, or behind a wrapper script. */
+	readonly cliVersion: () => string | undefined;
 	readonly now: () => number;
 }
 
@@ -81,6 +86,8 @@ export class CatalogCache {
 	}
 
 	private fresh(entry: CatalogEntry): boolean {
+		const version = this.options.cliVersion();
+		if (version !== undefined && entry.init.claude_code_version !== version) return false;
 		return this.options.now() - entry.at < CATALOG_MAX_AGE_MS;
 	}
 
@@ -98,7 +105,7 @@ export class CatalogCache {
 		try {
 			if ((await stat(this.options.path)).size > MAX_FILE_BYTES) return;
 			const file = CatalogFile.safeParse(JSON.parse(await readFile(this.options.path, "utf8")));
-			if (!file.success || file.data.cliPath !== this.options.cliPath) return;
+			if (!file.success || file.data.binary !== this.options.binary) return;
 			for (const { cwd, at, skills, init } of file.data.entries) {
 				const answer = parseInitializeAnswer(init);
 				if (answer) this.entries.set(cwd, { at, init: answer, skills });
@@ -117,8 +124,8 @@ export class CatalogCache {
 			...(skills && { skills }),
 		}));
 		const text = JSON.stringify({
-			version: 1,
-			cliPath: this.options.cliPath,
+			version: 2,
+			binary: this.options.binary,
 			entries,
 		});
 		try {

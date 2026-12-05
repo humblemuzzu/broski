@@ -1,9 +1,13 @@
-/** One `query()` and what keeps it alive: its open inbox (D1) and the single consumer loop over its frames. */
+/**
+ * One `query()` and what keeps it alive: its open inbox (D1), the single consumer loop over its frames, and the CLI it
+ * drives, which its holder runs (`held-process.ts`).
+ */
 
 import type { Options, Query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ClaudeSdk } from "../ports/sdk";
 import { createInbox, type Inbox } from "../process/inbox";
 import { consume, type FrameSink } from "./consumer";
+import type { HeldProcess } from "./held-process";
 import { PROCESS_END_DEADLINE_MS, within } from "./shutdown";
 
 export class HostProcess {
@@ -12,15 +16,33 @@ export class HostProcess {
 	private readonly consumer: Promise<void>;
 	private closing = false;
 
-	constructor(sdk: ClaudeSdk, options: Options, sink: FrameSink) {
+	constructor(
+		sdk: ClaudeSdk,
+		options: Options,
+		sink: FrameSink,
+		private readonly held: HeldProcess,
+	) {
 		this.inbox = createInbox();
-		this.query = sdk.query({ prompt: this.inbox.iterable, options });
+		this.query = sdk.query({
+			prompt: this.inbox.iterable,
+			options: { ...options, spawnClaudeCodeProcess: (spawn) => held.spawned(spawn) },
+		});
 		this.consumer = consume(this.query, sink);
 	}
 
-	/** True once `close` was called: the end of the loop is then expected. */
+	/** True once `close` or `release` was called: the end of the loop is then expected. */
 	get isClosing(): boolean {
 		return this.closing;
+	}
+
+	/** The CLI's own pid, once its holder said it: its register entry is this bridge's (D28). */
+	get cliPid(): number | undefined {
+		return this.held.cliPid;
+	}
+
+	/** This bridge lost the CLI while it runs on under its holder (`replaced`: another bridge took it). */
+	get lost(): { readonly replaced: boolean } | undefined {
+		return this.held.lost;
 	}
 
 	push(message: SDKUserMessage): void {
@@ -37,6 +59,14 @@ export class HostProcess {
 		} catch {
 			/* the process is gone already */
 		}
+	}
+
+	/** This bridge lets go: the CLI runs on under its holder, for a bridge that takes it over. */
+	release(): void {
+		if (this.closing) return;
+		this.closing = true;
+		this.held.release();
+		this.inbox.end();
 	}
 
 	/** Resolves once the consumer saw the process end, or after the deadline. */

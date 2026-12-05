@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import type { SDKResultMessage, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKResultMessage, SDKStartupFailureReason, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
 import { turnOutcome } from "../../../backends/claude-code/mapping/outcome";
 import { usageOf } from "../../../backends/claude-code/mapping/usage";
 import { type ErrorCode, RunOutcome, Usage } from "../../../contract";
@@ -146,6 +146,41 @@ describe("turnOutcome by terminal_reason first", () => {
 			kind: "error",
 			error: { code: "auth", message: "You are signed in to an organization your policy does not allow." },
 		});
+		const keyed = outcome(failure({ terminal_reason: undefined, startup_failure_reason: "org_pin_api_key_conflict" }));
+		expect(keyed.kind === "error" && keyed.error.code).toBe("auth");
+		expect(keyed.kind === "error" && keyed.error.message).toContain("Remove the key, then run `claude`");
+	});
+
+	test("each 0.3.336 refusal has its code: signing in or terms are auth, a missing conversation cannot run", () => {
+		const codeOf = (startup_failure_reason: SDKStartupFailureReason) => {
+			const mapped = outcome(failure({ terminal_reason: undefined, startup_failure_reason }));
+			return mapped.kind === "error" ? mapped.error.code : undefined;
+		};
+		expect(codeOf("org_signin_ended")).toBe("auth");
+		expect(codeOf("consumer_terms_review_in_terminal")).toBe("auth");
+		expect(codeOf("consumer_terms_accept_on_web")).toBe("auth");
+		expect(codeOf("resume_target_not_found")).toBe("backend_unavailable");
+		expect(codeOf("sideload_flags_disabled")).toBe("backend_unavailable");
+	});
+
+	test("terms to accept on the web name the first https page of the errors, and nothing else of them", () => {
+		const messageOf = (errors: string[]) => {
+			const mapped = outcome(
+				failure({ terminal_reason: undefined, startup_failure_reason: "consumer_terms_accept_on_web", errors }),
+			);
+			return mapped.kind === "error" ? mapped.error.message : undefined;
+		};
+		expect(
+			messageOf([
+				"secret token=abc",
+				"\u001B[31mYou'll need to accept them at https://claude.ai/settings/data-privacy-controls.\u001B[0m",
+			]),
+		).toBe(
+			"Anthropic's updated Consumer Terms need to be accepted before Claude Code can start: accept them at https://claude.ai/settings/data-privacy-controls, then try again.",
+		);
+		expect(messageOf(["accept them at http://claude.ai/terms"])).toBe(
+			"Anthropic's updated Consumer Terms need to be accepted on claude.ai before Claude Code can start.",
+		);
 	});
 
 	test("the message is bounded and free of terminal escapes", () => {

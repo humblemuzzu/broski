@@ -9,7 +9,7 @@
  * anything, tags included.
  */
 
-/** What a background task's `<task-notification>` says (CLI 2.1.325 `Vi`: one `<tag>value</tag>` per line, in order). */
+/** What a background task's `<task-notification>` says (the CLI writes one `<tag>value</tag>` per line, in order). */
 export interface TaskNotification {
 	readonly taskId?: string;
 	readonly taskType?: string;

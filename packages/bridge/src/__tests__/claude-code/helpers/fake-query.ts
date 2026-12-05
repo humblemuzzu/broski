@@ -2,10 +2,20 @@
  * A scripted `Query` for unit tests of the hosts, the probe and the ops: the test pushes frames and ends the stream;
  * every control call is recorded, answered by `handlers` when given, else rejected as not scripted. An unscripted
  * `getContextUsage`, which every host sends after a run, waits for the query to close and is then rejected as the SDK
- * rejects a pending control request.
+ * rejects a pending control request; an unscripted `initializationResult`, which every host's start waits for, answers
+ * as a CLI that started and lists nothing.
  */
 
-import type { Query, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { Query, SDKControlInitializeResponse, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+
+const STARTED: SDKControlInitializeResponse = {
+	commands: [],
+	agents: [],
+	output_style: "default",
+	available_output_styles: [],
+	models: [],
+	account: {},
+};
 
 type Control = Omit<Query, keyof AsyncGenerator<SDKMessage, void>>;
 type ControlName = keyof Control;
@@ -72,7 +82,7 @@ export class FakeQuery implements Query {
 	updateSettings: Query["updateSettings"] = (...args) =>
 		this.control("updateSettings", args, this.handlers.updateSettings);
 	initializationResult: Query["initializationResult"] = (...args) =>
-		this.control("initializationResult", args, this.handlers.initializationResult);
+		this.control("initializationResult", args, this.handlers.initializationResult ?? (async () => STARTED));
 	reinitialize: Query["reinitialize"] = (...args) => this.control("reinitialize", args, this.handlers.reinitialize);
 	supportedCommands: Query["supportedCommands"] = (...args) =>
 		this.control("supportedCommands", args, this.handlers.supportedCommands);

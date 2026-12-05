@@ -1,7 +1,8 @@
 /**
  * The bridge's MCP server as each CLI process holds it: a process gets a token of its own, and the token is revoked as
  * the process ends, whether it exits by itself, is replaced, or the host finishes, or never starts. After `/clear` the
- * token speaks for the new session. Only a CLI that reads the initialize request at launch gets the server.
+ * token speaks for the new session. Only a CLI that reads the initialize request at launch gets the server, and only
+ * while the managed settings allow a launch to bring one.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -12,9 +13,10 @@ import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import type { BridgeMcpServers } from "../../../backends/claude-code/services";
 import { McpSessionRegistry } from "../../../mcp";
 import { EXPECTED_CLAUDE_CLI_VERSION } from "../../../server/claude-code-backend";
+import { refusalQuery } from "../catalogue/rig";
 import { FakeQuery } from "../helpers/fake-query";
 import { flush, promptOf } from "./helpers/fake-host";
-import { conversationReset, idle, result, running } from "./helpers/frames";
+import { clearTo, idle, result, running } from "./helpers/frames";
 import { fakeRig } from "./helpers/rig";
 
 const dirs: string[] = [];
@@ -91,7 +93,7 @@ describe("a CLI process's MCP token", () => {
 		const token = tokenOf(rig.sdk.started[0]?.options);
 		const next = crypto.randomUUID();
 		await live.control.prompt(promptOf("/clear"));
-		query.push(running(), conversationReset(next), result(), idle());
+		query.push(running(), ...clearTo(next), result(), idle());
 		await flush();
 		expect(live.session.session.sessionId).toBe(next);
 		expect(registry.lookup(token)?.session).toEqual({ backend: "claude-code", sessionId: next });
@@ -137,26 +139,62 @@ describe("which CLI gets the server", () => {
 
 	test.each([
 		["the version this SDK was released with", EXPECTED_CLAUDE_CLI_VERSION],
+		["the first that reads MCP servers from initialize", "2.1.326"],
+		["one older than this SDK's", "2.1.330"],
 		["a later one", "9.0.0"],
 	])("%s gets it through the initialize request", async (_name, version) => {
 		const { registry, rig, options } = await launched(version);
 		expect(options?.mcpServersDelivery).toBe("initialize");
-		expect(options?.allowedTools).toEqual(["mcp__broski__broski_notify"]);
+		expect(options?.settings).toEqual({ permissions: { allow: ["mcp__broski__broski_notify"] } });
+		expect(options).not.toHaveProperty("allowedTools");
 		expect(registry.lookup(tokenOf(options))).toBeDefined();
+		expect(rig.catalogue.observed.map((seen) => seen.mcpSent)).toEqual([true]);
 		await rig.dispose();
 	});
 
 	test.each([
-		["an older one", "2.1.200"],
+		["one older than the first that reads them", "2.1.325"],
 		["one whose version is not known", undefined],
 		["one whose version is no release number", "next"],
 	])("%s gets none, and the session runs all the same", async (_name, version) => {
 		const { registry, rig, live, options } = await launched(version);
 		expect(options).not.toHaveProperty("mcpServers");
 		expect(options).not.toHaveProperty("mcpServersDelivery");
-		expect(options).not.toHaveProperty("allowedTools");
+		expect(options).not.toHaveProperty("settings");
 		expect(registry.size).toBe(0);
 		expect((await live.control.prompt(promptOf("go"))).status).toBe("accepted");
 		await rig.dispose();
+	});
+
+	test("a launch the managed settings' disableSideloadFlags would refuse gets no server, and the session runs", async () => {
+		const registry = new McpSessionRegistry();
+		const rig = fakeRig([new FakeQuery()], { mcpServer: leases(registry) });
+		rig.catalogue.sideloadBlocked = async () => true;
+		const live = await rig.openNew(tempDir());
+		expect(rig.sdk.started[0]?.options).not.toHaveProperty("mcpServers");
+		expect(registry.size).toBe(0);
+		expect(rig.catalogue.observed.map((seen) => seen.mcpSent)).toEqual([false]);
+		expect((await live.control.prompt(promptOf("go"))).status).toBe("accepted");
+		await rig.dispose();
+	});
+
+	test("a launch the CLI refuses for carrying the server is made once more without it, and only once", async () => {
+		const registry = new McpSessionRegistry();
+		const rig = fakeRig([refusalQuery("sideload_flags_disabled"), new FakeQuery()], { mcpServer: leases(registry) });
+		const live = await rig.openNew(tempDir());
+		expect(rig.sdk.started.map((started) => started.options.mcpServers !== undefined)).toEqual([true, false]);
+		expect(rig.catalogue.refusals.count).toBe(1);
+		expect(registry.size).toBe(0);
+		expect(rig.catalogue.observed.map((seen) => seen.mcpSent)).toEqual([false]);
+		expect((await live.control.prompt(promptOf("go"))).status).toBe("accepted");
+		await rig.dispose();
+
+		const refused = () => refusalQuery("sideload_flags_disabled");
+		const again = fakeRig([refused(), refused(), new FakeQuery()], { mcpServer: leases(registry) });
+		const opened = await again.live.open({ kind: "new", options: { cwd: tempDir() } }, { emit: () => undefined });
+		expect(opened.status).toBe("rejected");
+		expect(again.sdk.started).toHaveLength(2);
+		expect(again.catalogue.refusals.count).toBe(1);
+		await again.dispose();
 	});
 });

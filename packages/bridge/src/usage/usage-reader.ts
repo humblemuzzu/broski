@@ -3,15 +3,11 @@ import { MAX_NAME_CHARS, type PlanId, type PlanMeter, type PlanUsageResult, type
 import { clip } from "../contract/clip";
 import type { UsageReader } from "../core/ports";
 import { antigravitySource } from "./antigravity-usage";
-import { claudeSource } from "./claude-usage";
 import type { PlanReading, PlanSource } from "./plan-source";
 import type { UsageSystem } from "./system";
-import { fileHistoryStore, UsageHistory } from "./usage-history";
+import { fileHistoryStore, type MeasuredWindow, UsageHistory } from "./usage-history";
 
-/**
- * How long one reading answers every phone: Claude Code keeps its own as long, and the services meter how often
- * they are asked.
- */
+/** How long one reading answers every phone, so phones asking together start one read of each plan. */
 export const FRESH_FOR_MS = 60_000;
 /** How often the bridge reads by itself, so a phone that was away still finds a history to chart. */
 export const SAMPLE_EVERY_MS = 15 * 60_000;
@@ -22,21 +18,23 @@ export interface SampledUsage extends UsageReader {
 }
 
 /**
- * The plans signed in on this machine, Claude, Antigravity and any `extraSources` beside them, with their history in
- * `<broskiDir>/usage/history.json`. An extra source whose plan id is taken already is left out. Antigravity's limits
- * come from `agy usage --json` (`antigravity-usage.ts`); `antigravityPlan` is the plan's name agy last said over ACP.
+ * The plans in use on this machine, Claude, Antigravity and any `extraSources` beside them, with their history in
+ * `<broskiDir>/usage/history.json`. An extra source whose plan id is taken already is left out. Claude's windows are
+ * what its hosted sessions reported (`claude-plan.ts`); Antigravity's come from `agy usage --json`
+ * (`antigravity-usage.ts`), and `antigravityPlan` is the plan's name agy last said over ACP.
  */
 export function machineUsage(
 	system: UsageSystem,
 	broskiDir: string,
 	log: (message: string) => void,
+	claude: PlanSource,
 	antigravityPlan: () => string | undefined,
 	extraSources: readonly PlanSource[] = [],
 	antigravityCliPath: () => string | undefined = () => undefined,
 ): SampledUsage {
 	const history = new UsageHistory(fileHistoryStore(join(broskiDir, "usage", "history.json"), log));
 	const antigravity = antigravitySource(system, { cliPath: antigravityCliPath, plan: antigravityPlan });
-	const sources = distinctPlans([claudeSource(system), antigravity, ...extraSources], log);
+	const sources = distinctPlans([claude, antigravity, ...extraSources], log);
 	const reader = usageReader(sources, () => system.now(), history);
 	return {
 		read: () => reader.read(),
@@ -77,9 +75,9 @@ export function usageReader(
 		const tier = reading.tier ?? earlier?.tier;
 		const named = tier === undefined ? {} : { tier: clip(tier, MAX_NAME_CHARS) };
 		if ("windows" in reading) {
-			const measured = reading.readAt ?? at;
-			const windows = history.record(source.plan, reading.windows.map(fitted), measured);
-			return { plan: source.plan, displayName: source.displayName, ...named, windows, readAt: measured };
+			const measured = reading.windows.map(({ window, readAt }) => ({ window: fitted(window), readAt: readAt ?? at }));
+			const windows = history.record(source.plan, measured, at);
+			return { plan: source.plan, displayName: source.displayName, ...named, windows, readAt: newestOf(measured, at) };
 		}
 		return {
 			plan: source.plan,
@@ -121,6 +119,11 @@ async function settle(source: PlanSource): Promise<PlanReading | undefined> {
 			problem: `Reading the ${source.plan} plan failed: ${error instanceof Error ? error.message : String(error)}`,
 		};
 	}
+}
+
+/** When the newest of the windows was measured, so the meter says how fresh its freshest figure is. */
+function newestOf(measured: readonly MeasuredWindow[], at: number): number {
+	return measured.length === 0 ? at : Math.max(...measured.map((entry) => entry.readAt));
 }
 
 function fitted(window: UsageWindow): UsageWindow {

@@ -12,6 +12,7 @@ import { type ClaudeHome, claudeTestEnv, createClaudeHome } from "../../helpers/
 import { type ScriptedAnthropic, serveScriptedAnthropic } from "../../helpers/scripted-anthropic-server";
 import { isolatedClaudeSdk } from "../helpers/isolated-sdk";
 import { testClaudeBinary } from "../helpers/test-claude-cli";
+import { testHolders } from "../helpers/test-holders";
 
 export const CLI_TEST_MS = 60_000;
 
@@ -78,6 +79,7 @@ export function startRealWorld(options: RealWorldOptions = {}, prepare?: (home: 
 		cli: { found: true, path: cliPath },
 		env,
 		stateDir: join(home.root, "broski-state"),
+		holders: testHolders(home.root),
 		clientApp: "broski/test",
 		expectedCliVersion: options.expectedCliVersion,
 		sdk: counting,

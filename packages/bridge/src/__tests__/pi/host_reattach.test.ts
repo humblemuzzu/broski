@@ -10,7 +10,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Socket } from "node:net";
 import { join } from "node:path";
-import { holderDirOf, metaOf } from "../../backends/pi/holder/protocol";
+import { holderDirFor } from "../../adapter-kit/holder/holders";
+import { metaOf } from "../../adapter-kit/holder/protocol";
 import type { SessionHost } from "../../backends/pi/live/session-host";
 import type { SessionRef } from "../../contract";
 import { LiveRig } from "./helpers/live-rig";
@@ -130,7 +131,7 @@ describe("a holder socket that goes while pi runs", () => {
 		t.router.script(live.ref.sessionId, [askHuman("confirm", "Go on?"), say("Went on.")]);
 		await live.prompt("Ask me.");
 		await live.waitFor("interaction_requested");
-		const meta = JSON.parse(readFileSync(metaOf(holderDirOf(t.world.holdersRoot, live.ref.sessionId)), "utf8"));
+		const meta = JSON.parse(readFileSync(metaOf(holderDirFor(t.world.holdersRoot, live.ref.sessionId) ?? ""), "utf8"));
 		process.kill(meta.pid, "SIGKILL");
 
 		const finished = await live.waitFor("run_finished");

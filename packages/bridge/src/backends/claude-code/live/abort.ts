@@ -17,6 +17,8 @@ export interface AbortDeps {
 	readonly query: () => Query | undefined;
 	/** Ends the process: the run then ends `aborted` with it. */
 	readonly kill: () => void;
+	/** Ends the active run `aborted`. */
+	readonly endRun: () => void;
 	readonly closed: () => boolean;
 }
 
@@ -32,24 +34,28 @@ export function returnQueued(queue: InputQueue, live: SessionEmitter): void {
 
 /**
  * Ends the active run; accepted and without effect when there is none, except that input left queued with no run to
- * deliver it goes back to the person. Does not wait for the run to end.
+ * deliver it goes back to the person. A turn under way ends the run at its interrupted `result`, after this returns;
+ * a run whose turns are all over, held open by background work the interrupt spared, ends here (D9).
  */
 export async function abortRun(deps: AbortDeps): Promise<ActionResult> {
 	if (deps.closed()) return CLOSED;
-	if (!deps.runs.current) {
+	const run = deps.runs.current;
+	if (!run) {
 		returnQueued(deps.queue, deps.live);
 		return ACCEPTED;
 	}
 	deps.runs.markAborting();
 	const query = deps.query();
 	if (query) await interruptOrKill(deps, query);
+	if (deps.runs.turnsOver(run)) deps.endRun();
 	returnQueued(deps.queue, deps.live);
 	return ACCEPTED;
 }
 
 /**
- * The CLI answers an interrupt with a receipt before the interrupted turn's result, so what it cancelled is known
- * when this resolves; one macrotask lets the frames that were already read reach the host first.
+ * The CLI answers an interrupt with a receipt after the frames written before it and before the interrupted turn's
+ * result, so what it cancelled, and whether a turn was under way, is known when this resolves; one macrotask lets the
+ * frames that were already read reach the host first.
  */
 async function interruptOrKill(deps: AbortDeps, query: Query): Promise<void> {
 	const outcome = await within(

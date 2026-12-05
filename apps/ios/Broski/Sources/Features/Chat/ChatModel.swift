@@ -292,6 +292,15 @@ final class ChatModel {
         }
     }
 
+    func stopTask(_ task: BroskiCore.BackgroundTask) async {
+        do throws(ChatProblem) {
+            try await requests.stopTask(session, id: task.id)
+            feedback = ChatFeedback(.destructive)
+        } catch {
+            notify(ChatNotice(error))
+        }
+    }
+
     // MARK: Answers
 
     func answer(_ interaction: Interaction, _ reply: InteractionReply) async {

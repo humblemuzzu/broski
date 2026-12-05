@@ -45,9 +45,7 @@ export function createClaudeCodeParts(host: BackendHost, services: ClaudeCodeSer
 		services,
 		catalog,
 		mapping: CLAUDE_CODE_MAPPING,
-		hosted: (sessionId) => live.isHosted(sessionId),
-		ownWriteAt: (sessionId) => ownership.ownWriteAt(sessionId),
-		locate: (sessionId) => store.locate(sessionId),
+		hosted: { session: (sessionId) => live.isHosted(sessionId), process: (pid) => live.isHostedProcess(pid) },
 		announce: (sessionId) => void store.announce(sessionId, overlay),
 	});
 	const store = createSessionStore({ services, catalog, ownership, terminal });
@@ -99,6 +97,7 @@ export function claudeCodeBackendOf(parts: ClaudeCodeParts): AgentBackend {
 		dispose: async () => {
 			try {
 				configWatch.dispose();
+				await catalogue.dispose();
 				await terminal.dispose();
 				await live.dispose();
 				store.dispose();

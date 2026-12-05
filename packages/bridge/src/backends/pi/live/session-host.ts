@@ -3,6 +3,7 @@
  * alive while an `OpenSession` is attached or work is in flight (contract README §5, rule 3), whatever the views do.
  */
 
+import { REPLAY_TRUNCATED_NOTICE } from "../../../adapter-kit/holder/protocol";
 import { ACCEPTED, CLOSED, rejected } from "../../../adapter-kit/rejections";
 import type { ChildExit } from "../../../adapter-kit/stdio-child";
 import {
@@ -45,9 +46,6 @@ import type { UsageFeed } from "./usage-feed";
 import { within } from "./within";
 
 const STARTING: Rejected = rejected("busy", "the session's extensions are still starting");
-
-const TRUNCATED =
-	"This bridge restarted during a run too long to replay: the run goes on, and what it did before shows once it has ended.";
 
 /** How long an ending host lets its aborted run settle, so Pi persists what the run did, before `pi` is stopped. */
 export const SETTLE_DEADLINE_MS = 1_500;
@@ -116,7 +114,7 @@ export class SessionHost {
 	async adopt(): Promise<void> {
 		const replayed = await this.replay.done(this.child.ended);
 		if (!replayed) throw new Error("the session's holder went away while this bridge took it over");
-		if (this.start.adoption?.truncated) this.live.emit(noticeEvent("warning", TRUNCATED));
+		if (this.start.adoption?.truncated) this.live.emit(noticeEvent("warning", REPLAY_TRUNCATED_NOTICE));
 		await this.begin();
 	}
 

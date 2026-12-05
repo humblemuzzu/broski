@@ -33,6 +33,25 @@ All notable changes to Broski are documented here.
   limits come from agy's own `agy usage --json`, sampled only once you chose or used Antigravity, never from Google's
   internal endpoints or your sign-in (backend README, Usage).
 
+### Claude Code on Agent SDK 0.3.336
+
+- **Runs outlive the bridge**: a Claude Code run started from the phone keeps going when the bridge restarts, crashes
+  or updates. Each session's `claude` runs under a small holder process; the next bridge takes it over, shows the run
+  with its prompt and the time it began, raises an open permission ask again and takes one answer, and opens a resting
+  session in the mode, model and thinking level `claude` is actually in. If the holder itself died, the interrupted
+  turn runs again, and a `claude` the holder left behind is stopped first, so a turn never runs twice.
+- **Stop spares background work**: Stop ends the turn; agents and shells running in the background go on, each with a
+  stop button in the background tasks card.
+- **Sign-in and terms problems say what to do**: when `claude` will not start because you need to sign in again or
+  answer Anthropic's updated Consumer Terms, the phone says so in a card, with a link you can tap where the terms are
+  accepted on the web. It never tells you to log out.
+- **Claude's plan meter comes from your own sessions**: the Usage tab shows the limits your phone sessions' `claude`
+  reported, as of when it reported them. Broski no longer reads Claude's sign-in from the keychain.
+- **Terminal permission prompts reach the phone only from a terminal**: a `claude -p` script or an SDK app is answered
+  at once as it would be without Broski, instead of waiting for a phone.
+- **`broski_notify` never breaks a session**: under managed settings that refuse launches bringing their own MCP
+  servers, sessions start without it and the backend status says why.
+
 ### Updates that always finish
 
 - **`broski update` runs the new release's own installer.** The update code no longer lives in the installed binary,

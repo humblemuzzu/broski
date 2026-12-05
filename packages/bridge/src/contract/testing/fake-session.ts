@@ -3,7 +3,7 @@ import type { BackendTraits, SessionSink } from "../backend";
 import type { CatalogEvent } from "../catalog-events";
 import type { CompactionOutcome } from "../compaction";
 import type { AgentEvent, UserMessageEvent } from "../events";
-import type { AttachmentId, InteractionId, ModelId, QueueItemId, SessionRef, ToolCallId } from "../ids";
+import type { AttachmentId, InteractionId, ModelId, QueueItemId, SessionRef, TaskId, ToolCallId } from "../ids";
 import type { ActionResult, PromptInput, PromptResult } from "../input";
 import type { InteractionAnswer, InteractionReply, ResolutionReason } from "../interaction-replies";
 import type { Interaction } from "../interactions";
@@ -51,6 +51,7 @@ export class FakeSession implements RunHost {
 	private readonly scripts: FakeStep[][] = [];
 	private readonly waiters = new Map<InteractionId, (reply: InteractionReply) => void>();
 	private readonly resolved = new Set<InteractionId>();
+	private readonly backgroundWaiters: (() => void)[] = [];
 
 	constructor(
 		private env: FakeEnvironment,
@@ -117,6 +118,9 @@ export class FakeSession implements RunHost {
 		this.snapshot = applyEvent(this.snapshot, { at, event });
 		this.sink?.emit({ at, event });
 		this.refreshSummary(at, event);
+		if (event.type === "background_tasks_changed" && event.tasks.length === 0) {
+			for (const settle of this.backgroundWaiters.splice(0)) settle();
+		}
 	}
 
 	ask(interaction: Interaction): Promise<InteractionReply> {
@@ -124,6 +128,13 @@ export class FakeSession implements RunHost {
 		this.waiters.set(interaction.id, reply.resolve);
 		this.emit({ type: "interaction_requested", interaction });
 		return reply.promise;
+	}
+
+	backgroundSettled(): Promise<void> | undefined {
+		if (this.snapshot.backgroundTasks.length === 0) return undefined;
+		const settled = Promise.withResolvers<void>();
+		this.backgroundWaiters.push(settled.resolve);
+		return settled.promise;
 	}
 
 	deliverSteers(): void {
@@ -211,6 +222,17 @@ export class FakeSession implements RunHost {
 		const result = this.inbox.cancel(id);
 		if (result.status === "accepted") this.emitQueue();
 		return result;
+	}
+
+	/** The task stops and leaves the list, its end an activity; the run goes on. */
+	stopTask(id: TaskId): ActionResult {
+		const { backgroundTasks } = this.snapshot;
+		const task = backgroundTasks.find((listed) => listed.id === id);
+		if (!task) return rejected("not_found", `no background task ${id}`);
+		const activity = { kind: task.kind, title: task.title, status: "stopped" } as const;
+		this.emit({ type: "activity", activityId: this.newId(), activity });
+		this.emit({ type: "background_tasks_changed", tasks: backgroundTasks.filter((listed) => listed !== task) });
+		return ACCEPTED;
 	}
 
 	release(): void {

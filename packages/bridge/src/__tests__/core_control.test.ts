@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { MAX_IMAGE_CHARS } from "../contract";
-import { createFakeBackend } from "../contract/testing/fake-backend";
+import { createFakeBackend, NO_METHODS } from "../contract/testing/fake-backend";
 import { BridgeCore } from "../core/core";
 import type { JournalEntry, PromptJournal } from "../core/ports";
 import { MAX_SESSIONS_PER_CLIENT } from "../core/requests-live";
@@ -83,6 +83,31 @@ describe("the core's prompt path", () => {
 		expect((await a.ok("abort", { session })).result).toEqual({ status: "accepted" });
 	});
 
+	test("a background task stops once through the core; a session without stopTask answers unsupported", async () => {
+		const rig = await startCoreRig();
+		const a = await rig.client("a");
+		const session = rig.fake.fake.seed({ cwd: RIG_CWD });
+		const task = { id: "watch", kind: "task" as const, title: "Watch the build" };
+		rig.fake.fake.script(session, [{ kind: "background_tasks", tasks: [task] }, ...HOLD]);
+		await a.ok("session.attach", { session });
+		await a.ok("prompt", { session, input: promptInput("Watch it") });
+		await quiesce();
+		expect((await a.ok("task.stop", { session, taskId: "watch" })).result).toEqual({ status: "accepted" });
+		expect(a.events(session).at(-1)).toEqual({ type: "background_tasks_changed", tasks: [] });
+		expect((await a.ok("task.stop", { session, taskId: "watch" })).result).toMatchObject({
+			status: "rejected",
+			rejection: { code: "not_found" },
+		});
+		const bare = await startCoreRig({ fake: { methods: NO_METHODS } });
+		const b = await bare.client("b");
+		const other = bare.fake.fake.seed({ cwd: RIG_CWD });
+		expect((await b.ok("session.attach", { session: other })).capabilities.stopTask).toBe(false);
+		expect((await b.ok("task.stop", { session: other, taskId: "watch" })).result).toMatchObject({
+			status: "rejected",
+			rejection: { code: "unsupported" },
+		});
+	});
+
 	test("model, thinking, mode and compaction reach the adapter and show as events", async () => {
 		const rig = await startCoreRig();
 		const a = await rig.client("a");
@@ -120,6 +145,7 @@ describe("the core's prompt path", () => {
 				answer: { interactionId: "i", reply: { kind: "cancel", stopRun: false } },
 			}),
 			await a.request("queue.cancel", { session, queueItemId: "q" }),
+			await a.request("task.stop", { session, taskId: "t" }),
 			await a.request("model.set", { session, modelId: "fake-small" }),
 			await a.request("thinking.set", { session, thinking: "high" }),
 			await a.request("mode.set", { session, axis: "agent", value: "plan" }),
@@ -197,12 +223,14 @@ describe("the core's prompt path", () => {
 			controllable: false,
 			compact: false,
 			cancelQueued: false,
+			stopTask: false,
 			answer: false,
 		});
 		const results = [
 			(await a.ok("prompt", { session, input: promptInput("x") })).result,
 			(await a.ok("abort", { session })).result,
 			(await a.ok("model.set", { session, modelId: "fake-small" })).result,
+			(await a.ok("task.stop", { session, taskId: "t" })).result,
 			(
 				await a.ok("interaction.answer", {
 					session,

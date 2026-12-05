@@ -4,14 +4,14 @@ import type { SDKControlInitializeResponse } from "@anthropic-ai/claude-agent-sd
 import { type BackendStatus, MAX_NAME_CHARS, MAX_TEXT_CHARS, type StatusIssue } from "../../contract";
 import { clip } from "./bounds";
 import { authOf } from "./models/account-state";
-import { failureText, type ProbeFailure } from "./models/startup-failures";
+import { type CliStartFailure, failureText } from "./models/startup-failures";
 import { versionIssue } from "./process/version-check";
 
 /** What a status is made from: nothing to run, an `initialize` answer, or the CLI's refusal to give one. */
 export type StatusSource =
 	| { readonly kind: "missing"; readonly reason: string }
 	| { readonly kind: "answered"; readonly init: SDKControlInitializeResponse }
-	| { readonly kind: "refused"; readonly failure: ProbeFailure }
+	| { readonly kind: "refused"; readonly failure: CliStartFailure }
 	| { readonly kind: "unreadable"; readonly installed: boolean; readonly reason: string };
 
 const SIGNED_OUT: StatusIssue = {

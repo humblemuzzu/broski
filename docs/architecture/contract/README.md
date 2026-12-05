@@ -134,7 +134,7 @@ interface AgentBackend {
 }
 type OpenResult = {status:"accepted", session: OpenSession, snapshot} | Rejected;
 interface OpenSession { session; snapshot(); control?: SessionControl; answer?(answer); close(); }   // control absent = watch-only; answer only beside no control
-interface SessionControl { prompt; abort; answer; setModel; setThinking; setMode; compact?; cancelQueued?; }
+interface SessionControl { prompt; abort; answer; setModel; setThinking; setMode; compact?; cancelQueued?; stopTask?; }
 ```
 
 Every method that can fail resolves with `{status: "accepted", …} | Rejected` (§2 rule 5).
@@ -146,13 +146,13 @@ Every method that can fail resolves with `{status: "accepted", …} | Rejected` 
 3. ✓ `close()` detaches the sink: **from the call on**, nothing is emitted and `control` methods and `answer` reject `closed`. It aborts nothing; a run in progress goes on in the backend. An in-process backend (CC's CLI child, Pi) keeps whatever it needs alive until the run settles. An ask pending at `close`, or raised after it, is held by the adapter and appears in the next `open`'s snapshot, where it can be answered: every backend can re-deliver (CC keeps its own registry of pending callbacks, CC D15; Pi's asks are the bridge's own, pi §8.5).
    **The core's side of it:** while a session's snapshot has an active run, a pending interaction, a compaction or retry under way, queued input, or a task running in the background, the core keeps its `OpenSession` open, phones attached or not, so no ask is raised to nobody and no event is lost from the log. It closes a session only once it is idle, and never aborts a run to do so; bridge shutdown is the one exception, and then the asks expire (§9).
 4. ✓ `dispose()` closes every open session and silences the catalog sink.
-5. ✓ Optional methods carry capabilities. An absent `rename`, `delete`, `fork`, `compact` or `cancelQueued` *is* the capability being false; nothing declares it separately (§6). So is `SessionCapabilities.answer`: true exactly when `control` or `OpenSession.answer` exists (`sessionAnswerer`).
-6. ✓ `abort()` ends the active run with outcome `aborted`; with no run it is accepted and emits nothing. It resolves once the backend has taken the abort (Pi's `abort()` awaits idle, pi §7). `run_finished` may follow the resolution.
+5. ✓ Optional methods carry capabilities. An absent `rename`, `delete`, `fork`, `compact`, `cancelQueued` or `stopTask` *is* the capability being false; nothing declares it separately (§6). So is `SessionCapabilities.answer`: true exactly when `control` or `OpenSession.answer` exists (`sessionAnswerer`).
+6. ✓ `abort()` ends the active run with outcome `aborted`; with no run it is accepted and emits nothing. It resolves once the backend has taken the abort (Pi's `abort()` awaits idle, pi §7). `run_finished` may follow the resolution. A session with `stopTask` leaves its background tasks running when `abort` ends the run, and stops each on its own: `stopTask(id)` stops one task of `backgroundTasks`, which leaves the list once it has stopped, and is rejected `not_found` for a task the session does not list (CC D9).
 7. ✓ `prompt` is idempotent per `clientRequestId` within the session for accepted prompts; a rejection is not remembered (§10).
 8. ✓ A malformed answer is rejected `invalid_input` and changes nothing. An answer to a resolved interaction is rejected `stale`.
 9. ✓ `setModel` takes a listed model and nothing else (`not_found`); `setThinking` takes one of the current model's thinking values (`invalid_input`); `setMode` takes a listed mode and one of its values (`invalid_input`). Each shows as the event that changes the snapshot (`model_changed`, `mode_changed`).
 10. ✓ `readAttachment` reads back the bytes an `ImageRef` names; an unknown id is `not_found`.
-11. ✓ With `externalLive`, a run another client starts is reported live, with trigger `external`. When the bridge restarts every session survives. A run in progress either ends with the bridge or goes on, and the reopened session's snapshot shows it under a new `RunId` (a `RunId` never outlives the bridge that minted it), with its prompt and the asks still open; the adapter's conformance driver declares which (`runsSurviveRestart`, §14). Claude Code's runs end with the bridge; Pi's go on (pi §1).
+11. ✓ With `externalLive`, a run another client starts is reported live, with trigger `external`. When the bridge restarts every session survives. A run in progress either ends with the bridge or goes on, and the reopened session's snapshot shows it under a new `RunId` (a `RunId` never outlives the bridge that minted it), with its prompt and the asks still open; the adapter's conformance driver declares which (`runsSurviveRestart`, §14). Claude Code's and Pi's go on, each in a holder that outlives the bridge (CC D32, pi §1.1).
 12. The core opens at most one `OpenSession` per `SessionRef` at a time and fans its events out to phones. Adapters may assume this.
 13. The sink, the catalog sink, and every adapter callback into the core never throw.
 14. ✓ **Answering without control.** A session this bridge may watch but not control (`control` absent) may still take answers to its asks through `OpenSession.answer`: a `claude` in a terminal raises a permission prompt through the bridge's hook (CC D29), and a person answers it from the phone or the lock screen while the terminal keeps the session. `answer` follows `SessionControl.answer` in everything: checked by the core's desk and `answerProblem` first, `stale` once resolved, `closed` after `close`. A session with `control` has no `answer` of its own; its answers go through `control.answer` as ever, so there is one path per session. Prompting, steering, stopping and every setting stay out of reach of a session without `control`.
@@ -190,6 +190,7 @@ Declared traits are checked against behaviour, both ways where the contract can 
 | `delete` | ✓ | ✓ the Trash (pi §3) |
 | `compact` (session) | ✓ as a `/compact` prompt (CC D30) | ✓, but refused while running: Pi's `compact()` aborts the run (pi §7) |
 | `cancelQueued` (session) | ✓ per item, the adapter's queue (CC D9) | ✗ clear-all only (pi §6) |
+| `stopTask` (session) | ✓ one background shell or agent at a time, and Stop spares the rest (CC D9) | ✗ an extension's background tasks have no stop the bridge can send (pi §8.1) |
 | `controllable` (session) | ✗ for terminal sessions (CC D28) | ✓ for a session this bridge runs, and for a terminal's through the link (a message, Stop, and answers to its dialogs); ✗ for one another client made |
 | `answer` (session) | ✓ for a terminal session the hook raised an ask on | ✓ for a terminal's dialogs, raised as asks; the first answer, the terminal's or the phone's, wins |
 
@@ -223,8 +224,8 @@ SinkRecord    = EventEnvelope without seq and session      // what an adapter em
 
 | Event | Meaning | Claude Code | Pi |
 |---|---|---|---|
-| `run_started{runId, trigger}` | The agent began a run | synth.: first frame after a send to an idle session, or `session_state_changed running` (CC D8) | synth.: first `agent_start`/`compaction_start` while idle, or a `prompt` Pi answers `started` (pi §5) |
-| `run_finished{runId, outcome}` | It will not continue on its own | `session_state_changed idle`, which waits for background agents (CC D8) | `agent_settled` (pi §5) |
+| `run_started{runId, trigger}` | The agent began a run | synth.: first frame after a send to an idle session, or a turn no send began: `session_state_changed running` or its `system/init` (CC D8) | synth.: first `agent_start`/`compaction_start` while idle, or a `prompt` Pi answers `started` (pi §5) |
+| `run_finished{runId, outcome}` | It will not continue on its own | `session_state_changed idle`, which waits for background agents; a Stop ends a run sooner (CC D8, D9) | `agent_settled` (pi §5) |
 | `user_message{messageId, text, attachments[], clientRequestId?}` | Input reaching the model, including delivered steer and queue input | the adapter's own send; a prompt typed in a terminal from its transcript tail (CC §5) | `message_start` role user (pi §5) |
 | `block_started/delta/finished` | One text, thinking or plan block | `stream_event` `content_block_*`; whole `assistant` frames (CC §5) | `text_*`/`thinking_*` in `message_update` (pi §5) |
 | `tool_started/updated/finished` | One tool call | `tool_use`; `tool_progress`; `tool_result` + `tool_use_result` (CC §5) | `tool_execution_*`; `partialResult` is a snapshot (pi §5) |
@@ -506,7 +507,7 @@ Every client message is a request `{type, requestId, …}` answered by exactly o
 | `transcript.read{session, page}` | `{result: TranscriptRead{page} \| Rejected}` |
 | `attachment.read{session, attachmentId}` | `{result: AttachmentRead{image} \| Rejected}` |
 | `prompt{session, input}` | `{result: PromptResult}` |
-| `abort`, `interaction.answer{answer}`, `queue.cancel{queueItemId}`, `model.set{modelId}`, `thinking.set{thinking}`, `mode.set{axis, value}`, `compact{instructions?}` (each with `session`) | `{result: ActionResult}` |
+| `abort`, `interaction.answer{answer}`, `queue.cancel{queueItemId}`, `task.stop{taskId}`, `model.set{modelId}`, `thinking.set{thinking}`, `mode.set{axis, value}`, `compact{instructions?}` (each with `session`) | `{result: ActionResult}` |
 
 The workspace requests (`workspace.info`, `fs.*`, `git.*`, `term.*`) are listed in §20.
 
@@ -549,7 +550,7 @@ A backend's extras are typed `extension{extension}` events, declared in `Capabil
 - **`ConformanceFactory = (host) => Promise<{backend, driver}>`**. Each adapter has a driver: Pi's seam is the real `pi` against a scripted OpenAI-compatible endpoint in a throwaway agent dir (`src/__tests__/pi/driver.ts`, pi §16), Claude Code's is the real `claude` against a scripted Anthropic-compatible endpoint (`ANTHROPIC_BASE_URL`, `src/__tests__/claude-code/conformance/`). The driver (`conformance-types.ts`):
   - knows a `cwd` holding a `README.md` and an `otherCwd`;
   - `seedSessions(cwd, n)`;
-  - `arrange(session, scenario)` for `reply`, `tool` (a tool call, then a text answer), `hold` (until aborted or `release`d), `interaction{kind}`, `feature{thinking|usage|plan_proposal|children}` and `echo_model` (two requests, each answering with the id of the model it ran with, a hold between). It returns false when the backend cannot, and that is a failure for `reply`, `tool`, `hold` and whatever the backend declares. Only `echo_model` may be declined (a real model does not know the backend's id for it); rule 20 then checks the mid-run choice at a `hold`, without which model each request ran with;
+  - `arrange(session, scenario)` for `reply`, `tool` (a tool call, then a text answer), `hold` (until aborted or `release`d), `interaction{kind}`, `feature{thinking|usage|plan_proposal|children}`, `background` (two tasks left running in the background, then a hold) and `echo_model` (two requests, each answering with the id of the model it ran with, a hold between). It returns false when the backend cannot, and that is a failure for `reply`, `tool`, `hold` and whatever the backend declares. Only `echo_model` may be declined (a real model does not know the backend's id for it); rule 20 then checks the mid-run choice at a `hold`, without which model each request ran with;
   - `unasked?(session, kind)`: why a run arranged to raise `kind` ended without raising it, as the agent's own records show (an agent whose own permission policy ran the tool unasked). A run that ends before the ask it was arranged to raise fails its rule at once, with that reason when the driver gives one;
   - `release(session)`; `quiesce()`, which resolves once everything asked so far has emitted all it will, short of a hold, a human or a run still going (the silence checks wait on it, never on a timer);
   - `delivered(session)`: the latest user input as it reached the model;
@@ -589,6 +590,7 @@ A backend's extras are typed `extension{extension}` events, declared in `Capabil
 27. Runs another client starts are live when declared: with `externalLive`, a run another client starts is reported, with trigger `external`.
 28. Sessions survive a restart, and runs end with it or go on under a new `RunId`: after a restart of the bridge the session is still there. Without `runsSurviveRestart` its run is not. With it, the reopened snapshot has a run under another `RunId` that carries the original prompt's `clientRequestId` and can be aborted, and an ask pending before the restart is in its session's reopened snapshot (same kind and title) and can be answered there, after which its run finishes.
 29. A watched session that takes answers checks them and resolves its ask once: a session with `control` has no `answer` of its own; with `watchedAsk`, the watched session opens without `control` and with `answer`, its ask is pending (in the open snapshot or raised after), invalid answers are `invalid_input` and leave it pending, a valid one resolves it `answered`, a repeat is `stale`, and an answer after `close` is `closed`.
+30. Background tasks stop one at a time, and a Stop of the run leaves them running: with `stopTask`, a run that leaves two tasks in the background (`background`) lists both; stopping one is accepted and takes it, and only it, off the list while the run goes on; stopping it again is `not_found`; an abort ends the run and the other task stays listed. A run that then answers while that task runs and stays open for it (as Claude Code's does for a background agent) is ended `aborted` by an abort, and the task stays listed until it is stopped too.
 
 Every scenario's stream also passes the stream rules (§7), and every catalog event is validated as it arrives. `src/__tests__/contract_conformance.test.ts` runs the suite against the fake with every capability, with none optional, and with runs that survive a restart; the Pi and Claude Code adapters run it in their own test directories, and the Antigravity adapter on the user's own `agy`, opt-in (`BROSKI_TEST_AGY=1`, [Antigravity README](../backends/antigravity/README.md) §16).
 
@@ -637,7 +639,7 @@ The brief names proposals and says to refine them. These are the places the cont
 | `PromptInput.origin: human`, `skills?` | dropped; `command?` | Every phone prompt is human, so the adapter stamps it. Skills and commands are both invoked by id. |
 | `PromptResult.accepted{runId?}` | no `runId` | CC cannot know the run at acceptance (CC D9). The `user_message.clientRequestId` links a prompt to its run. |
 | `Page{nextCursor?, prevCursor?}` | `nextCursor?` only; a `TranscriptPage` also says `idStability` | Catch-up re-reads the newest page (§8); no backend-agnostic need for backward cursors. |
-| Capabilities `pagedListing`, `pagedTranscript`, `revert`, "reconnect strategy" | paging mandatory; no revert; runs end with the bridge | Every adapter must page (natively or over a bridge index), so the flag would say nothing. A run never outlives the bridge, so there is no reconnect strategy to declare. |
+| Capabilities `pagedListing`, `pagedTranscript`, `revert`, "reconnect strategy" | paging mandatory; no revert; no reconnect strategy | Every adapter must page (natively or over a bridge index), so the flag would say nothing. A run may outlive the bridge when its adapter holds it (CC D32, pi §1.1), and the reopened snapshot shows it under a new `RunId` (§5 rule 11), so there is no reconnect strategy for the phone to declare or follow. |
 | `ModelSummary.ref{providerId, modelId}` | opaque `id` + `providerId?`/`providerName?` | CC models have no provider (CC D12). The adapter encodes its own composite. |
 | `ThinkingSpec{options, default}` | `defaultValue` | `default` is a reserved word in Swift and Java. |
 | `open(ref \| new, sink)` → `OpenSession` | `OpenResult = {status: accepted, session, snapshot} \| Rejected` | Typed rejection instead of a throw, and no race between snapshot and first event (§5). |

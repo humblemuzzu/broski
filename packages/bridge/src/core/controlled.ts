@@ -8,7 +8,15 @@ import { sessionKey } from "./session-key";
 export const WATCH_ONLY = "this session can only be watched";
 
 /** The requests that need the session's control. */
-type ControlType = "prompt" | "abort" | "queue.cancel" | "model.set" | "thinking.set" | "mode.set" | "compact";
+type ControlType =
+	| "prompt"
+	| "abort"
+	| "queue.cancel"
+	| "task.stop"
+	| "model.set"
+	| "thinking.set"
+	| "mode.set"
+	| "compact";
 
 /** The requests that act on a session the client views: the control requests and an answer (`answering.ts`). */
 export type ViewedType = ControlType | "interaction.answer";

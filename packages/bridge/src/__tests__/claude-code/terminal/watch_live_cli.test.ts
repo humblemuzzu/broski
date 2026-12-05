@@ -45,11 +45,13 @@ describe("watching a session another CLI process writes", () => {
 				],
 			});
 			const rig = terminalRig(spike.home);
+			await rig.watch.start();
 			try {
 				spike.send("first");
 				await spike.waitFor(isIdle);
 				const sessionId = sessionIdOf(spike.messages);
-				expect(await rig.watch.writing(sessionId)).toBe(true);
+				expect(await rig.watch.writing(sessionId)).toBe(false);
+				expect(await rig.watch.hasIdleTerminal(sessionId)).toBe(true);
 
 				const opened = await rig.open(sessionId);
 				expect(opened.status).toBe("accepted");
@@ -98,6 +100,7 @@ describe("watching a session another CLI process writes", () => {
 				turns: [{ text: ["one"] }, { text: ["two"] }, { text: ["three"] }],
 			});
 			const rig = terminalRig(spike.home);
+			await rig.watch.start();
 			try {
 				spike.send("a");
 				await spike.waitFor(isIdle);
@@ -142,6 +145,7 @@ describe("watching a session another CLI process writes", () => {
 				],
 			});
 			const rig = terminalRig(spike.home);
+			await rig.watch.start();
 			try {
 				await turn(spike, "first");
 				const sessionId = sessionIdOf(spike.messages);
@@ -188,6 +192,7 @@ describe("watching a session another CLI process writes", () => {
 				},
 			});
 			const rig = terminalRig(spike.home);
+			await rig.watch.start();
 			try {
 				await turn(spike, "hello");
 				const opened = await rig.open(sessionIdOf(spike.messages));
@@ -226,6 +231,7 @@ describe("watching a session another CLI process writes", () => {
 				turns: [{ text: ["ready"] }],
 			});
 			const rig = terminalRig(spike.home);
+			await rig.watch.start();
 			try {
 				spike.send("first");
 				await spike.waitFor(isIdle);

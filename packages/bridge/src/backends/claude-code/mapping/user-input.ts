@@ -1,4 +1,7 @@
-/** `user` frames: tool results (`tool_finished`), and prompts this host did not send (`user_message`). */
+/**
+ * `user` frames: tool results (`tool_finished`), and prompts this host did not send (`user_message`): someone else's,
+ * or this bridge's own replayed by the holder of a CLI an earlier bridge started (D32).
+ */
 
 import type { SDKUserMessage, SDKUserMessageReplay } from "@anthropic-ai/claude-agent-sdk";
 import { type AttachmentRef, MAX_LIST_ITEMS, MAX_TEXT_CHARS } from "../../../contract";
@@ -72,7 +75,8 @@ function promptEvents(state: MapperState, frame: UserFrame): MappedEvent[] {
 	const refs = imageRefsOf(frame.message.content, uuid);
 	const rawText = said.kind === "prompt" ? said.text : "";
 	const text = refs.length > 0 ? stripImagePlaceholders(rawText) : rawText;
-	const attachments: AttachmentRef[] = refs.length > 0 ? refs : extractUserImagePaths(text).slice(0, MAX_LIST_ITEMS);
+	const attachments: AttachmentRef[] =
+		refs.length > 0 ? refs : extractUserImagePaths(text, state.seed.paths).slice(0, MAX_LIST_ITEMS);
 	if (text.trim() === "" && attachments.length === 0) return [];
 	const streams =
 		frame.agent_id === undefined ? placement.streams : placement.streams.filter((stream) => stream === placement.own);
@@ -81,6 +85,7 @@ function promptEvents(state: MapperState, frame: UserFrame): MappedEvent[] {
 		messageId: userItemId(uuid),
 		text: clip(text, MAX_TEXT_CHARS),
 		attachments,
+		...(state.seed.ownedPrompt(uuid) && { clientRequestId: uuid }),
 	}));
 }
 

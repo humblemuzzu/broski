@@ -180,6 +180,11 @@ export const PROTOCOL_MUTANTS: Mutant[] = [
 			replace: '\t\trespond({ type: "session.detach.result"',
 		},
 		{ name: "detach: the client keeps the session", find: "\t\tclient.forget(live);\n", replace: "" },
+		{
+			name: "task.stop: an adapter without stopTask is asked anyway",
+			find: 'control.stopTask ? control.stopTask(request.taskId) : unsupported("stop a background task")',
+			replace: '(control.stopTask ?? (async () => ({ status: "accepted" }) as const))(request.taskId)',
+		},
 	]),
 	...mutantsOf("core/results.ts", [
 		{ name: "attach: a missing session is internal", find: 'code === "not_found"', replace: 'code === "never"' },

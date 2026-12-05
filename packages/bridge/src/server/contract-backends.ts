@@ -4,7 +4,7 @@ import packageMeta from "../../package.json";
 import { type AntigravityBackendOptions, antigravityBackendFactory } from "../backends/antigravity/factory";
 import { presenceDirOf, voidDirOf } from "../backends/antigravity/install";
 import { piBackendFactory } from "../backends/pi/factory";
-import { defaultHoldersRoot } from "../backends/pi/holder/holders";
+import { HOLDER_SUBCOMMAND } from "../backends/pi/holder/protocol";
 import { agentDirOf } from "../backends/pi/pi-install";
 import { defaultLinkDirectory } from "../backends/pi/terminal/link";
 import { type BroskiConfig, readConfig } from "../config";
@@ -20,33 +20,35 @@ import { antigravityMcp } from "./antigravity-mcp";
 import type { BridgeMcp, BroskiMcpIssuer } from "./bridge-mcp";
 import type { ClaudeCodeWiring } from "./claude-code-wiring";
 import type { ContractOptions } from "./contract-seam";
+import { holderCommand } from "./holder-command";
 import { journalsIn } from "./json-lines-journal";
 import { phoneWriting } from "./phone-writing";
 import { resolvePiCli } from "./pi-cli-path";
-import { holderCommand } from "./pi-holder-command";
 import { loadConfiguredAdapters } from "./plugin-loader";
 
 /**
  * Pi as the user installed it, with the bridge's environment (the login shell's by the time backends start,
  * `platform/shell-env.ts`) and the link to terminal `pi` processes, unless the config turns it off (`pi.terminalLink`).
  */
-const piBackend: ReturnType<typeof piBackendFactory> = async (host) => {
-	const config = await readConfig();
-	const env = bridgeEnv();
-	return piBackendFactory({
-		install: {
-			cli: resolvePiCli(config.pi.cliPath),
-			env,
-			agentDir: agentDirOf(env),
-			appendSystemPrompt: phoneWriting(config.phoneWriting),
-		},
-		hostDir: join(homedir(), ".broski", "pi"),
-		holders: { root: defaultHoldersRoot(), command: holderCommand() },
-		link: { enabled: config.pi.terminalLink !== false, directory: defaultLinkDirectory() },
-		...(config.pi.maxSessions !== undefined && { maxHosted: config.pi.maxSessions }),
-		fitImage: fitImageBase64,
-	})(host);
-};
+const piBackend =
+	(holdersRoot: string): BackendFactory =>
+	async (host) => {
+		const config = await readConfig();
+		const env = bridgeEnv();
+		return piBackendFactory({
+			install: {
+				cli: resolvePiCli(config.pi.cliPath),
+				env,
+				agentDir: agentDirOf(env),
+				appendSystemPrompt: phoneWriting(config.phoneWriting),
+			},
+			hostDir: join(homedir(), ".broski", "pi"),
+			holders: { root: holdersRoot, command: holderCommand(HOLDER_SUBCOMMAND) },
+			link: { enabled: config.pi.terminalLink !== false, directory: defaultLinkDirectory() },
+			...(config.pi.maxSessions !== undefined && { maxHosted: config.pi.maxSessions }),
+			fitImage: fitImageBase64,
+		})(host);
+	};
 
 /**
  * The user's `agy`, with the bridge's environment and nothing added to it, started in an empty folder the bridge owns
@@ -108,6 +110,8 @@ export interface ContractBackendsDeps {
 	readonly config: BroskiConfig;
 	readonly mcp: BridgeMcp;
 	readonly log: (message: string) => void;
+	/** `~/.broski/pi-hosts` in production (`serve.ts`): Pi takes over every holder it finds there when it starts. */
+	readonly piHoldersRoot: string;
 }
 
 /**
@@ -117,7 +121,7 @@ export interface ContractBackendsDeps {
 export function contractOptions(deps: ContractBackendsDeps): ContractOptions {
 	let antigravityPlan: string | undefined;
 	const builtIn: ReadonlyArray<readonly [BackendId, BackendFactory]> = [
-		["pi", piBackend],
+		["pi", piBackend(deps.piHoldersRoot)],
 		["claude-code", deps.claudeCode.backend],
 		["antigravity", antigravityBackend(deps.log, (plan) => (antigravityPlan = plan), deps.mcp.issuer("antigravity"))],
 	];
@@ -138,9 +142,10 @@ export function contractOptions(deps: ContractBackendsDeps): ContractOptions {
 		usage: (log) => {
 			const env = bridgeEnv();
 			return machineUsage(
-				machineSystem(agentDirOf(env), env),
+				machineSystem(env),
 				join(homedir(), ".broski"),
 				log,
+				deps.claudeCode.plan,
 				() => antigravityPlan,
 				[],
 				antigravityUsageCli(deps.config, () => antigravityPlan !== undefined),

@@ -19,6 +19,8 @@ export interface RunHost {
 	replaceSession(): void;
 	/** The model the session has selected now. */
 	selectedModel(): ModelId | undefined;
+	/** Resolves once no task runs in the background; undefined when none runs. */
+	backgroundSettled(): Promise<void> | undefined;
 }
 
 const ABORTED = Symbol("aborted");
@@ -46,7 +48,10 @@ const PERMISSION_OPTIONS: readonly PermissionOption[] = [
 	{ id: "deny_stop", label: "Deny and stop", effect: "deny", scope: "once", stopsRun: true, message: "none" },
 ];
 
-/** Plays one run's steps against its host, ending when the steps do, a step ends it, or it is aborted. */
+/**
+ * Plays one run's steps against its host, ending when the steps do and no task runs in the background (as Claude
+ * Code's run waits for its background agents), when a step ends it, or when it is aborted.
+ */
 export class FakeRun {
 	private messageId: MessageId;
 	private abortedWith: RunOutcome | undefined;
@@ -82,6 +87,8 @@ export class FakeRun {
 				if (outcome) return outcome;
 			}
 			this.host.deliverSteers();
+			const background = this.host.backgroundSettled();
+			if (background) await this.waitFor(background);
 			return { kind: "completed" };
 		} catch (error) {
 			if (error !== ABORTED) throw error;

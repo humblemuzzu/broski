@@ -8,11 +8,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { holderDirFor, holderDirs } from "../../adapter-kit/holder/holders";
+import { HolderLink } from "../../adapter-kit/holder/link";
+import { ORPHAN_LIMITS } from "../../adapter-kit/holder/orphan-policy";
+import { metaOf, socketOf } from "../../adapter-kit/holder/protocol";
 import { MAX_RECORD_BYTES } from "../../adapter-kit/jsonl";
 import { Holder } from "../../backends/pi/holder/holder";
-import { HolderLink } from "../../backends/pi/holder/link";
-import { ORPHAN_LIMITS } from "../../backends/pi/holder/orphan-policy";
-import { HOLDER_SUBCOMMAND, metaOf, socketOf } from "../../backends/pi/holder/protocol";
+import { HOLDER_SUBCOMMAND } from "../../backends/pi/holder/protocol";
 import { attachHolder } from "../../backends/pi/live/host-starts";
 import type { TransportItem } from "../../backends/pi/rpc/transport";
 import { eventually, FakeClock, type HolderWorld, holderWorld, isAlive, RawClient } from "./helpers/holder-rig";
@@ -203,7 +205,7 @@ describe("pi", () => {
 		if (typeof launched === "string") throw new Error(launched);
 		launched.link.start(() => undefined);
 		await eventually(() => world?.piPid() !== 0, "pi to start");
-		const meta = JSON.parse(readFileSync(metaOf(world.dir), "utf8"));
+		const meta = JSON.parse(readFileSync(metaOf(holderDirFor(world.holders, world.sessionId) ?? ""), "utf8"));
 		const piPid = world.piPid();
 		expect(JSON.parse(readFileSync(`${world.piDir}/argv`, "utf8"))).toEqual(["--mode", "rpc", ...world.spec().args]);
 		process.kill(meta.pid, "SIGKILL");
@@ -226,16 +228,38 @@ describe("pi", () => {
 		launched.link.start(() => undefined);
 		await eventually(() => world?.piPid() !== 0, "pi to start");
 		const secret = world.spec().env.FAKE_SECRET ?? "";
+		const dir = holderDirFor(world.holders, world.sessionId) ?? "";
 		expect(readFileSync(join(world.piDir, "secret"), "utf8")).toBe(secret);
-		expect(readFileSync(join(world.root, "holder-argv"), "utf8").split("\n")).toEqual([
-			HOLDER_SUBCOMMAND,
-			world.dir,
-			"",
-		]);
+		expect(readFileSync(join(world.root, "holder-argv"), "utf8").split("\n")).toEqual([HOLDER_SUBCOMMAND, dir, ""]);
 		expect(readFileSync(join(world.root, "holder-env"), "utf8")).not.toContain(secret);
-		expect(readFileSync(metaOf(world.dir), "utf8")).not.toContain(secret);
+		expect(readFileSync(metaOf(dir), "utf8")).not.toContain(secret);
 		await launched.link.stop();
 		expect(world.sawEof()).toBe(true);
+	});
+
+	test("launched twice for one session, is two holders: a launch attaches to the holder it started and no other", async () => {
+		world = holderWorld();
+		const setup = { root: world.holders, command: HOLDER_COMMAND };
+		const first = await HolderLink.launch(setup, world.spec());
+		const second = await HolderLink.launch(setup, world.spec());
+		if (typeof first === "string" || typeof second === "string") throw new Error("a holder did not start");
+		for (const { link } of [first, second]) link.start(() => undefined);
+		const pids = holderDirs(world.holders).map((dir) => JSON.parse(readFileSync(metaOf(dir), "utf8")).pid);
+		expect(new Set(pids).size).toBe(2);
+		await first.link.stop();
+		expect(second.link.running).toBe(true);
+		await second.link.stop();
+		await eventually(() => holderDirs(world?.holders ?? "").length === 0, "both holders to go");
+	});
+
+	test("whose holder cannot start leaves no directory behind", async () => {
+		world = holderWorld();
+		const launched = await HolderLink.launch(
+			{ root: world.holders, command: ["/bin/sh", "-c", "exit 3"] },
+			world.spec(),
+		);
+		expect(launched).toBe("the holder exited (code 3) before it listened");
+		expect(holderDirs(world.holders)).toEqual([]);
 	});
 
 	test("is stopped when the holder's directory is removed", async () => {
@@ -293,6 +317,7 @@ describe("a holder that does not greet", () => {
 	test("keeps its directory and refuses the session, so no second pi is started on its file", async () => {
 		world = holderWorld();
 		mkdirSync(world.dir, { recursive: true });
+		writeFileSync(metaOf(world.dir), JSON.stringify({ sessionId: world.sessionId }));
 		const mute = createServer(() => undefined);
 		await new Promise<void>((resolve) => mute.listen(socketOf(world?.dir ?? ""), resolve));
 		try {
@@ -307,6 +332,7 @@ describe("a holder that does not greet", () => {
 	test("a directory nothing listens in is left over and goes", async () => {
 		world = holderWorld();
 		mkdirSync(world.dir, { recursive: true });
+		writeFileSync(metaOf(world.dir), JSON.stringify({ sessionId: world.sessionId }));
 		writeFileSync(socketOf(world.dir), "");
 		expect(await attachHolder({ root: world.holders, command: HOLDER_COMMAND }, world.sessionId)).toBeUndefined();
 		expect(existsSync(world.dir)).toBe(false);

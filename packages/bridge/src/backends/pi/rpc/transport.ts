@@ -1,17 +1,12 @@
 /** What carries one `pi --mode rpc`'s records: the process itself (`child.ts`) or its holder (`holder/link.ts`). */
 
-import type { JsonlItem } from "../../../adapter-kit/jsonl";
-import type { ChildExit } from "../../../adapter-kit/stdio-child";
+import type { HeldItem, HeldSink, HolderEnd } from "../../../adapter-kit/holder/link";
 
-/** `detached`: this bridge lost the `pi`, which may go on under its holder (`replaced`: another bridge took it). */
-export type PiEnd =
-	| { readonly kind: "exit"; readonly exit: ChildExit; readonly stderr: string }
-	| { readonly kind: "detached"; readonly replaced: boolean };
+export type PiEnd = HolderEnd;
 
-/** `replay` brackets the records a holder kept for a bridge that never read them. */
-export type TransportItem = JsonlItem | { readonly kind: "replay"; readonly replaying: boolean };
+export type TransportItem = HeldItem;
 
-export type TransportSink = (item: TransportItem) => void;
+export type TransportSink = HeldSink;
 
 export interface PiTransport {
 	/** Settles after every record before it has reached the sink. */

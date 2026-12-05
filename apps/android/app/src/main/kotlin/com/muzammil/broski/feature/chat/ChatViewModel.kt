@@ -292,6 +292,8 @@ class ChatViewModel(
 
     fun dismiss(notice: ChatNotice) = mutableNotices.update { list -> list.filterNot { it.id == notice.id } }
 
+    fun showError(text: String) = notice(NoticeLevel.ERROR, text)
+
     fun say(event: ChatEvent) {
         mutableEvents.tryEmit(event)
     }

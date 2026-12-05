@@ -13,6 +13,7 @@ import { createSessionStore } from "../../../../backends/claude-code/store/sessi
 import type { CatalogEvent, SessionId } from "../../../../contract";
 import { type ClaudeHome, createClaudeHome } from "../../../helpers/claude-home";
 import { isolatedClaudeSdk } from "../../helpers/isolated-sdk";
+import { testHolders } from "../../helpers/test-holders";
 
 export interface SdkCalls {
 	getSessionInfo: number;
@@ -99,6 +100,7 @@ export async function createStoreWorld(existing?: ClaudeHome): Promise<StoreWorl
 			cli: { found: false, reason: "the store never starts a CLI" },
 			env,
 			stateDir,
+			holders: testHolders(stateDir),
 			clientApp: "broski/store-test",
 			sdk,
 		});

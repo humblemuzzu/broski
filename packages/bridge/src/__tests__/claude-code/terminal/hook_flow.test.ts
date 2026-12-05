@@ -1,155 +1,36 @@
-/**
- * A terminal's permission ask from the hook request to the adapter's watch-only session and back: the receiver holds
- * the session open as the core does, and a person's answer goes to that open session's `answer`.
- */
+/** A terminal's permission ask raised on the phone, answered there or at the terminal, and withdrawn when it goes. */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import type { TerminalAskHandler } from "../../../backends/claude-code/ports/terminal";
+import { describe, expect, test } from "bun:test";
 import { CLAUDE_CODE_TRAITS } from "../../../backends/claude-code/traits";
 import { humanDenial } from "../../../backends/claude-code/ui/denial";
-import type {
-	ActionResult,
-	Interaction,
-	InteractionAnswer,
-	OpenResult,
-	SessionSnapshot,
-	SinkRecord,
-} from "../../../contract";
+import type { Interaction } from "../../../contract";
 import { streamViolations, unsettledParts } from "../../../contract/testing/stream-rules";
-import { createTerminalHookReceiver } from "../../../server/cc-terminal-hook";
-import { type ClaudeHome, createClaudeHome } from "../../helpers/claude-home";
-import { assistant, prompt, text, toolResult, toolUse, turnDuration } from "./lines";
-import { type TerminalRig, terminalRig } from "./rig";
+import {
+	answer,
+	append,
+	ask,
+	body,
+	holds,
+	home,
+	ids,
+	initialOf,
+	pendingInteraction,
+	receiver,
+	reply,
+	requested,
+	rig,
+	sessionId,
+	terminal,
+	types,
+	useHookWorld,
+	watchAsAPhone,
+} from "./hook-world";
+import { assistant, prompt, text, toolResult, toolUse } from "./lines";
 
-let home: ClaudeHome;
-let rig: TerminalRig;
-let sessionId: string;
-let transcript: string;
-let handler: TerminalAskHandler | undefined;
-let viewed: OpenResult | undefined;
-let holdCount: number;
-let watchedByAPhone: boolean;
-let opens: OpenResult[];
-let holds: string[];
-const ids = { allow: "allow-once", deny: "deny-once", stop: "deny-and-stop" };
-
-function append(...lines: object[]): void {
-	for (const line of lines) appendFileSync(transcript, `${JSON.stringify(line)}\n`);
-}
-
-beforeEach(async () => {
-	home = createClaudeHome({ git: false });
-	sessionId = crypto.randomUUID();
-	const dir = join(home.configDir, "projects", "-test-project");
-	mkdirSync(dir, { recursive: true });
-	transcript = join(dir, `${sessionId}.jsonl`);
-	writeFileSync(transcript, "");
-	append(prompt("earlier prompt"), assistant("msg_0", text("earlier answer"), { index: 0 }), turnDuration());
-	const stale = new Date(Date.now() - 120_000);
-	utimesSync(transcript, stale, stale);
-	handler = undefined;
-	viewed = undefined;
-	holdCount = 0;
-	watchedByAPhone = false;
-	opens = [];
-	holds = [];
-	rig = terminalRig(home, { terminal: { hookAsks: (next) => (handler = next) } });
-	await rig.watch.start();
-});
-
-afterEach(async () => {
-	await rig.watch.dispose();
-	home.cleanup();
-});
-
-function receiver() {
-	const made = createTerminalHookReceiver({
-		hold: async (ref) => {
-			holds.push(`hold ${ref.sessionId}`);
-			const now = viewed ?? (await openLikeTheBackend(ref.sessionId));
-			if (viewed === undefined) {
-				opens.push(now);
-				if (now.status === "accepted") viewed = now;
-			}
-			holdCount += 1;
-			return now;
-		},
-		release: (ref) => {
-			holds.push(`release ${ref.sessionId}`);
-			holdCount -= 1;
-			if (holdCount === 0 && viewed?.status === "accepted" && !watchedByAPhone) {
-				void viewed.session.close();
-				viewed = undefined;
-			}
-		},
-		log: () => undefined,
-	});
-	if (handler === undefined) throw new Error("the adapter gave no handler at start");
-	made.setHandler(handler);
-	return made;
-}
-
-/** `backend.ts`'s `openSession`: a session a terminal is writing opens watch-only, never resumed. */
-async function openLikeTheBackend(id: string): Promise<OpenResult> {
-	if (!rig.hosted.has(id) && (await rig.watch.writing(id))) return rig.open(id);
-	throw new Error("the session would have been resumed in a host");
-}
-
-function ask(overrides: Record<string, unknown> = {}, signal?: AbortSignal): Request {
-	return new Request("http://127.0.0.1/cc-terminal-hook", {
-		method: "POST",
-		body: JSON.stringify({
-			hook_event_name: "PermissionRequest",
-			session_id: sessionId,
-			transcript_path: transcript,
-			cwd: home.projectDir,
-			tool_name: "Bash",
-			tool_input: { command: "rm -rf build" },
-			...overrides,
-		}),
-		...(signal && { signal }),
-	});
-}
-
-function initialOf(): SessionSnapshot {
-	const first = opens[0];
-	if (first?.status !== "accepted") throw new Error("nothing was opened");
-	return first.snapshot;
-}
-
-const requested = (records: readonly SinkRecord[]): Interaction[] =>
-	records.flatMap((r) => (r.event.type === "interaction_requested" ? [r.event.interaction] : []));
-
-async function pendingInteraction(count = 1): Promise<Interaction> {
-	await rig.waitFor((records) => requested(records).length >= count, 5_000);
-	const found = requested(rig.records)[count - 1];
-	if (found === undefined) throw new Error("no interaction");
-	return found;
-}
-
-/** The open the receiver's hold made, or the one a phone keeps: where the core sends a person's answer. */
-async function answer(given: InteractionAnswer): Promise<ActionResult> {
-	const open = viewed ?? opens.at(-1);
-	if (open?.status !== "accepted" || open.session.answer === undefined)
-		throw new Error("no open session takes answers");
-	return open.session.answer(given);
-}
-
-const reply = (interaction: Interaction, optionId: string, message?: string): InteractionAnswer => ({
-	interactionId: interaction.id,
-	reply: { kind: "tool_permission", optionId, grantIds: [], ...(message !== undefined && { message }) },
-});
-
-async function body(response: Promise<Response>): Promise<unknown> {
-	return (await response).json();
-}
-
-const types = (records: readonly SinkRecord[]) => records.map((record) => record.event.type);
+useHookWorld();
 
 describe("a terminal ask on a session the bridge only watches", () => {
-	test("a stale-looking file still opens watch-only while the ask is pending, and the phone's allow is the hook's answer", async () => {
+	test("an idle terminal's session opens watch-only while the ask is pending, and the phone's allow is the hook's answer", async () => {
 		const hook = receiver();
 		expect(await rig.watch.writing(sessionId)).toBe(false);
 		const response = hook.handle(ask());
@@ -184,6 +65,7 @@ describe("a terminal ask on a session the bridge only watches", () => {
 			prompt("clean up"),
 			assistant("msg_1", toolUse("toolu_77", "Bash", { command: "rm -rf build" }), { index: 0, stop: "tool_use" }),
 		);
+		await terminal.write({ status: "busy" });
 		const response = hook.handle(ask());
 		const interaction = await pendingInteraction();
 		expect(interaction.origin).toMatchObject({ toolCallId: "toolu_77", toolName: "Bash" });
@@ -221,8 +103,7 @@ describe("a terminal ask on a session the bridge only watches", () => {
 	test("an answer that is not a permission option is refused and the ask stays; once answered, a second answer is stale", async () => {
 		const hook = receiver();
 		const viewer = await rig.open(sessionId);
-		viewed = viewer;
-		watchedByAPhone = true;
+		watchAsAPhone(viewer);
 		const response = hook.handle(ask());
 		const interaction = await pendingInteraction();
 		expect(await answer(reply(interaction, "make-it-so"))).toMatchObject({
@@ -253,6 +134,7 @@ describe("a terminal ask on a session the bridge only watches", () => {
 			prompt("go"),
 			assistant("msg_1", toolUse("toolu_5", "Bash", { command: "rm -rf build" }), { index: 0, stop: "tool_use" }),
 		);
+		await terminal.write({ status: "busy" });
 		const response = hook.handle(ask());
 		const interaction = await pendingInteraction();
 		append(toolResult("toolu_5", "removed"));
@@ -288,12 +170,12 @@ describe("a terminal ask on a session the bridge only watches", () => {
 		expect(kinds.indexOf("interaction_resolved")).toBeLessThan(kinds.indexOf("tool_finished"));
 	});
 
-	test("an ask after a turn the file never closed gets a run of its own, and the quiet rule never finishes a run that has an ask", async () => {
+	test("an ask after a turn the file never closed gets a run of its own, which is not finished while the ask is on it", async () => {
 		const hook = receiver();
-		viewed = await rig.open(sessionId);
+		const viewed = await rig.open(sessionId);
 		const start = viewed.status === "accepted" ? viewed.snapshot : undefined;
 		if (start === undefined) throw new Error("open refused");
-		watchedByAPhone = true;
+		watchAsAPhone(viewed);
 		append(prompt("first"), assistant("msg_1", text("all done"), { index: 0 }));
 		await rig.waitFor((records) => records.some((r) => r.event.type === "block_finished"));
 		const response = hook.handle(ask());
@@ -311,8 +193,7 @@ describe("a terminal ask on a session the bridge only watches", () => {
 
 	test("a run that looks finished is not finished while an ask is on it", async () => {
 		const hook = receiver();
-		viewed = await rig.open(sessionId);
-		watchedByAPhone = true;
+		watchAsAPhone(await rig.open(sessionId));
 		const response = hook.handle(ask());
 		const interaction = await pendingInteraction();
 		append(assistant("msg_7", text("that is all"), { index: 0 }));
@@ -350,17 +231,6 @@ describe("a terminal ask on a session the bridge only watches", () => {
 		expect(holds.at(-1)).toBe(`release ${sessionId}`);
 	});
 
-	test("a session the bridge hosts, and questions the phone cannot show, are not raised", async () => {
-		const hook = receiver();
-		rig.hosted.add(sessionId);
-		expect(await body(hook.handle(ask()))).toEqual({});
-		rig.hosted.delete(sessionId);
-		const unshowable = ask({ tool_name: "AskUserQuestion", tool_input: { questions: "which?" } });
-		expect(await body(hook.handle(unshowable))).toEqual({});
-		expect(holds).toEqual([]);
-		expect(rig.records).toEqual([]);
-	});
-
 	test("AskUserQuestion is a questions card, and the phone's answer is an allow carrying the answers", async () => {
 		const hook = receiver();
 		const questions = [{ question: "Which store?", options: [{ label: "SQLite" }, { label: "Redis" }] }];
@@ -383,23 +253,17 @@ describe("a terminal ask on a session the bridge only watches", () => {
 		});
 	});
 
-	test("while an ask is pending the session reads as written, and when it ends it reads by its file again", async () => {
-		const hook = receiver();
-		const gone = new AbortController();
-		const response = hook.handle(ask({}, gone.signal));
-		await pendingInteraction();
-		expect(await rig.watch.writing(sessionId)).toBe(true);
-		gone.abort();
-		await response;
-		await rig.watch.dispose();
-		expect(await rig.watch.writing(sessionId)).toBe(false);
-	});
-
 	test("two asks at once on one session, and two sessions, are raised and answered apart", async () => {
 		const hook = receiver();
 		const first = hook.handle(ask({ tool_input: { command: "one" } }));
 		const second = hook.handle(ask({ tool_input: { command: "two" } }));
-		const [a, b] = [await pendingInteraction(1), await pendingInteraction(2)];
+		await pendingInteraction(2);
+		const command = (interaction: Interaction) =>
+			interaction.request.kind === "tool_permission" ? interaction.request.input : undefined;
+		const raised = requested(rig.records);
+		const a = raised.find((interaction) => Bun.deepEquals(command(interaction), { command: "one" }));
+		const b = raised.find((interaction) => Bun.deepEquals(command(interaction), { command: "two" }));
+		if (a === undefined || b === undefined) throw new Error("an ask was not raised");
 		expect(a.id).not.toBe(b.id);
 		await answer(reply(b, ids.deny));
 		await answer(reply(a, ids.allow));
@@ -410,8 +274,7 @@ describe("a terminal ask on a session the bridge only watches", () => {
 	test("a phone already watching the session gets the ask on that open, and the open goes on after the ask", async () => {
 		const hook = receiver();
 		const watching = await rig.open(sessionId);
-		viewed = watching;
-		watchedByAPhone = true;
+		watchAsAPhone(watching);
 		expect(watching.status).toBe("accepted");
 		const response = hook.handle(ask());
 		const interaction = await pendingInteraction();
@@ -421,12 +284,5 @@ describe("a terminal ask on a session the bridge only watches", () => {
 		append(prompt("more"));
 		await rig.waitFor((records) => records.some((r) => r.event.type === "user_message"));
 		expect(watching.session.snapshot().interactions).toEqual([]);
-	});
-
-	test("a session the store does not know cannot be held, and nothing is raised", async () => {
-		const hook = receiver();
-		const missing = crypto.randomUUID();
-		expect(await body(hook.handle(ask({ session_id: missing })))).toEqual({});
-		expect(rig.records).toEqual([]);
 	});
 });

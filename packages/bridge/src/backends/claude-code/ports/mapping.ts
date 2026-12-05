@@ -3,8 +3,20 @@
 import type { SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentEvent, NativeIds, RunOutcome, SessionId } from "../../../contract";
 
+/** Where a prompt's relative and `~/` image paths resolve: the session's folder, and the `HOME` the CLI runs with. */
+export interface PathBase {
+	readonly cwd: string | undefined;
+	readonly home: string | undefined;
+}
+
 export interface MappingSeed {
 	readonly sessionId: SessionId;
+	readonly paths: PathBase;
+	/**
+	 * A send this bridge made, as the owner journal recorded it (D10): a `user` frame carrying it (a holder's replay, D32)
+	 * shows its prompt with the uuid as `clientRequestId`, as history does.
+	 */
+	readonly ownedPrompt: (uuid: string) => boolean;
 }
 
 export interface MappedEvent {

@@ -16,6 +16,10 @@ export const RateLimitUpdate = z.strictObject({
 	status: RateLimitStatus.optional(),
 	usedPercent: z.number().nonnegative().optional(),
 	resetsAt: Timestamp.optional(),
+	/** The account goes on past its plan's limits on extra usage (overage) now, so a `rejected` window does not stop it. */
+	usingOverage: z.boolean().optional(),
+	/** Extra usage's own limit: `rejected` when it is used up or not allowed for the account. */
+	overageStatus: RateLimitStatus.optional(),
 });
 export type RateLimitUpdate = z.infer<typeof RateLimitUpdate>;
 

@@ -2,14 +2,11 @@
 
 import { MAX_TEXT_CHARS } from "../../../contract";
 import { clip, fitsId, nameOr } from "../bounds";
-import { blockId, toolCallId } from "../ids";
+import { apiBlockIndexOf, blockId, toolCallId } from "../ids";
 import { boundedJson, isRecord } from "../json";
 import { toolTitle } from "../mapping/tool-titles";
 import type { MappedEvent } from "../ports/mapping";
 import type { TranslatorState } from "./translate-state";
-
-/** The most digits `ids.ts` `parseBlockId` reads back. */
-const MAX_BLOCK_INDEX = 999_999;
 
 export function assistantEvents(state: TranslatorState, entry: Record<string, unknown>): MappedEvent[] {
 	const message = entry.message;
@@ -17,7 +14,7 @@ export function assistantEvents(state: TranslatorState, entry: Record<string, un
 	if (!Array.isArray(message.content)) return [];
 	const out: MappedEvent[] = [];
 	const messageId = message.id;
-	const first = firstIndex(state, messageId, entry.apiBlockIndex);
+	const first = apiBlockIndexOf(entry.apiBlockIndex) ?? state.fallbackIndex(messageId);
 	message.content.forEach((block: unknown, position) => {
 		if (!isRecord(block)) return;
 		const index = first + position;
@@ -26,15 +23,6 @@ export function assistantEvents(state: TranslatorState, entry: Record<string, un
 	});
 	state.lastStop = typeof message.stop_reason === "string" ? message.stop_reason : undefined;
 	return out;
-}
-
-function firstIndex(state: TranslatorState, messageId: string, apiBlockIndex: unknown): number {
-	return typeof apiBlockIndex === "number" &&
-		Number.isInteger(apiBlockIndex) &&
-		apiBlockIndex >= 0 &&
-		apiBlockIndex <= MAX_BLOCK_INDEX
-		? apiBlockIndex
-		: state.fallbackIndex(messageId);
 }
 
 function blockEvents(

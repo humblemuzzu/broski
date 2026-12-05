@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SDKControlInitializeResponse, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { isRejected } from "../../../adapter-kit/rejections";
-import { EXPECTED_CLAUDE_CLI_VERSION } from "../../../server/claude-code-backend";
+import { testClaudeVersion } from "../helpers/test-claude-cli";
 import { expectNoOrphans } from "../spike/rig/orphans";
 import { isIdle, startSpike } from "../spike/rig/session";
 import {
@@ -179,12 +179,12 @@ describe("the probe", () => {
 
 describe("status", () => {
 	test(
-		"ok: signed in by an API key, the bundled version, usable, no issues",
+		"ok: signed in by an API key, the expected version, usable, no issues",
 		async () => {
-			const w = world({ expectedCliVersion: EXPECTED_CLAUDE_CLI_VERSION });
+			const w = world({ expectedCliVersion: testClaudeVersion() });
 			expect(await w.catalogue.status()).toEqual({
 				installed: true,
-				version: EXPECTED_CLAUDE_CLI_VERSION,
+				version: testClaudeVersion(),
 				auth: "signed_in",
 				usable: true,
 				issues: [],
@@ -197,13 +197,13 @@ describe("status", () => {
 	test(
 		"version mismatch: a warning that names both versions, still usable",
 		async () => {
-			const w = world({ expectedCliVersion: "2.1.400" });
+			const w = world({ expectedCliVersion: "99.0.0" });
 			const status = await w.catalogue.status();
 			expect(status.usable).toBe(true);
 			expect(status.issues).toHaveLength(1);
 			expect(status.issues[0]?.severity).toBe("warning");
-			expect(status.issues[0]?.message).toContain(EXPECTED_CLAUDE_CLI_VERSION);
-			expect(status.issues[0]?.message).toContain("2.1.400");
+			expect(status.issues[0]?.message).toContain(testClaudeVersion());
+			expect(status.issues[0]?.message).toContain("99.0.0");
 		},
 		CLI_TEST_MS,
 	);
@@ -215,7 +215,7 @@ describe("status", () => {
 			const status = await w.catalogue.status();
 			expect(status).toMatchObject({
 				installed: true,
-				version: EXPECTED_CLAUDE_CLI_VERSION,
+				version: testClaudeVersion(),
 				auth: "signed_out",
 				usable: false,
 			});

@@ -7,7 +7,8 @@ import type { AskRigBackend } from "./ask-backend";
 export class AskRigDriver implements ConformanceDriver {
 	readonly cwd: string;
 	readonly otherCwd = "/nowhere";
-	readonly runsSurviveRestart = false;
+	/** The Claude Code backend the rig stands in for keeps its runs across a restart (D32); the rig runs rule 23 only. */
+	readonly runsSurviveRestart = true;
 
 	constructor(
 		private readonly backend: AskRigBackend,

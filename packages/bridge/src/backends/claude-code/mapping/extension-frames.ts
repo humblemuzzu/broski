@@ -20,6 +20,7 @@ function rateLimitOf(info: SDKRateLimitEvent["rate_limit_info"]): RateLimitUpdat
 	const resetsAt = nonNegative(info.resetsAt);
 	const utilization = nonNegative(info.utilization);
 	const status = RateLimitStatus.safeParse(info.status);
+	const overage = RateLimitStatus.safeParse(info.overageStatus);
 	const named: unknown = info.rateLimitType;
 	const window = typeof named === "string" && named !== "" ? named : UNNAMED_WINDOW;
 	return {
@@ -30,6 +31,8 @@ function rateLimitOf(info: SDKRateLimitEvent["rate_limit_info"]): RateLimitUpdat
 			usedPercent: Math.round(utilization * 1000) / 10,
 		}),
 		...(resetsAt !== undefined && { resetsAt: Math.round(resetsAt * 1000) }),
+		...(typeof info.isUsingOverage === "boolean" && { usingOverage: info.isUsingOverage }),
+		...(overage.success && { overageStatus: overage.data }),
 	};
 }
 

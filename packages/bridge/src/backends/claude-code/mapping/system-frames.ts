@@ -42,11 +42,21 @@ function noteInit(state: MapperState, model: string): MappedEvent[] {
 	return [];
 }
 
+type SystemFrame = Extract<SDKMessage, { type: "system" }>;
+type TaskFrame = Extract<
+	SystemFrame,
+	{ subtype: "task_started" | "task_updated" | "task_progress" | "task_notification" | "background_tasks_changed" }
+>;
+type OtherFrame = Exclude<
+	SystemFrame,
+	TaskFrame | { subtype: "init" | "status" | "compact_boundary" | "permission_denied" }
+>;
+
 /**
  * The host owns runs, asks, the queue, the model, the mode and the catalogues, so `init`, `session_state_changed`,
  * `command_lifecycle`, `commands_changed` and the permission mode of `status` are theirs. What is left is shown here.
  */
-export function systemEvents(state: MapperState, frame: Extract<SDKMessage, { type: "system" }>): MappedEvent[] {
+export function systemEvents(state: MapperState, frame: SystemFrame): MappedEvent[] {
 	switch (frame.subtype) {
 		case "init":
 			return noteInit(state, frame.model);
@@ -55,6 +65,19 @@ export function systemEvents(state: MapperState, frame: Extract<SDKMessage, { ty
 			return compactionEvents(state, frame);
 		case "permission_denied":
 			return noteDenial(state, frame.tool_use_id);
+		case "task_started":
+		case "task_updated":
+		case "task_progress":
+		case "task_notification":
+		case "background_tasks_changed":
+			return taskEvents(state, frame);
+		default:
+			return otherEvents(frame);
+	}
+}
+
+function taskEvents(state: MapperState, frame: TaskFrame): MappedEvent[] {
+	switch (frame.subtype) {
 		case "task_started":
 			rememberTask(state, frame);
 			return taskStartedEvents(state, frame);
@@ -67,6 +90,11 @@ export function systemEvents(state: MapperState, frame: Extract<SDKMessage, { ty
 			return taskEndEvents(state, frame);
 		case "background_tasks_changed":
 			return backgroundTasksEvents(state, frame);
+	}
+}
+
+function otherEvents(frame: OtherFrame): MappedEvent[] {
+	switch (frame.subtype) {
 		case "informational":
 			return informationalNotice(frame);
 		case "notification":

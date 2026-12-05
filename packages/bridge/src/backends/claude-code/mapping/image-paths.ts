@@ -1,8 +1,14 @@
+/**
+ * Image files a person named by path in a prompt (D11), as the CLI reads such a path: an absolute one, a `file://` URL,
+ * `~/` from the `HOME` the CLI runs with, `./` and `../` from the session's folder. Live, in history and in the terminal
+ * tail the same rule runs on the same `PathBase`, so a prompt shows the same attachments in all three.
+ */
+
 import { statSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, extname, isAbsolute, resolve } from "node:path";
 import { type FileContent, MAX_NAME_CHARS, MAX_PATH_CHARS } from "../../../contract";
 import { clip } from "../bounds";
+import type { PathBase } from "../ports/mapping";
 
 const IMAGE_MIMES: Readonly<Record<string, string>> = {
 	".png": "image/png",
@@ -39,7 +45,7 @@ export function stripImagePlaceholders(text: string): string {
 	return cleaned;
 }
 
-export function extractUserImagePaths(text: string, cwd?: string): FileContent[] {
+export function extractUserImagePaths(text: string, paths: PathBase): FileContent[] {
 	if (text.length === 0 || !text.includes("/")) return [];
 	const slice = text.length > MAX_SCAN_CHARS ? text.slice(0, MAX_SCAN_CHARS) : text;
 	const files: FileContent[] = [];
@@ -52,7 +58,7 @@ export function extractUserImagePaths(text: string, cwd?: string): FileContent[]
 		const candidate = cleanPath(unescaped);
 		const mimeType = IMAGE_MIMES[extname(candidate).toLowerCase()];
 		if (mimeType === undefined) continue;
-		const resolved = resolveLocalPath(candidate, cwd);
+		const resolved = resolveLocalPath(candidate, paths);
 		if (resolved === undefined || resolved.length > MAX_PATH_CHARS || seen.has(resolved)) continue;
 		if (!isExistingFile(resolved)) continue;
 		seen.add(resolved);
@@ -79,8 +85,8 @@ function cleanPath(raw: string): string {
 	return path.replace(/[.,;:!?]+$/, "");
 }
 
-function resolveLocalPath(path: string, cwd?: string): string | undefined {
-	if (path.startsWith("~/")) return resolve(homedir(), path.slice(2));
+function resolveLocalPath(path: string, { cwd, home }: PathBase): string | undefined {
+	if (path.startsWith("~/")) return home ? resolve(home, path.slice(2)) : undefined;
 	if (isAbsolute(path)) return resolve(path);
 	if (cwd && (path.startsWith("./") || path.startsWith("../"))) return resolve(cwd, path);
 	return undefined;

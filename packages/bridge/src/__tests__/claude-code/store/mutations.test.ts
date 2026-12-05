@@ -1,7 +1,7 @@
 /** Rule 8 for the store: rename, fork and delete show in the catalog, claim in the journal, and survive a restart. */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SessionSummary, type TranscriptItem } from "../../../contract";
 import { createStoreWorld, type StoreWorld } from "./helpers/store-world";
@@ -145,6 +145,23 @@ describe("delete", () => {
 		expect(gone.status === "rejected" && gone.rejection.code).toBe("not_found");
 		const list = await world.store.list({ cwd: built.cwd }, { limit: 10 }, world.live);
 		expect(list.status === "accepted" && list.page.items).toEqual([]);
+	});
+
+	test("a session folder that cannot follow its transcript to the trash is said, and the session is gone", async () => {
+		const { built } = session();
+		const directory = built.path.slice(0, -".jsonl".length);
+		mkdirSync(join(directory, "subagents"), { recursive: true });
+		chmodSync(directory, 0o500);
+		try {
+			const removed = await world.store.remove(built.sessionId);
+			expect(removed.status === "rejected" && removed.rejection).toMatchObject({ code: "backend_error" });
+			expect(removed.status === "rejected" && removed.rejection.message).toContain(directory);
+			expect(existsSync(built.path)).toBe(false);
+			expect(existsSync(directory)).toBe(true);
+			expect(world.events.some((event) => event.type === "session_removed")).toBe(true);
+		} finally {
+			chmodSync(directory, 0o700);
+		}
 	});
 
 	test("an unknown session is not_found and nothing is trashed; a name already in the trash is kept", async () => {

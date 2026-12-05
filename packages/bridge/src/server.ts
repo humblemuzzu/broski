@@ -4,7 +4,7 @@ import { toErrorMessage } from "./http-utils";
 import type { TeardownResult } from "./lifecycle/teardown";
 import type { BridgeLogger } from "./logging/logger";
 import type { BridgeMcp } from "./server/bridge-mcp";
-import { setClaudeCodeTerminalHook } from "./server/claude-code-hooks";
+import { hookTokenFor, setClaudeCodeTerminalHook } from "./server/claude-code-hooks";
 import type { ClaudeCodeWiring } from "./server/claude-code-wiring";
 import { createConnections } from "./server/connections";
 import { type ContractOptions, createContractSeam } from "./server/contract-seam";
@@ -16,7 +16,7 @@ import { startConfiguredLinkIngress } from "./server/link-start";
 import { createLeveledLogger } from "./server/logger";
 import { serveLoopback } from "./server/loopback-listener";
 import { createStop } from "./server/shutdown";
-import { createBridgeState } from "./server/state";
+import { type BridgeState, createBridgeState } from "./server/state";
 import { sweepBoundedState } from "./state/bounded-map";
 import { ensureTlsMaterial } from "./tls";
 
@@ -56,7 +56,8 @@ export type BridgeServer = {
 export async function createBridgeServer(options: BridgeServerOptions): Promise<BridgeServer> {
 	const log = createLeveledLogger(options.bridgeLogger);
 	const limits = createLimits();
-	const state = createBridgeState({ auth: options.auth, limits, logInfo: log.logInfo });
+	const hookToken = await hookTokenFor(options.claudeCode);
+	const state = createBridgeState({ auth: options.auth, hookToken, limits, logInfo: log.logInfo });
 
 	if (state.tlsEnabled) {
 		state.tlsMaterial = await ensureTlsMaterial();
@@ -100,12 +101,7 @@ export async function createBridgeServer(options: BridgeServerOptions): Promise<
 	options.mcp?.listen(state.securePort, state.tlsMaterial?.certPath);
 	state.sweepTimer = setInterval(() => sweepBoundedState(), SWEEP_INTERVAL_MS);
 	contract.start();
-	if (options.claudeCode) {
-		const listener = { port: state.securePort, token: state.hookToken, certPath: state.tlsMaterial?.certPath };
-		void setClaudeCodeTerminalHook(options.claudeCode.terminalAsks, { ...listener, log: log.logInfo }).catch((err) => {
-			log.logInfo(`[CC terminal hook] Install failed (non-fatal): ${toErrorMessage(err)}`);
-		});
-	}
+	if (options.claudeCode) setTerminalHook(options.claudeCode, state, log.logInfo);
 
 	return {
 		stop: createStop({ state, log, contract, ...(options.mcp && { mcp: options.mcp }) }),
@@ -118,6 +114,19 @@ export async function createBridgeServer(options: BridgeServerOptions): Promise<
 			certSha256: state.tlsMaterial?.certSha256 ?? null,
 		}),
 	};
+}
+
+function setTerminalHook(cc: ClaudeCodeWiring, state: BridgeState, log: (message: string) => void): void {
+	const listener = {
+		port: state.securePort,
+		token: state.hookToken,
+		tokenFile: cc.hookTokenFile,
+		certPath: state.tlsMaterial?.certPath,
+		log,
+	};
+	void setClaudeCodeTerminalHook(cc.terminalAsks, listener).catch((err) => {
+		log(`[CC terminal hook] Install failed (non-fatal): ${toErrorMessage(err)}`);
+	});
 }
 
 function hookHandlers(claudeCode: ClaudeCodeWiring | undefined): ReadonlyMap<BackendId, HookHandler> {

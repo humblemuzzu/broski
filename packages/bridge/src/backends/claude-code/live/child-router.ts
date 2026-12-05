@@ -46,9 +46,9 @@ export class ChildRouter {
 		if (feed?.running) this.end(feed, outcomeOfTask(status));
 	}
 
-	/** The parent's run ended, and with it every agent's. */
-	endRuns(outcome: RunOutcome): void {
-		for (const feed of this.feeds.values()) if (feed.running) this.end(feed, outcome);
+	/** The parent's run ended, and with it every agent's but those still running in the background. */
+	endRuns(outcome: RunOutcome, background: ReadonlySet<string>): void {
+		for (const [agentId, feed] of this.feeds) if (feed.running && !background.has(agentId)) this.end(feed, outcome);
 	}
 
 	reset(): void {

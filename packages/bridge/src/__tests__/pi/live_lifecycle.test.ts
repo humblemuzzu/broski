@@ -184,6 +184,7 @@ describe("a session another client made", () => {
 			controllable: true,
 			compact: true,
 			cancelQueued: false,
+			stopTask: false,
 			answer: true,
 		});
 		expect(opened.initial.run).toBeUndefined();

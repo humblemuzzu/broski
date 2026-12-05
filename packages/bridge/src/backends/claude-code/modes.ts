@@ -1,8 +1,13 @@
-/** The `permissions` axis as listed (D13): labels, warnings, `auto` only where a model supports it. */
+/** The `permissions` axis as listed (D13): labels, warnings, `auto` where a model supports it, no disabled mode. */
 
 import type { ModelInfo, PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import type { ModeAxis, Option } from "../../contract";
-import { DEFAULT_PERMISSION_MODE, isPermissionMode, PERMISSION_MODES, PERMISSIONS_AXIS } from "./permission-modes";
+import {
+	DEFAULT_PERMISSION_MODE,
+	PERMISSION_MODES,
+	PERMISSIONS_AXIS,
+	type PermissionSettings,
+} from "./permission-modes";
 
 const TEXT: {
 	readonly [M in PermissionMode]: {
@@ -38,27 +43,18 @@ const TEXT: {
 };
 
 /** `auto` is a property of a model (`ModelInfo.supportsAutoMode`), and the axis is the backend's, so one model offering it is enough. */
-export function permissionsAxis(
-	models: readonly ModelInfo[],
-	mayBypass: boolean,
-	configuredDefault?: string,
-): ModeAxis {
+export function permissionsAxis(models: readonly ModelInfo[], settings: PermissionSettings): ModeAxis {
 	const autoOffered = models.some((model) => model.supportsAutoMode === true);
-	const offered = (mode: PermissionMode) =>
-		(mode !== "auto" || autoOffered) && (mode !== "bypassPermissions" || mayBypass);
+	const offered = (mode: PermissionMode) => (mode !== "auto" || autoOffered) && !settings.disabled.has(mode);
 	const options: Option[] = PERMISSION_MODES.filter(offered).map((mode) => ({
 		value: mode,
 		...TEXT[mode],
 	}));
-	const defaultValue =
-		configuredDefault !== undefined && isPermissionMode(configuredDefault) && offered(configuredDefault)
-			? configuredDefault
-			: DEFAULT_PERMISSION_MODE;
 	return {
 		id: PERMISSIONS_AXIS,
 		label: "Permissions",
 		description: "What Claude may do without asking you first.",
 		options,
-		defaultValue,
+		defaultValue: offered(settings.defaultMode) ? settings.defaultMode : DEFAULT_PERMISSION_MODE,
 	};
 }

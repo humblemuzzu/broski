@@ -166,13 +166,12 @@ describe("compaction", () => {
 
 describe("progress", () => {
 	const call = assistant("msg_1", [toolUse("toolu_1", "Bash", { command: "sleep 9" })]);
-	const progress = (seconds: number, extra: { heartbeat?: true } = {}): SDKMessage => ({
+	const progress = (seconds: number): SDKMessage => ({
 		type: "tool_progress",
 		tool_use_id: "toolu_1",
 		tool_name: "Bash",
 		parent_tool_use_id: null,
 		elapsed_time_seconds: seconds,
-		...extra,
 		...ids(),
 	});
 	const updates = (frames: readonly SDKMessage[]) =>
@@ -185,10 +184,32 @@ describe("progress", () => {
 		]);
 	});
 
-	test("a heartbeat, a call that is not running, and one that ended say nothing", () => {
-		expect(updates([call, progress(3, { heartbeat: true })])).toEqual([]);
+	test("a call that is not running, and one that ended, say nothing", () => {
 		expect(updates([progress(3)])).toEqual([]);
 		expect(updates([call, toolResult("toolu_1", "out"), progress(5)])).toEqual([]);
+	});
+
+	const heartbeat = (beat: number, description?: string): SDKMessage => ({
+		type: "tool_progress",
+		tool_use_id: `toolu_1-heartbeat-${beat}`,
+		tool_name: "Bash",
+		parent_tool_use_id: "toolu_1",
+		elapsed_time_seconds: 30 * (beat + 1),
+		heartbeat: true,
+		...(description !== undefined && { description }),
+		...ids(),
+	});
+
+	test("a heartbeat says what its call runs, once per change", () => {
+		expect(
+			updates([call, heartbeat(0, "Wait for \u001B[1mthe build\u001B[0m"), heartbeat(1, "Wait for the build")]),
+		).toEqual([{ kind: "progress", message: "Wait for the build" }]);
+	});
+
+	test("a heartbeat without a description, or for a call that is not running, says nothing", () => {
+		expect(updates([call, heartbeat(0)])).toEqual([]);
+		expect(updates([heartbeat(0, "Wait for the build")])).toEqual([]);
+		expect(updates([call, toolResult("toolu_1", "out"), heartbeat(1, "Wait for the build")])).toEqual([]);
 	});
 
 	test("a task's summary is the progress of the call that started it", () => {
@@ -218,6 +239,51 @@ describe("progress", () => {
 		expect(updates([call, started("local_bash", "bash-1")])).toEqual([]);
 		expect(updates([call, started("local_agent", "agent-1"), started("local_agent", "agent-1")])).toHaveLength(1);
 		expect(updates([call, started("local_agent", "not valid!")])).toEqual([]);
+	});
+});
+
+describe("a background task's end", () => {
+	const started: SDKMessage = {
+		type: "system",
+		subtype: "task_started",
+		task_id: "bash-1",
+		tool_use_id: "toolu_9",
+		description: "npm test",
+		task_type: "local_bash",
+		is_backgrounded: true,
+		...ids(),
+	};
+	const ended = (extra: object): SDKMessage =>
+		JSON.parse(
+			JSON.stringify({
+				type: "system",
+				subtype: "task_notification",
+				task_id: "bash-1",
+				tool_use_id: "toolu_9",
+				status: "completed",
+				output_file: "/tmp/out",
+				summary: 'Background command "npm test" completed',
+				...extra,
+				...ids(),
+			}),
+		);
+	const durationOf = (extra: object) =>
+		ofType(events([started, ended(extra)]), "activity").map((event) => event.activity.durationMs);
+
+	test("a shell task's own run time comes first, then the task's usage, else none", () => {
+		const usage = { total_tokens: 0, tool_uses: 0, duration_ms: 9_999 };
+		expect(durationOf({ duration_ms: 4_200.4, usage })).toEqual([4_200]);
+		expect(durationOf({ usage })).toEqual([9_999]);
+		expect(durationOf({})).toEqual([undefined]);
+		expect(durationOf({ duration_ms: -1 })).toEqual([undefined]);
+	});
+
+	test("is an activity led by the CLI's summary; a task whose call is still open ends with its call", () => {
+		const [activity] = ofType(events([started, ended({ duration_ms: 1 })]), "activity");
+		expect(activity?.activity).toMatchObject({ title: 'Background command "npm test" completed', status: "completed" });
+		const call = assistant("msg_9", [toolUse("toolu_9", "Bash", { command: "npm test" })]);
+		const foreground = { ...started, is_backgrounded: false };
+		expect(ofType(events([call, foreground, ended({ duration_ms: 1 })]), "activity")).toEqual([]);
 	});
 });
 

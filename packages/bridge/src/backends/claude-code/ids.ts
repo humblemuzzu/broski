@@ -56,11 +56,24 @@ export function userItemId(entryUuid: string): TranscriptItemId {
 
 /**
  * A block of an assistant message: `<message.id>:<index>`, where `index` is the block's position in the API message
- * (the `index` of its `content_block_*` stream events; in history, the order of the entries that share `message.id`).
+ * (the `index` of its `content_block_*` stream events; in a transcript, its entry's `apiBlockIndex`).
  * The CLI streams one block per `assistant` frame and gives blocks no id of their own.
  */
 export function blockId(messageId: MessageId, index: number): BlockId {
 	return `${messageId}:${index}`;
+}
+
+const MAX_BLOCK_INDEX = 999_999;
+
+/**
+ * The position in its API message of a transcript entry's first block: the `apiBlockIndex` the CLI writes on an
+ * assistant entry of a model reply; undefined when the entry has none, which history and the terminal tail both read as
+ * the next position after the blocks of that message before it.
+ */
+export function apiBlockIndexOf(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_BLOCK_INDEX
+		? value
+		: undefined;
 }
 
 interface BlockPart {

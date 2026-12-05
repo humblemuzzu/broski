@@ -31,7 +31,7 @@ export function claudeCodeMcp(
 		log(`[CC mcp] ${CA_ENV} names ${env[CA_ENV]}, so Claude Code is not given broski_notify`);
 		return undefined;
 	}
-	return { env: trusting, servers: (sessionId) => leaseOf(issuer.issue(sessionId, NOTIFY_ONLY)) };
+	return { env: trusting, servers: (sessionId, token) => leaseOf(issuer.issue(sessionId, NOTIFY_ONLY, token)) };
 }
 
 function trustingEnv(

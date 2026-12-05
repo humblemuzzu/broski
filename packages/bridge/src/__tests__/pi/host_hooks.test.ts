@@ -5,8 +5,8 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { stopHolders } from "../../adapter-kit/holder/holders";
 import { STOP_BUDGET_MS } from "../../adapter-kit/stdio-child";
-import { stopHolders } from "../../backends/pi/holder/holders";
 import { ABORT_DEADLINE_MS } from "../../backends/pi/live/pi-child";
 import type { AgentEvent } from "../../contract";
 import { DEFAULT_TEARDOWN_TIMEOUT_MS } from "../../lifecycle/teardown";

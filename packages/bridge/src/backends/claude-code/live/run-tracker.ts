@@ -1,7 +1,8 @@
 /**
- * D8: `run_started` on a send or an unprompted turn, `run_finished` on `session_state_changed{idle}` only. The tracker
- * keeps the run's facts (the transcript cut, the outcomes of its turns, a Stop asked for); the host orders what must
- * close before `finish` (`run-end.ts`).
+ * D8: `run_started` on a send or an unprompted turn, `run_finished` on `session_state_changed{idle}`, at the `result`
+ * of a turn a Stop interrupted, at a Stop that found no turn of the run under way (D9), or when the process ends. The
+ * tracker keeps the run's facts (the transcript cut, the outcomes of its turns, whether a turn is under way, a Stop
+ * asked for); the host orders what must close before `finish` (`run-end.ts`).
  */
 
 import type { RunId, RunOutcome, RunTrigger } from "../../../contract";
@@ -20,6 +21,8 @@ export interface ActiveRun {
 	aborting: boolean;
 	/** The CLI has begun a turn for this run (`running`, a stream frame). */
 	started: boolean;
+	/** One of the run's turns is under way: from its first main-thread frame to its `result`. */
+	inTurn: boolean;
 	/** The run is a `/compact` and nothing else: ending it ends the compaction. */
 	readonly compactOnly: boolean;
 }
@@ -27,10 +30,14 @@ export interface ActiveRun {
 export class RunTracker {
 	private active: ActiveRun | undefined;
 
-	/** `tail`: the newest chain entry now (null: none; undefined: not known). */
+	/**
+	 * `tail`: the newest chain entry now (null: none; undefined: not known). `adoptedStart`: when the run a holder's replay
+	 * begins started, which is the first run this tracker starts (D32).
+	 */
 	constructor(
 		private readonly live: SessionEmitter,
 		private tail: string | null | undefined,
+		private adoptedStart?: number,
 	) {}
 
 	get current(): ActiveRun | undefined {
@@ -67,15 +74,21 @@ export class RunTracker {
 			outcomes: [],
 			aborting: false,
 			started: false,
+			inTurn: false,
 			compactOnly,
 		};
 		this.active = run;
-		this.live.emit({ type: "run_started", runId: run.runId, trigger });
+		const at = this.adoptedStart;
+		this.adoptedStart = undefined;
+		this.live.emit({ type: "run_started", runId: run.runId, trigger }, undefined, at);
 		return run;
 	}
 
 	noteTurn(outcome: RunOutcome): void {
-		this.active?.outcomes.push(outcome);
+		const run = this.active;
+		if (!run) return;
+		run.outcomes.push(outcome);
+		run.inTurn = false;
 	}
 
 	markAborting(): void {
@@ -88,6 +101,19 @@ export class RunTracker {
 		if (!run || run.started) return false;
 		run.started = true;
 		return true;
+	}
+
+	/** A main-thread frame of one of the run's turns: the turn is under way until its `result` (`noteTurn`). */
+	markInTurn(): void {
+		if (this.active) this.active.inTurn = true;
+	}
+
+	/**
+	 * `run` is still active, a turn of it has ended, and no turn has begun since: what holds it open is background work,
+	 * which a Stop spares (D9).
+	 */
+	turnsOver(run: ActiveRun): boolean {
+		return this.active === run && run.outcomes.length > 0 && !run.inTurn;
 	}
 
 	/** Emits `run_finished` and ends the run; the outcome is `outcomeOf` unless the caller knows better. */

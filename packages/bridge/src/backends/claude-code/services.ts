@@ -1,7 +1,8 @@
 /** The factory's options (what the server layer hands the adapter) and the services every part shares. */
 
+import type { HolderSetup } from "../../adapter-kit/holder/link";
 import type { ImageFitter } from "../../adapter-kit/ports";
-import type { SessionId } from "../../contract";
+import type { SessionId, UsageWindow } from "../../contract";
 import type { ClaudeSdk } from "./ports/sdk";
 import type { TerminalOptions } from "./ports/terminal";
 import { type Clock, SYSTEM_CLOCK } from "./ports/time";
@@ -32,7 +33,11 @@ export interface BridgeMcpLease {
 	release(): void;
 }
 
-export type BridgeMcpServers = (sessionId: SessionId) => BridgeMcpLease | undefined;
+/** `token`: one the CLI a holder kept still quotes, admitted again rather than a new one issued. */
+export type BridgeMcpServers = (sessionId: SessionId, token?: string) => BridgeMcpLease | undefined;
+
+/** Claude's plan windows a hosted session's CLI reported at `at` (epoch ms), from its `rate_limit_event` (D14). */
+export type PlanReadings = (windows: readonly UsageWindow[], at: number) => void;
 
 export interface ClaudeCodeFactoryOptions {
 	readonly cli: CliLocation;
@@ -40,6 +45,8 @@ export interface ClaudeCodeFactoryOptions {
 	readonly env: Readonly<Record<string, string>>;
 	/** The owner journal and the catalogue cache: `~/.broski/claude-code/` in production. */
 	readonly stateDir: string;
+	/** Where hosted sessions' holders live (`~/.broski/cc-hosts`) and the command that starts one (D32). */
+	readonly holders: HolderSetup;
 	/** `CLAUDE_AGENT_SDK_CLIENT_APP`, `broski/<version>` (D4). */
 	readonly clientApp: string;
 	/** The SDK package's `claudeCodeVersion`, baked in at build time (D3). */
@@ -49,6 +56,8 @@ export interface ClaudeCodeFactoryOptions {
 	readonly appendSystemPrompt?: string;
 	/** The MCP server each session's CLI starts with; none when unset. */
 	readonly mcpServer?: BridgeMcpServers;
+	/** Where each plan reading goes: the server keeps them as Claude's plan meter. */
+	readonly planReadings?: PlanReadings;
 	readonly clock?: Clock;
 	/** Otherwise `createClaudeSdk()`; tests give one bound to their temp home. */
 	readonly sdk?: ClaudeSdk;
@@ -62,13 +71,15 @@ export interface ClaudeCodeServices {
 	readonly cli: CliLocation;
 	/** The environment of every CLI (D4). */
 	readonly cliEnv: Readonly<Record<string, string>>;
-	/** `bypassPermissions` can be offered and its flag passed (`process/bypass.ts`). */
+	/** The uid allows `bypassPermissions` (`process/bypass.ts`); settings may turn it off (`permissionSettings`). */
 	readonly mayBypassPermissions: boolean;
 	readonly stateDir: string;
+	readonly holders: HolderSetup;
 	readonly expectedCliVersion: string | undefined;
 	readonly terminal: TerminalOptions;
 	readonly appendSystemPrompt: string | undefined;
 	readonly mcpServer?: BridgeMcpServers;
+	readonly planReadings?: PlanReadings;
 	readonly clock: Clock;
 	readonly fitImage?: ImageFitter;
 }
@@ -81,10 +92,12 @@ export function createClaudeCodeServices(options: ClaudeCodeFactoryOptions): Cla
 		cliEnv: env,
 		mayBypassPermissions: mayBypassPermissions("uid" in options ? options.uid : processUid(), env),
 		stateDir: options.stateDir,
+		holders: options.holders,
 		expectedCliVersion: options.expectedCliVersion,
 		terminal: options.terminal ?? {},
 		appendSystemPrompt: options.appendSystemPrompt,
 		...(options.mcpServer !== undefined && { mcpServer: options.mcpServer }),
+		...(options.planReadings !== undefined && { planReadings: options.planReadings }),
 		clock: options.clock ?? SYSTEM_CLOCK,
 		...(options.fitImage !== undefined && { fitImage: options.fitImage }),
 	};

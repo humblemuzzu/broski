@@ -43,6 +43,8 @@ export const SessionCapabilities = z.strictObject({
 	controllable: z.boolean(),
 	compact: z.boolean(),
 	cancelQueued: z.boolean(),
+	/** Each background task can be stopped on its own, and stopping the run leaves them running. */
+	stopTask: z.boolean(),
 	/** The session's asks can be answered here, with or without `controllable`. */
 	answer: z.boolean(),
 });

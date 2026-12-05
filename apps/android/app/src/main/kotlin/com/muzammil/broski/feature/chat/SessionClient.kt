@@ -1,5 +1,6 @@
 package com.muzammil.broski.feature.chat
 
+import com.muzammil.broski.feature.workspace.Requester
 import uniffi.broski_contract.AbortRequest
 import uniffi.broski_contract.ActionResult
 import uniffi.broski_contract.AttachmentReadRequest
@@ -24,17 +25,17 @@ import uniffi.broski_contract.SessionGetRequest
 import uniffi.broski_contract.SessionGetResult
 import uniffi.broski_contract.SessionRef
 import uniffi.broski_contract.SessionRenameRequest
+import uniffi.broski_contract.TaskStopRequest
 import uniffi.broski_contract.ThinkingSetRequest
 import uniffi.broski_contract.TranscriptReadRequest
 import uniffi.broski_contract.TranscriptReadResult
-import uniffi.broski_core.Machine
 
 /**
  * The contract's requests about one session, answered with their own result unions. The core mints
  * request ids, so each goes out with an empty one; a failure to reach the bridge is a `ClientException`.
  * The session is read at each request: a view that followed a replacement goes on under a new id.
  */
-class SessionClient(private val machine: Machine, private val current: () -> SessionRef) {
+class SessionClient(private val requester: Requester, private val current: () -> SessionRef) {
     private val session: SessionRef get() = current()
 
     suspend fun prompt(input: PromptInput): PromptResult =
@@ -50,6 +51,9 @@ class SessionClient(private val machine: Machine, private val current: () -> Ses
     suspend fun cancelQueued(queueItemId: String): ActionResult = send<ServerMessage.QueueCancelResult>(
         ClientMessage.QueueCancel(QueueCancelRequest("", session, queueItemId)),
     ).v1.result
+
+    suspend fun stopTask(taskId: String): ActionResult =
+        send<ServerMessage.TaskStopResult>(ClientMessage.TaskStop(TaskStopRequest("", session, taskId))).v1.result
 
     suspend fun setModel(modelId: String): ActionResult =
         send<ServerMessage.ModelSetResult>(ClientMessage.ModelSet(ModelSetRequest("", session, modelId))).v1.result
@@ -85,7 +89,7 @@ class SessionClient(private val machine: Machine, private val current: () -> Ses
         send<ServerMessage.SessionForkResult>(ClientMessage.SessionFork(SessionForkRequest("", session, null))).v1.result
 
     /** The core answers a request with its own result type or throws; any other answer is its `UnexpectedAnswer`. */
-    private suspend inline fun <reified T : ServerMessage> send(message: ClientMessage): T = machine.request(message) as T
+    private suspend inline fun <reified T : ServerMessage> send(message: ClientMessage): T = requester.request(message) as T
 
     companion object {
         /** A transcript page: enough for a screen and a half of a busy session, well under the bridge's 200. */

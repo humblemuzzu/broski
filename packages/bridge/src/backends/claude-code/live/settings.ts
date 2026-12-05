@@ -3,7 +3,7 @@
  * CLI reports.
  */
 
-import type { EffortLevel, Query } from "@anthropic-ai/claude-agent-sdk";
+import type { EffortLevel, Query, SDKControlSetPermissionModeResponse } from "@anthropic-ai/claude-agent-sdk";
 import { ACCEPTED, CLOSED, isRejected, rejected } from "../../../adapter-kit/rejections";
 import type {
 	ActionResult,
@@ -16,8 +16,10 @@ import type {
 	ThinkingSpec,
 } from "../../../contract";
 import { DEFAULT_PERMISSION_MODE, isPermissionMode, PERMISSION_MODES, PERMISSIONS_AXIS } from "../permission-modes";
+import { phoneText } from "../phone-text";
 import type { CatalogueAccess } from "../ports/catalogue";
 import type { SessionEmitter } from "../ports/live";
+import { isModeRefusal } from "../sdk/control-error";
 import { errorText } from "./error-text";
 
 export interface SettingsDeps {
@@ -140,16 +142,14 @@ export class SessionSettings {
 			}
 			const query = await this.liveQuery();
 			if (isRejected(query)) return query;
+			let answer: SDKControlSetPermissionModeResponse | undefined;
 			try {
-				await query.setPermissionMode(value);
+				answer = await query.setPermissionMode(value);
 			} catch (error) {
+				if (isModeRefusal(error)) return rejected("invalid_input", phoneText(errorText(error)));
 				return rejected("backend_error", `the mode could not be changed: ${errorText(error)}`);
 			}
-			this.deps.live.emit({
-				type: "mode_changed",
-				axis: PERMISSIONS_AXIS,
-				value,
-			});
+			this.deps.live.emit({ type: "mode_changed", axis: PERMISSIONS_AXIS, value: answer?.mode ?? value });
 			return ACCEPTED;
 		});
 	}

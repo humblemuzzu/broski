@@ -576,7 +576,7 @@ Does the agent speak ACP (Agent Client Protocol, e.g. --acp or agent stdio)?
 | **Tier 0 (ACP Preset)** | Gemini CLI, Cursor CLI, Grok Build, OpenCode, Codex-ACP, Kiro, Goose, Copilot CLI, 40+ ACP Registry agents (Antigravity is built in) | ~15 lines config (once `backends/acp/` exists) | Covered automatically by `backends/acp/` conformance suite |
 | **Tier 1 (Minimal Native)** | Custom/niche CLIs, Aider-style tools, internal company agents | ~400–800 LOC | Core subset (auto-gated by `traits` — all optional capabilities off) |
 | **Tier 2 (Full Native)** | OpenAI Codex (`codex app-server`), OpenCode (`opencode serve`), Cursor (`@cursor/sdk`) | ~1,500–3,000 LOC | Full `runConformance` for every declared trait |
-| **Tier 3 (Deep Host)** | Claude Code (done), Pi (done) | Existing reference | All 29 rules incl. `externalLive` / `watchedAsk` / `runsSurviveRestart` |
+| **Tier 3 (Deep Host)** | Claude Code (done), Pi (done) | Existing reference | All 30 rules incl. `externalLive` / `watchedAsk` / `runsSurviveRestart` |
 
 ---
 
@@ -887,7 +887,7 @@ export function createBroskiAdapter(ctx: BroskiPluginContext): BackendFactory {
 
 ### 4.7 Conformance Testing, Verification & Merge Checklist
 
-Every adapter (built-in or third-party) proves correctness against **Broski's 29-rule conformance suite** (`packages/bridge/src/contract/testing/run-conformance.ts`).
+Every adapter (built-in or third-party) proves correctness against **Broski's 30-rule conformance suite** (`packages/bridge/src/contract/testing/run-conformance.ts`).
 
 #### How to Write a Conformance Driver
 Implement `ConformanceDriver` (`src/contract/testing/conformance-types.ts`) against a **real local process + scripted model endpoint** (never mock the agent's core behavior):
@@ -927,7 +927,7 @@ If you remember only ten rules while maintaining or reviewing open-source PRs fo
 
 ---
 
-## Appendix A — All 29 Conformance Rules by Adapter Tier
+## Appendix A — All 30 Conformance Rules by Adapter Tier
 
 Broski's conformance suite (`packages/bridge/src/contract/testing/conformance.ts`) runs each rule against a fresh backend instance. Rules for optional capabilities automatically verify clean `unsupported` rejections when a trait is `false`. Use this table when building or reviewing any new adapter.
 
@@ -962,6 +962,7 @@ Broski's conformance suite (`packages/bridge/src/contract/testing/conformance.ts
 | **27** | With `externalLive: true`, a run started by another client reports live with `trigger: "external"` | Optional | Optional | Optional | Required | Failing to distinguish bridge-sent prompts from external terminal prompts |
 | **28** | Sessions survive bridge restart; runs either end cleanly or continue under a fresh `RunId` (`runsSurviveRestart`) | Required | Required | Required | Required | Reusing pre-restart `RunId` or losing the session file on restart |
 | **29** | Watched session with `answer` (no `control`) validates, resolves once, repeats `stale`, rejects `closed` after close | Optional | Optional | Optional | Required | Exposing both `control` and `OpenSession.answer` on the same open session |
+| **30** | With `stopTask`, background tasks stop one at a time (`not_found` when not listed), and a Stop of the run, mid-answer or once only the tasks keep it open, ends it `aborted` and leaves them running | Auto-gated | Auto-gated | Auto-gated | Auto-gated | A Stop that is accepted but leaves open a run whose answer is over, or that kills the tasks with the run |
 
 ---
 

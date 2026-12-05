@@ -68,10 +68,14 @@ export class McpSessionRegistry {
 		this.maxEntries = options.maxEntries ?? MAX_MCP_TOKENS;
 	}
 
-	/** The least recently used token is revoked when `maxEntries` are live. */
-	issue(request: McpIssueRequest): McpCredential {
+	/**
+	 * The least recently used token is revoked when `maxEntries` are live. `admitted`: a token this server issued before
+	 * a restart, which a process that outlived it still quotes, live again for `request`.
+	 */
+	issue(request: McpIssueRequest, admitted?: string): McpCredential {
 		this.prune();
-		const token = randomBytes(32).toString("hex");
+		const token = admitted !== undefined && TOKEN.test(admitted) ? admitted : randomBytes(32).toString("hex");
+		this.forget(token);
 		const capabilities = Object.freeze(CAPABILITIES.filter((capability) => request.tools[capability]));
 		let session = sessionOf(request.session);
 		// A getter, so `rebind` moves the session while the grant stays one frozen object: the server keys a token's
@@ -112,6 +116,11 @@ export class McpSessionRegistry {
 		this.entries.delete(found);
 		this.entries.add(found);
 		return found.grant;
+	}
+
+	private forget(token: string): void {
+		const digest = digestOf(token);
+		for (const entry of this.entries) if (timingSafeEqual(entry.digest, digest)) this.entries.delete(entry);
 	}
 
 	revokeAll(): void {

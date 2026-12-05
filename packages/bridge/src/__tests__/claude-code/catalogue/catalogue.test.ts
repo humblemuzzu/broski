@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isRejected } from "../../../adapter-kit/rejections";
 import { CATALOG_MAX_AGE_MS } from "../../../backends/claude-code/models/catalog-cache";
-import { PROBE_TIMEOUT_MS } from "../../../backends/claude-code/process/probe";
+import { INITIALIZE_TIMEOUT_MS } from "../../../backends/claude-code/process/startup-wait";
 import { FakeQuery } from "../helpers/fake-query";
 import {
 	catalogueRig,
@@ -89,77 +90,10 @@ describe("a probe whose skills never come", () => {
 		const rig = rigOf({ queries: [slow] });
 		const pending = rig.catalogue.commands("/project");
 		await Bun.sleep(20);
-		rig.clock.advance(PROBE_TIMEOUT_MS);
+		rig.clock.advance(INITIALIZE_TIMEOUT_MS);
 		const listed = await pending;
 		expect(listed.status === "accepted" && listed.commands.map((entry) => entry.kind)).toEqual(["command"]);
 		expect(slow.closed).toBe(true);
-	});
-});
-
-describe("the status", () => {
-	const url = "https://127.0.0.1:18274/cc-terminal-hook";
-	const blocking = async () => ({
-		effective: {
-			hooks: { PermissionRequest: [{ matcher: "*", hooks: [{ type: "http" as const, url }] }] },
-			allowedHttpHookUrls: ["https://hooks.example.com/*"],
-		},
-		provenance: {},
-		sources: [{ source: "managed" as const, settings: { allowedHttpHookUrls: ["https://hooks.example.com/*"] } }],
-	});
-
-	test("warns when a managed URL list leaves our terminal hook out, only while terminal asks are on", async () => {
-		const on = rigOf({
-			queries: scripted(1),
-			terminal: { hookAsks: () => undefined },
-			sdk: { resolveSettings: blocking },
-		});
-		const warned = await on.catalogue.status();
-		expect(warned.issues.map((issue) => issue.severity)).toEqual(["warning"]);
-		expect(warned.issues[0]?.message).toContain("managed settings");
-		expect(warned.usable).toBe(true);
-		const off = rigOf({ queries: scripted(1), sdk: { resolveSettings: blocking } });
-		expect((await off.catalogue.status()).issues).toEqual([]);
-	});
-});
-
-describe("the modes", () => {
-	test("a bridge running as root outside a sandbox does not offer bypass", async () => {
-		const valuesOf = async (uid: number) => {
-			const listed = await rigOf({ queries: scripted(1), uid }).catalogue.modes("/project");
-			return listed.status === "accepted" ? listed.modes[0]?.options.map((option) => option.value) : [];
-		};
-		expect(await valuesOf(0)).not.toContain("bypassPermissions");
-		expect(await valuesOf(501)).toContain("bypassPermissions");
-	});
-
-	test("inherits permissions.defaultMode from user settings and filters escalating project-tier defaults", async () => {
-		const userAccept = rigOf({
-			queries: scripted(1),
-			sdk: {
-				resolveSettings: async () => ({
-					effective: { permissions: { defaultMode: "acceptEdits" as const } },
-					provenance: {},
-					sources: [{ source: "user" as const, settings: { permissions: { defaultMode: "acceptEdits" as const } } }],
-				}),
-			},
-		});
-		const inherited = await userAccept.catalogue.modes("/project");
-		expect(inherited.status === "accepted" && inherited.modes[0]?.defaultValue).toBe("acceptEdits");
-
-		const repoEscalation = rigOf({
-			queries: scripted(1),
-			sdk: {
-				resolveSettings: async () => ({
-					effective: { permissions: { defaultMode: "bypassPermissions" as const } },
-					provenance: {},
-					sources: [
-						{ source: "project" as const, settings: { permissions: { defaultMode: "bypassPermissions" as const } } },
-					],
-				}),
-			},
-		});
-		const filtered = await repoEscalation.catalogue.modes("/project");
-		expect(filtered.status === "accepted" && filtered.modes[0]?.defaultValue).toBe("default");
 	});
 });
 
@@ -223,6 +157,52 @@ describe("the cache", () => {
 		expect(rig.events).toHaveLength(6);
 	});
 
+	test("is kept per binary: a CLI link moved to another binary (an update) asks again", async () => {
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), "broski-cli-")));
+		try {
+			for (const name of ["2.1.335", "2.1.336"]) writeFileSync(join(dir, name), "");
+			const link = join(dir, "claude");
+			symlinkSync(join(dir, "2.1.335"), link);
+			const rig = rigOf({ queries: scripted(3), cli: { found: true, path: link } });
+			await rig.catalogue.models("/p");
+			await rig.restart().models("/p");
+			expect(rig.sdk.started).toHaveLength(1);
+			rmSync(link);
+			symlinkSync(join(dir, "2.1.336"), link);
+			await rig.restart().models("/p");
+			expect(rig.sdk.started).toHaveLength(2);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("a binary updated in place, at the same path, asks again after a restart, before any CLI says its version", async () => {
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), "broski-cli-")));
+		try {
+			const binary = join(dir, "claude");
+			writeFileSync(binary, "2.1.335");
+			const rig = rigOf({ queries: scripted(3), cli: { found: true, path: binary } });
+			await rig.catalogue.models("/p");
+			await rig.restart().models("/p");
+			expect(rig.sdk.started).toHaveLength(1);
+			writeFileSync(binary, "2.1.336 and longer");
+			await rig.restart().models("/p");
+			expect(rig.sdk.started).toHaveLength(2);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("a host reporting another CLI version makes the other cwds' answers stale", async () => {
+		const rig = rigOf({ queries: scripted(3) });
+		await rig.catalogue.models("/a");
+		rig.catalogue.observe("/b", initAnswer({ claude_code_version: "2.1.999" }), false);
+		await rig.catalogue.models("/b");
+		expect(rig.sdk.started).toHaveLength(1);
+		await rig.catalogue.models("/a");
+		expect(rig.sdk.started).toHaveLength(2);
+	});
+
 	test("an answer that was on its way when the cache was invalidated is returned but not kept", async () => {
 		let release: () => void = () => undefined;
 		const gate = new Promise<void>((resolve) => {
@@ -250,7 +230,7 @@ describe("observe", () => {
 		const rig = rigOf({ queries: scripted(2) });
 		await rig.catalogue.models("/p");
 		const changed = initAnswer({ models: [{ value: "only", displayName: "Only", description: "d" }] });
-		rig.catalogue.observe("/p", changed);
+		rig.catalogue.observe("/p", changed, false);
 		const listed = await rig.catalogue.models("/p");
 		expect(listed.status === "accepted" && listed.models.map((model) => model.id)).toEqual(["only"]);
 		expect(rig.sdk.started).toHaveLength(1);
@@ -266,11 +246,11 @@ describe("observe", () => {
 			return listed.status === "accepted" ? listed.commands.find((entry) => entry.id === id)?.kind : undefined;
 		};
 		expect(await kindOf("/probed", "conformance")).toBe("skill");
-		rig.catalogue.observe("/probed", initAnswer());
+		rig.catalogue.observe("/probed", initAnswer(), false);
 		expect(await kindOf("/probed", "conformance")).toBe("skill");
 		expect(rig.sdk.started).toHaveLength(1);
 
-		rig.catalogue.observe("/hosted", initAnswer({ commands: [command("demo"), command("conformance")] }));
+		rig.catalogue.observe("/hosted", initAnswer({ commands: [command("demo"), command("conformance")] }), false);
 		const models = await rig.catalogue.models("/hosted");
 		expect(models.status).toBe("accepted");
 		expect(rig.sdk.started).toHaveLength(1);
@@ -282,7 +262,7 @@ describe("observe", () => {
 
 	test("commands fall back to the host's answer when the skills probe fails", async () => {
 		const rig = rigOf({ queries: [failingQuery("boom")] });
-		rig.catalogue.observe("/hosted", initAnswer({ commands: [command("demo")] }));
+		rig.catalogue.observe("/hosted", initAnswer({ commands: [command("demo")] }), false);
 		const listed = await rig.catalogue.commands("/hosted");
 		expect(listed.status === "accepted" && listed.commands.map((entry) => [entry.id, entry.kind])).toEqual([
 			["demo", "command"],
@@ -337,13 +317,41 @@ describe("failures are values", () => {
 		expect(org.status === "rejected" && org.rejection.code).toBe("auth");
 	});
 
+	test("a conversation the CLI cannot find is not_found; terms to accept on the web name their https page only", async () => {
+		const terms = [
+			"[ACTION REQUIRED] We've updated our Consumer Terms and Privacy Policy. You'll need to accept them at https://claude.ai/settings/data-privacy-controls to continue.",
+		];
+		const rig = rigOf({
+			queries: [
+				refusalQuery("resume_target_not_found"),
+				refusalQuery("consumer_terms_accept_on_web", terms),
+				refusalQuery("consumer_terms_accept_on_web", ["Accept them at http://claude.ai/terms or ftp://x."]),
+				refusalQuery("org_signin_ended"),
+			],
+		});
+		const missing = await rig.catalogue.models("/p");
+		expect(missing.status === "rejected" && missing.rejection.code).toBe("not_found");
+		const web = await rig.catalogue.models("/p");
+		expect(web.status === "rejected" && web.rejection).toEqual({
+			code: "auth",
+			message:
+				"Anthropic's updated Consumer Terms need to be accepted before Claude Code can start: accept them at https://claude.ai/settings/data-privacy-controls, then try again.",
+		});
+		const plain = await rig.catalogue.models("/p");
+		expect(plain.status === "rejected" && plain.rejection.message).toBe(
+			"Anthropic's updated Consumer Terms need to be accepted on claude.ai before Claude Code can start.",
+		);
+		const ended = await rig.catalogue.models("/p");
+		expect(ended.status === "rejected" && ended.rejection.code).toBe("auth");
+	});
+
 	test("a CLI that never answers is closed after the probe timeout and reported", async () => {
 		const hung = probeQuery(initAnswer());
 		hung.initializationResult = () => new Promise(() => undefined);
 		const rig = rigOf({ queries: [hung] });
 		const pending = rig.catalogue.models("/p");
 		await Bun.sleep(20);
-		rig.clock.advance(PROBE_TIMEOUT_MS);
+		rig.clock.advance(INITIALIZE_TIMEOUT_MS);
 		const result = await pending;
 		expect(result.status === "rejected" && result.rejection.message).toContain("did not answer in time");
 		expect(hung.closed).toBe(true);
@@ -367,5 +375,20 @@ describe("failures are values", () => {
 		const rig = rigOf({ queries: [probeQuery(broken)] });
 		const listed = await rig.catalogue.commands("/p");
 		expect(listed.status === "rejected" && listed.rejection.code).toBe("backend_error");
+	});
+});
+
+describe("dispose", () => {
+	test("ends a probe in flight, its CLI closed before dispose resolves, and starts none after", async () => {
+		const hung = probeQuery(initAnswer());
+		hung.initializationResult = () => new Promise(() => undefined);
+		const rig = rigOf({ queries: [hung, ...scripted(1)] });
+		const pending = rig.catalogue.models("/p");
+		await Bun.sleep(20);
+		await rig.catalogue.dispose();
+		expect(hung.closed).toBe(true);
+		expect((await pending).status).toBe("rejected");
+		expect(isRejected(await rig.catalogue.models("/other"))).toBe(true);
+		expect(rig.sdk.started).toHaveLength(1);
 	});
 });

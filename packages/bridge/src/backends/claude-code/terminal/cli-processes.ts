@@ -1,18 +1,21 @@
 /**
  * The CLI's own register of the `claude` processes that run (D28). Each writes `<configRoot>/sessions/<pid>.json`
- * while it runs and removes it at exit (CLI 2.1.325: `pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`
- * of `busy | shell | idle | waiting`, and more). A session held by a live process the SDK did not start
- * (`entrypoint` not `sdk-*`) is a terminal's, however quiet its transcript: it opens watch-only, and its status is the
- * session's in the list. A CLI that keeps no register leaves this empty, and the transcript's mtime decides alone.
+ * while it runs and removes it at exit (CLI 2.1.336: `pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`
+ * of `busy | shell | idle | waiting`, and more): a terminal REPL (`cli`), an IDE or desktop app, `claude -p`
+ * (`sdk-cli`) and any SDK app (`sdk-ts`), so every process that writes a session holds it here. A live entry is
+ * another writer of its session, unless the session is one this bridge hosts or the process is a CLI this bridge's
+ * holders run (whose entry names the session it went on as after `/clear` before the host hears of it), and its status
+ * is the session's in the list.
  */
 
-import { execFile } from "node:child_process";
 import { type FSWatcher, watch } from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { pidExists, processStart } from "../../../adapter-kit/process-identity";
 import type { SessionId, SessionStatus } from "../../../contract";
 import type { LiveRow } from "../ports/store";
+import type { Hosted } from "../ports/terminal";
 import type { Clock } from "../ports/time";
 
 /** A dropped file is caught by the watch; a killed process, which leaves its file, by this sweep. */
@@ -44,32 +47,14 @@ const URGENCY: readonly (SessionStatus | undefined)[] = [undefined, "unknown", "
 export interface CliProcess {
 	readonly pid: number;
 	readonly status: SessionStatus | undefined;
+	/** A person sits at it and can answer its asks: not `claude -p` or an SDK app (`entrypoint` `sdk-*`). */
+	readonly attended: boolean;
 }
 
 export type ProcessTransition = "entered" | "updated" | "exited";
 
 /** How a process's start reads to `ps -o lstart=` in UTC, as the CLI wrote it into `procStart`; undefined when unknown. */
 export type StartOf = (pid: number) => Promise<string | undefined>;
-
-export function processStart(pid: number): Promise<string | undefined> {
-	return new Promise((resolve) => {
-		execFile(
-			"ps",
-			["-o", "lstart=", "-p", String(pid)],
-			{ timeout: 1_000, env: { ...process.env, LC_ALL: "C", TZ: "UTC" } },
-			(error, stdout) => resolve(error ? undefined : stdout.trim() || undefined),
-		);
-	});
-}
-
-function exists(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return error instanceof Error && "code" in error && error.code === "EPERM";
-	}
-}
 
 /** The file's text, or undefined when it is longer than an entry can be. */
 async function readBounded(path: string): Promise<string | undefined> {
@@ -83,8 +68,18 @@ async function readBounded(path: string): Promise<string | undefined> {
 	}
 }
 
-function sdkStarted(record: Entry): boolean {
-	return record.entrypoint?.startsWith("sdk-") === true;
+function processOf(record: Entry): CliProcess {
+	return {
+		pid: record.pid,
+		status: record.status === undefined ? undefined : STATUS.get(record.status),
+		attended: record.entrypoint?.startsWith("sdk-") !== true,
+	};
+}
+
+/** Two processes on one session: the more urgent status shows, and a person at either can answer. */
+function either(one: CliProcess, other: CliProcess): CliProcess {
+	const urgent = URGENCY.indexOf(one.status) > URGENCY.indexOf(other.status) ? one : other;
+	return { ...urgent, attended: one.attended || other.attended };
 }
 
 export class CliProcesses {
@@ -98,22 +93,24 @@ export class CliProcesses {
 	private applied = 0;
 	private stopped = true;
 
+	/** `hosted`: the sessions and the processes that are this bridge's own and never another writer. */
 	constructor(
 		private readonly dir: string,
 		private readonly clock: Clock,
+		private readonly hosted: Hosted,
 		private readonly changed: (sessionId: SessionId, transition: ProcessTransition) => void,
 		private readonly startOf: StartOf = processStart,
 	) {}
 
-	/** The live terminal process that holds `sessionId`, read afresh. */
+	/** The live process of another writer that holds `sessionId`, read afresh. */
 	async holder(sessionId: SessionId): Promise<CliProcess | undefined> {
 		await this.scan();
 		return this.held.get(sessionId);
 	}
 
-	/** What the list shows of `sessionId` while a terminal process holds it, as last read. */
+	/** What the list shows of `sessionId` while another process holds it, as last read; a session hosted since is not. */
 	row(sessionId: SessionId): LiveRow | undefined {
-		const status = this.held.get(sessionId)?.status;
+		const status = this.hosted.session(sessionId) ? undefined : this.held.get(sessionId)?.status;
 		return status === undefined ? undefined : { status };
 	}
 
@@ -190,16 +187,13 @@ export class CliProcesses {
 		const seen = new Set<string>();
 		const held = new Map<SessionId, CliProcess>();
 		for (const record of records) {
-			if (record === undefined || sdkStarted(record)) continue;
+			if (record === undefined || this.hosted.session(record.sessionId) || this.hosted.process(record.pid)) continue;
 			const key = `${record.pid}:${record.procStart ?? ""}`;
 			seen.add(key);
 			if (!(await this.alive(record, key))) continue;
-			const found: CliProcess = {
-				pid: record.pid,
-				status: record.status === undefined ? undefined : STATUS.get(record.status),
-			};
+			const found = processOf(record);
 			const other = held.get(record.sessionId);
-			if (!other || URGENCY.indexOf(found.status) > URGENCY.indexOf(other.status)) held.set(record.sessionId, found);
+			held.set(record.sessionId, other === undefined ? found : either(found, other));
 		}
 		for (const key of [...this.verified.keys()]) if (!seen.has(key)) this.verified.delete(key);
 		return held;
@@ -218,7 +212,7 @@ export class CliProcesses {
 
 	/** The pid lives and, when the CLI noted its start, is still that process and not a later one given its number. */
 	private async alive(record: Entry, key: string): Promise<boolean> {
-		if (!exists(record.pid)) return false;
+		if (!pidExists(record.pid)) return false;
 		if (record.procStart === undefined) return true;
 		const known = this.verified.get(key);
 		if (known !== undefined) return known;

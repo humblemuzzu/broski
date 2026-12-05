@@ -3,6 +3,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expectNoOrphans } from "../spike/rig/orphans";
 import { realRig } from "./helpers/rig";
 import { standInCatalogue } from "./helpers/stand-ins";
@@ -127,6 +129,33 @@ describe("settings on the real CLI", () => {
 					await live.waitFor("mode_changed", (event) => event.value === value, mark);
 				}
 				expect(live.reduced().modes).toEqual([{ axis: "permissions", value: "bypassPermissions" }]);
+			} finally {
+				await rig.dispose();
+			}
+		},
+		CLI_TEST_MS,
+	);
+
+	test(
+		"a mode the user's settings disable is refused by the CLI as invalid_input in its own words, and not shown",
+		async () => {
+			const rig = realRig([]);
+			try {
+				writeFileSync(
+					join(rig.home.configDir, "settings.json"),
+					JSON.stringify({ disableAutoMode: "disable", permissions: { disableBypassPermissionsMode: "disable" } }),
+				);
+				const live = await rig.openNew(rig.home.projectDir);
+				const auto = await live.control.setMode("permissions", "auto");
+				expect(auto).toMatchObject({ status: "rejected", rejection: { code: "invalid_input" } });
+				expect(auto.status === "rejected" && auto.rejection.message).toStartWith("Cannot set permission mode to auto");
+				const bypass = await live.control.setMode("permissions", "bypassPermissions");
+				expect(bypass).toMatchObject({ status: "rejected", rejection: { code: "invalid_input" } });
+				expect(bypass.status === "rejected" && bypass.rejection.message).toContain("bypassPermissions");
+				expect((await live.control.setMode("permissions", "plan")).status).toBe("accepted");
+				expect(live.events().filter((event) => event.type === "mode_changed")).toEqual([
+					{ type: "mode_changed", axis: "permissions", value: "plan" },
+				]);
 			} finally {
 				await rig.dispose();
 			}

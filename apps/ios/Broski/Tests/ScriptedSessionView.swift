@@ -64,6 +64,7 @@ final class ScriptedChat {
     var page = TranscriptPage(items: [], nextCursor: nil, idStability: .stable)
     var promptResult: PromptResult = .accepted(PromptAccepted(disposition: .started, queueItemId: nil))
     var answerResult: ActionResult = .accepted(ActionAccepted())
+    var stopResult: ActionResult = .accepted(ActionAccepted())
     private var held: CheckedContinuation<Void, Never>?
     var holdsTranscript = false
     /// Transcript reads still to fail with no answer, as a link that dropped them would.
@@ -106,6 +107,8 @@ final class ScriptedChat {
             return .promptResult(PromptResponse(requestId: "", result: promptResult))
         case .interactionAnswer:
             return .interactionAnswerResult(InteractionAnswerResponse(requestId: "", result: answerResult))
+        case .taskStop:
+            return .taskStopResult(TaskStopResponse(requestId: "", result: stopResult))
         default:
             return .abortResult(AbortResponse(requestId: "", result: .accepted(ActionAccepted())))
         }

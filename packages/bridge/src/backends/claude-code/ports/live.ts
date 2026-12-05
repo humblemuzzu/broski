@@ -14,10 +14,13 @@ import type {
 import type { ChildPart } from "../ids";
 import type { LiveOverlay } from "./store";
 
-/** One open session's state (the kit's `LiveState`): every event goes through `emit`, so `snapshot()` stays exact. */
+/**
+ * One open session's state (the kit's `LiveState`): every event goes through `emit`, so `snapshot()` stays exact. `at`
+ * is when the event happened, if not now.
+ */
 export interface SessionEmitter {
 	snapshot(): SessionSnapshot;
-	emit(event: AgentEvent, native?: NativeIds): void;
+	emit(event: AgentEvent, native?: NativeIds, at?: number): void;
 }
 
 /**
@@ -25,12 +28,14 @@ export interface SessionEmitter {
  * writing to the terminal watch (D28) before it calls `open`.
  */
 export interface LiveSessions extends LiveOverlay {
-	/** A new session gets its id before it starts (D2) and is claimed in the owner journal; an existing one resumes. */
+	/** A new session gets its id before it starts (D2) and is claimed in the owner journal once its CLI took it (D25). */
 	open(target: OpenTarget, sink: SessionSink): Promise<OpenResult>;
 	/** Watch-only; its parent's host forwards the child's live work while it runs it (D20). */
 	openChild(ref: SessionRef, child: ChildPart, sink: SessionSink): Promise<OpenResult>;
-	/** A host runs the session, or one that ended has not yet noted its own last write (D25). */
+	/** A host runs the session, or one that ended still has a process running it, or a holder left for it (D28, D32). */
 	isHosted(sessionId: SessionId): boolean;
+	/** `pid` is a CLI a host's holder runs (D28, D32). */
+	isHostedProcess(pid: number): boolean;
 	/** The working directory of a live hosted session, even before its first turn writes a transcript file. */
 	cwdOf(sessionId: SessionId): string | undefined;
 	/** A live hosted session's summary, used before the CLI has flushed the session's first transcript entry. */

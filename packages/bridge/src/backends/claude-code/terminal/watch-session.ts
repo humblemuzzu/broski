@@ -19,12 +19,10 @@ import { HookDesk } from "./hook-desk";
 import { type TailRead, TranscriptTail } from "./tail";
 import { LineTranslator } from "./translate";
 
-/** A run with nothing left to wait for is finished after this long without a new line, when the file never says so. */
-const QUIET_MS = 2_500;
+/** The CLI flushes its transcript after its status changed: a run the register ended is finished this much later. */
+const LAST_FLUSH_MS = 2_500;
 /** Lines older than the tail's start (by their own timestamps) that a reset re-reads are history, not news. */
 const HISTORY_SLACK_MS = 1_000;
-/** An unsettled turn in the file older than this, with no active terminal process, was abandoned before attach. */
-const STALE_TURN_MS = 15_000;
 
 export class WatchedSession {
 	readonly live: LiveState;
@@ -33,7 +31,7 @@ export class WatchedSession {
 	private pumping: Promise<void> | undefined;
 	private dirty = false;
 	private closed = false;
-	private cancelQuiet: (() => void) | undefined;
+	private cancelFinish: (() => void) | undefined;
 	private readonly sinks = new Set<SessionSink>();
 
 	private constructor(
@@ -61,16 +59,20 @@ export class WatchedSession {
 	}
 
 	/**
-	 * Starts at the end of the file. What it held is the transcript's to show, except a turn still under way: that one is
-	 * the open snapshot's run, so its running tools can be finished, and its asks answered, by what is written next.
+	 * Starts at the end of the file. What it held is the transcript's to show, except a turn still under way (the
+	 * register says the process runs one): that one is the open snapshot's run, so its running tools can be finished, and
+	 * its asks answered, by what is written next.
 	 */
-	static async open(path: string, clock: Clock, activeProcess = false): Promise<WatchedSession> {
+	static async open(
+		path: string,
+		clock: Clock,
+		home: string | undefined,
+		activeProcess: boolean,
+	): Promise<WatchedSession> {
 		const tail = new TranscriptTail(path);
-		const translator = new LineTranslator();
+		const translator = new LineTranslator(home);
 		const initial = seeded(translator, await tail.attach(), clock.now(), activeProcess);
-		const session = new WatchedSession(path, clock, tail, translator, initial);
-		if (!activeProcess && initial.run !== undefined) session.terminalIdle();
-		return session;
+		return new WatchedSession(path, clock, tail, translator, initial);
 	}
 
 	/** Every open of the session gets its events; the snapshot is the state they apply on top of. */
@@ -102,8 +104,8 @@ export class WatchedSession {
 
 	dispose(): void {
 		this.closed = true;
-		this.cancelQuiet?.();
-		this.cancelQuiet = undefined;
+		this.cancelFinish?.();
+		this.cancelFinish = undefined;
 		this.desk.withdrawAll();
 	}
 
@@ -122,30 +124,18 @@ export class WatchedSession {
 	}
 
 	private apply(read: TailRead): void {
-		if (read.lines.length === 0) return;
-		this.cancelQuiet?.();
-		this.cancelQuiet = undefined;
 		for (const line of read.lines) {
 			const entry = parse(line);
 			if (read.reset && isHistory(entry, this.attachedAt)) this.translator.remember(entry);
 			else this.publish(this.translator.translate(entry), entryTime(entry));
 		}
-		this.armQuiet();
-	}
-
-	private armQuiet(): void {
-		if (this.closed || !this.translator.settled) return;
-		this.cancelQuiet = this.clock.after(QUIET_MS, () => {
-			this.cancelQuiet = undefined;
-			if (!this.closed && this.desk.size === 0) this.publish(this.translator.settle());
-		});
 	}
 
 	/** The terminal process holding this session exited: read any final bytes flushed before exit and close any open run. */
 	async finishExited(): Promise<void> {
 		if (this.closed) return;
-		this.cancelQuiet?.();
-		this.cancelQuiet = undefined;
+		this.cancelFinish?.();
+		this.cancelFinish = undefined;
 		await this.catchUp();
 		if (this.closed) return;
 		this.desk.withdrawAll();
@@ -155,9 +145,9 @@ export class WatchedSession {
 	/** The terminal process holding this session went idle or exited: finish any open run after its last flush. */
 	terminalIdle(): void {
 		if (this.closed || this.translator.runId === undefined) return;
-		this.cancelQuiet?.();
-		this.cancelQuiet = this.clock.after(QUIET_MS, () => {
-			this.cancelQuiet = undefined;
+		this.cancelFinish?.();
+		this.cancelFinish = this.clock.after(LAST_FLUSH_MS, () => {
+			this.cancelFinish = undefined;
 			if (!this.closed && this.desk.size === 0) {
 				void this.catchUp().then(() => {
 					if (!this.closed && this.desk.size === 0) this.publish(this.translator.finishOpen());
@@ -192,7 +182,10 @@ export class WatchedSession {
 	}
 }
 
-/** The live state of the lines already in the file: the turn still under way, else nothing. */
+/**
+ * The live state of the lines already in the file: the turn still under way, else nothing. A process that runs no turn
+ * left whatever the file has open over.
+ */
 function seeded(
 	translator: LineTranslator,
 	lines: readonly string[],
@@ -206,8 +199,8 @@ function seeded(
 		if (at !== undefined) lastAt = at;
 		return translator.translate(entry).map(({ event }) => ({ at: at ?? now, event }));
 	});
-	for (const { event } of translator.settle()) timed.push({ at: lastAt ?? now, event });
-	if (!activeProcess && lastAt !== undefined && now - lastAt > STALE_TURN_MS) return emptySnapshot();
+	const ended = activeProcess ? translator.settle() : translator.finishOpen();
+	for (const { event } of ended) timed.push({ at: lastAt ?? now, event });
 	try {
 		const state = timed.reduce((snapshot, record) => applyEvent(snapshot, record), emptySnapshot());
 		return state.run === undefined ? emptySnapshot() : state;

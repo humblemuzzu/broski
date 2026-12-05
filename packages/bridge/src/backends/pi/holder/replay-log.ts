@@ -8,37 +8,21 @@
  * when the run ended (`rpc-mode.js:51-82`): they go then too. Another extension's questions may outlive any run.
  */
 
-import { isRecord } from "./protocol";
-
-export const MAX_REPLAY_BYTES = 64 * 1024 * 1024;
+import type { HeldState } from "../../../adapter-kit/holder/orphan-policy";
+import { isRecord } from "../../../adapter-kit/holder/protocol";
+import { type BufferedLine, expired, MAX_REPLAY_BYTES, ReplayBuffer } from "../../../adapter-kit/holder/replay-buffer";
 
 const DIALOGS: ReadonlySet<unknown> = new Set(["select", "confirm", "input", "editor"]);
 const PERMISSION_PREFIX = "broski-permission:";
 const QUESTIONS_PREFIX = "broski-questions:";
 
 /** `delta` and `tool_update` lines may go once their message or call has ended: its end line carries all of it. */
-type Kind = "structure" | "delta" | "tool_update" | "transient" | "ask" | "status";
+type Kind = "structure" | "delta" | "tool_update" | "transient";
 
-interface Logged {
-	readonly text: string;
-	readonly kind: Kind;
-	readonly key: string;
-	readonly ask?: { readonly expiresAt: number | undefined; readonly runBound: boolean };
-	dropped: boolean;
-}
-
-export interface ReplayState {
-	/** A run, compaction or retry is under way. */
-	readonly running: boolean;
-	/** An ask waits for a human. */
-	readonly asking: boolean;
-}
+type Logged = BufferedLine<Kind>;
 
 export class ReplayLog {
-	private lines: Logged[] = [];
-	private bytes = 0;
-	private askCount = 0;
-	private truncated = false;
+	private readonly buffer: ReplayBuffer<Kind>;
 	private agentActive = false;
 	private compacting = false;
 	private retrying = false;
@@ -51,9 +35,11 @@ export class ReplayLog {
 
 	constructor(
 		private readonly now: () => number,
-		private readonly maxBytes = MAX_REPLAY_BYTES,
+		maxBytes = MAX_REPLAY_BYTES,
 		private readonly wallNow: () => number = Date.now,
-	) {}
+	) {
+		this.buffer = new ReplayBuffer(now, (line) => this.repeated(line), maxBytes);
+	}
 
 	/** One line `pi` wrote on stdout. */
 	take(text: string): void {
@@ -61,46 +47,38 @@ export class ReplayLog {
 		const type = record?.type;
 		if (type === "response") return;
 		this.follow(type);
-		const logged = record === undefined ? transient(text) : this.classify(text, record);
-		if (!this.truncated || logged.kind === "ask" || logged.kind === "status") this.add(logged);
+		this.buffer.add(record === undefined ? transient(text) : this.classify(text, record));
 		if (type === "agent_settled" || type === "compaction_end" || type === "auto_retry_end") this.resetIfAtRest();
+	}
+
+	/** One whole line a bridge sent `pi`: an answer to a dialog takes it out. */
+	sent(text: string): void {
+		if (!text.includes('"extension_ui_response"')) return;
+		const id = parsed(text)?.id;
+		if (typeof id === "string") this.resolved(id);
 	}
 
 	/** The bridge answered the ask `id`. */
 	resolved(id: string): void {
-		for (const line of this.lines) if (line.kind === "ask" && line.key === id) this.drop(line);
+		this.buffer.resolve(id);
 	}
 
 	/** What a bridge taking over reads first; an ask's `timeout` is what is left of it. */
 	replay(): { readonly lines: readonly string[]; readonly truncated: boolean; readonly runStartedAt?: number } {
-		const now = this.now();
-		const lines: string[] = [];
-		for (const line of this.lines) {
-			if (line.dropped) continue;
-			const expiresAt = line.ask?.expiresAt;
-			if (expiresAt === undefined) lines.push(line.text);
-			else if (expiresAt > now) lines.push(withTimeout(line.text, expiresAt - now));
-		}
 		return {
-			lines,
-			truncated: this.truncated,
+			lines: this.buffer.replay(withTimeout),
+			truncated: this.buffer.truncated,
 			...(this.startedAt !== undefined && { runStartedAt: this.startedAt }),
 		};
 	}
 
 	/** The dialogs still waiting for an answer. */
 	openAsks(): string[] {
-		const now = this.now();
-		return this.lines
-			.filter((line) => line.ask !== undefined && !line.dropped && !expired(line, now))
-			.map((line) => line.key);
+		return this.buffer.openAsks();
 	}
 
-	state(): ReplayState {
-		const now = this.now();
-		const asking =
-			this.askCount > 0 && this.lines.some((line) => line.ask !== undefined && !line.dropped && !expired(line, now));
-		return { running: this.agentActive || this.compacting || this.retrying, asking };
+	state(): HeldState {
+		return { running: this.agentActive || this.compacting || this.retrying, asking: this.buffer.asking() };
 	}
 
 	private follow(type: unknown): void {
@@ -151,7 +129,7 @@ export class ReplayLog {
 		if (method === "setStatus") {
 			const key = String(statusKey);
 			const before = this.statuses.get(key);
-			if (before !== undefined) this.drop(before);
+			if (before !== undefined) this.buffer.drop(before);
 			const logged: Logged = { text, kind: "status", key, dropped: false };
 			this.statuses.set(key, logged);
 			return logged;
@@ -160,30 +138,6 @@ export class ReplayLog {
 		const expiresAt = typeof timeout === "number" && timeout > 0 ? this.now() + timeout : undefined;
 		const runBound = typeof title === "string" && isRunBound(title);
 		return { text, kind: "ask", key: id, ask: { expiresAt, runBound }, dropped: false };
-	}
-
-	private add(logged: Logged): void {
-		this.lines.push(logged);
-		this.bytes += logged.text.length;
-		if (logged.ask !== undefined) this.askCount += 1;
-		if (this.bytes > this.maxBytes) this.evict();
-	}
-
-	private drop(line: Logged): void {
-		if (line.dropped) return;
-		line.dropped = true;
-		this.bytes -= line.text.length;
-		if (line.ask !== undefined) this.askCount -= 1;
-	}
-
-	/** First what a later line repeats; then, when the structure alone is too much, all but asks and statuses. */
-	private evict(): void {
-		for (const line of this.lines) if (this.repeated(line)) this.drop(line);
-		this.compact();
-		if (this.bytes <= this.maxBytes) return;
-		this.truncated = true;
-		for (const line of this.lines) if (line.kind !== "ask" && line.kind !== "status") this.drop(line);
-		this.compact();
 	}
 
 	private repeated(line: Logged): boolean {
@@ -201,22 +155,14 @@ export class ReplayLog {
 
 	private resetIfAtRest(): void {
 		if (this.agentActive || this.compacting || this.retrying) return;
-		const now = this.now();
-		for (const line of this.lines) {
+		this.buffer.restart((line, now) => {
 			const ask = line.ask;
-			const kept = line.kind === "status" || (ask !== undefined && !ask.runBound && !expired(line, now));
-			if (!kept) this.drop(line);
-		}
-		this.compact();
-		this.truncated = false;
+			return line.kind === "status" || (ask !== undefined && !ask.runBound && !expired(line, now));
+		});
 		this.startedAt = undefined;
 		this.endedMessages = new Set();
 		this.endedTools = new Set();
 		this.latestUpdate = new Map();
-	}
-
-	private compact(): void {
-		this.lines = this.lines.filter((line) => !line.dropped);
 	}
 }
 
@@ -246,11 +192,6 @@ function structure(text: string): Logged {
 
 function transient(text: string): Logged {
 	return { text, kind: "transient", key: "", dropped: false };
-}
-
-function expired(line: Logged, now: number): boolean {
-	const expiresAt = line.ask?.expiresAt;
-	return expiresAt !== undefined && expiresAt <= now;
 }
 
 function withTimeout(text: string, remainingMs: number): string {

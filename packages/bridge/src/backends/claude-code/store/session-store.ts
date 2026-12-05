@@ -23,7 +23,7 @@ export function createSessionStore(deps: StoreDeps): SessionStore {
 		transcript: (sessionId, page, live) => transcriptPage(ctx, sessionId, page, live),
 		attachment: (sessionId, attachment, variant) => readImage(ctx, sessionId, attachment, variant),
 		locate: (sessionId) => locate(ctx, sessionId),
-		lastChainUuid: (sessionId) => lastChainUuid(ctx, sessionId),
+		lastChainUuid: (sessionId, before) => lastChainUuid(ctx, sessionId, before),
 		rename: (sessionId, title, live) => renameStored(ctx, sessionId, title, live),
 		fork: (sessionId, at, live) => forkStored(ctx, sessionId, at, live),
 		remove: (sessionId) => removeStored(ctx, sessionId),

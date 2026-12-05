@@ -1,8 +1,9 @@
 /**
  * The conformance driver's `watchedAsk()` for Claude Code (contract rule 31): a terminal's permission ask raised on a
  * session the bridge opens without `control`. It writes the transcript a terminal would have, mid-turn with a tool call
- * waiting, and posts the hook's ask to the adapter's handler the way the server's receiver does; the session is then
- * opened by `backend.open`, which sees it written and opens it watch-only. Integration plugs it in with
+ * waiting, and the register entry a terminal REPL writes, for a process that stands in for it, and posts the hook's ask
+ * to the adapter's handler the way the server's receiver does; the session is then opened by `backend.open`, which sees
+ * it written and opens it watch-only. Integration plugs it in with
  * `watchedAskHelper({configDir, projectDir, handler})`, where `handler` is what the factory's `terminal.hookAsks` was
  * given, and calls `dispose()` with the driver's.
  */
@@ -12,6 +13,7 @@ import { join } from "node:path";
 import type { TerminalAskHandler, TerminalPermissionDecision } from "../../../backends/claude-code/ports/terminal";
 import type { SessionRef } from "../../../contract";
 import { assistant, prompt, text, toolUse, turnDuration } from "./lines";
+import { type StandInClaude, standInClaude } from "./register";
 
 export interface WatchedAskHelper {
 	/** A new session with an ask pending on it; undefined when the adapter gave no handler. */
@@ -31,12 +33,14 @@ export interface WatchedAskOptions {
 export function watchedAskHelper(options: WatchedAskOptions): WatchedAskHelper {
 	const raised: { sessionId: string; stop: AbortController; done: Promise<TerminalPermissionDecision | undefined> }[] =
 		[];
+	const terminals: StandInClaude[] = [];
 	return {
 		watchedAsk: async () => {
 			const handler = options.handler();
 			if (handler === undefined) return undefined;
 			const sessionId = crypto.randomUUID();
 			writeTerminalTranscript(options, sessionId);
+			terminals.push(await standInClaude(options.configDir, sessionId, { status: "waiting" }));
 			const stop = new AbortController();
 			const done = handler(
 				{
@@ -48,6 +52,7 @@ export function watchedAskHelper(options: WatchedAskOptions): WatchedAskHelper {
 					tool_input: { command: "rm -rf build" },
 				},
 				stop.signal,
+				async () => true,
 			);
 			raised.push({ sessionId, stop, done });
 			return { backend: "claude-code", sessionId };
@@ -61,6 +66,7 @@ export function watchedAskHelper(options: WatchedAskOptions): WatchedAskHelper {
 			for (const { stop } of raised) stop.abort();
 			await Promise.all(raised.map(({ done }) => done.catch(() => undefined)));
 			raised.length = 0;
+			for (const terminal of terminals.splice(0)) terminal.end();
 		},
 	};
 }

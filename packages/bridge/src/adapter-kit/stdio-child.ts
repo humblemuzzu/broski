@@ -99,14 +99,19 @@ export class StdioChild {
 
 	/** Ends the process however long it takes to go, within the ladder's budget. */
 	async stop(): Promise<ChildExit> {
-		this.inputClosing = true;
-		this.flush();
+		this.endInput();
 		if (await this.exitsWithin(EXIT_AFTER_EOF_MS)) return this.exited;
 		this.signal("SIGTERM");
 		if (await this.exitsWithin(EXIT_AFTER_TERM_MS)) return this.exited;
 		this.signal("SIGKILL");
 		await this.exitsWithin(EXIT_AFTER_KILL_MS);
 		return this.finished ?? { code: null, signal: "SIGKILL" };
+	}
+
+	/** Closes stdin once what was written before has gone: the first step of a ladder run by someone else. */
+	endInput(): void {
+		this.inputClosing = true;
+		this.flush();
 	}
 
 	private flush(): void {
@@ -138,7 +143,7 @@ export class StdioChild {
 	}
 
 	/** The whole group; the process alone when it leads none (it never started, or already went). */
-	private signal(signal: "SIGTERM" | "SIGKILL"): void {
+	signal(signal: "SIGTERM" | "SIGKILL"): void {
 		const pid = this.child.pid;
 		try {
 			if (pid !== undefined) process.kill(-pid, signal);

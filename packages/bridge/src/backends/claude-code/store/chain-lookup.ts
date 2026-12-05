@@ -1,6 +1,6 @@
 /** Questions about the chain's entries: its newest uuid, and where a transcript item sits in the chain. */
 
-import { isRejected } from "../../../adapter-kit/rejections";
+import { isRejected, rejected } from "../../../adapter-kit/rejections";
 import type { Rejected, SessionId, TranscriptItemId } from "../../../contract";
 import { parseBlockId } from "../ids";
 import { openChain } from "./chain-reader";
@@ -8,13 +8,23 @@ import { sourceOf } from "./chain-sources";
 import type { StoreContext } from "./context";
 import type { IndexEntry } from "./transcript-index";
 
-/** Null for a session with no entries, and for one with no transcript file yet (a session minted before its CLI ran). */
-export async function lastChainUuid(ctx: StoreContext, sessionId: SessionId): Promise<string | null | Rejected> {
+/**
+ * The chain's newest entry, or with `before` the one just before that entry; null for a session with no entries, and
+ * for one with no transcript file yet (a session minted before its CLI ran). `not_found` when the chain lacks `before`.
+ */
+export async function lastChainUuid(
+	ctx: StoreContext,
+	sessionId: SessionId,
+	before?: string,
+): Promise<string | null | Rejected> {
 	const opened = await sourceOf(ctx, sessionId);
 	if (isRejected(opened)) return opened.rejection.code === "not_found" ? null : opened;
 	const snapshot = await openChain(ctx, opened.source);
 	if (isRejected(snapshot)) return snapshot.rejection.code === "not_found" ? null : snapshot;
-	return snapshot.index.uuids[snapshot.index.count - 1] ?? null;
+	const { index } = snapshot;
+	const end = before === undefined ? index.count : index.positions.get(before);
+	if (end === undefined) return rejected("not_found", "the chain holds no such entry");
+	return index.uuids[end - 1] ?? null;
 }
 
 /**

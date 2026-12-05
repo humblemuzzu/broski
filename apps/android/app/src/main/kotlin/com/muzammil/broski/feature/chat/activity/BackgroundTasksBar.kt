@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,12 +57,12 @@ private val CLOSE_DRAG = 24.dp
 
 /**
  * Work the agent left running in the background: a small pill above the composer saying what runs,
- * which opens in place to each task, its command and how long it has run. The whole header of the
- * open card folds it again, and so does a swipe down. Each task's end shows in the transcript as an
- * activity.
+ * which opens in place to each task, its command and how long it has run, each stoppable on its own
+ * where the session allows it ([onStop]). The whole header of the open card folds it again, and so
+ * does a swipe down. Each task's end shows in the transcript as an activity.
  */
 @Composable
-fun BackgroundTasksBar(tasks: List<BackgroundTask>, modifier: Modifier = Modifier) {
+fun BackgroundTasksBar(tasks: List<BackgroundTask>, onStop: ((BackgroundTask) -> Unit)?, modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
     var open by rememberSaveable { mutableStateOf(false) }
     val toggle = {
@@ -69,7 +70,7 @@ fun BackgroundTasksBar(tasks: List<BackgroundTask>, modifier: Modifier = Modifie
         open = !open
     }
     AnimatedContent(open, modifier, label = "background tasks") { shown ->
-        if (shown) TaskList(tasks, onClose = toggle) else Pill(tasks, onOpen = toggle)
+        if (shown) TaskList(tasks, onStop, onClose = toggle) else Pill(tasks, onOpen = toggle)
     }
 }
 
@@ -97,7 +98,7 @@ private fun Pill(tasks: List<BackgroundTask>, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun TaskList(tasks: List<BackgroundTask>, onClose: () -> Unit) {
+private fun TaskList(tasks: List<BackgroundTask>, onStop: ((BackgroundTask) -> Unit)?, onClose: () -> Unit) {
     val closeAt = with(LocalDensity.current) { CLOSE_DRAG.toPx() }
     var dragged by remember { mutableFloatStateOf(0f) }
     Surface(
@@ -140,15 +141,15 @@ private fun TaskList(tasks: List<BackgroundTask>, onClose: () -> Unit) {
                 Modifier.heightIn(max = LIST_MAX).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                tasks.forEach { TaskRow(it) }
+                tasks.forEach { task -> TaskRow(task, onStop?.let { stop -> { stop(task) } }) }
             }
         }
     }
 }
 
 @Composable
-private fun TaskRow(task: BackgroundTask) {
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun TaskRow(task: BackgroundTask, onStop: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(
             painterResource(if (task.kind == BackgroundTaskKind.AGENT) R.drawable.ic_account_tree else R.drawable.ic_terminal),
             contentDescription = null,
@@ -162,6 +163,11 @@ private fun TaskRow(task: BackgroundTask) {
             }
         }
         task.startedAt?.let { Elapsed(it) }
+        if (onStop != null) {
+            IconButton(onClick = onStop) {
+                Icon(painterResource(R.drawable.ic_stop), contentDescription = stringResource(R.string.chat_stop_task, agentLine(task.title)))
+            }
+        }
     }
 }
 

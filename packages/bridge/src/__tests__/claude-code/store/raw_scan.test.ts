@@ -1,12 +1,14 @@
 /**
- * The streamed pass over a transcript file (adapter README D26): spans and system facts for entries of the chain,
- * nothing else.
+ * The streamed pass over a transcript file (adapter README D26): spans, block indices and system facts for entries of
+ * the chain, nothing else.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import { buildIndex } from "../../../backends/claude-code/store/index-build";
 import { MAX_RAW_LINE_BYTES, NO_RAW_FACTS, scanRaw } from "../../../backends/claude-code/store/raw-scan";
 import { ToolUseResults } from "../../../backends/claude-code/store/tool-use-results";
 
@@ -149,5 +151,36 @@ describe("reading a span", () => {
 		const wide = { offset: 0, length: 40 * 1_048_576 };
 		expect(await reader.read(id, wide)).toBeUndefined();
 		expect(await reader.read(id, { offset: 0, length: result(id, { stdout: "hi" }).length })).toEqual({ stdout: "hi" });
+	});
+});
+
+describe("block indices", () => {
+	const assistant = (id: string, text: string): SessionMessage => ({
+		type: "assistant",
+		uuid: id,
+		session_id: "s",
+		message: { id: "msg_1", role: "assistant", content: [{ type: "text", text }] },
+		parent_tool_use_id: null,
+		parent_agent_id: null,
+	});
+	const line = (message: SessionMessage, apiBlockIndex: number | undefined) =>
+		JSON.stringify({ type: "assistant", message: message.message, uuid: message.uuid, apiBlockIndex });
+
+	test("an entry's apiBlockIndex places its block, also when an earlier block of the message is not in the chain", async () => {
+		const first = assistant(uuid(), "a");
+		const missing = assistant(uuid(), "b");
+		const third = assistant(uuid(), "c");
+		const unmarked = assistant(uuid(), "d");
+		const lines = [line(first, 0), line(missing, 1), line(third, 2), line(unmarked, undefined)];
+		writeFileSync(path, `${lines.join("\n")}\n`);
+		const chain = [first, third, unmarked];
+		const raw = await scanRaw(path, new Set(chain.map((message) => message.uuid)));
+		expect([...raw.blockIndex]).toEqual([
+			[first.uuid, 0],
+			[third.uuid, 2],
+		]);
+		const stamp = { size: 0, mtimeMs: 0 };
+		expect(buildIndex(chain, stamp, raw).blockBase).toEqual([0, 2, 3]);
+		expect(buildIndex(chain, stamp, NO_RAW_FACTS).blockBase).toEqual([0, 1, 2]);
 	});
 });

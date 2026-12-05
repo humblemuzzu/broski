@@ -44,6 +44,12 @@ pub struct RateLimitUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::codec::present")]
     pub resets_at: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::codec::present")]
+    pub using_overage: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "crate::codec::present")]
+    pub overage_status: Option<RateLimitStatus>,
 }
 
 impl crate::Tagged for RateLimitUpdate {

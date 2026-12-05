@@ -202,10 +202,12 @@ packages/bridge/src/
   core/          the bridge core on the contract
   adapter-kit/   what adapters share (asks ledger, cursors, phone text, trash, image cache and reads, JSONL, stdio
                  child, CLI version, bounded JSON, unified diff, live state, the watch-only view a terminal's letting go
-                 promotes, the clock, the file-lock and image-fit ports); the core may not import it
+                 promotes, the clock, the file-lock and image-fit ports, and `holder/`: the holder process that keeps a
+                 hosted agent running through a bridge restart); the core may not import it
   backends/pi/   the Pi adapter (one `pi --mode rpc` per hosted session, kept by a holder process that outlives the
                  bridge, so a run goes on through a restart; no Pi package imported)
-  backends/claude-code/  the Claude Code adapter (Claude Agent SDK driving the user's `claude`)
+  backends/claude-code/  the Claude Code adapter (Claude Agent SDK driving the user's `claude`, each hosted one kept by
+                 a holder process that outlives the bridge)
   backends/antigravity/  the Antigravity adapter (the user's `agy` over `agy acp`: one `--process-per-session` front for
                  live sessions, short jobs for reads; `acp/` is an agent-neutral ACP v1 client)
   server/        wiring: listeners, the contract seam, the link feed, the Claude Code hook receiver
@@ -213,7 +215,8 @@ packages/bridge/src/
                  `broski_propose_plan`), mounted on the loopback listener (`server.ts`, `docs/bridge-mcp.md`), and the
                  stdio relay to it an agent starts as `<bridge> __mcp-relay` (`stdio-relay.ts`)
   workspace/     files, git and terminals over the contract, behind the core's WorkspaceHost port (workspace-host.ts)
-  usage/         plan usage readers and sampling (Claude; Antigravity via `agy usage --json`) behind the core's UsageReader port
+  usage/         plan usage readers and sampling (Claude from the rate-limit readings its hosted sessions report; Antigravity
+                 via `agy usage --json`) behind the core's UsageReader port; no sign-in of any agent is read
   transport/     send queue and frame limits
   platform/ config/ doctor/ wizard/ commands/ lifecycle/ logging/  the CLI and service around the bridge
 packages/link/   the Rust link stack: crypto, proto, core, daemon, power, relay; contract (the phone core's models and reducer); session (the phone side of the link); client (the mobile core over it); render (highlighting via @pierre/highlights wasm2c, diffs and tool rows for both apps); voice (dictation's names, xAI request and answer); testkit (the daemon, relay, LAN and bridge harness the phone crates' tests share); mobile (BroskiCore, the UniFFI facade); push-mobile (BroskiPush, minimal push-only facade for the iOS NotificationService extension); uniffi-bindgen
@@ -234,10 +237,11 @@ Keep files under 400 lines and functions under 50; a new concern gets a new file
 
 ## SDK notes
 
-- **Claude Code** (`@anthropic-ai/claude-agent-sdk` 0.3.330, exact pin, released with CLI 2.1.330). The SDK's
-  JavaScript spawns `claude`; the bridge embeds no binary and runs the user's installed one, found from the
-  `claudeCode.cliPath` config key or the login shell's `PATH` (`server/claude-cli-path.ts`); a different version is a
-  status warning. Tests run the SDK's own platform package (`testClaudeBinary()`; `BROSKI_TEST_CLAUDE_CLI` names
+- **Claude Code** (`@anthropic-ai/claude-agent-sdk` 0.3.336, exact pin, released with CLI 2.1.336). The SDK
+  hands each hosted `claude` it would spawn to a holder (`Options.spawnClaudeCodeProcess`, adapter README D32), which
+  starts it and keeps it through a bridge restart; the bridge embeds no binary and runs the user's installed one,
+  found from the `claudeCode.cliPath` config key or the login shell's `PATH` (`server/claude-cli-path.ts`); a different
+  version is a status warning. Tests run the SDK's own platform package (`testClaudeBinary()`; `BROSKI_TEST_CLAUDE_CLI` names
   another, such as the user's) against a scripted endpoint in a temp home, with an SDK bound to that home
   (`isolatedClaudeSdk`), and never touch the real `~/.claude`. After a pin bump, re-record the frame fixtures
   (`CC_SPIKE_RECORD=1`). The installed `.d.ts` wins over any doc.
@@ -322,12 +326,12 @@ Follow these rules in every session so background servers never pile up and buil
   **Never** start ad-hoc bridges or daemons (`bun dev`, `broski`, `broski-link run`, extra tmux sessions, or background
   bash jobs). Always use:
   - `scripts/dev-daemon.sh restart` (or `--build` after Rust daemon changes; auto-rebuilds when stale) — cleanly stops
-    any prior/stray `broski-link` or bridge processes while **sparing** live Pi holders in `~/.broski/pi-hosts` so
-    phone-hosted Pi runs survive, truncates oversized debug logs, starts one clean `broski-daemon` session, and waits
+    any prior/stray `broski-link` or bridge processes while **sparing** live session holders in `~/.broski/pi-hosts`
+    and `~/.broski/cc-hosts` so phone-hosted Pi and Claude Code runs survive, truncates oversized debug logs, starts one clean `broski-daemon` session, and waits
     for `broski-link status` to report `bridge up`.
   - `scripts/dev-daemon.sh status` — shows `broski-link status`, active Broski processes, tmux sessions, and booted
     simulators.
-  - `scripts/dev-daemon.sh stop` (pass `--all` to also stop live Pi holders) — stops the daemon, stray bridges, and
+  - `scripts/dev-daemon.sh stop` (pass `--all` to also stop live Pi and Claude Code holders) — stops the daemon, stray bridges, and
     `broski-phone`.
 - **Installing on the user's iPhone.**
   - **At home (Wi-Fi / USB, preferred):** run `scripts/install-ios-wifi.sh`. It reuses `apps/ios/Broski/build/phone`

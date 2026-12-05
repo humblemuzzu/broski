@@ -88,6 +88,7 @@ fn capabilities() -> SessionCapabilities {
         controllable: true,
         compact: true,
         cancel_queued: true,
+        stop_task: true,
         answer: true,
     }
 }

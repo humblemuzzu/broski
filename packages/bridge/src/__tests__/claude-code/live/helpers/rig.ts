@@ -5,6 +5,7 @@
  */
 
 import { join } from "node:path";
+import { stopHolders } from "../../../../adapter-kit/holder/holders";
 import { CatalogFeed } from "../../../../backends/claude-code/catalog-feed";
 import { createLiveSessions } from "../../../../backends/claude-code/live/registry";
 import type {
@@ -23,7 +24,6 @@ import {
 import { CLAUDE_CODE_TRAITS } from "../../../../backends/claude-code/traits";
 import type { CatalogEvent, OpenTarget, SessionRef } from "../../../../contract";
 import { LiveSession, SessionRecorder } from "../../../../contract/testing/conformance-harness";
-import { EXPECTED_CLAUDE_CLI_VERSION } from "../../../../server/claude-code-backend";
 import { type ClaudeHome, claudeTestEnv, createClaudeHome } from "../../../helpers/claude-home";
 import {
 	type ScriptedAnthropic,
@@ -34,7 +34,8 @@ import {
 import { fakeClaudeSdk } from "../../helpers/fake-claude-sdk";
 import type { FakeQuery } from "../../helpers/fake-query";
 import { isolatedClaudeSdk } from "../../helpers/isolated-sdk";
-import { testClaudeBinary } from "../../helpers/test-claude-cli";
+import { testClaudeBinary, testClaudeVersion } from "../../helpers/test-claude-cli";
+import { testHolders } from "../../helpers/test-holders";
 import { ManualClock } from "./manual-clock";
 import {
 	type StandInCatalogue,
@@ -141,6 +142,7 @@ export function realRig(
 		cli: { found: true, path: testClaudeBinary() },
 		env,
 		stateDir: join(home.root, "broski-state"),
+		holders: testHolders(home.root),
 		clientApp: "broski/live-test",
 		clock,
 		sdk: isolatedClaudeSdk(env),
@@ -148,6 +150,7 @@ export function realRig(
 	});
 	const made = parts(options, services.sdk);
 	const rig = new LiveRig(services, made.store, made.ownership, made.catalogue, made.mapping, made.desk, async () => {
+		await stopHolders(services.holders.root);
 		await services.sdk.dispose();
 		const escapes = server.escapes();
 		server.stop();
@@ -178,8 +181,9 @@ export function fakeRig(
 		cli: options.cli === false ? { found: false, reason: "no binary here" } : { found: true, path: "/fake/claude" },
 		env: { PATH: "/usr/bin" },
 		stateDir: "/nonexistent/state",
+		holders: testHolders("/nonexistent/state"),
 		clientApp: "broski/fake-test",
-		expectedCliVersion: EXPECTED_CLAUDE_CLI_VERSION,
+		expectedCliVersion: testClaudeVersion(),
 		clock,
 		sdk,
 		...(options.uid !== undefined && { uid: options.uid }),

@@ -1,3 +1,4 @@
+import type { BackgroundTask } from "../activity";
 import type { BackendTraits } from "../backend";
 import type { InteractionKind, InteractionRequest } from "../interactions";
 import type { Feature, Scenario } from "./conformance-types";
@@ -25,6 +26,8 @@ export function scenarioSteps(traits: BackendTraits, scenario: Scenario): FakeSt
 			];
 		case "hold":
 			return [{ kind: "text", text: "Working." }, { kind: "hold" }, { kind: "text", text: "Done." }];
+		case "background":
+			return [{ kind: "background_tasks", tasks: BACKGROUND_TASKS }, { kind: "hold" }, { kind: "text", text: "Done." }];
 		case "interaction":
 			return traits.interactions.includes(scenario.interaction) ? interactionSteps(scenario.interaction) : undefined;
 		case "feature":
@@ -33,6 +36,11 @@ export function scenarioSteps(traits: BackendTraits, scenario: Scenario): FakeSt
 			return [{ kind: "echo_model" }, { kind: "hold" }, { kind: "echo_model" }];
 	}
 }
+
+const BACKGROUND_TASKS: BackgroundTask[] = [
+	{ id: "watch", kind: "task", title: "Watch the build", command: "npm run watch" },
+	{ id: "review", kind: "agent", title: "Review the diff" },
+];
 
 function featureSteps(traits: BackendTraits, feature: Feature): FakeStep[] | undefined {
 	switch (feature) {

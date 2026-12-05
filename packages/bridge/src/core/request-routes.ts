@@ -22,6 +22,7 @@ import {
 	queueCancel,
 	sessionAttach,
 	sessionDetach,
+	taskStop,
 	thinkingSet,
 } from "./requests-live";
 import {
@@ -101,6 +102,8 @@ function routeSessionRequest(
 			return interactionAnswer(ctx, client, request, respond);
 		case "queue.cancel":
 			return queueCancel(ctx, client, request, respond);
+		case "task.stop":
+			return taskStop(ctx, client, request, respond);
 		case "model.set":
 			return modelSet(ctx, client, request, respond);
 		case "thinking.set":

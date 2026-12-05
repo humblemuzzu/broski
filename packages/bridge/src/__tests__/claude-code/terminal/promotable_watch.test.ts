@@ -113,6 +113,7 @@ describe("PromotableWatchView", () => {
 			controllable: false,
 			compact: false,
 			cancelQueued: false,
+			stopTask: false,
 			answer: true,
 		});
 		expect(opened.session.answer).toBeDefined();
@@ -130,6 +131,7 @@ describe("PromotableWatchView", () => {
 			controllable: true,
 			compact: true,
 			cancelQueued: true,
+			stopTask: true,
 			answer: true,
 		});
 		expect(opened.session.answer).toBeUndefined();

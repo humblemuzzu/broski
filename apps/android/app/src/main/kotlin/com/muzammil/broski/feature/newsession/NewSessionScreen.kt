@@ -20,6 +20,8 @@ import com.muzammil.broski.design.BroskiTheme
 import com.muzammil.broski.design.GlassCircleButton
 import com.muzammil.broski.design.GlassMetrics
 import com.muzammil.broski.design.SoftTopBar
+import com.muzammil.broski.design.format.FormatRole
+import com.muzammil.broski.design.format.FormattedMessage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -258,7 +261,9 @@ private fun Bottom(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         error?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp))
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                FormattedMessage(it, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), role = FormatRole.Quiet)
+            }
         }
         AnimatedVisibility(showsProjects, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             ProjectCard(ui.projects.take(RECENT_SHOWN), ui.choice.folder, ui.home, onPick = { folder ->

@@ -7,9 +7,9 @@
 import { z } from "zod";
 import { MAX_NAME_CHARS, MAX_USAGE_WINDOWS, type UsageSpan, type UsageWindow } from "../contract";
 import { clip } from "../contract/clip";
-import { epochMs, percent } from "./fetch-json";
-import type { PlanReading, PlanSource } from "./plan-source";
+import type { PlanReading, PlanSource, WindowReading } from "./plan-source";
 import type { UsageSystem } from "./system";
+import { epochMs, percent } from "./units";
 
 export const AGY_USAGE_TIMEOUT_MS = 30_000;
 export const AGY_USAGE_KEEP_MS = 5 * 60_000;
@@ -64,7 +64,7 @@ export interface AntigravityUsageOptions {
 }
 
 export function antigravitySource(system: UsageSystem, options: AntigravityUsageOptions): PlanSource {
-	let cached: { readonly at: number; readonly windows: UsageWindow[] } | undefined;
+	let cached: { readonly at: number; readonly windows: readonly WindowReading[] } | undefined;
 	let inflight: Promise<PlanReading | undefined> | undefined;
 
 	async function readFresh(cli: string, name: string | undefined): Promise<PlanReading | undefined> {
@@ -80,9 +80,12 @@ export function antigravitySource(system: UsageSystem, options: AntigravityUsage
 			return { problem: "Broski could not parse the output of `agy usage --json`.", ...tier };
 		}
 		const readAt = system.now();
-		const windows = windowsFromGroups(parsedOutput.data.command.data.groups, readAt);
+		const windows = windowsFromGroups(parsedOutput.data.command.data.groups, readAt).map((window) => ({
+			window,
+			readAt,
+		}));
 		cached = { at: readAt, windows };
-		return { windows, readAt, ...tier };
+		return { windows, ...tier };
 	}
 
 	return {
@@ -95,7 +98,7 @@ export function antigravitySource(system: UsageSystem, options: AntigravityUsage
 			const tier = name === undefined ? {} : { tier: name };
 			const now = system.now();
 			if (cached !== undefined && now - cached.at < AGY_USAGE_KEEP_MS) {
-				return Promise.resolve({ windows: cached.windows, readAt: cached.at, ...tier });
+				return Promise.resolve({ windows: cached.windows, ...tier });
 			}
 			inflight ??= readFresh(cli, name).finally(() => {
 				inflight = undefined;

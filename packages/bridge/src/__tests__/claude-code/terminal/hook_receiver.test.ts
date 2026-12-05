@@ -43,11 +43,11 @@ function serve(options: {
 	});
 	if (options.handler) {
 		const inner = options.handler;
-		receiver.setHandler((ask, signal) => {
+		receiver.setHandler((ask, signal, hold) => {
 			calls.push("handler");
 			seen.signal = signal;
 			seen.ask = ask;
-			return inner(ask, signal);
+			return inner(ask, signal, hold);
 		});
 	}
 	const cert = makeLoopbackCert();
@@ -77,9 +77,10 @@ function serve(options: {
 }
 
 describe("the terminal hook receiver", () => {
-	test("a person's allow is the hook's JSON body, the handler is told first and the session held while it waits", async () => {
+	test("a person's allow is the hook's JSON body; the session is held while the ask the handler raised waits", async () => {
 		const rig = serve({
-			handler: async () => {
+			handler: async (_ask, _signal, hold) => {
+				expect(await hold()).toBe(true);
 				await Bun.sleep(30);
 				return { behavior: "allow" };
 			},
@@ -110,7 +111,7 @@ describe("the terminal hook receiver", () => {
 		expect(rig.seen.ask).not.toHaveProperty("permission_suggestions");
 	});
 
-	test("an adapter that declines at once (a session the bridge hosts) is not given a held session", async () => {
+	test("an adapter that raises no ask (a session the bridge hosts, claude -p) is not given a held session", async () => {
 		const rig = serve({ handler: async () => undefined });
 		expect(await (await rig.post(INPUT)).json()).toEqual({});
 		expect(rig.calls).toEqual(["handler"]);
@@ -140,40 +141,35 @@ describe("the terminal hook receiver", () => {
 		expect(none.calls).toEqual([]);
 	});
 
-	test("a handler that throws at once, and a hold that fails, both leave the decision to the terminal", async () => {
+	test("a handler that throws at once leaves the decision to the terminal", async () => {
 		const throwing = serve({
 			handler: () => {
 				throw new Error("adapter bug");
 			},
 		});
 		expect(await (await throwing.post(INPUT)).json()).toEqual({});
-		const failing = serve({
-			handler: (_ask, signal) =>
-				new Promise((resolve) => signal.addEventListener("abort", () => resolve(undefined), { once: true })),
-			hold: async () => {
-				throw new Error("seam bug");
-			},
-		});
-		expect(await (await failing.post(INPUT)).json()).toEqual({});
-		expect(failing.seen.signal?.aborted).toBe(true);
 	});
 
-	test("a session that cannot be held is not asked about: the handler is told to stop, nothing is released", async () => {
-		const rig = serve({
-			handler: (_ask, signal) =>
-				new Promise((resolve) => signal.addEventListener("abort", () => resolve(undefined), { once: true })),
-			hold: async () => ({ status: "rejected" }),
-		});
-		expect(await (await rig.post(INPUT)).json()).toEqual({});
-		expect(rig.calls).toEqual(["handler", "hold"]);
-		expect(rig.seen.signal?.aborted).toBe(true);
+	test("a session that cannot be held, refused or failing, tells the handler so, and nothing is released", async () => {
+		const failing = async () => {
+			throw new Error("seam bug");
+		};
+		for (const hold of [async () => ({ status: "rejected" }), failing]) {
+			const rig = serve({
+				handler: async (_ask, _signal, held) => ((await held()) ? { behavior: "allow" } : undefined),
+				hold,
+			});
+			expect(await (await rig.post(INPUT)).json()).toEqual({});
+			expect(rig.calls).toEqual(["handler", "hold"]);
+		}
 	});
 
 	test("the CLI dropping the request tells the handler, which is the only thing that ends the wait", async () => {
 		let answered = false;
 		const rig = serve({
-			handler: (_ask, signal) =>
-				new Promise((resolve) =>
+			handler: async (_ask, signal, hold) => {
+				await hold();
+				return new Promise((resolve) =>
 					signal.addEventListener(
 						"abort",
 						() => {
@@ -182,7 +178,8 @@ describe("the terminal hook receiver", () => {
 						},
 						{ once: true },
 					),
-				),
+				);
+			},
 		});
 		const controller = new AbortController();
 		const pending = rig.post(INPUT, { signal: controller.signal }).then(

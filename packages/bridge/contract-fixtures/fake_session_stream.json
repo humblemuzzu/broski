@@ -6,6 +6,7 @@
       "controllable": true,
       "compact": true,
       "cancelQueued": true,
+      "stopTask": true,
       "answer": true
     },
     "sync": {

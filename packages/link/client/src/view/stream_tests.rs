@@ -28,6 +28,7 @@ pub(super) fn answer(sync: AttachSync) -> ServerMessage {
             controllable: true,
             compact: false,
             cancel_queued: false,
+            stop_task: false,
             answer: true,
         },
         sync,

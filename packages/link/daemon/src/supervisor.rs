@@ -22,6 +22,10 @@ const HEALTHY: Duration = Duration::from_secs(60);
 /// A restart asked for over the link is honoured at most this often: a paired phone cannot respawn
 /// the bridge faster than the supervisor itself would.
 const MIN_RESTART_INTERVAL: Duration = Duration::from_secs(1);
+/// How long a bridge told to stop (SIGTERM) gets before it is killed. Its own teardown is bounded at
+/// 5 s (`lifecycle/teardown.ts`), after which it lets agents' holders go on without it; twice that
+/// leaves it room on a loaded machine and still keeps a restart short.
+const STOP_GRACE: Duration = Duration::from_secs(10);
 
 /// `--bridge-cmd <program> [args...]`: the daemon owns the bridge process.
 #[derive(Clone)]
@@ -152,23 +156,34 @@ async fn supervise(
         },
         request = requests.recv() => match request {
             Some(Request::Restart) => {
-                let _ = child.start_kill();
-                let _ = child.wait().await;
+                stop(child, STOP_GRACE).await;
                 warn!("bridge restart requested");
                 Outcome::Restart
             }
             None => {
-                let _ = child.start_kill();
-                let _ = child.wait().await;
+                stop(child, STOP_GRACE).await;
                 Outcome::Stop
             }
         },
         _ = stopped(shutdown) => {
-            let _ = child.start_kill();
-            let _ = child.wait().await;
+            stop(child, STOP_GRACE).await;
             Outcome::Stop
         }
     }
+}
+
+/// SIGTERM, so the bridge runs its teardown; SIGKILL if it is still there after `grace`.
+async fn stop(child: &mut Child, grace: Duration) {
+    if let Some(pid) = child.id().and_then(|pid| libc::pid_t::try_from(pid).ok()) {
+        // SAFETY: `pid` is this child's, which has not been reaped: `child.wait()` has not returned.
+        unsafe { libc::kill(pid, libc::SIGTERM) };
+        if tokio::time::timeout(grace, child.wait()).await.is_ok() {
+            return;
+        }
+        warn!("bridge did not stop within {grace:?} of SIGTERM; killing it");
+    }
+    let _ = child.start_kill();
+    let _ = child.wait().await;
 }
 
 async fn start(
@@ -221,6 +236,55 @@ mod tests {
             },
             rx,
         )
+    }
+
+    fn shell(script: &str) -> Child {
+        Command::new("/bin/sh")
+            .arg("-c")
+            .arg(script)
+            .kill_on_drop(true)
+            .spawn()
+            .expect("sh starts")
+    }
+
+    async fn stopped_status(mut child: Child, grace: Duration) -> std::process::ExitStatus {
+        stop(&mut child, grace).await;
+        child.wait().await.expect("the child was reaped")
+    }
+
+    #[tokio::test]
+    async fn a_bridge_that_ends_on_sigterm_is_given_the_chance_to() {
+        let child = shell("trap 'exit 7' TERM; while :; do sleep 0.05; done");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let started = Instant::now();
+        let status = stopped_status(child, Duration::from_secs(5)).await;
+        assert_eq!(
+            status.code(),
+            Some(7),
+            "the bridge ran its own exit on SIGTERM"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "it was not held to the grace"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_bridge_that_outlives_the_grace_is_killed() {
+        use std::os::unix::process::ExitStatusExt;
+        let child = shell("trap '' TERM; while :; do sleep 0.05; done");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let started = Instant::now();
+        let status = stopped_status(child, Duration::from_millis(300)).await;
+        assert_eq!(
+            status.signal(),
+            Some(libc::SIGKILL),
+            "the bridge was killed"
+        );
+        assert!(
+            started.elapsed() >= Duration::from_millis(300),
+            "it had its grace first"
+        );
     }
 
     #[tokio::test]

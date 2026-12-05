@@ -638,7 +638,9 @@
         "window": "x",
         "status": "allowed",
         "usedPercent": 1.5,
-        "resetsAt": 1
+        "resetsAt": 1,
+        "usingOverage": true,
+        "overageStatus": "allowed"
       }
     },
     {
@@ -1458,7 +1460,9 @@
       "window": "x",
       "status": "allowed",
       "usedPercent": 1.5,
-      "resetsAt": 1
+      "resetsAt": 1,
+      "usingOverage": true,
+      "overageStatus": "allowed"
     },
     {
       "kind": "rate_limit",
@@ -2378,6 +2382,15 @@
       "queueItemId": "x"
     },
     {
+      "type": "task.stop",
+      "requestId": "x",
+      "session": {
+        "backend": "x",
+        "sessionId": "x"
+      },
+      "taskId": "x"
+    },
+    {
       "type": "model.set",
       "requestId": "x",
       "session": {
@@ -3026,7 +3039,9 @@
         "window": "x",
         "status": "allowed",
         "usedPercent": 1.5,
-        "resetsAt": 1
+        "resetsAt": 1,
+        "usingOverage": true,
+        "overageStatus": "allowed"
       }
     },
     {
@@ -6963,7 +6978,9 @@
       "window": "x",
       "status": "allowed",
       "usedPercent": 1.5,
-      "resetsAt": 1
+      "resetsAt": 1,
+      "usingOverage": true,
+      "overageStatus": "allowed"
     },
     {
       "kind": "rate_limit",
@@ -7870,6 +7887,7 @@
         "controllable": true,
         "compact": true,
         "cancelQueued": true,
+        "stopTask": true,
         "answer": true
       },
       "sync": {
@@ -7885,6 +7903,7 @@
         "controllable": false,
         "compact": false,
         "cancelQueued": false,
+        "stopTask": false,
         "answer": false
       },
       "sync": {
@@ -8011,6 +8030,13 @@
     },
     {
       "type": "queue.cancel.result",
+      "requestId": "x",
+      "result": {
+        "status": "accepted"
+      }
+    },
+    {
+      "type": "task.stop.result",
       "requestId": "x",
       "result": {
         "status": "accepted"
@@ -9082,6 +9108,7 @@
         "controllable": true,
         "compact": true,
         "cancelQueued": true,
+        "stopTask": true,
         "answer": true
       },
       "sync": {
@@ -9097,6 +9124,7 @@
         "controllable": false,
         "compact": false,
         "cancelQueued": false,
+        "stopTask": false,
         "answer": false
       },
       "sync": {
@@ -9111,12 +9139,14 @@
       "controllable": true,
       "compact": true,
       "cancelQueued": true,
+      "stopTask": true,
       "answer": true
     },
     {
       "controllable": false,
       "compact": false,
       "cancelQueued": false,
+      "stopTask": false,
       "answer": false
     }
   ],
@@ -11791,6 +11821,29 @@
     "uri",
     "date",
     "date-time"
+  ],
+  "TaskId": [
+    "x"
+  ],
+  "TaskStopRequest": [
+    {
+      "type": "task.stop",
+      "requestId": "x",
+      "session": {
+        "backend": "x",
+        "sessionId": "x"
+      },
+      "taskId": "x"
+    }
+  ],
+  "TaskStopResponse": [
+    {
+      "type": "task.stop.result",
+      "requestId": "x",
+      "result": {
+        "status": "accepted"
+      }
+    }
   ],
   "TermAttachRequest": [
     {

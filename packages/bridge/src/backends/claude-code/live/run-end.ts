@@ -40,7 +40,8 @@ export function endRun(deps: RunEndDeps, outcome?: RunOutcome): void {
 	attempt(live, "closing what the run left open", () =>
 		deps.emitMapped(deps.mapper().settle(aborted ? "aborted" : "completed")),
 	);
-	attempt(live, "ending the subagents' runs", () => deps.children.endRuns(final));
+	const background = new Set(live.snapshot().backgroundTasks.map((task) => task.id));
+	attempt(live, "ending the subagents' runs", () => deps.children.endRuns(final, background));
 	attempt(live, "withdrawing the run's asks", () => deps.desk.withdrawRun(run.runId));
 	attempt(live, "closing a compaction", () => closeOpenParts(live, final));
 	deps.runs.finish(final);

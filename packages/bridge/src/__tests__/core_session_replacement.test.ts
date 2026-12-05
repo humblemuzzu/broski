@@ -72,6 +72,7 @@ describe("a session replaced while the phone is away", () => {
 			controllable: true,
 			compact: true,
 			cancelQueued: true,
+			stopTask: true,
 			answer: true,
 		});
 		expect(await back.request("abort", { session: away.old })).toMatchObject({ error: { code: "not_attached" } });

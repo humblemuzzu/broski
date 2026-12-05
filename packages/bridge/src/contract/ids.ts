@@ -37,6 +37,10 @@ export type InteractionId = z.infer<typeof InteractionId>;
 export const QueueItemId = id();
 export type QueueItemId = z.infer<typeof QueueItemId>;
 
+/** Work an agent left running in the background (`BackgroundTask`). */
+export const TaskId = id();
+export type TaskId = z.infer<typeof TaskId>;
+
 /** May combine two ids, as a live tool result's `<toolCallId>:result` does. */
 export const TranscriptItemId = z
 	.string()

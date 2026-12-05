@@ -58,10 +58,11 @@
     "contract:gen": "bun scripts/gen-contract.ts",
     "contract:check": "bun scripts/gen-contract.ts --check",
     "check:layers": "bun scripts/check-layers.ts",
-    "mutate:core": "bun scripts/mutate-core.ts"
+    "mutate:core": "bun scripts/mutate-core.ts",
+    "cc:drift": "bun scripts/cc-drift.ts"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.330",
+    "@anthropic-ai/claude-agent-sdk": "0.3.336",
     "@clack/prompts": "^1.9.0",
     "ignore": "^7.0.16",
     "picocolors": "^1.1.1",

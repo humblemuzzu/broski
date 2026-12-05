@@ -2,7 +2,9 @@ import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import packageMeta from "../../package.json";
-import { defaultHoldersRoot, holderPids, stopHolders } from "../backends/pi/holder/holders";
+import { stopHolders } from "../adapter-kit/holder/holders";
+import * as claudeHolders from "../backends/claude-code/holder/holders";
+import * as piHolders from "../backends/pi/holder/holders";
 import {
 	checkPortInUse,
 	type DaemonConfig,
@@ -22,7 +24,7 @@ import {
 	stopDaemon,
 	uninstallDaemon,
 } from "../platform";
-import { removeClaudeCodeTerminalHook } from "../server/claude-code-hooks";
+import { hookTokenFile, removeClaudeCodeTerminalHook } from "../server/claude-code-hooks";
 import { defaultTlsPaths } from "../tls";
 import { getConfiguredPort } from "./config-port";
 
@@ -113,7 +115,7 @@ export async function runUninstall(): Promise<void> {
 		console.error(`  Failed to uninstall service: ${err}`);
 		return;
 	}
-	await stopPiSessions();
+	await stopHostedSessions();
 	await removeTerminalHook();
 
 	console.log("\n  Broski background service uninstalled.");
@@ -125,6 +127,7 @@ export async function runUninstall(): Promise<void> {
 function removeTerminalHook(): Promise<void> {
 	return removeClaudeCodeTerminalHook({
 		certPath: defaultTlsPaths().certPath,
+		tokenFile: hookTokenFile(),
 		log: (line) => console.log(`  ${line}`),
 	});
 }
@@ -195,15 +198,30 @@ async function printUpdateState(): Promise<void> {
 	}
 }
 
-/** The hosted Pi sessions outlive the bridge in their holders (`backends/pi/holder/`): stopping Broski stops them too. */
-async function stopPiSessions(): Promise<void> {
-	const stopped = await stopHolders(defaultHoldersRoot());
-	if (stopped > 0) console.log(`  Stopped ${stopped} Pi session${stopped === 1 ? "" : "s"} the bridge was running`);
+/** Hosted sessions outlive the bridge in their holders (`adapter-kit/holder/`): stopping Broski stops them too. */
+async function stopHostedSessions(): Promise<void> {
+	const roots = [
+		["Pi", piHolders.defaultHoldersRoot()],
+		["Claude Code", claudeHolders.defaultHoldersRoot()],
+	] as const;
+	for (const [agent, root] of roots) {
+		const stopped = await stopHolders(root);
+		if (stopped > 0)
+			console.log(`  Stopped ${stopped} ${agent} session${stopped === 1 ? "" : "s"} the bridge was running`);
+	}
+}
+
+/** The holders and the agents they run, which a sweep of stray bridge processes leaves alone. */
+function heldPids(): ReadonlySet<number> {
+	return new Set([
+		...piHolders.holderPids(piHolders.defaultHoldersRoot()),
+		...claudeHolders.holderPids(claudeHolders.defaultHoldersRoot()),
+	]);
 }
 
 export async function runStop(): Promise<void> {
 	console.log("Stopping Broski bridge...\n");
-	await stopPiSessions();
+	await stopHostedSessions();
 
 	const status = await getDaemonStatus();
 	if (status.installed) {
@@ -245,55 +263,50 @@ export async function runRestart(): Promise<void> {
 
 	console.log("Stopping service...");
 	await stopDaemon();
-
-	for (let i = 0; i < 5; i++) {
-		const proc = await getProcessOnPort(port);
-		if (!proc) break;
-		killProcess(proc.pid);
-		await Bun.sleep(300);
-	}
-
-	const held = holderPids(defaultHoldersRoot());
-	const orphans = findBroskiServers().filter((pid) => !held.has(pid));
-	for (const pid of orphans) {
-		killProcess(pid);
-	}
-	await Bun.sleep(500);
-
-	let portFree = false;
-	for (let i = 0; i < 6; i++) {
-		if (!(await checkPortInUse(port))) {
-			portFree = true;
-			break;
-		}
-		await Bun.sleep(500);
-	}
-
-	if (!portFree) {
+	if (!(await freePort(port))) {
 		console.log(`  Failed to free port. Try: ${getKillPortHint(port)}`);
 		return;
 	}
 
 	console.log("Starting service...");
 	await restartDaemon();
-
-	let ready = false;
-	process.stdout.write("Waiting for bridge");
-	for (let i = 0; i < 60; i++) {
-		await Bun.sleep(500);
-		process.stdout.write(".");
-		if (await checkPortInUse(port)) {
-			ready = true;
-			break;
-		}
-	}
-	console.log("");
-
-	if (ready) {
+	if (await listening(port)) {
 		console.log("  Bridge restarted successfully");
 		console.log(`  Listening on port ${port}`);
 	} else {
 		console.log("   Service started but port not yet listening");
 		console.log(`   Check: ${getTailLogsHint()}`);
+	}
+}
+
+/** Ends what holds the port and every stray bridge, sparing the holders and their agents; whether the port is free. */
+async function freePort(port: number): Promise<boolean> {
+	for (let i = 0; i < 5; i++) {
+		const proc = await getProcessOnPort(port);
+		if (!proc) break;
+		killProcess(proc.pid);
+		await Bun.sleep(300);
+	}
+	const held = heldPids();
+	for (const pid of findBroskiServers().filter((pid) => !held.has(pid))) killProcess(pid);
+	await Bun.sleep(500);
+	for (let i = 0; i < 6; i++) {
+		if (!(await checkPortInUse(port))) return true;
+		await Bun.sleep(500);
+	}
+	return false;
+}
+
+async function listening(port: number): Promise<boolean> {
+	process.stdout.write("Waiting for bridge");
+	try {
+		for (let i = 0; i < 60; i++) {
+			await Bun.sleep(500);
+			process.stdout.write(".");
+			if (await checkPortInUse(port)) return true;
+		}
+		return false;
+	} finally {
+		console.log("");
 	}
 }

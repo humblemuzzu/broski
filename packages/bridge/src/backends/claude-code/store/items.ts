@@ -2,6 +2,7 @@
 
 import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { SessionId, TranscriptItem } from "../../../contract";
+import type { PathBase } from "../ports/mapping";
 import type { PromptRecord } from "../ports/store";
 import { assistantItems } from "./items-assistant";
 import { systemItems } from "./items-system";
@@ -26,8 +27,8 @@ export interface ItemContext {
 	/** What the raw file says of this entry when it is a `system` entry, and of the chain entry before it. */
 	readonly system?: SystemFact;
 	readonly previousSystem?: SystemFact;
-	/** The session's working directory, for resolving relative image paths in user messages. */
-	readonly cwd?: string;
+	/** Where the image paths a prompt names resolve (`mapping/image-paths.ts`). */
+	readonly paths: PathBase;
 }
 
 export function itemsOf(message: SessionMessage, context: ItemContext): TranscriptItem[] {

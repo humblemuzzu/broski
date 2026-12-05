@@ -1,10 +1,10 @@
 /**
- * Adapter README D25: a transcript this bridge itself just wrote (a rename appends a title, a fork writes a new file)
- * is not a terminal writing it, so opening it right after gives a session with control, not a watch-only one.
+ * Adapter README D28: a transcript this bridge itself just wrote (a rename appends a title, a fork writes a new file)
+ * is not a terminal writing it, so opening it right after gives a session with control, not a watch-only one: no other
+ * process holds it in the CLI's register, however recent its writes.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { OWN_FLUSH_MS } from "../../../backends/claude-code/terminal/watch-only";
 import { expectNoOrphans } from "../spike/rig/orphans";
 import { CLI_TEST_MS, type IntegrationRig, startRig } from "./rig";
 
@@ -28,7 +28,6 @@ describe("a session the bridge just changed on disk", () => {
 			await live.run("Leave some history.");
 			await live.close();
 			rig.backend = await claude.restart({ catalog: rig.catalog });
-			await Bun.sleep(OWN_FLUSH_MS + 200);
 			expect((await rig.backend.rename?.(live.ref, "A new name"))?.status).toBe("accepted");
 			const renamed = await rig.open(live.ref);
 			expect(renamed.session.control).toBeDefined();

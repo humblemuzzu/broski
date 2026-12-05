@@ -79,7 +79,7 @@ pub enum ActivityStatus {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BackgroundTask {
-    pub id: String,
+    pub id: TaskId,
     pub kind: BackgroundTaskKind,
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

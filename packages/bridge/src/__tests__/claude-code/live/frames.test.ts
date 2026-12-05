@@ -8,6 +8,7 @@ import { FakeQuery } from "../helpers/fake-query";
 import { flush, promptOf, tempProject } from "./helpers/fake-host";
 import {
 	assistant,
+	clearTo,
 	conversationReset,
 	frame,
 	idle,
@@ -69,18 +70,23 @@ describe("run boundaries", () => {
 		await rig.dispose();
 	});
 
-	test("an idle with no run is ignored, and only `running` starts a run nobody sent: stray frames and an init do not", async () => {
+	test("an idle with no run is ignored, stray frames start no run, and a turn's `running` or `init` starts one nobody sent", async () => {
 		const { rig, query, live } = await hosted();
 		query.push(idle());
 		await flush();
 		expect(live.events()).toEqual([]);
-		query.push(streamEvent(), assistant(), init(), result());
+		query.push(streamEvent(), assistant(), result());
 		await flush();
 		expect(live.events()).toEqual([]);
 		expect(rig.mapping.mapped.length).toBeGreaterThan(0);
-		query.push(running(), idle());
+		query.push(running(), idle(), init(), assistant(), result(), idle());
 		await flush();
-		expect(types(live.events())).toEqual(["run_started", "run_finished"]);
+		expect(live.events()).toMatchObject([
+			{ type: "run_started", trigger: "system" },
+			{ type: "run_finished" },
+			{ type: "run_started", trigger: "system" },
+			{ type: "run_finished", outcome: { kind: "completed" } },
+		]);
 		await rig.dispose();
 	});
 
@@ -149,6 +155,38 @@ describe("the mode and the model the CLI reports", () => {
 		await rig.dispose();
 	});
 
+	test("setMode shows the mode the CLI answers it is in, and the one asked for when the answer names none", async () => {
+		const answers = [{ mode: "default" as const }, undefined];
+		const query = new FakeQuery({ setPermissionMode: async () => answers.shift() });
+		const { rig, live } = await hosted({}, query);
+		expect((await live.control.setMode("permissions", "auto")).status).toBe("accepted");
+		expect((await live.control.setMode("permissions", "plan")).status).toBe("accepted");
+		expect(live.events().filter((event) => event.type === "mode_changed")).toEqual([
+			{ type: "mode_changed", axis: "permissions", value: "default" },
+			{ type: "mode_changed", axis: "permissions", value: "plan" },
+		]);
+		await rig.dispose();
+	});
+
+	test("a mode the CLI refuses is invalid_input in the CLI's words; any other failure is a backend_error", async () => {
+		const refusal = Object.assign(new Error("Cannot set permission mode to auto: \u001B[1mmodel\u001B[0m lacks it"), {
+			errorCode: "auto_mode_model",
+		});
+		const failures: Error[] = [refusal, new Error("Query closed before response received")];
+		const query = new FakeQuery({ setPermissionMode: () => Promise.reject(failures.shift()) });
+		const { rig, live } = await hosted({}, query);
+		expect(await live.control.setMode("permissions", "auto")).toEqual({
+			status: "rejected",
+			rejection: { code: "invalid_input", message: "Cannot set permission mode to auto: model lacks it" },
+		});
+		expect(await live.control.setMode("permissions", "auto")).toMatchObject({
+			status: "rejected",
+			rejection: { code: "backend_error" },
+		});
+		expect(live.events().filter((event) => event.type === "mode_changed")).toEqual([]);
+		await rig.dispose();
+	});
+
 	test("a model the CLI runs on, named by its wire id, is shown by its listed id, once", async () => {
 		const catalogue = standInCatalogue({ "claude-opus-5-5": "opus", "claude-sonnet-5-5": "sonnet" });
 		const { rig, query, live } = await hosted({ catalogue });
@@ -204,7 +242,7 @@ describe("news for the parts around the host", () => {
 		await flush();
 		expect(rig.desk.elicitationsCompleted).toEqual(["e-1"]);
 		expect(rig.catalogue.invalidated).toEqual([project.dir]);
-		expect(rig.catalogue.observed).toEqual([{ cwd: project.dir, version: "2.1.316" }]);
+		expect(rig.catalogue.observed).toEqual([{ cwd: project.dir, version: "2.1.316", mcpSent: false }]);
 		expect(live.events().length).toBeGreaterThan(0);
 		await rig.dispose();
 	});
@@ -215,7 +253,7 @@ describe("the conversation going on under a new id (/clear)", () => {
 		const { rig, query, live } = await hosted();
 		const old = live.ref.sessionId;
 		const next = crypto.randomUUID();
-		query.push(running(), conversationReset(next), result(), idle());
+		query.push(running(), ...clearTo(next), result(), idle());
 		await flush();
 		expect(live.events().find((event) => event.type === "session_replaced")).toEqual({
 			type: "session_replaced",
@@ -239,11 +277,17 @@ describe("the conversation going on under a new id (/clear)", () => {
 		await rig.dispose();
 	});
 
-	test("a reset to the same id changes nothing", async () => {
+	test("a reset whose next frames still name the session changes nothing", async () => {
 		const { rig, query, live } = await hosted();
-		query.push(running(), conversationReset(live.ref.sessionId), idle());
+		const own = { session_id: live.ref.sessionId };
+		query.push(
+			running(),
+			conversationReset(),
+			frame({ ...own, type: "system", subtype: "background_tasks_changed", tasks: [] }),
+		);
 		await flush();
-		expect(types(live.events())).toEqual(["run_started", "run_finished"]);
+		expect(types(live.events())).toEqual(["run_started"]);
+		expect(live.session.session.sessionId).toBe(own.session_id);
 		await rig.dispose();
 	});
 });

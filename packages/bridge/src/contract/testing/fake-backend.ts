@@ -17,6 +17,7 @@ const ALL_METHODS: FakeMethods = {
 	fork: true,
 	compact: true,
 	cancelQueued: true,
+	stopTask: true,
 };
 
 export const NO_METHODS: FakeMethods = {
@@ -25,6 +26,7 @@ export const NO_METHODS: FakeMethods = {
 	fork: false,
 	compact: false,
 	cancelQueued: false,
+	stopTask: false,
 };
 
 export interface FakeBackendOptions {

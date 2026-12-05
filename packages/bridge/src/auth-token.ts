@@ -34,10 +34,33 @@ export function isLikelyValidToken(token: string): boolean {
 	return /^[A-Za-z0-9_-]+$/.test(token);
 }
 
+/** A token's state as its owner alone may read it (`0600`). */
+export async function persistTokenState(file: string, state: AuthTokenState, what: string): Promise<void> {
+	assertNotRealHome(file, what);
+	await mkdir(dirname(file), { recursive: true });
+	await writeFile(file, JSON.stringify(state), { mode: 0o600 });
+}
+
+/** The token a state file holds; undefined when it is missing, unreadable or not a token this bridge made. */
+export async function readTokenState(file: string): Promise<AuthTokenState | undefined> {
+	try {
+		const parsed = JSON.parse(await readFile(file, "utf-8")) as Partial<AuthTokenState>;
+		const token = typeof parsed.token === "string" ? parsed.token.trim() : "";
+		if (parsed.version !== 1 || !isLikelyValidToken(token)) return undefined;
+		const lastUsedAt = Number(parsed.lastUsedAt ?? 0) || undefined;
+		return {
+			version: 1,
+			token,
+			createdAt: Number(parsed.createdAt ?? 0) || Date.now(),
+			...(lastUsedAt ? { lastUsedAt } : {}),
+		};
+	} catch {
+		return undefined;
+	}
+}
+
 export async function persistAuthState(state: AuthTokenState): Promise<void> {
-	assertNotRealHome(TOKEN_FILE, "auth token persist");
-	await mkdir(dirname(TOKEN_FILE), { recursive: true });
-	await writeFile(TOKEN_FILE, JSON.stringify(state), { mode: 0o600 });
+	await persistTokenState(TOKEN_FILE, state, "auth token persist");
 }
 
 export async function createNewAuthState(now = Date.now()): Promise<AuthTokenState> {
@@ -63,27 +86,11 @@ export async function loadOrCreateAuthState(forceNew = false): Promise<AuthToken
 	const now = Date.now();
 
 	if (!forceNew) {
-		// New format.
-		try {
-			const raw = await readFile(TOKEN_FILE, "utf-8");
-			const parsed = JSON.parse(raw) as Partial<AuthTokenState>;
-			const token = typeof parsed.token === "string" ? parsed.token.trim() : "";
-			const createdAt = Number(parsed.createdAt ?? 0) || now;
-			const lastUsedAt = Number(parsed.lastUsedAt ?? 0) || undefined;
-
-			if (parsed.version === 1 && isLikelyValidToken(token)) {
-				const state: AuthTokenState = {
-					version: 1,
-					token,
-					createdAt,
-					...(lastUsedAt ? { lastUsedAt } : {}),
-				};
-				// Touch last-used (best-effort).
-				void persistAuthState({ ...state, lastUsedAt: now }).catch(() => {});
-				return state;
-			}
-		} catch {
-			// fall through
+		const state = await readTokenState(TOKEN_FILE);
+		if (state !== undefined) {
+			// Touch last-used (best-effort).
+			void persistAuthState({ ...state, lastUsedAt: now }).catch(() => {});
+			return state;
 		}
 
 		// Legacy format migration.

@@ -29,7 +29,7 @@ export function openPromotableWatch(
 ): Promise<OpenResult> {
 	const promotable = (found: StoredSession) => found.cwd !== undefined && isDirectory(found.cwd);
 	return openPromotableView(
-		{ ...deps, promotable, hostedMethods: { compact: true, cancelQueued: true } },
+		{ ...deps, promotable, hostedMethods: { compact: true, cancelQueued: true, stopTask: true } },
 		stored,
 		sink,
 		start,

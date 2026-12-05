@@ -3,6 +3,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getDefaultConfig } from "../config";
 import { BackendStatus } from "../contract";
@@ -25,6 +26,10 @@ const wiring = createClaudeCodeWiring({
 	cli: () => ({ ok: false, reason: "not needed", notes: [] }),
 	version: "0.0.0-test",
 	log: () => undefined,
+	planFile: join(tmpdir(), "broski-pi-registration", "claude-plan.json"),
+	hookTokenFile: join(tmpdir(), "broski-pi-registration", "hook-token.json"),
+	stateDir: join(tmpdir(), "broski-pi-registration", "state"),
+	holdersRoot: join(tmpdir(), "broski-pi-registration", "cc-hosts"),
 });
 
 const options = () =>
@@ -33,6 +38,7 @@ const options = () =>
 		config: getDefaultConfig(),
 		mcp: createBridgeMcp({ version: "0.0.0-test", notify: true }),
 		log: () => undefined,
+		piHoldersRoot: join(tmpdir(), "broski-pi-registration", "pi-hosts"),
 	});
 
 describe("which backends the core serves", () => {
@@ -46,6 +52,7 @@ describe("a bridge", () => {
 		"serves pi to a phone, with Pi's status from the throwaway agent dir",
 		async () => {
 			env = createPiTestEnv();
+			process.env.BROSKI_PI_LINK_DIR = join(env.root, "pi-link");
 			const socketPath = join(env.root, "link.sock");
 			const bridge = await startBridge({
 				linkSocket: socketPath,

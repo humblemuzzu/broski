@@ -1,32 +1,43 @@
 /**
- * A bridge's end of a holder's socket (`holder.ts`), as the transport an `RpcClient` reads a hosted `pi` through. The
- * holder's own frames are read here: `hello` and `live` bracket the replay, `exit` is `pi`'s end, and `replaced` or a
- * socket that closes without `exit` is this bridge losing the session, not `pi` ending. Nothing here signals a process:
- * a pid read from disk may be anyone's by now.
+ * A bridge's end of a holder's socket (`holder.ts`), as the transport a backend reads its hosted agent through. The
+ * holder's own frames are read here: `hello` and `live` bracket the replay, `exit` is the agent's end, and `replaced` or
+ * a socket that closes without `exit` is this bridge losing the session, not the agent ending. Nothing here signals a
+ * process: a pid read from disk may be anyone's by now.
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
-import { type JsonlItem, JsonlSplitter } from "../../../adapter-kit/jsonl";
-import { STOP_BUDGET_MS } from "../../../adapter-kit/stdio-child";
-import type { PiEnd, PiTransport, TransportItem, TransportSink } from "../rpc/transport";
-import { controlLine, controlOf, type HelloFrame, type HolderSpec, holderDirOf, socketOf } from "./protocol";
+import { sep } from "node:path";
+import { type JsonlItem, JsonlSplitter } from "../jsonl";
+import { type ChildExit, STOP_BUDGET_MS } from "../stdio-child";
+import { removeStale } from "./holders";
+import { controlLine, controlOf, type HelloFrame, type HolderSignal, socketOf } from "./protocol";
 
-/** Where holders live, and the command that starts one: the bridge binary with `HOLDER_SUBCOMMAND`. */
+/** Where holders live, and the command that starts one: the bridge binary with the backend's holder subcommand. */
 export interface HolderSetup {
 	readonly root: string;
 	readonly command: readonly string[];
 }
 
+/** `detached`: this bridge lost the agent, which may go on under its holder (`replaced`: another bridge took it). */
+export type HolderEnd =
+	| { readonly kind: "exit"; readonly exit: ChildExit; readonly stderr: string }
+	| { readonly kind: "detached"; readonly replaced: boolean };
+
+/** `replay` brackets the records a holder kept for a bridge that never read them. */
+export type HeldItem = JsonlItem | { readonly kind: "replay"; readonly replaying: boolean };
+
+export type HeldSink = (item: HeldItem) => void;
+
 const HELLO_DEADLINE_MS = 3_000;
 const LAUNCH_DEADLINE_MS = 10_000;
 /** The holder's own ladder, and its answer after it; the holder finishes the ladder whether or not this bridge waits. */
 const STOP_DEADLINE_MS = STOP_BUDGET_MS + 250;
-/** What the holder process itself runs with; `pi`'s environment reaches it on stdin. */
+/** What the holder process itself runs with; the agent's environment reaches it on stdin. */
 const HOLDER_ENV = ["PATH", "HOME", "TMPDIR", "LANG"];
 
-type Held = TransportItem | { readonly kind: "end" };
+type Held = HeldItem | { readonly kind: "end" };
 
 /**
  * What a connect found: a holder that greeted, `absent` when nothing listens on the socket (a holder that is gone), or
@@ -34,14 +45,14 @@ type Held = TransportItem | { readonly kind: "end" };
  */
 export type Reached = { readonly link: HolderLink; readonly hello: HelloFrame } | "absent" | "silent";
 
-export class HolderLink implements PiTransport {
-	readonly ended: Promise<PiEnd>;
-	private readonly end = Promise.withResolvers<PiEnd>();
+export class HolderLink {
+	readonly ended: Promise<HolderEnd>;
+	private readonly end = Promise.withResolvers<HolderEnd>();
 	private readonly splitter = new JsonlSplitter();
 	private readonly hello = Promise.withResolvers<HelloFrame | undefined>();
-	private sink: TransportSink | undefined;
+	private sink: HeldSink | undefined;
 	private held: Held[] = [];
-	private finished: PiEnd | undefined;
+	private finished: HolderEnd | undefined;
 	private starting = false;
 	private stopping = false;
 	private connected = false;
@@ -70,10 +81,14 @@ export class HolderLink implements PiTransport {
 		return link.connected ? "silent" : "absent";
 	}
 
-	/** Starts a holder for `spec` and attaches to it; a string says why it could not. */
-	static async launch(setup: HolderSetup, spec: HolderSpec): Promise<{ link: HolderLink; hello: HelloFrame } | string> {
-		const dir = holderDirOf(setup.root, spec.sessionId);
+	/**
+	 * Starts a holder for `spec` and attaches to it; a string says why it could not. The holder gets a directory no holder
+	 * ever had, so whatever answers there is the holder this launch started: a session's id names no directory, since
+	 * `/clear` moves the session an agent holds while its holder stays where it is.
+	 */
+	static async launch(setup: HolderSetup, spec: object): Promise<{ link: HolderLink; hello: HelloFrame } | string> {
 		mkdirSync(setup.root, { recursive: true, mode: 0o700 });
+		const dir = mkdtempSync(`${setup.root}${sep}`);
 		const [command = "", ...args] = setup.command;
 		const env: Record<string, string> = {};
 		for (const name of HOLDER_ENV) if (process.env[name] !== undefined) env[name] = process.env[name] ?? "";
@@ -85,10 +100,10 @@ export class HolderLink implements PiTransport {
 		});
 		let failed: string | undefined;
 		child.on("error", (error) => {
-			failed = `the Pi holder could not start: ${error.message}`;
+			failed = `the holder could not start: ${error.message}`;
 		});
 		child.on("exit", (code, signal) => {
-			failed ??= `the Pi holder exited (${signal ?? `code ${code}`}) before it listened`;
+			failed ??= `the holder exited (${signal ?? `code ${code}`}) before it listened`;
 		});
 		child.stdin.on("error", () => undefined);
 		child.stdin.end(`${JSON.stringify(spec)}\n`);
@@ -100,7 +115,8 @@ export class HolderLink implements PiTransport {
 			await new Promise((resolve) => setTimeout(resolve, 20));
 		}
 		if (failed === undefined) child.kill("SIGTERM");
-		return failed ?? "the Pi holder did not start in time";
+		removeStale(dir);
+		return failed ?? "the holder did not start in time";
 	}
 
 	get running(): boolean {
@@ -108,7 +124,7 @@ export class HolderLink implements PiTransport {
 	}
 
 	/** Records reach `sink` from the next turn on, the replay first. */
-	start(sink: TransportSink): this {
+	start(sink: HeldSink): this {
 		this.starting = true;
 		setImmediate(() => {
 			this.sink = sink;
@@ -143,6 +159,16 @@ export class HolderLink implements PiTransport {
 		const timer = setTimeout(() => this.socket.destroy(), STOP_DEADLINE_MS);
 		await this.ended;
 		clearTimeout(timer);
+	}
+
+	/** The agent's stdin closed: the first step of a ladder this bridge runs itself. */
+	endInput(): void {
+		if (this.finished === undefined) this.socket.write(controlLine({ holder: "eof" }));
+	}
+
+	/** A signal to the agent's process group: the later steps of that ladder. */
+	signal(signal: HolderSignal): void {
+		if (this.finished === undefined) this.socket.write(controlLine({ holder: "signal", signal }));
 	}
 
 	detach(): void {
@@ -182,7 +208,7 @@ export class HolderLink implements PiTransport {
 		}
 	}
 
-	private finish(end: PiEnd): void {
+	private finish(end: HolderEnd): void {
 		if (this.finished !== undefined) return;
 		this.finished = end;
 		this.pass({ kind: "end" });
@@ -204,14 +230,14 @@ function helloOf(frame: Readonly<Record<string, unknown>>): HelloFrame {
 		holder: "hello",
 		version: Number(frame.version),
 		sessionId: String(frame.sessionId),
-		extension: String(frame.extension),
 		replayed: Number(frame.replayed),
 		truncated: frame.truncated === true,
 		...(runStartedAt !== undefined && { runStartedAt }),
+		frame,
 	};
 }
 
-function exitOf(frame: Readonly<Record<string, unknown>>) {
+function exitOf(frame: Readonly<Record<string, unknown>>): ChildExit {
 	const code = typeof frame.code === "number" ? frame.code : null;
 	const signal = typeof frame.signal === "string" ? frame.signal : null;
 	return { code, signal, ...(typeof frame.error === "string" && { error: frame.error }) };

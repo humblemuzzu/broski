@@ -1,14 +1,14 @@
 /**
- * The plan readers against stand-ins for the machine: the sign-in stores and the services, with answers in the shapes
- * the real services gave (Claude Code 2.1.325's usage endpoint).
+ * The plan readers against stand-ins for the machine, and Claude's plan as the readings its hosted sessions reported
+ * (Claude Code adapter README D14), kept in a real file in a temp folder.
  */
 
-import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PlanUsageResult } from "../contract";
-import { CLAUDE_EXPIRED, claudeSource, claudeWindows } from "../usage/claude-usage";
+import type { PlanUsageResult, UsageWindow } from "../contract";
+import { claudePlan } from "../usage/claude-plan";
 import type { PlanReading, PlanSource } from "../usage/plan-source";
 import type { UsageSystem } from "../usage/system";
 import { type HistoryStore, SPAN_MS, UsageHistory } from "../usage/usage-history";
@@ -17,131 +17,97 @@ import { FRESH_FOR_MS, machineUsage, usageReader } from "../usage/usage-reader";
 const NOW = Date.parse("2026-11-18T18:00:00Z");
 const HOUR = 3_600_000;
 
-interface Asked {
-	readonly url: string;
-	readonly headers: Record<string, string>;
-	readonly body: string;
-}
-
-interface Stand {
-	readonly files?: Record<string, string>;
-	readonly keychain?: Record<string, string>;
-	readonly answer: (url: string, body: string) => [number, unknown];
-}
-
-function machine(stand: Stand): { system: UsageSystem; asked: Asked[] } {
-	const asked: Asked[] = [];
-	const system: UsageSystem = {
-		platform: "darwin",
-		piAgentDir: "/pi",
-		claudeDir: "/claude",
-		now: () => NOW,
-		async fetch(url, init) {
-			const body = init.body instanceof URLSearchParams ? init.body.toString() : String(init.body ?? "");
-			asked.push({ url, headers: init.headers as Record<string, string>, body });
-			const [status, value] = stand.answer(url, body);
-			return new Response(JSON.stringify(value), { status });
-		},
-		readText: async (path) => stand.files?.[path],
-		async run(argv) {
-			if (argv[0] !== "security") return undefined;
-			const service = argv[argv.indexOf("-s") + 1];
-			const account = argv.includes("-a") ? argv[argv.indexOf("-a") + 1] : undefined;
-			return stand.keychain?.[account ? `${service}/${account}` : `${service}`];
-		},
-	};
-	return { system, asked };
-}
-
-const CLAUDE_USAGE = {
-	five_hour: null,
-	seven_day: { utilization: 55.0, resets_at: "2026-11-21T20:59:59.826819+00:00" },
-	seven_day_opus: null,
-	extra_usage: { is_enabled: false },
-	limits: [
-		{
-			kind: "weekly_all",
-			group: "weekly",
-			percent: 55,
-			severity: "normal",
-			resets_at: "2026-11-21T20:59:59.826819+00:00",
-			scope: null,
-			is_active: true,
-		},
-		{
-			kind: "weekly_scoped",
-			group: "weekly",
-			percent: 0,
-			severity: "normal",
-			resets_at: "2026-11-21T21:00:00+00:00",
-			scope: { model: { id: null, display_name: "Fable" }, surface: null },
-			is_active: false,
-		},
-		{ kind: "something_new", group: "weekly", percent: 9, resets_at: null },
-	],
-};
-
-function claudeCodeCredentials(expiresAt: number): string {
-	return JSON.stringify({
-		claudeAiOauth: {
-			accessToken: "cc-token",
-			expiresAt,
-			scopes: ["user:inference", "user:profile"],
-			subscriptionType: "max",
-			rateLimitTier: "default_claude_max_5x",
-		},
-	});
-}
-
-function piAuth(entries: Record<string, unknown>): Record<string, string> {
-	return { "/pi/auth.json": JSON.stringify(entries) };
-}
-
-describe("Claude's windows", () => {
-	test("come from the limits rows by kind, the older fields only where a row leaves a window out", () => {
-		expect(claudeWindows(CLAUDE_USAGE)).toEqual([
-			{ id: "weekly_all", span: "week", usedPercent: 55, resetsAt: Date.parse("2026-11-21T20:59:59.826819Z") },
-			{
-				id: "weekly_scoped:Fable",
-				span: "week",
-				scope: "Fable",
-				usedPercent: 0,
-				resetsAt: Date.parse("2026-11-21T21:00:00Z"),
-			},
-		]);
-		const older = {
-			five_hour: { utilization: 12.5, resets_at: "2026-11-18T20:00:00Z" },
-			seven_day: { utilization: 40, resets_at: null },
-		};
-		expect(claudeWindows(older)).toEqual([
-			{ id: "five_hour", span: "five_hour", usedPercent: 12.5, resetsAt: Date.parse("2026-11-18T20:00:00Z") },
-			{ id: "seven_day", span: "week", usedPercent: 40 },
-		]);
-	});
+const dirs: string[] = [];
+afterEach(() => {
+	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-describe("Claude's sign-in", () => {
-	test("the one with time left is used, and the tier comes from Claude Code's even when its token lapsed", async () => {
-		const { system, asked } = machine({
-			keychain: { "Claude Code-credentials": claudeCodeCredentials(NOW - HOUR) },
-			files: piAuth({ anthropic: { type: "oauth", access: "pi-token", refresh: "r", expires: NOW + HOUR } }),
-			answer: () => [200, CLAUDE_USAGE],
+function temp(): string {
+	const dir = mkdtempSync(join(tmpdir(), "broski-usage-"));
+	dirs.push(dir);
+	return dir;
+}
+
+const SYSTEM: UsageSystem = { now: () => NOW, run: async () => undefined };
+
+const planAt = (path: string, now = NOW) =>
+	claudePlan(
+		path,
+		() => undefined,
+		() => now,
+	);
+
+const fiveHour = (usedPercent: number): UsageWindow => ({
+	id: "five_hour",
+	span: "five_hour",
+	usedPercent,
+	resetsAt: NOW + HOUR,
+});
+const week = (usedPercent: number): UsageWindow => ({
+	id: "seven_day",
+	span: "week",
+	usedPercent,
+	resetsAt: NOW + 72 * HOUR,
+});
+
+describe("Claude's plan, as its hosted sessions reported it", () => {
+	test("with nothing reported there is no meter; each window is its last reading, as of when it was reported", async () => {
+		const plan = planAt(join(temp(), "usage", "claude.json"));
+		expect(await plan.source.read()).toBeUndefined();
+		plan.note([fiveHour(10), week(25)], NOW - HOUR);
+		plan.note([week(30)], NOW - 1_000);
+		expect(await plan.source.read()).toEqual({
+			windows: [
+				{ window: fiveHour(10), readAt: NOW - HOUR },
+				{ window: week(30), readAt: NOW - 1_000 },
+			],
 		});
-		const reading = await claudeSource(system).read();
-		expect(reading && "windows" in reading && reading.windows.length).toBe(2);
-		expect(reading?.tier).toBe("Max 5x");
-		expect(asked.map((ask) => ask.headers.authorization)).toEqual(["Bearer pi-token"]);
-		expect(asked[0]?.headers["anthropic-beta"]).toBe("oauth-2025-04-20");
 	});
 
-	test("lapsed everywhere is a problem without asking the service; none at all leaves the plan out", async () => {
-		const lapsed = machine({
-			files: { "/claude/.credentials.json": claudeCodeCredentials(NOW - HOUR) },
-			answer: () => [200, CLAUDE_USAGE],
+	test("a restarted bridge reads back what was reported, without a window past its reset", async () => {
+		const path = join(temp(), "usage", "claude.json");
+		planAt(path).note([fiveHour(40), week(60)], NOW - 2_000);
+		expect(statSync(path).mode & 0o777).toBe(0o600);
+		const restarted = planAt(path);
+		expect(await restarted.source.read()).toEqual({
+			windows: [
+				{ window: fiveHour(40), readAt: NOW - 2_000 },
+				{ window: week(60), readAt: NOW - 2_000 },
+			],
 		});
-		expect(await claudeSource(lapsed.system).read()).toEqual({ problem: CLAUDE_EXPIRED, tier: "Max 5x" });
-		expect(lapsed.asked).toEqual([]);
-		expect(await claudeSource(machine({ answer: () => [500, {}] }).system).read()).toBeUndefined();
+		const later = planAt(path, NOW + 2 * HOUR);
+		expect(await later.source.read()).toEqual({ windows: [{ window: week(60), readAt: NOW - 2_000 }] });
+	});
+
+	test("each window's history advances at its own reading, and the meter is as of the newest", async () => {
+		let now = NOW;
+		const clock = () => now;
+		const plan = claudePlan(join(temp(), "usage", "claude.json"), () => undefined, clock);
+		const reader = usageReader([plan.source], clock);
+		const short = { ...fiveHour(10), resetsAt: NOW + 4 * HOUR };
+		plan.note([short, week(20)], NOW);
+		await reader.read();
+		for (const [later, used] of [
+			[3 * HOUR, 25],
+			[3.5 * HOUR, 30],
+		] as const) {
+			now = NOW + later;
+			plan.note([week(used)], now);
+			await reader.read();
+		}
+		const result = await reader.read();
+		if (result.status !== "accepted") throw new Error("usage was not read");
+		expect(result.meters[0]?.readAt).toBe(NOW + 3.5 * HOUR);
+		expect(result.meters[0]?.windows.map((window) => [window.id, window.history])).toEqual([
+			["five_hour", [{ at: NOW, usedPercent: 10 }]],
+			[
+				"seven_day",
+				[
+					{ at: NOW, usedPercent: 20 },
+					{ at: NOW + 3.5 * HOUR, usedPercent: 30 },
+				],
+			],
+		]);
 	});
 });
 
@@ -165,15 +131,17 @@ describe("a window's history", () => {
 	test("keeps a point per step, the latest within one, and starts over with the window", () => {
 		const store = memoryStore();
 		const history = new UsageHistory(store);
-		history.record("claude", [window(10)], NOW);
-		history.record("claude", [window(12)], NOW + STEP / 2);
-		const [read] = history.record("claude", [window(15)], NOW + STEP * 2);
+		const record = (usedPercent: number, at: number, reset = resetsAt) =>
+			history.record("claude", [{ window: window(usedPercent, reset), readAt: at }], at);
+		record(10, NOW);
+		record(12, NOW + STEP / 2);
+		const [read] = record(15, NOW + STEP * 2);
 		expect(read?.history).toEqual([
 			{ at: NOW + STEP / 2, usedPercent: 12 },
 			{ at: NOW + STEP * 2, usedPercent: 15 },
 		]);
 		const next = resetsAt + SPAN_MS.five_hour;
-		const [restarted] = history.record("claude", [window(1, next)], resetsAt + STEP);
+		const [restarted] = record(1, resetsAt + STEP, next);
 		expect(restarted?.history).toEqual([{ at: resetsAt + STEP, usedPercent: 1 }]);
 		expect(store.saved).toEqual({ "claude:five_hour": [{ at: resetsAt + STEP, usedPercent: 1 }] });
 	});
@@ -181,7 +149,7 @@ describe("a window's history", () => {
 	test("what the store kept is where a restarted bridge goes on from", () => {
 		const stored = { "claude:five_hour": [{ at: NOW - HOUR, usedPercent: 4 }] };
 		const history = new UsageHistory({ load: () => stored, save: () => {} });
-		const [read] = history.record("claude", [window(9)], NOW);
+		const [read] = history.record("claude", [{ window: window(9), readAt: NOW }], NOW);
 		expect(read?.history).toEqual([...stored["claude:five_hour"], { at: NOW, usedPercent: 9 }]);
 	});
 });
@@ -201,7 +169,7 @@ describe("the usage reader", () => {
 		let now = NOW;
 		const window = { id: "weekly_all", span: "week", usedPercent: 10 } as const;
 		const claude = scripted("claude", "Claude", [
-			{ windows: [window], tier: "Pro" },
+			{ windows: [{ window }], tier: "Pro" },
 			{ problem: "Claude answered 429." },
 		]);
 		const signedOut = scripted("codex", "Codex", [undefined]);
@@ -231,38 +199,37 @@ describe("the usage reader", () => {
 		});
 	});
 
-	test("a source given beside the built-in ones is sampled, kept for a minute and answered with them", async () => {
-		const broskiDir = mkdtempSync(join(tmpdir(), "broski-usage-"));
-		try {
-			const { system } = machine({
-				files: piAuth({ anthropic: { type: "oauth", access: "pi-token", refresh: "r", expires: NOW + HOUR } }),
-				answer: () => [200, CLAUDE_USAGE],
-			});
-			const window = { id: "weekly", span: "week", usedPercent: 30 } as const;
-			const codex = scripted("codex", "Codex", [{ windows: [window], tier: "Plus" }]);
-			const shadow = scripted("claude", "Not Claude", [{ windows: [] }]);
-			const logged: string[] = [];
-			const usage = machineUsage(
-				system,
-				broskiDir,
-				(line) => void logged.push(line),
-				() => undefined,
-				[codex.source, shadow.source],
-			);
-			const stop = usage.sample();
-			const result = await usage.read();
-			stop();
-			if (result.status !== "accepted") throw new Error("usage was not read");
-			expect(result.meters.map((meter) => [meter.plan, meter.displayName])).toEqual([
-				["claude", "Claude"],
-				["codex", "Codex"],
-			]);
-			expect(result.meters[1]).toMatchObject({ tier: "Plus", readAt: NOW, windows: [window] });
-			expect(codex.reads()).toBe(1);
-			expect(shadow.reads()).toBe(0);
-			expect(logged).toEqual(["[usage] a second claude plan source is left out"]);
-		} finally {
-			rmSync(broskiDir, { recursive: true, force: true });
-		}
+	test("Claude's plan and a source given beside the built-in ones are sampled and answered together", async () => {
+		const broskiDir = temp();
+		const window = { id: "weekly", span: "week", usedPercent: 30 } as const;
+		const codex = scripted("codex", "Codex", [{ windows: [{ window }], tier: "Plus" }]);
+		const shadow = scripted("claude", "Not Claude", [{ windows: [] }]);
+		const logged: string[] = [];
+		const claude = planAt(join(broskiDir, "usage", "claude.json"));
+		claude.note([week(20)], NOW - 1_000);
+		const usage = machineUsage(
+			SYSTEM,
+			broskiDir,
+			(line) => void logged.push(line),
+			claude.source,
+			() => undefined,
+			[codex.source, shadow.source],
+		);
+		const stop = usage.sample();
+		const result = await usage.read();
+		stop();
+		if (result.status !== "accepted") throw new Error("usage was not read");
+		expect(result.meters.map((meter) => [meter.plan, meter.displayName])).toEqual([
+			["claude", "Claude"],
+			["codex", "Codex"],
+		]);
+		expect(result.meters[0]).toMatchObject({
+			readAt: NOW - 1_000,
+			windows: [{ ...week(20), history: expect.any(Array) }],
+		});
+		expect(result.meters[1]).toMatchObject({ tier: "Plus", readAt: NOW, windows: [window] });
+		expect(codex.reads()).toBe(1);
+		expect(shadow.reads()).toBe(0);
+		expect(logged).toEqual(["[usage] a second claude plan source is left out"]);
 	});
 });

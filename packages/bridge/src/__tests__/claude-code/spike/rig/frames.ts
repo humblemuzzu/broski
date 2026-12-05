@@ -13,6 +13,8 @@ import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 export const FRAMES_DIR = join(import.meta.dir, "..", "..", "fixtures", "frames");
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+/** The CLI's peer socket names the recording machine's uid and the CLI's pid. */
+const PEER_SOCKET = /\/tmp\/cc-socks(?:-\d+)?\/\d+\.sock/g;
 
 function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -47,7 +49,7 @@ export function normaliseFrames(messages: readonly SDKMessage[], root: string): 
 	return messages.map((message) => {
 		let line = JSON.stringify(message);
 		for (const [pattern, to] of replacements) line = line.replace(pattern, to);
-		return line.replace(UUID, stable);
+		return line.replace(PEER_SOCKET, "<PEER-SOCKET>").replace(UUID, stable);
 	});
 }
 

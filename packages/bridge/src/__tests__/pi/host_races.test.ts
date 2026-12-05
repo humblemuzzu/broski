@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { stopHolders } from "../../backends/pi/holder/holders";
+import { stopHolders } from "../../adapter-kit/holder/holders";
 import { MAX_LIST_ITEMS } from "../../contract";
 import { countOf, userMessages } from "./helpers/live-steps";
 import { askHuman, call, say } from "./helpers/scenarios";

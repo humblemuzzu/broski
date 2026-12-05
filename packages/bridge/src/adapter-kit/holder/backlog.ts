@@ -1,13 +1,14 @@
 /**
- * How far behind a bridge is on what its holder sends it. `pi` is never made to wait (`holder.ts`), so a bridge that
- * stops reading is dropped rather than buffered for without end. A backlog alone is no sign of that: a tool's progress
- * record may be as large as the JSONL cap (64 MiB, `rpc/jsonl.ts`), and a burst of them outruns any reader for a moment.
+ * How far behind a bridge is on what its holder sends it. The agent is never made to wait (`holder.ts`), so a bridge
+ * that stops reading is dropped rather than buffered for without end. A backlog alone is no sign of that: a tool's
+ * progress record may be as large as the JSONL cap (64 MiB, `adapter-kit/jsonl.ts`), and a burst of them outruns any
+ * reader for a moment.
  * A stall is a matter of time: a bridge is dropped when its backlog stays past `soft` for `graceMs` without the socket
  * draining, or passes `hard` at all. What is left of its replay, which it reads first, is not counted.
  */
 
 import type { Socket } from "node:net";
-import type { HolderClock } from "./holder";
+import type { Clock } from "../clock";
 
 export interface BacklogLimits {
 	readonly soft: number;
@@ -28,7 +29,7 @@ export class BacklogWatch {
 
 	constructor(
 		private readonly socket: Socket,
-		private readonly clock: HolderClock,
+		private readonly clock: Clock,
 		private readonly limits: BacklogLimits,
 		private readonly drop: () => void,
 	) {

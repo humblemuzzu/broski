@@ -1,5 +1,6 @@
 import packageMeta from "../package.json";
-import { HOLDER_SUBCOMMAND } from "./backends/pi/holder/protocol";
+import { HOLDER_SUBCOMMAND as CC_HOLDER_SUBCOMMAND } from "./backends/claude-code/holder/protocol";
+import { HOLDER_SUBCOMMAND as PI_HOLDER_SUBCOMMAND } from "./backends/pi/holder/protocol";
 import { parseCli, printHelp } from "./cli";
 import { isCompiledBinary } from "./compiled-binary";
 import { MCP_RELAY_SUBCOMMAND } from "./mcp/relay-names";
@@ -13,8 +14,12 @@ async function runVersion(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-	if (process.argv[2] === HOLDER_SUBCOMMAND) {
+	if (process.argv[2] === PI_HOLDER_SUBCOMMAND) {
 		const { runHolder } = await import("./backends/pi/holder/main");
+		await runHolder();
+	}
+	if (process.argv[2] === CC_HOLDER_SUBCOMMAND) {
+		const { runHolder } = await import("./backends/claude-code/holder/main");
 		await runHolder();
 	}
 	if (process.argv[2] === MCP_RELAY_SUBCOMMAND) {

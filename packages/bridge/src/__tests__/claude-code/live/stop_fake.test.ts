@@ -7,7 +7,7 @@ import { INTERRUPT_DEADLINE_MS } from "../../../backends/claude-code/live/shutdo
 import { FakeQuery } from "../helpers/fake-query";
 import { FailingQuery } from "./helpers/failing-query";
 import { flush, promptOf, sent, tempProject } from "./helpers/fake-host";
-import { frame, idle, init, lifecycle, result, running } from "./helpers/frames";
+import { assistant, frame, idle, init, lifecycle, result, running } from "./helpers/frames";
 import { fakeRig } from "./helpers/rig";
 
 const projects: { remove: () => void }[] = [];
@@ -110,6 +110,26 @@ describe("Stop", () => {
 		await rig.dispose();
 	});
 
+	test("a Stop once every turn is over ends at its receipt the run a subagent holds open; the wake-up is a run of its own", async () => {
+		const query = new FakeQuery({ interrupt: async () => ({ still_queued: [], cancelled: [] }) });
+		const { rig, live } = await hosted(query);
+		await live.control.prompt(promptOf("work"));
+		const subagentText = assistant(crypto.randomUUID(), { parent_tool_use_id: "toolu_1", agent_id: "agent-1" });
+		query.push(running(), init(), assistant(), result(), subagentText);
+		await flush();
+		const runs = () => live.events().filter((event) => event.type === "run_started" || event.type === "run_finished");
+		expect(runs()).toHaveLength(1);
+		expect((await live.control.abort()).status).toBe("accepted");
+		expect(runs().at(-1)).toMatchObject({ type: "run_finished", outcome: { kind: "aborted" } });
+		query.push(subagentText, init(), assistant(), result(), idle());
+		await flush();
+		expect(runs().slice(2)).toMatchObject([
+			{ type: "run_started", trigger: "system" },
+			{ type: "run_finished", outcome: { kind: "completed" } },
+		]);
+		await rig.dispose();
+	});
+
 	test("a Stop that cancelled the only send before the CLI began it ends the run; one the CLI began does not", async () => {
 		const first = promptOf("never began");
 		const query = new FakeQuery({ interrupt: async () => ({ still_queued: [], cancelled: [first.clientRequestId] }) });
@@ -187,14 +207,14 @@ describe("prompts at the edges", () => {
 		await rig.dispose();
 	});
 
-	test("dispose closes the CLI and silences the sink", async () => {
+	test("dispose lets the CLI of a run under way go on under its holder and silences the sink", async () => {
 		const { rig, query, live } = await hosted(new FakeQuery());
 		await live.control.prompt(promptOf("work"));
 		const before = live.recorder.items.length;
 		await rig.live.dispose();
 		query.push(running(), idle());
 		await flush();
-		expect(query.closed).toBe(true);
+		expect(query.closed).toBe(false);
 		expect(live.recorder.items.length).toBe(before);
 		expect(await live.control.prompt(promptOf("too late"))).toMatchObject({ status: "rejected" });
 	});

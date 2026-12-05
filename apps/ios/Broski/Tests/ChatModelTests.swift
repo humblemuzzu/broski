@@ -10,7 +10,8 @@ import Testing
 @Suite
 struct ChatModelTests {
     private let session = SessionRef(backend: "pi", sessionId: "s1")
-    private let capabilities = SessionCapabilities(controllable: true, compact: true, cancelQueued: true, answer: true)
+    private let capabilities = SessionCapabilities(
+        controllable: true, compact: true, cancelQueued: true, stopTask: true, answer: true)
 
     private func chat(_ machine: ScriptedChat, view: ScriptedSessionView) -> ChatModel {
         ChatModel(
@@ -145,6 +146,21 @@ struct ChatModelTests {
         #expect(machine.answers == [InteractionAnswer(interactionId: "i1", reply: .choice(ChoiceReply(value: "retry")))])
         #expect(chat.answerProblems["i1"]?.message == "Already answered elsewhere.")
         #expect(chat.answering.isEmpty)
+    }
+
+    @Test func aBackgroundTaskStopsByItsOwnRequestAndARefusedStopSaysWhy() async throws {
+        let machine = ScriptedChat()
+        let chat = chat(machine, view: ScriptedSessionView())
+        let task = BroskiCore.BackgroundTask(
+            id: "t1", kind: .agent, title: "Review the diff", command: nil, startedAt: nil, childSession: nil)
+        await chat.stopTask(task)
+        let sent = machine.sent.compactMap { if case .taskStop(let request) = $0 { request } else { nil } }
+        #expect(sent.map(\.taskId) == ["t1"] && sent.map(\.session) == [session])
+        #expect(chat.notices.isEmpty)
+
+        machine.stopResult = .rejected(Rejected(rejection: Rejection(code: .notFound, message: "no background task t1")))
+        await chat.stopTask(task)
+        #expect(chat.notices.last?.detail == "no background task t1")
     }
 
     @Test func aDetachedReaderIsToldOfNewMessagesAndNeverScrolled() async throws {

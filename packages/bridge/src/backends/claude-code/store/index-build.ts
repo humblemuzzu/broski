@@ -23,10 +23,11 @@ export function buildIndex(messages: readonly SessionMessage[], stamp: FileStamp
 		positions.set(message.uuid, position);
 		const content = blocksOf(message);
 		const messageId = message.type === "assistant" ? apiMessageId(message) : undefined;
-		const before = messageId === undefined ? 0 : (blocksSeen.get(messageId) ?? 0);
-		if (messageId !== undefined) blocksSeen.set(messageId, before + content.length);
+		const counted = messageId === undefined ? 0 : (blocksSeen.get(messageId) ?? 0);
+		const first = raw.blockIndex.get(message.uuid) ?? counted;
+		if (messageId !== undefined) blocksSeen.set(messageId, Math.max(counted, first + content.length));
 		messageIds.push(messageId);
-		blockBase.push(before);
+		blockBase.push(first);
 		blockCounts.push(content.length);
 		for (const block of content) {
 			const call = toolCallOf(block);

@@ -3,11 +3,13 @@ import SwiftUI
 import ThinkingOrbsKit
 
 /// Work the agent left running in the background: a glass pill above the composer saying what runs,
-/// which opens in place to each task, its command and how long it has run. The whole header of the
-/// open card folds it again, and so does a swipe down. Each task's end shows in the transcript as an
-/// activity.
+/// which opens in place to each task, its command and how long it has run, each stoppable on its own
+/// where the session allows it. The whole header of the open card folds it again, and so does a
+/// swipe down. Each task's end shows in the transcript as an activity.
 struct BackgroundTasksCard: View {
     let tasks: [BroskiCore.BackgroundTask]
+    let canStop: Bool
+    let stop: (BroskiCore.BackgroundTask) -> Void
     @State private var open = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -73,7 +75,9 @@ struct BackgroundTasksCard: View {
             .accessibilityLabel("Hide what runs in the background")
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.m) {
-                    ForEach(tasks, id: \.id) { BackgroundTaskRow(task: $0) }
+                    ForEach(tasks, id: \.id) { task in
+                        BackgroundTaskRow(task: task, stop: canStop ? { stop(task) } : nil)
+                    }
                 }
                 .padding(.bottom, Spacing.xs)
             }
@@ -94,6 +98,7 @@ struct BackgroundTasksCard: View {
 
 private struct BackgroundTaskRow: View {
     let task: BroskiCore.BackgroundTask
+    let stop: (() -> Void)?
     @ScaledMetric(relativeTo: .footnote) private var iconWidth: CGFloat = 16
 
     var body: some View {
@@ -114,6 +119,13 @@ private struct BackgroundTaskRow: View {
                 Text(Date(unixMilliseconds: startedAt), style: .timer)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.tertiary)
+            }
+            if let stop {
+                Button(action: stop) {
+                    Image(systemName: "stop.circle.fill").font(.body).foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Stop \(agentLine(task.title))")
             }
         }
         .accessibilityElement(children: .combine)

@@ -118,7 +118,9 @@ function promptEvents(state: TranslatorState, out: MappedEvent[], text: string, 
 	const refs = imageRefsOf(line.content, line.uuid);
 	const displayText = refs.length > 0 ? stripImagePlaceholders(text) : text;
 	const attachments: AttachmentRef[] =
-		refs.length > 0 ? refs : extractUserImagePaths(displayText, line.cwd).slice(0, MAX_LIST_ITEMS);
+		refs.length > 0
+			? refs
+			: extractUserImagePaths(displayText, { cwd: line.cwd, home: state.home }).slice(0, MAX_LIST_ITEMS);
 	out.push({
 		event: {
 			type: "user_message",

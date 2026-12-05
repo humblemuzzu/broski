@@ -17,6 +17,7 @@ import type { SessionFunctions } from "../../../backends/claude-code/ports/sdk";
 import type { TerminalOptions } from "../../../backends/claude-code/ports/terminal";
 import type { Clock } from "../../../backends/claude-code/ports/time";
 import {
+	type BridgeMcpServers,
 	type ClaudeCodeServices,
 	type CliLocation,
 	createClaudeCodeServices,
@@ -24,6 +25,7 @@ import {
 import type { CatalogEvent } from "../../../contract";
 import { type FakeClaudeSdk, fakeClaudeSdk } from "../helpers/fake-claude-sdk";
 import { FakeQuery } from "../helpers/fake-query";
+import { testHolders } from "../helpers/test-holders";
 
 /** The five rows the CLI answers offline (held to the real CLI by `spike/catalog.test.ts` and `real_catalogue.test.ts`). */
 export const FIVE_MODELS: ModelInfo[] = [
@@ -104,9 +106,10 @@ export function probeQuery(init: SDKControlInitializeResponse, skills: string[] 
 }
 
 /** What the real CLI does for a known refusal: a `result` frame with the reason, then `initializationResult()` rejecting. */
-export function refusalQuery(reason: SDKStartupFailureReason): FakeQuery {
+export function refusalQuery(reason: SDKStartupFailureReason, errors?: string[]): FakeQuery {
 	const frame = JSON.parse(readFileSync(join(import.meta.dir, "fixtures", "startup-refusal.json"), "utf8"));
 	frame.startup_failure_reason = reason;
+	if (errors !== undefined) frame.errors = errors;
 	const query = new FakeQuery({
 		initializationResult: () => Promise.reject(new Error("Claude Code returned an error result: refused")),
 	});
@@ -138,6 +141,7 @@ export interface RigOptions {
 	readonly uid?: number;
 	readonly terminal?: TerminalOptions;
 	readonly sdk?: Partial<SessionFunctions>;
+	readonly mcpServer?: BridgeMcpServers;
 }
 
 export function catalogueRig(options: RigOptions = {}): Rig {
@@ -149,12 +153,14 @@ export function catalogueRig(options: RigOptions = {}): Rig {
 		cli: options.cli ?? { found: true, path: "/fake/claude" },
 		env: { PATH: "/usr/bin" },
 		stateDir,
+		holders: testHolders(stateDir),
 		clientApp: "broski/test",
 		expectedCliVersion: options.expectedCliVersion,
 		sdk,
 		clock,
 		...(options.uid !== undefined && { uid: options.uid }),
 		...(options.terminal !== undefined && { terminal: options.terminal }),
+		...(options.mcpServer !== undefined && { mcpServer: options.mcpServer }),
 	});
 	const make = () => createCatalogue({ services, catalog: new CatalogFeed({ emit: (event) => events.push(event) }) });
 	return {

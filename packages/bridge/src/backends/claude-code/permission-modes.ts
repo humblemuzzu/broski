@@ -44,20 +44,36 @@ export function isPermissionMode(value: string): value is PermissionMode {
 	return Object.hasOwn(MODES, value);
 }
 
+export interface PermissionSettings {
+	/** `permissions.defaultMode` as the CLI honours it; `default` when unset, filtered out or disabled. */
+	readonly defaultMode: PermissionMode;
+	/** Never offered, and bypass's flag never passed: what the settings disable, and bypass where the uid forbids it. */
+	readonly disabled: ReadonlySet<PermissionMode>;
+}
+
 /**
- * Reads the user's configured `permissions.defaultMode` in-process (no CLI probe), applying the
- * SDK's trust-tier filter so repo-committed escalating modes are ignored just as the CLI ignores them.
+ * One in-process read (no CLI probe) of what the settings say about modes: the default through the SDK's trust-tier
+ * filter, which drops a repo-committed escalating mode as the CLI does, and the modes turned off, read as the 2.1.336
+ * binary reads them (`disableAutoMode` at the top or under `permissions`, `permissions.disableBypassPermissionsMode`).
  */
-export async function defaultPermissionMode(
+export async function permissionSettings(
 	sdk: SettingsReader,
 	cwd: string | undefined,
 	mayBypass: boolean,
-): Promise<PermissionMode> {
+): Promise<PermissionSettings> {
 	const resolved = await sdk
 		.resolveSettings(cwd !== undefined ? { cwd } : { settingSources: ["user"] })
 		.catch(() => undefined);
+	const effective = resolved?.effective;
+	const disabled = new Set<PermissionMode>();
+	if (effective?.disableAutoMode === "disable" || effective?.permissions?.disableAutoMode === "disable")
+		disabled.add("auto");
+	if (!mayBypass || effective?.permissions?.disableBypassPermissionsMode === "disable")
+		disabled.add("bypassPermissions");
 	const configured = resolved ? sdk.filterEscalatingDefaultMode(resolved).permissions?.defaultMode : undefined;
-	if (configured === undefined || !isPermissionMode(configured)) return DEFAULT_PERMISSION_MODE;
-	if (configured === "bypassPermissions" && !mayBypass) return DEFAULT_PERMISSION_MODE;
-	return configured;
+	const defaultMode =
+		configured !== undefined && isPermissionMode(configured) && !disabled.has(configured)
+			? configured
+			: DEFAULT_PERMISSION_MODE;
+	return { defaultMode, disabled };
 }

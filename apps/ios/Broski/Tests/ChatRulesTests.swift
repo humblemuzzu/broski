@@ -31,6 +31,17 @@ struct ChatRulesTests {
         #expect(SendAction.steer.explanation == "Joins the run at the agent's next step")
     }
 
+    @Test func aSignInOrTermsRefusalLeadsWithTheMacsOwnWordsAndItsLink() {
+        let words = "Accept the updated Consumer Terms at https://claude.ai/legal/accept, then try again."
+        let refused = ChatProblem(Rejection(code: .auth, message: words))
+        #expect(refused.message == words && refused.detail == nil)
+        #expect(ChatProblem(Rejection(code: .auth, message: "")).message == "The agent isn't signed in on your Mac.")
+        let failed = ChatNotice(outcome: .error(RunErrored(error: ErrorInfo(code: .auth, message: words))))
+        #expect(failed?.message == words && failed?.detail == nil)
+        let other = ChatNotice(outcome: .error(RunErrored(error: ErrorInfo(code: .network, message: "reset"))))
+        #expect(other?.message == ErrorCode.network.sentence && other?.detail == "reset")
+    }
+
     @Test func followingEndsOnlyWhenAFingerMovesAwayAndResumesNearTheEndOrOnAJump() {
         var follow = FollowState()
         follow.dragged(travelled: 0, distanceFromEnd: 300)
