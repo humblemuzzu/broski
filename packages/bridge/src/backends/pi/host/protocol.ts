@@ -41,7 +41,8 @@ export function permissionAskOf(title: string): PermissionAsk | undefined {
 
 const QUESTIONS_PREFIX = "broski-questions:";
 
-const QuestionsAsk = z.object({ title: z.string().optional(), questions: AskedQuestions });
+/** `run`: the dialog is bound to its tool call's signal, so Pi ends it with the run (`extension/ask.ts`). */
+const QuestionsAsk = z.object({ title: z.string().optional(), questions: AskedQuestions, run: z.boolean().optional() });
 export type QuestionsAsk = z.output<typeof QuestionsAsk>;
 
 /** An `input` dialog the bridge's extension opened for questions, whether or not they can be read. */

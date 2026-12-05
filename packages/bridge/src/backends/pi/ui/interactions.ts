@@ -31,6 +31,8 @@ export interface AskSpec {
 	readonly run?: RunContext;
 	/** What `answerProblem` cannot know about a reply to this ask; a reply it faults is refused `invalid_input`. */
 	readonly replyProblem?: (reply: InteractionReply) => string | undefined;
+	/** The dialog is bound to its run's signal, so Pi ends it with the run, telling no client (`endRun`). */
+	readonly endsWithRun?: boolean;
 }
 
 /** `ended`: withdrawn, expired or timed out, so the asker answers Pi with its default. */
@@ -45,6 +47,7 @@ interface Pending {
 	/** Replaced when the ask outlives the run it was raised in (`endRun`). */
 	interaction: Interaction;
 	readonly replyProblem: AskSpec["replyProblem"];
+	readonly endsWithRun: boolean;
 	readonly settle: (outcome: AskOutcome) => void;
 	readonly release: () => void;
 }
@@ -87,6 +90,7 @@ export class InteractionDesk implements InteractionPort {
 			const entry: Pending = {
 				interaction,
 				replyProblem: spec.replyProblem,
+				endsWithRun: spec.endsWithRun === true,
 				settle,
 				release: () => {
 					clearTimeout(timer);
@@ -123,15 +127,16 @@ export class InteractionDesk implements InteractionPort {
 	}
 
 	/**
-	 * The run ended. A permission ask is withdrawn: it gates one of the run's tool calls and is bound to the run's
-	 * signal, which Pi has aborted, dropping the dialog without a word (`rpc-mode.js:51-82`), so no answer could reach
-	 * it. Any other ask came from outside the run (an extension command, a timer) and still waits for a human: it is
-	 * withdrawn from the run and raised again on its own, its extension waiting on the same answer.
+	 * The run ended. An ask bound to the run's signal is withdrawn: a permission ask gating one of its tool calls, or
+	 * `broski_ask`'s questions. Pi has aborted that signal, ending the dialog without a word (pi-coding-agent 1.8.0
+	 * `dist/modes/rpc/rpc-mode.js:52-84`), so no answer could reach it. Any other ask came from outside the run (an
+	 * extension command, a timer) and still waits for a human: it is withdrawn from the run and raised again on its own,
+	 * its extension waiting on the same answer.
 	 */
 	endRun(runId: RunId): void {
 		for (const [id, entry] of [...this.pending]) {
 			if (entry.interaction.runId !== runId) continue;
-			if (entry.interaction.request.kind === "tool_permission") {
+			if (entry.endsWithRun) {
 				this.finish(id, ENDED, "withdrawn");
 				continue;
 			}

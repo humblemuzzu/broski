@@ -238,7 +238,9 @@ own signal ends it is resolved by Pi with no message to the client (`rpc-mode.js
 which of an extension's dialogs that befell. The permission ask is bound to its tool call's signal (`ctx.signal`): it is
 withdrawn when its run ends, and one the gate raises once the run's abort has begun (a second parallel call, preflighted
 while `clear_queue` is in flight) ends at once with Pi's default, which blocks the call; left alone it would outlive
-`run_finished` as an ask nothing can answer (`live_permissions.test.ts`). Any other dialog still pending when its run
+`run_finished` as an ask nothing can answer (`live_permissions.test.ts`). `broski_ask`'s card is bound to its tool
+call's signal too (its title says `run: true`) and is withdrawn the same way, however the run ended
+(`live_broski_ask.test.ts`). Any other dialog still pending when its run
 ends is raised again on its own and only a human ends it. Shutdown expires every ask; a dialog asked from a
 `session_shutdown` handler after stdin closed can never be answered, and Pi exits once its event loop is empty
 (`rpc-mode.js:597-610, 666-669`, experiment).
@@ -330,7 +332,7 @@ option labels back to original labels), and usage + `CacheWindow` from Pi's tota
 ## 15. Deviations from the SDK adapter
 
 - A `session_start` dialog fails the open (§1).
-- A permission ask is withdrawn when its run ends; any other dialog Pi ended by its own signal waits for a human, raised again on its own (§8.4).
+- A permission ask and `broski_ask`'s card are withdrawn when their run ends; any other dialog Pi ended by its own signal waits for a human, raised again on its own (§8.4).
 - Typed text that names a command runs it (§6).
 - A prompt during Pi's settle is `busy` (§6).
 - Start problems are reported only when they end `pi` (an extension that fails to load); a missing package or an
