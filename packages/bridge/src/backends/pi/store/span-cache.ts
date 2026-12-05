@@ -12,6 +12,7 @@ import {
 	type SessionFileIndex,
 	sameStamp,
 } from "./jsonl-reader";
+import { TornTails } from "./torn-tail";
 
 type Built = SessionFileIndex | "too_large" | undefined;
 
@@ -22,6 +23,7 @@ const MAX_CACHED_FILES = 3;
 export class SpanCache {
 	private readonly files = new Map<string, SessionFileIndex>();
 	private readonly builds = new Map<string, { readonly stamp: FileStamp; readonly work: Promise<Built> }>();
+	private readonly tails = new TornTails();
 
 	/** The span index of the file at `path` as it is now at the latest. */
 	async fileIndex(path: string): Promise<Built> {
@@ -49,7 +51,7 @@ export class SpanCache {
 	private build(path: string, stamp: FileStamp): Promise<Built> {
 		const running = this.builds.get(path);
 		if (running !== undefined && sameStamp(running.stamp, stamp)) return running.work;
-		const work = indexSessionFile(path);
+		const work = indexSessionFile(path, this.tails);
 		const entry = { stamp, work };
 		this.builds.set(path, entry);
 		const done = () => {
