@@ -111,7 +111,7 @@ export function session() {
 	const initial = live.snapshot();
 	const records: SinkRecord[] = [];
 	live.attach({ emit: (record) => records.push(record) });
-	const prompts: Array<{ prompt: readonly object[]; answer: (result: RpcResult<PromptAnswer>) => void }> = [];
+	const prompts: ScriptedPrompt[] = [];
 	const counts = { cancels: 0, ran: 0 };
 	const clock = new ManualClock();
 	const asks = new AgyAsks({
@@ -120,31 +120,7 @@ export function session() {
 		now: () => 1_000,
 		cleared: () => turns.asksCleared(),
 	});
-	const turns: Turns = new Turns({
-		sessionId: SESSION,
-		asks,
-		prompts: new PhonePrompts(async (data, mimeType) => ({
-			ok: true,
-			data,
-			mimeType,
-			originalBytes: 3,
-			resized: false,
-		})),
-		emit: (event) => live.emit(event),
-		snapshot: () => live.snapshot(),
-		request: (prompt) => new Promise((answer) => prompts.push({ prompt, answer })),
-		cancel: () => {
-			counts.cancels += 1;
-		},
-		commands: () => undefined,
-		turnUsage: () => undefined,
-		ran: () => {
-			counts.ran += 1;
-		},
-		sent: () => undefined,
-		clock,
-		wake: WAKE,
-	});
+	const turns = scriptedTurns({ live, asks, prompts, counts, clock });
 	rpc.attach(SESSION, {
 		update: (body) => turns.update(body),
 		call: (call) => turns.call(call),
@@ -158,6 +134,44 @@ export function session() {
 	const types = () => records.map((record) => record.event.type);
 	const violations = () => streamViolations(records, ANTIGRAVITY_TRAITS, initial);
 	return { turns, asks, live, sent, prompts, counts, agy, ends, types, violations, records, clock };
+}
+
+type ScriptedPrompt = { prompt: readonly object[]; answer: (result: RpcResult<PromptAnswer>) => void };
+
+/** The session's turns over agy's prompts as the test answers them, counting its cancels and the runs it reports. */
+function scriptedTurns(rig: {
+	readonly live: LiveState;
+	readonly asks: AgyAsks;
+	readonly prompts: ScriptedPrompt[];
+	readonly counts: { cancels: number; ran: number };
+	readonly clock: ManualClock;
+}): Turns {
+	const { live, counts } = rig;
+	return new Turns({
+		sessionId: SESSION,
+		asks: rig.asks,
+		prompts: new PhonePrompts(async (data, mimeType) => ({
+			ok: true,
+			data,
+			mimeType,
+			originalBytes: 3,
+			resized: false,
+		})),
+		emit: (event) => live.emit(event),
+		snapshot: () => live.snapshot(),
+		request: (prompt) => new Promise((answer) => rig.prompts.push({ prompt, answer })),
+		cancel: () => {
+			counts.cancels += 1;
+		},
+		commands: () => undefined,
+		turnUsage: () => undefined,
+		ran: () => {
+			counts.ran += 1;
+		},
+		sent: () => undefined,
+		clock: rig.clock,
+		wake: WAKE,
+	});
 }
 
 export function start(text: string) {

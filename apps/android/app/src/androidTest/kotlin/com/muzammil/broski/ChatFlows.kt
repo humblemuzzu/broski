@@ -36,7 +36,7 @@ class ChatFlows(private val ui: WorkspaceUiDriver, private val machine: RealMach
     private val pi get() = machine.agentName
 
     /** A session scripted with [scenario], opened from its inbox row. */
-    private fun open(title: String, scenario: String? = null): SessionRef {
+    internal fun open(title: String, scenario: String? = null): SessionRef {
         val session = machine.seed(title)
         scenario?.let { machine.script(session, it) }
         touch(hasContentDescription(title, substring = true) and hasClickAction())
@@ -44,7 +44,7 @@ class ChatFlows(private val ui: WorkspaceUiDriver, private val machine: RealMach
         return session
     }
 
-    private fun send(text: String, face: Int = R.string.composer_send) {
+    internal fun send(text: String, face: Int = R.string.composer_send) {
         compose.onAllNodes(hasSetTextAction())[0].performTextInput(text)
         touch(hasContentDescription(ui.string(face)) and hasClickAction())
     }
@@ -59,13 +59,13 @@ class ChatFlows(private val ui: WorkspaceUiDriver, private val machine: RealMach
         touchText(ui.string(R.string.composer_queue))
     }
 
-    private fun touch(matcher: SemanticsMatcher) {
+    internal fun touch(matcher: SemanticsMatcher) {
         ui.waitFor(matcher)
         ui.awaitStill(matcher)
         compose.onAllNodes(matcher)[0].performTouchInput { click() }
     }
 
-    private fun touchText(text: String) = touch(hasText(text) and hasClickAction())
+    internal fun touchText(text: String) = touch(hasText(text) and hasClickAction())
 
     /** Touched, the composer opens with its model pill, which ends left of the mic, not under it. */
     private fun checkTheModelPillIsClearOfTheMic(suffix: String) {
@@ -81,7 +81,7 @@ class ChatFlows(private val ui: WorkspaceUiDriver, private val machine: RealMach
     private fun model() = hasContentDescription(ui.string(R.string.composer_model_pill, ""), substring = true) and hasClickAction()
 
     /** The run is over: the button no longer stops it. */
-    private fun waitForTheRunToEnd() {
+    internal fun waitForTheRunToEnd() {
         val stop = hasContentDescription(ui.string(R.string.composer_stop))
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(stop).fetchSemanticsNodes().isEmpty() }
     }
@@ -96,7 +96,7 @@ class ChatFlows(private val ui: WorkspaceUiDriver, private val machine: RealMach
     }
 
     /** A tap's ripple on Android 12+ is a speckled sparkle that Compose's idleness does not wait for: a shot taken at once shows it as grain over the tapped rows. */
-    private fun shot(name: String) {
+    internal fun shot(name: String) {
         compose.waitForIdle()
         Thread.sleep(RIPPLE_SETTLE_MS)
         Shots.save(name)

@@ -169,14 +169,23 @@ export class PiWorld {
 
 	/** The `pi --mode rpc --session` processes the backend started that are still alive, by their process ids. */
 	sessionProcesses(): number {
-		return this.launches("--mode rpc --session")
-			.map((line) => Number(line.split(" ")[0]))
-			.filter(isAlive).length;
+		return this.alive("--mode rpc --session");
 	}
 
 	/** How many catalog probes (`pi --mode rpc --no-session`) the backend has started. */
 	probes(): number {
 		return this.launches("--mode rpc --no-session").length;
+	}
+
+	/** The catalog probes the backend started that are still alive. */
+	probesRunning(): number {
+		return this.alive("--mode rpc --no-session");
+	}
+
+	private alive(args: string): number {
+		return this.launches(args)
+			.map((line) => Number(line.split(" ")[0]))
+			.filter(isAlive).length;
 	}
 
 	private launches(args: string): string[] {

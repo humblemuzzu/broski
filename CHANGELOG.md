@@ -44,7 +44,8 @@ All notable changes to Broski are documented here.
   stop button in the background tasks card.
 - **Sign-in and terms problems say what to do**: when `claude` will not start because you need to sign in again or
   answer Anthropic's updated Consumer Terms, the phone says so in a card, with a link you can tap where the terms are
-  accepted on the web. It never tells you to log out.
+  accepted on the web. It never tells you to log out. A conversation you open while signed out says so at once in
+  the agent's words, instead of trying again quietly for minutes.
 - **Claude's plan meter comes from your own sessions**: the Usage tab shows the limits your phone sessions' `claude`
   reported, as of when it reported them. Broski no longer reads Claude's sign-in from the keychain.
 - **Terminal permission prompts reach the phone only from a terminal**: a `claude -p` script or an SDK app is answered

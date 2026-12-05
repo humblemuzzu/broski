@@ -36,7 +36,8 @@ struct Banner<Action: View>: View {
                 .foregroundStyle(style.tint)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.s) {
-                FormattedMessage(text: message, role: .quiet)
+                FormattedMessage(text: message, role: .page)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail)
                         .font(.codeSmall)

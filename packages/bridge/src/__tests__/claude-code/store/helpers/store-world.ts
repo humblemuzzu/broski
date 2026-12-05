@@ -78,10 +78,7 @@ function counting(sdk: ClaudeSdk, calls: SdkCalls): ClaudeSdk {
 export async function createStoreWorld(existing?: ClaudeHome): Promise<StoreWorld> {
 	const home = existing ?? createClaudeHome({ git: false });
 	const stateDir = join(home.root, "broski-state");
-	const env = {
-		CLAUDE_CONFIG_DIR: home.configDir,
-		HOME: home.homeDir,
-	};
+	const env = { CLAUDE_CONFIG_DIR: home.configDir, HOME: home.homeDir };
 	const calls: SdkCalls = {
 		getSessionInfo: 0,
 		getSessionMessages: 0,
@@ -94,27 +91,7 @@ export async function createStoreWorld(existing?: ClaudeHome): Promise<StoreWorl
 	const real = isolatedClaudeSdk(env);
 	const sdk = counting(real, calls);
 	const events: CatalogEvent[] = [];
-	const live = new FakeLive();
-	const build = async () => {
-		const services = createClaudeCodeServices({
-			cli: { found: false, reason: "the store never starts a CLI" },
-			env,
-			stateDir,
-			holders: testHolders(stateDir),
-			clientApp: "broski/store-test",
-			sdk,
-		});
-		const ownership = createOwnership({ services });
-		await ownership.load();
-		const catalog = new CatalogFeed({ emit: (event) => events.push(event) });
-		const store = createSessionStore({
-			services,
-			catalog,
-			ownership,
-			terminal: { writing: async () => false },
-		});
-		return { store, ownership };
-	};
+	const build = () => buildStore({ env, stateDir, sdk, events });
 	let current = await build();
 	return {
 		home,
@@ -127,7 +104,7 @@ export async function createStoreWorld(existing?: ClaudeHome): Promise<StoreWorl
 		sdk,
 		calls,
 		events,
-		live,
+		live: new FakeLive(),
 		stateDir,
 		project: (name) => {
 			const dir = join(home.root, "projects", name);
@@ -144,4 +121,26 @@ export async function createStoreWorld(existing?: ClaudeHome): Promise<StoreWorl
 			if (existing === undefined) home.cleanup();
 		},
 	};
+}
+
+/** The store and its ownership as `backend.ts` builds them, over the world's SDK; a restart builds them again. */
+async function buildStore(world: {
+	readonly env: Record<string, string>;
+	readonly stateDir: string;
+	readonly sdk: ClaudeSdk;
+	readonly events: CatalogEvent[];
+}): Promise<Pick<StoreWorld, "store" | "ownership">> {
+	const services = createClaudeCodeServices({
+		cli: { found: false, reason: "the store never starts a CLI" },
+		env: world.env,
+		stateDir: world.stateDir,
+		holders: testHolders(world.stateDir),
+		clientApp: "broski/store-test",
+		sdk: world.sdk,
+	});
+	const ownership = createOwnership({ services });
+	await ownership.load();
+	const catalog = new CatalogFeed({ emit: (event) => world.events.push(event) });
+	const store = createSessionStore({ services, catalog, ownership, terminal: { writing: async () => false } });
+	return { store, ownership };
 }

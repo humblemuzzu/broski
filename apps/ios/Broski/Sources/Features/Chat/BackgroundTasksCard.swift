@@ -123,8 +123,12 @@ private struct BackgroundTaskRow: View {
             if let stop {
                 Button(action: stop) {
                     Image(systemName: "stop.circle.fill").font(.body).foregroundStyle(.tertiary)
+                        .padding(Spacing.m)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                // A thumb-sized target around the glyph that leaves the row's height as it was.
+                .padding(-Spacing.m)
                 .accessibilityLabel("Stop \(agentLine(task.title))")
             }
         }

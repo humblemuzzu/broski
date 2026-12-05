@@ -163,4 +163,11 @@ impl FakeBridge {
         self.command(json!({"cmd": "fail", "method": "list", "times": times}))
             .await;
     }
+
+    /// The next call of `method` (`open`, `list` or a session's `prompt`) is answered with the
+    /// refusal `packages/bridge/scripts/dev-fake-bridge/scenarios.ts` names `refusal`.
+    pub async fn refuse(&mut self, method: &str, refusal: &str) {
+        self.command(json!({"cmd": "fail", "method": method, "times": 1, "refusal": refusal}))
+            .await;
+    }
 }

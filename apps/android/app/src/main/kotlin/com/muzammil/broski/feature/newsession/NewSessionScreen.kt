@@ -20,7 +20,6 @@ import com.muzammil.broski.design.BroskiTheme
 import com.muzammil.broski.design.GlassCircleButton
 import com.muzammil.broski.design.GlassMetrics
 import com.muzammil.broski.design.SoftTopBar
-import com.muzammil.broski.design.format.FormatRole
 import com.muzammil.broski.design.format.FormattedMessage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,6 +93,8 @@ import com.muzammil.broski.feature.workspace.MachineBanner
 import com.muzammil.broski.feature.workspace.lastComponent
 import uniffi.broski_contract.AttachmentKind
 import uniffi.broski_contract.PromptMode
+import uniffi.broski_contract.Rejection
+import uniffi.broski_contract.RejectionCode
 
 /**
  * New session, laid out as the chat it becomes: the question where the transcript will be, and above the
@@ -162,7 +163,7 @@ private fun Outcomes(model: NewSessionViewModel, created: (SessionRoute) -> Unit
         model.outcomes.collect { outcome ->
             when (outcome) {
                 is NewSessionEvent.Created -> created(SessionRoute.of(outcome.machineId, outcome.session))
-                is NewSessionEvent.Refused -> onError(resources.getString(R.string.new_session_refused, outcome.rejection.message))
+                is NewSessionEvent.Refused -> onError(refusedWords(outcome.rejection) ?: resources.getString(R.string.new_session_refused, outcome.rejection.message))
                 is NewSessionEvent.Failed -> onError(resources.getString(R.string.chat_failed_offline))
                 NewSessionEvent.ImageTooLarge -> onError(resources.getString(R.string.composer_image_too_large))
                 NewSessionEvent.NoImageToPaste -> onError(resources.getString(R.string.composer_no_image_to_paste))
@@ -171,6 +172,10 @@ private fun Outcomes(model: NewSessionViewModel, created: (SessionRoute) -> Unit
         }
     }
 }
+
+/** A sign-in or terms refusal is the agent's own words alone, as the chat shows it: they say what to do and link where. */
+private fun refusedWords(rejection: Rejection): String? =
+    rejection.message.takeIf { rejection.code == RejectionCode.AUTH && it.isNotEmpty() }
 
 /** "New session" over the folder, and over the Mac too when several are paired, which is then a menu to start on another. */
 @Composable
@@ -261,8 +266,8 @@ private fun Bottom(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         error?.let {
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                FormattedMessage(it, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), role = FormatRole.Quiet)
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f), modifier = Modifier.fillMaxWidth()) {
+                FormattedMessage(it, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             }
         }
         AnimatedVisibility(showsProjects, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {

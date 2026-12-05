@@ -165,7 +165,12 @@ private fun TaskRow(task: BackgroundTask, onStop: (() -> Unit)?) {
         task.startedAt?.let { Elapsed(it) }
         if (onStop != null) {
             IconButton(onClick = onStop) {
-                Icon(painterResource(R.drawable.ic_stop), contentDescription = stringResource(R.string.chat_stop_task, agentLine(task.title)))
+                Icon(
+                    painterResource(R.drawable.ic_stop_fill1),
+                    contentDescription = stringResource(R.string.chat_stop_task, agentLine(task.title)),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }

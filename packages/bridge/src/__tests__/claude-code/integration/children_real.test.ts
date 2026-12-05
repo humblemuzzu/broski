@@ -2,17 +2,20 @@
  * A subagent's work through the whole adapter and the real CLI: the parent's Agent call names the child session, and
  * the child, opened while the agent works, streams that work as a run of its own. A foreground agent's work is also
  * nested in the parent's run while its call is open; a background agent's call is over first, so its work goes to the
- * child alone.
+ * child alone. Nothing stopping it, the CLI holds `running` while the agent works, so the turn its end wakes opens with
+ * `system/init` and no `running`: that turn is the parent's run going on, which ends once, at `idle` (D8).
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { stopHolders } from "../../../adapter-kit/holder/holders";
 import { claudeCodeBackendFactory } from "../../../backends/claude-code/factory";
 import type { AgentBackend, AgentEvent, SessionRef, ToolUpdatedEvent } from "../../../contract";
 import { CatalogRecorder, LiveSession, SessionRecorder } from "../../../contract/testing/conformance-harness";
 import { claudeTestEnv, createClaudeHome } from "../../helpers/claude-home";
 import { type ScriptedTurn, serveScriptedAnthropic } from "../../helpers/scripted-anthropic-server";
+import { tappedSdk, wakeUpOf } from "../helpers/frame-tap";
 import { isolatedClaudeSdk } from "../helpers/isolated-sdk";
 import { testClaudeBinary } from "../helpers/test-claude-cli";
 import { testHolders } from "../helpers/test-holders";
@@ -48,13 +51,14 @@ async function world(background: boolean) {
 	const server = serveScriptedAnthropic(turns, { sideRequests: { subagent: SUBAGENT_TURNS } });
 	const env = claudeTestEnv({ url: server.url, home, proxy: server.proxyUrl });
 	const holders = testHolders(home.root);
+	const frames: SDKMessage[] = [];
 	const backend = await claudeCodeBackendFactory({
 		cli: { found: true, path: testClaudeBinary() },
 		env,
 		stateDir: join(home.root, "broski-state"),
 		holders,
 		clientApp: "broski/test",
-		sdk: isolatedClaudeSdk(env),
+		sdk: tappedSdk(isolatedClaudeSdk(env), frames),
 	})({ catalog: new CatalogRecorder(WAIT_MS) });
 	cleanups.push(async () => {
 		await backend.dispose();
@@ -64,7 +68,7 @@ async function world(background: boolean) {
 		home.cleanup();
 		expect(escapes).toEqual([]);
 	});
-	return { backend, cwd: home.projectDir };
+	return { backend, cwd: home.projectDir, frames };
 }
 
 async function open(backend: AgentBackend, target: Parameters<AgentBackend["open"]>[0]): Promise<LiveSession> {
@@ -112,9 +116,9 @@ describe("a subagent over the real CLI", () => {
 	);
 
 	test(
-		"in the background: the call is over before the agent works, so its work reaches the child alone",
+		"in the background: the call is over before the agent works, so its work reaches the child alone; its end wakes the parent's run",
 		async () => {
-			const { backend, cwd } = await world(true);
+			const { backend, cwd, frames } = await world(true);
 			const parent = await open(backend, { kind: "new", options: { cwd } });
 			expect((await parent.prompt("Start a background subagent.")).status).toBe("accepted");
 			const named = await parent.waitFor("tool_updated", isChildSession);
@@ -122,11 +126,16 @@ describe("a subagent over the real CLI", () => {
 			const childRun = await child.waitFor("run_finished");
 			expect(childRun.outcome).toEqual({ kind: "completed" });
 			expect(types(child.events())).toContain("block_finished");
-			await parent.waitFor("run_finished");
+			const parentRun = await parent.waitFor("run_finished");
+			expect(parentRun.outcome).toEqual({ kind: "completed" });
 			const nested = parent
 				.events()
 				.filter((event) => event.type === "tool_started" && event.parentToolCallId === named.toolCallId);
 			expect(nested).toEqual([]);
+			expect(wakeUpOf(frames)).toEqual({ opener: "init", states: ["idle"] });
+			const runs = parent.events().filter((event) => event.type === "run_started" || event.type === "run_finished");
+			expect(types(runs)).toEqual(["run_started", "run_finished"]);
+			expect(JSON.stringify(parent.events())).toContain("Woken by the agent.");
 			child.assertSettled();
 			parent.assertSettled();
 			await child.close();

@@ -3,6 +3,7 @@ package com.muzammil.broski
 import android.util.Log
 import com.muzammil.broski.feature.chat.LiveSession
 import com.muzammil.broski.feature.chat.SessionClient
+import com.muzammil.broski.feature.workspace.Requester
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -53,11 +54,12 @@ class ReplicaFlow(private val machine: RealMachine) {
     private suspend fun follow(scenario: String, act: suspend (Replica, SessionClient) -> Unit) {
         val session = machine.seed("Replica $scenario")
         machine.script(session, scenario)
-        val view = requireNotNull(machine.phone.machine(machine.machineId)).attach(session)
+        val phoneMachine = requireNotNull(machine.phone.machine(machine.machineId))
+        val view = phoneMachine.attach(session)
         try {
             val replica = Replica(view)
             replica.next()
-            val client = SessionClient(requireNotNull(machine.phone.machine(machine.machineId))) { replica.session }
+            val client = SessionClient(Requester { phoneMachine.request(it) }) { replica.session }
             client.prompt(PromptInput(UUID.randomUUID().toString(), PromptMode.START, "Play $scenario", emptyList(), null))
             replica.until { it.snapshot.run != null || replica.runsEnded > 0 }
             if (scenario == "hold" || scenario == "replace") {

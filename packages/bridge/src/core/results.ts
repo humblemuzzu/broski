@@ -14,10 +14,16 @@ export function unsupported(what: string): Rejected {
 	return rejected("unsupported", `this backend cannot ${what}`);
 }
 
-/** The answer to a request that needed a session the adapter would not open. */
+/** Refusals of an open that may pass by themselves: a later attach can be served. */
+const PASSING: ReadonlySet<RejectionCode> = new Set(["backend_error", "busy", "closed"]);
+
+/**
+ * The answer to a request that needed a session the adapter would not open: a refusal only the person can lift (a
+ * sign-in, a permission) is `refused` in the backend's own words, which say what to do.
+ */
 export function openFailure(requestId: string, failure: Rejected): ErrorResponse {
 	const { code, message } = failure.rejection;
-	return code === "not_found"
-		? protocolError(requestId, "unknown_session", message)
-		: protocolError(requestId, "internal", `the session could not be opened (${code}): ${message}`);
+	if (code === "not_found") return protocolError(requestId, "unknown_session", message);
+	if (!PASSING.has(code)) return protocolError(requestId, "refused", message);
+	return protocolError(requestId, "internal", `the session could not be opened (${code}): ${message}`);
 }

@@ -23,25 +23,47 @@ afterEach(() => {
 	root = undefined;
 });
 
+/** Native fork, delete and steer, and the core's queue; no rename. */
+function antigravityDescriptor() {
+	return {
+		id: "antigravity",
+		displayName: "Antigravity",
+		accentHex: "#1A73E8",
+		iconHint: "antigravity" as const,
+		capabilities: expect.objectContaining({
+			fork: true,
+			rename: false,
+			delete: true,
+			promptModes: ["start", "steer", "queue"],
+			interactions: ["questions", "tool_permission"],
+		}),
+	};
+}
+
+/** The backend as a bridge builds it when `agy` is not on the Mac, its files under `root`. */
+function factoryWithoutAgy(root: string, voidDir: string) {
+	return antigravityBackendFactory({
+		install: {
+			cli: { found: false, reason: `agy is not here. ${AGY_INSTALL_FIX}` },
+			env: {},
+			voidDir,
+			presenceDir: join(root, "presence"),
+		},
+		bridgeVersion: "0.0.0-test",
+		fileLock,
+		fitImage: fitImageBase64,
+		journal: journalsIn(join(root, "journals"), () => undefined),
+		log: () => undefined,
+	});
+}
+
 describe("a bridge with Antigravity and no agy", () => {
 	test(
 		"lists Antigravity, says to install it, and refuses each read with that reason",
 		async () => {
 			root = realpathSync(mkdtempSync(join(tmpdir(), "broski-agy-registration-")));
 			const voidDir = join(root, "void");
-			const factory = antigravityBackendFactory({
-				install: {
-					cli: { found: false, reason: `agy is not here. ${AGY_INSTALL_FIX}` },
-					env: {},
-					voidDir,
-					presenceDir: join(root, "presence"),
-				},
-				bridgeVersion: "0.0.0-test",
-				fileLock,
-				fitImage: fitImageBase64,
-				journal: journalsIn(join(root, "journals"), () => undefined),
-				log: () => undefined,
-			});
+			const factory = factoryWithoutAgy(root, voidDir);
 			const socketPath = join(root, "link.sock");
 			const bridge = await startBridge({
 				linkSocket: socketPath,
@@ -51,21 +73,7 @@ describe("a bridge with Antigravity and no agy", () => {
 			await phone.hello();
 			try {
 				const listed = await phone.ok("backends.list", {});
-				expect(listed.backends).toEqual([
-					{
-						id: "antigravity",
-						displayName: "Antigravity",
-						accentHex: "#1A73E8",
-						iconHint: "antigravity",
-						capabilities: expect.objectContaining({
-							fork: true,
-							rename: false,
-							delete: true,
-							promptModes: ["start", "steer", "queue"],
-							interactions: ["questions", "tool_permission"],
-						}),
-					},
-				]);
+				expect(listed.backends).toEqual([antigravityDescriptor()]);
 				const status = await phone.ok("backend.status", { backend: "antigravity" });
 				expect(status.status).toEqual({
 					installed: false,

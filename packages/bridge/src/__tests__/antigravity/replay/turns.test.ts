@@ -155,47 +155,11 @@ describe("agy's recorded turns, on the bridge's host", () => {
 		const edited = toolInput(rig.front, "edit_file");
 		const path = textArgument(written, "Path");
 		expect(textArgument(edited, "Path")).toBe(path);
+		const added = `+${textArgument(written, "Content")}`;
+		const changed = `-${textArgument(edited, "Target")}\n+${textArgument(edited, "Replacement")}`;
 		expect(tools(rig.events())).toEqual([
-			{
-				name: "write_file",
-				title: basename(path),
-				input: written,
-				updates: ["file_changes"],
-				outcome: "completed",
-				result: {
-					content: [],
-					fileChanges: [
-						{
-							path,
-							change: "added",
-							diff: expect.stringContaining(`+${textArgument(written, "Content")}`),
-							additions: 1,
-							deletions: 0,
-						},
-					],
-				},
-			},
-			{
-				name: "edit_file",
-				title: basename(path),
-				input: edited,
-				updates: ["file_changes"],
-				outcome: "completed",
-				result: {
-					content: [],
-					fileChanges: [
-						{
-							path,
-							change: "modified",
-							diff: expect.stringContaining(
-								`-${textArgument(edited, "Target")}\n+${textArgument(edited, "Replacement")}`,
-							),
-							additions: 1,
-							deletions: 1,
-						},
-					],
-				},
-			},
+			fileTool("write_file", written, { path, change: "added", diff: added, additions: 1, deletions: 0 }),
+			fileTool("edit_file", edited, { path, change: "modified", diff: changed, additions: 1, deletions: 1 }),
 		]);
 		expect(shownText(rig.events(), "text")).toBe(chunkText(rig.front, "agent_message_chunk"));
 	});
@@ -265,3 +229,19 @@ describe("agy's recorded turns, on the bridge's host", () => {
 		expect(rig.host.snapshot().compaction).toBeUndefined();
 	});
 });
+
+/** A file tool's call as the phone sees it: titled by the file, finishing with agy's diff of it. */
+function fileTool(
+	name: string,
+	input: ReturnType<typeof toolInput>,
+	change: { path: string; change: "added" | "modified"; diff: string; additions: number; deletions: number },
+): ReturnType<typeof tools>[number] {
+	return {
+		name,
+		title: basename(change.path),
+		input,
+		updates: ["file_changes"],
+		outcome: "completed",
+		result: { content: [], fileChanges: [{ ...change, diff: expect.stringContaining(change.diff) }] },
+	};
+}

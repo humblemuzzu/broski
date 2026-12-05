@@ -4,7 +4,66 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import type { InteractionRequest } from "../../contract";
 import { PERMISSION, pendingAsk, QUESTIONS, SESSION, session, start, TOOL_CALL, update } from "./live-rig";
+
+/** ACP's own example of a form (protocol/v1/draft/elicitation, "Form mode"), which Broski cannot show. */
+const ACP_FORM = {
+	jsonrpc: "2.0",
+	id: 43,
+	method: "elicitation/create",
+	params: {
+		sessionId: SESSION,
+		mode: "form",
+		message: "How should I approach this refactoring?",
+		requestedSchema: {
+			type: "object",
+			properties: { strategy: { type: "string", enum: ["conservative", "balanced", "aggressive"] } },
+			required: ["strategy"],
+		},
+	},
+};
+
+/** `ACP_FORM` as the phone is asked it: the person can only decline it. */
+const DECLINE_ONLY: InteractionRequest = {
+	kind: "questions",
+	questions: [
+		{
+			id: "request",
+			text: "How should I approach this refactoring?",
+			options: [{ label: "Decline" }],
+			multiSelect: false,
+			allowCustom: false,
+			secret: false,
+			required: true,
+		},
+	],
+};
+
+/** `QUESTIONS` as the phone is asked them. */
+const QUESTIONS_REQUEST: InteractionRequest = {
+	kind: "questions",
+	questions: [
+		{
+			id: "q1",
+			text: "Approach",
+			options: [{ label: "Conservative (Recommended)" }, { label: "Aggressive" }],
+			multiSelect: false,
+			allowCustom: false,
+			secret: false,
+			required: true,
+		},
+		{
+			id: "q2",
+			text: "Areas",
+			options: [{ label: "API", description: "Routes and handlers" }, { label: "UI" }],
+			multiSelect: true,
+			allowCustom: true,
+			secret: false,
+			required: false,
+		},
+	],
+};
 
 describe("a live session's asks", () => {
 	test("a permission is the person's to answer, and the answer goes back as ACP's selected outcome", async () => {
@@ -73,41 +132,14 @@ describe("a live session's asks", () => {
 		const { turns, asks, live, sent, agy, ends, violations } = session();
 		turns.prompt(start("Refactor it"));
 		// protocol/v1/draft/elicitation, "Form mode"
-		const form = {
-			jsonrpc: "2.0",
-			id: 43,
-			method: "elicitation/create",
-			params: {
-				sessionId: SESSION,
-				mode: "form",
-				message: "How should I approach this refactoring?",
-				requestedSchema: {
-					type: "object",
-					properties: { strategy: { type: "string", enum: ["conservative", "balanced", "aggressive"] } },
-					required: ["strategy"],
-				},
-			},
-		};
+		const form = ACP_FORM;
 		agy(form);
 		await Bun.sleep(0);
 		expect(sent).toEqual([]);
 		const ask = pendingAsk(live);
 		expect(ask.title).toBe("Antigravity asked something Broski can't show");
 		expect(ask.body).toContain("Nothing is answered for you.");
-		expect(ask.request).toEqual({
-			kind: "questions",
-			questions: [
-				{
-					id: "request",
-					text: "How should I approach this refactoring?",
-					options: [{ label: "Decline" }],
-					multiSelect: false,
-					allowCustom: false,
-					secret: false,
-					required: true,
-				},
-			],
-		});
+		expect(ask.request).toEqual(DECLINE_ONLY);
 		const decline = { kind: "questions" as const, answers: [{ questionId: "request", selected: ["Decline"] }] };
 		expect(asks.answer({ interactionId: ask.id, reply: decline })).toEqual({ status: "accepted" });
 		await Bun.sleep(0);
@@ -150,29 +182,7 @@ describe("a live session's asks", () => {
 		turns.prompt(start("Refactor it"));
 		agy(QUESTIONS);
 		const ask = pendingAsk(live);
-		expect(ask.request).toEqual({
-			kind: "questions",
-			questions: [
-				{
-					id: "q1",
-					text: "Approach",
-					options: [{ label: "Conservative (Recommended)" }, { label: "Aggressive" }],
-					multiSelect: false,
-					allowCustom: false,
-					secret: false,
-					required: true,
-				},
-				{
-					id: "q2",
-					text: "Areas",
-					options: [{ label: "API", description: "Routes and handlers" }, { label: "UI" }],
-					multiSelect: true,
-					allowCustom: true,
-					secret: false,
-					required: false,
-				},
-			],
-		});
+		expect(ask.request).toEqual(QUESTIONS_REQUEST);
 		const answers = [
 			{ questionId: "q1", selected: ["Conservative (Recommended)"] },
 			{ questionId: "q2", selected: ["API", "UI"], custom: "the docs too" },

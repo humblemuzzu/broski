@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	type EventEnvelope,
 	emptySnapshot,
+	type FieldCondition,
 	type Interaction,
 	ServerMessage,
 	type SessionSnapshot,
@@ -45,6 +46,61 @@ function snapshotOf(message: ServerMessage): SessionSnapshot {
 	if (message.type !== "session.attach.result" || message.sync.kind !== "snapshot")
 		throw new Error("not a snapshot sync");
 	return message.sync.snapshot;
+}
+
+/** A permission whose input and preview are far past what a frame holds, under an id and title at their bounds. */
+function longPermission(long: string): Interaction {
+	return {
+		id: "i".repeat(256),
+		createdAt: 1,
+		title: "t".repeat(1_024),
+		blocksRun: true,
+		request: {
+			kind: "tool_permission",
+			input: { content: long },
+			inputEditable: true,
+			previews: [{ kind: "command", command: long }],
+			options: [{ id: "allow", label: "Allow", effect: "allow", scope: "once", stopsRun: false, message: "none" }],
+			grants: [],
+			deliberate: false,
+		},
+	};
+}
+
+function longPlan(long: string): Interaction {
+	return {
+		id: "p1",
+		createdAt: 1,
+		title: "Plan",
+		blocksRun: true,
+		request: { kind: "plan_approval", plan: long, editable: true, path: `/${"d".repeat(4_000)}` },
+	};
+}
+
+/** A form whose second field is shown on `when` and described at length. */
+function longForm(long: string, when: FieldCondition[]): Interaction {
+	return {
+		id: "f1",
+		createdAt: 1,
+		title: "Form",
+		blocksRun: true,
+		request: {
+			kind: "form",
+			fields: [
+				{ kind: "boolean", key: "k", required: false, hidden: false, when: [] },
+				{
+					kind: "string",
+					key: "s",
+					required: false,
+					hidden: false,
+					when,
+					options: [],
+					allowCustom: false,
+					description: long,
+				},
+			],
+		},
+	};
 }
 
 describe("fitting a message to the link", () => {
@@ -98,51 +154,10 @@ describe("fitting a message to the link", () => {
 
 	test("shortening never touches ids, names, paths, cursors or form conditions, and locks the edits it cut into", () => {
 		const long = "y".repeat(50_000);
-		const interaction: Interaction = {
-			id: "i".repeat(256),
-			createdAt: 1,
-			title: "t".repeat(1_024),
-			blocksRun: true,
-			request: {
-				kind: "tool_permission",
-				input: { content: long },
-				inputEditable: true,
-				previews: [{ kind: "command", command: long }],
-				options: [{ id: "allow", label: "Allow", effect: "allow", scope: "once", stopsRun: false, message: "none" }],
-				grants: [],
-				deliberate: false,
-			},
-		};
-		const plan: Interaction = {
-			id: "p1",
-			createdAt: 1,
-			title: "Plan",
-			blocksRun: true,
-			request: { kind: "plan_approval", plan: long, editable: true, path: `/${"d".repeat(4_000)}` },
-		};
 		const condition = [{ key: "k", op: "eq" as const, value: { kind: "text" as const, value: "z".repeat(5_000) } }];
-		const form: Interaction = {
-			id: "f1",
-			createdAt: 1,
-			title: "Form",
-			blocksRun: true,
-			request: {
-				kind: "form",
-				fields: [
-					{ kind: "boolean", key: "k", required: false, hidden: false, when: [] },
-					{
-						kind: "string",
-						key: "s",
-						required: false,
-						hidden: false,
-						when: condition,
-						options: [],
-						allowCustom: false,
-						description: long,
-					},
-				],
-			},
-		};
+		const interaction = longPermission(long);
+		const plan = longPlan(long);
+		const form = longForm(long, condition);
 		const snapshot: SessionSnapshot = { ...emptySnapshot(), interactions: [interaction, plan, form] };
 		const frame = fitMessage(attachAnswer(snapshot), CAP, new RecordingLog());
 		if (!frame) throw new Error("did not fit");

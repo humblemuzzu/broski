@@ -1,3 +1,4 @@
+import type { Rejection } from "../../src/contract";
 import { sampleRequest } from "../../src/contract/testing/fake-scenarios";
 import type { FakeStep } from "../../src/contract/testing/fake-script";
 
@@ -22,6 +23,23 @@ const EDIT = {
 } as const;
 
 const STREAM_PACE_MS = 120;
+
+export const FAKE_REFUSALS = ["signin"] as const;
+export type FakeRefusalName = (typeof FAKE_REFUSALS)[number];
+
+/**
+ * What a refused call answers instead of the fake's own `backend_error` (`fail{…, refusal}`): `signin` is an agent
+ * that cannot start until its user signs in again or accepts new terms, in its own words, with the link to do it at.
+ */
+export function fakeRefusal(name: FakeRefusalName): Rejection {
+	switch (name) {
+		case "signin":
+			return {
+				code: "auth",
+				message: "Your sign-in has ended. Accept the updated terms at https://example.com/terms, then try again.",
+			};
+	}
+}
 
 /**
  * What the fake's next run of a session does, by name: `ask` stops on a choice until a phone answers
@@ -81,10 +99,6 @@ export function fakeScenario(name: FakeScenarioName): FakeStep[] {
 }
 
 function backgroundSteps(): FakeStep[] {
-	const log = Array.from(
-		{ length: 40 },
-		(_, line) => `2026-11-15T20:${String(line).padStart(2, "0")}:06Z responder: no handshake inside the window`,
-	).join("\n");
 	return [
 		...displaySteps(),
 		{ kind: "text", text: "Started the daemon's log tail and a review in the background." },
@@ -102,6 +116,19 @@ function backgroundSteps(): FakeStep[] {
 			],
 		},
 		{ kind: "hold" },
+		...backgroundEnds(),
+		{ kind: "background_tasks", tasks: [] },
+		{ kind: "text", text: "The tail failed after an hour; the review found nothing blocking." },
+	];
+}
+
+/** How the background run's job and subagent ended: the job failed with its log, the subagent reported. */
+function backgroundEnds(): FakeStep[] {
+	const log = Array.from(
+		{ length: 40 },
+		(_, line) => `2026-11-15T20:${String(line).padStart(2, "0")}:06Z responder: no handshake inside the window`,
+	).join("\n");
+	return [
 		{
 			kind: "activity",
 			activity: {
@@ -127,8 +154,6 @@ function backgroundSteps(): FakeStep[] {
 				},
 			},
 		},
-		{ kind: "background_tasks", tasks: [] },
-		{ kind: "text", text: "The tail failed after an hour; the review found nothing blocking." },
 	];
 }
 

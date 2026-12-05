@@ -14,6 +14,7 @@ import { BackendStatus, type CommandSummary, type ModelSummary } from "../../con
 import { LiveRig } from "./helpers/live-rig";
 import { HOLDER_COMMAND, MODELS, PI_BIN, wireIdOf } from "./helpers/pi-world";
 import { useWatchdog } from "./helpers/use-watchdog";
+import { until } from "./host_rig";
 
 useWatchdog();
 
@@ -107,6 +108,16 @@ describe("the cache", () => {
 		expect((await commands(t)).some((command) => command.id === "prompt:fresh")).toBe(true);
 		expect(t.world.probes()).toBe(probes + 1);
 	});
+
+	test("a dispose while a probe runs ends its pi before it returns, and the read fails", async () => {
+		t = await LiveRig.create();
+		const probes = t.world.probes();
+		const reading = t.backend.listModels(t.cwd);
+		await until(() => t?.world.probes() === probes + 1, "the probe starts");
+		await t.backend.dispose();
+		expect(t.world.probesRunning()).toBe(0);
+		expect(await reading).toMatchObject({ status: "rejected" });
+	});
 });
 
 describe("reading the catalog", () => {
@@ -199,7 +210,11 @@ describe("the probe a catalog is read with", () => {
 		mkdirSync(folder, { recursive: true });
 		writeFileSync(join(folder, "starts.ts"), `export default function (pi) {\n${body}\n}\n`);
 		const { env, agentDir } = rig.world.env;
-		return probeCatalog({ cli: { found: true, path: PI_BIN }, env: env(), agentDir }, rig.cwd);
+		return probeCatalog(
+			{ cli: { found: true, path: PI_BIN }, env: env(), agentDir },
+			rig.cwd,
+			new AbortController().signal,
+		);
 	}
 
 	test("fails at once, naming it, when an extension asks a human while Pi starts", async () => {

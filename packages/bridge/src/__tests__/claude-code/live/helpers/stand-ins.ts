@@ -169,27 +169,36 @@ export function standInMapping(): StandInMapping {
 		script: (events) => {
 			scripted = events;
 		},
-		waitForFrame: (type, timeoutMs = 15_000) =>
-			new Promise<void>((resolve, reject) => {
-				const check = () => {
-					if (!mapped.some((frame) => frame.type === type)) return;
-					clearTimeout(timer);
-					listeners.delete(check);
-					resolve();
-				};
-				const timer = setTimeout(() => {
-					listeners.delete(check);
-					reject(new Error(`no ${type} frame within ${timeoutMs} ms`));
-				}, timeoutMs);
-				listeners.add(check);
-				check();
-			}),
+		waitForFrame: (type, timeoutMs = 15_000) => frameMapped(mapped, listeners, type, timeoutMs),
 		createMapper: (seed) => {
 			seeds.push(seed.sessionId);
 			return mapper;
 		},
 		turnOutcome: outcomeOf,
 	};
+}
+
+/** Resolves once `mapped` holds a frame of `type`, checking again at each mapping `listeners` hears of. */
+function frameMapped(
+	mapped: readonly SDKMessage[],
+	listeners: Set<() => void>,
+	type: SDKMessage["type"],
+	timeoutMs: number,
+): Promise<void> {
+	return new Promise<void>((resolve, reject) => {
+		const check = () => {
+			if (!mapped.some((frame) => frame.type === type)) return;
+			clearTimeout(timer);
+			listeners.delete(check);
+			resolve();
+		};
+		const timer = setTimeout(() => {
+			listeners.delete(check);
+			reject(new Error(`no ${type} frame within ${timeoutMs} ms`));
+		}, timeoutMs);
+		listeners.add(check);
+		check();
+	});
 }
 
 export interface StandInDesk {
@@ -294,19 +303,7 @@ export function standInStore(sdk: ClaudeSdk): StandInStore {
 		known,
 		rows,
 		list: async () => no("list"),
-		get: async (sessionId): Promise<SessionGetResult> =>
-			known.has(sessionId.split("/")[0] ?? "")
-				? {
-						status: "accepted",
-						summary: {
-							session: { backend: "claude-code", sessionId },
-							updatedAt: 1,
-							status: "idle",
-							origin: "broski",
-							...(known.get(sessionId)?.modelId !== undefined && { modelId: known.get(sessionId)?.modelId }),
-						},
-					}
-				: rejected("not_found", `no session ${sessionId}`),
+		get: async (sessionId) => knownSummary(known, sessionId),
 		transcript: async () => no("transcript"),
 		attachment: async () => no("attachment"),
 		locate,
@@ -327,5 +324,21 @@ export function standInStore(sdk: ClaudeSdk): StandInStore {
 			invalidated.push(sessionId);
 		},
 		dispose: () => undefined,
+	};
+}
+
+/** An idle session of this bridge's for one the stand-in knows (a child, by its parent), with its model. */
+function knownSummary(known: StandInStore["known"], sessionId: SessionId): SessionGetResult {
+	if (!known.has(sessionId.split("/")[0] ?? "")) return rejected("not_found", `no session ${sessionId}`);
+	const modelId = known.get(sessionId)?.modelId;
+	return {
+		status: "accepted",
+		summary: {
+			session: { backend: "claude-code", sessionId },
+			updatedAt: 1,
+			status: "idle",
+			origin: "broski",
+			...(modelId !== undefined && { modelId }),
+		},
 	};
 }

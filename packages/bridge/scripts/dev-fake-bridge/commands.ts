@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { SessionRef } from "../../src/contract";
-import { FAKE_SCENARIOS } from "./scenarios";
+import { FAKE_REFUSALS, FAKE_SCENARIOS } from "./scenarios";
 
-/** The backend methods a test can make fail: `open` (an attach answered `internal`) and `list` (a session list page). */
-export const FAKE_FAULTS = ["open", "list"] as const;
+/** The calls a test can make fail: `open` (an attach or a new session), `list` (a session list page) and `prompt`. */
+export const FAKE_FAULTS = ["open", "list", "prompt"] as const;
 export type FakeFault = (typeof FAKE_FAULTS)[number];
 
 const id = z.int().nonnegative();
@@ -15,7 +15,13 @@ export const FakeCommand = z.discriminatedUnion("cmd", [
 	z.strictObject({ id, cmd: z.literal("release"), session: SessionRef }),
 	z.strictObject({ id, cmd: z.literal("run"), session: SessionRef, scenario: z.enum(FAKE_SCENARIOS) }),
 	z.strictObject({ id, cmd: z.literal("restart"), backendDown: z.literal(true).optional() }),
-	z.strictObject({ id, cmd: z.literal("fail"), method: z.enum(FAKE_FAULTS), times: z.int().positive() }),
+	z.strictObject({
+		id,
+		cmd: z.literal("fail"),
+		method: z.enum(FAKE_FAULTS),
+		times: z.int().positive(),
+		refusal: z.enum(FAKE_REFUSALS).optional(),
+	}),
 ]);
 export type FakeCommand = z.infer<typeof FakeCommand>;
 

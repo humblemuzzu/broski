@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,8 +36,8 @@ fun NoticeCard(notice: ChatNotice, onDismiss: () -> Unit, modifier: Modifier = M
     val error = notice.level == NoticeLevel.ERROR
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+        color = if (error) MaterialTheme.colorScheme.error.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -45,7 +46,12 @@ fun NoticeCard(notice: ChatNotice, onDismiss: () -> Unit, modifier: Modifier = M
                 NoticeLevel.WARNING -> R.drawable.ic_warning
                 NoticeLevel.ERROR -> R.drawable.ic_error
             }
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = if (error) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                modifier = Modifier.size(20.dp),
+            )
             FormattedMessage(notice.text, Modifier.weight(1f).padding(vertical = 12.dp).heightIn(max = NOTICE_HEIGHT).clipToBounds(), role = FormatRole.Quiet)
             IconButton(onClick = onDismiss) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.chat_dismiss_notice))

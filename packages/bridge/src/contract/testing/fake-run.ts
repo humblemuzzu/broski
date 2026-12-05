@@ -134,26 +134,10 @@ export class FakeRun {
 	private async playSignal(step: FakeSignalStep): Promise<RunOutcome | undefined> {
 		switch (step.kind) {
 			case "compaction":
-				this.host.emit({ type: "compaction_started", trigger: "auto" });
-				await this.tick();
-				this.host.emit({
-					type: "compaction_finished",
-					outcome: { kind: "completed", tokensBefore: 1000, tokensAfter: 200 },
-				});
+				await this.compaction();
 				return undefined;
 			case "retry":
-				for (let attempt = 1; attempt <= step.attempts; attempt++) {
-					const retryAt = this.host.now() + 1000;
-					this.host.emit({
-						type: "retry_scheduled",
-						attempt,
-						maxAttempts: step.attempts,
-						retryAt,
-						message: "overloaded",
-					});
-					await this.tick();
-				}
-				this.host.emit({ type: "retry_finished", succeeded: true });
+				await this.retries(step.attempts);
 				return undefined;
 			case "return_input":
 				this.host.emit({ type: "input_returned", texts: step.texts });
@@ -186,6 +170,24 @@ export class FakeRun {
 			case "defer":
 				return { kind: "deferred" };
 		}
+	}
+
+	private async compaction(): Promise<void> {
+		this.host.emit({ type: "compaction_started", trigger: "auto" });
+		await this.tick();
+		this.host.emit({
+			type: "compaction_finished",
+			outcome: { kind: "completed", tokensBefore: 1000, tokensAfter: 200 },
+		});
+	}
+
+	private async retries(attempts: number): Promise<void> {
+		for (let attempt = 1; attempt <= attempts; attempt++) {
+			const retryAt = this.host.now() + 1000;
+			this.host.emit({ type: "retry_scheduled", attempt, maxAttempts: attempts, retryAt, message: "overloaded" });
+			await this.tick();
+		}
+		this.host.emit({ type: "retry_finished", succeeded: true });
 	}
 
 	private async block(

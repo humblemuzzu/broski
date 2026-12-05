@@ -188,6 +188,16 @@ export const PROTOCOL_MUTANTS: Mutant[] = [
 	]),
 	...mutantsOf("core/results.ts", [
 		{ name: "attach: a missing session is internal", find: 'code === "not_found"', replace: 'code === "never"' },
+		{
+			name: "attach: a refusal only the person can lift is retried as internal",
+			find: 'if (!PASSING.has(code)) return protocolError(requestId, "refused", message);',
+			replace: "",
+		},
+		{
+			name: "attach: a refusal that may pass is final",
+			find: 'new Set(["backend_error", "busy", "closed"])',
+			replace: "new Set<RejectionCode>()",
+		},
 	]),
 	...mutantsOf("core/interaction-desk.ts", [
 		{

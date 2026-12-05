@@ -618,6 +618,8 @@ pub enum ProtocolErrorCode {
     NotAttached,
     #[serde(rename = "rate_limited")]
     RateLimited,
+    #[serde(rename = "refused")]
+    Refused,
     #[serde(rename = "internal")]
     Internal,
 }

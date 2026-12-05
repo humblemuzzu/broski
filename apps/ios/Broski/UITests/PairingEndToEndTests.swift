@@ -141,6 +141,7 @@ final class PairingEndToEndTests: XCTestCase {
     func test4ApprovesAToolPermissionFromItsRow() throws {
         let app = XCUIApplication()
         app.launch()
+        showIdle(in: app)
         XCTAssertTrue(app.staticTexts["Clean the build folder"].waitForExistence(timeout: timeout))
         let session = try XCTUnwrap(environment["BROSKI_E2E_ASK_SESSION"])
         try command("{\"run\":\(session),\"scenario\":\"permission\"}")

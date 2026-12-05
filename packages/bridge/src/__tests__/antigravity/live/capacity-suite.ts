@@ -40,83 +40,83 @@ export function capacitySuite(): void {
 
 		liveTest(
 			"a third session closes the least recently used idle one, whose worker ends, and it reloads on its next prompt",
-			async () => {
-				const backend = await world.start({ maxSessions: 2 });
-				const a = await backend.openNew();
-				expect((await run(a, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
-				const b = await backend.openNew();
-				expect((await run(b, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
-				const { front, worker: aWorker } = workerOf(world, a);
-				const { worker: bWorker } = workerOf(world, b);
-				const before = childrenOf(front.pid);
-				console.log(
-					`front ${front.pid} with two sessions: ${describeProcesses(before)}; a's worker ${aWorker}, b's ${bWorker}`,
-				);
-				expect(before.map((child) => child.pid)).toEqual(expect.arrayContaining([aWorker, bWorker]));
-
-				await backend.openNew();
-				expect(closes(world, a)).toBe(1);
-				await eventually(() => !isAlive(aWorker), "a's worker to end", 10_000);
-				const others = before.filter((child) => child.pid !== aWorker);
-				expect(others.filter((child) => !isAlive(child.pid))).toEqual([]);
-				expect(new PresenceLocks(world.presenceDir, fileLock).heldElsewhere(a.ref.sessionId)).toBe(false);
-
-				const mark = a.recorder.items.length;
-				expect((await run(a, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
-				await a.waitFor("resynced", () => true, mark);
-				expect(world.tap.exchanges("session/load", a.ref.sessionId).some((load) => load.agy.pid === front.pid)).toBe(
-					true,
-				);
-				expect(closes(world, b)).toBe(1);
-				a.assertSettled();
-				await backend.backend.dispose();
-			},
+			() => closesTheLeastRecentlyUsed(world),
 			testMs(3),
 		);
-
 		liveTest(
 			"a killed worker fails its session's run, and the next prompt reloads the session",
-			async () => {
-				const backend = await world.start();
-				const live = await backend.openNew();
-				expect((await run(live, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
-				const { front, worker } = workerOf(world, live);
-				const lost = await lostMidTurn(live, () => killWorker(front, worker));
-				const said = await eventually(
-					() => errorOf(world.tap.exchanges("session/prompt", live.ref.sessionId).at(-1)?.answer),
-					"agy's error answering the held prompt",
-					5_000,
-				);
-				console.log(`agy answered the held prompt ${JSON.stringify(said)}; the run ended: ${lost}`);
-				expect(lost).toContain(said.message);
-				await reloads(live);
-				await backend.backend.dispose();
-			},
+			() => killedWorkerReloads(world),
 			testMs(3),
 		);
-
 		liveTest(
 			"a killed front fails the running turn and loses every session it hosted; the next prompt starts another front",
-			async () => {
-				const backend = await world.start();
-				const idle = await backend.openNew();
-				expect((await run(idle, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
-				const busy = await backend.openNew();
-				const { front, worker: busyWorker } = workerOf(world, busy);
-				const { worker: idleWorker } = workerOf(world, idle);
-				expect(idleWorker).not.toBe(busyWorker);
-				expect(childrenOf(front.pid).map((child) => child.pid)).toEqual(
-					expect.arrayContaining([idleWorker, busyWorker]),
-				);
-				await lostMidTurn(busy, () => killFront(front));
-				await eventually(() => !isAlive(front.pid), "the killed front to be gone", 5_000);
-				await reloads(idle);
-				expect(workerOf(world, idle).front.pid).not.toBe(front.pid);
-				await backend.backend.dispose();
-			},
+			() => killedFrontLosesEverySession(world),
 			testMs(3),
 		);
 	});
+}
+
+async function closesTheLeastRecentlyUsed(world: AgyWorld): Promise<void> {
+	const backend = await world.start({ maxSessions: 2 });
+	const a = await backend.openNew();
+	expect((await run(a, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
+	const b = await backend.openNew();
+	expect((await run(b, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
+	const { front, worker: aWorker } = workerOf(world, a);
+	const { worker: bWorker } = workerOf(world, b);
+	const before = childrenOf(front.pid);
+	console.log(
+		`front ${front.pid} with two sessions: ${describeProcesses(before)}; a's worker ${aWorker}, b's ${bWorker}`,
+	);
+	expect(before.map((child) => child.pid)).toEqual(expect.arrayContaining([aWorker, bWorker]));
+
+	await backend.openNew();
+	expect(closes(world, a)).toBe(1);
+	await eventually(() => !isAlive(aWorker), "a's worker to end", 10_000);
+	const others = before.filter((child) => child.pid !== aWorker);
+	expect(others.filter((child) => !isAlive(child.pid))).toEqual([]);
+	expect(new PresenceLocks(world.presenceDir, fileLock).heldElsewhere(a.ref.sessionId)).toBe(false);
+
+	const mark = a.recorder.items.length;
+	expect((await run(a, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
+	await a.waitFor("resynced", () => true, mark);
+	expect(world.tap.exchanges("session/load", a.ref.sessionId).some((load) => load.agy.pid === front.pid)).toBe(true);
+	expect(closes(world, b)).toBe(1);
+	a.assertSettled();
+	await backend.backend.dispose();
+}
+
+async function killedWorkerReloads(world: AgyWorld): Promise<void> {
+	const backend = await world.start();
+	const live = await backend.openNew();
+	expect((await run(live, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
+	const { front, worker } = workerOf(world, live);
+	const lost = await lostMidTurn(live, () => killWorker(front, worker));
+	const said = await eventually(
+		() => errorOf(world.tap.exchanges("session/prompt", live.ref.sessionId).at(-1)?.answer),
+		"agy's error answering the held prompt",
+		5_000,
+	);
+	console.log(`agy answered the held prompt ${JSON.stringify(said)}; the run ended: ${lost}`);
+	expect(lost).toContain(said.message);
+	await reloads(live);
+	await backend.backend.dispose();
+}
+
+async function killedFrontLosesEverySession(world: AgyWorld): Promise<void> {
+	const backend = await world.start();
+	const idle = await backend.openNew();
+	expect((await run(idle, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
+	const busy = await backend.openNew();
+	const { front, worker: busyWorker } = workerOf(world, busy);
+	const { worker: idleWorker } = workerOf(world, idle);
+	expect(idleWorker).not.toBe(busyWorker);
+	expect(childrenOf(front.pid).map((child) => child.pid)).toEqual(expect.arrayContaining([idleWorker, busyWorker]));
+	await lostMidTurn(busy, () => killFront(front));
+	await eventually(() => !isAlive(front.pid), "the killed front to be gone", 5_000);
+	await reloads(idle);
+	expect(workerOf(world, idle).front.pid).not.toBe(front.pid);
+	await backend.backend.dispose();
 }
 
 /** The front that made the session or last loaded it, and the one worker that joined it then. */

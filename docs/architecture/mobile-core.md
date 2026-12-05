@@ -110,7 +110,8 @@ session share one stream (one attachment on the bridge); the last view to close 
   without a resume, also when it names the same session (erratum 8). A stream that goes on as a session
   another stream views hands its subscribers to that stream.
 - **A refused attach is tried again** (`attach.rs`). The bridge answers `internal` for an adapter that
-  could not open the session, `unknown_backend` while a backend starts after a bridge restart,
+  could not open the session for a reason that may pass (busy, closed, a backend error),
+  `unknown_backend` while a backend starts after a bridge restart,
   `not_attached` and `rate_limited` for its own passing states, and `unknown_session` both for a session
   that is gone and for one that closed while the attach waited for it. Each of those is sent again after
   a pause of 1 s doubling to 30 s (at least the 10 s rate-limit refusal), the view keeping its last state
@@ -118,7 +119,8 @@ session share one stream (one attachment on the bridge); the last view to close 
   the same way, and so does one whose send failed later (`SendFailed`). An attach that succeeds, or a new
   bridge socket, starts the pauses over.
 - **Ending.** A catalog `session_removed` ends the view (`ViewEnd::Removed`); an attach refused
-  `invalid_message` or `unsupported_version`, a third `unknown_session`, or any failure 5 minutes after the
+  `invalid_message`, `unsupported_version` or `refused` (the backend refused for a reason only the person
+  can lift, such as a sign-in or terms to accept, in its own words), a third `unknown_session`, or any failure 5 minutes after the
   first of an unbroken run of them ends it `Refused{message}`; a machine closed or revoked ends every view.
 - **A link session that resumes** (`Connected{resumed: true}`) keeps the views attached and sends no
   attach: the link loses and repeats nothing across a resume, a loss it cannot repair is a

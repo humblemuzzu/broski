@@ -6772,6 +6772,7 @@
     "unknown_session",
     "not_attached",
     "rate_limited",
+    "refused",
     "internal"
   ],
   "ProtocolVersion": [

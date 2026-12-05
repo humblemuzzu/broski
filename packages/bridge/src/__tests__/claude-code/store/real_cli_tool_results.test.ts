@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { CLAUDE_CODE_MAPPING } from "../../../backends/claude-code/mapping";
 import * as helper from "../../../backends/claude-code/mapping/tool-results";
 import type { ToolFinishedEvent, TranscriptItem } from "../../../contract";
@@ -32,6 +33,14 @@ const ids = { read: "", edit: "", write: "", bash: "" };
 
 beforeAll(async () => {
 	home = createClaudeHome();
+	const messages = await toolRun(home);
+	readLive(messages);
+	world = await createStoreWorld(home);
+	await readHistory(world);
+}, CLI_TEST_MS);
+
+/** Read, Edit, Write and Bash through the real CLI, and every frame it wrote. */
+async function toolRun(home: ClaudeHome): Promise<SDKMessage[]> {
 	const file = join(home.projectDir, "a.txt");
 	writeFileSync(file, "one\ntwo\nthree\n");
 	const spike = startSpike({
@@ -53,13 +62,18 @@ beforeAll(async () => {
 		await spike.close();
 	}
 	escapes = spike.server.escapes();
+	return spike.messages;
+}
+
+/** The live mapper's `tool_finished` and the frame's `tool_use_result` of each call, and each tool's call id. */
+function readLive(messages: readonly SDKMessage[]): void {
 	const mapper = CLAUDE_CODE_MAPPING.createMapper({
 		sessionId,
 		paths: { cwd: home.projectDir, home: home.homeDir },
 		ownedPrompt: () => false,
 	});
 	const names = new Map<string, string>();
-	for (const message of spike.messages) {
+	for (const message of messages) {
 		for (const { event } of mapper.map(message))
 			if (event.type === "tool_finished") finished.set(event.toolCallId, event);
 		if (message.type === "assistant") {
@@ -76,7 +90,10 @@ beforeAll(async () => {
 		if (name === "Write") ids.write = id;
 		if (name === "Bash") ids.bash = id;
 	}
-	world = await createStoreWorld(home);
+}
+
+/** The whole transcript from history, with what reached `toolResultOf` for each call. */
+async function readHistory(world: StoreWorld): Promise<void> {
 	const spy = spyOn(helper, "toolResultOf");
 	try {
 		let cursor: string | undefined;
@@ -97,7 +114,7 @@ beforeAll(async () => {
 	} finally {
 		spy.mockRestore();
 	}
-}, CLI_TEST_MS);
+}
 
 afterAll(async () => {
 	await world?.dispose();

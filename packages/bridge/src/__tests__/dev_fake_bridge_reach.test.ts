@@ -99,6 +99,9 @@ describe("the dev fake bridge's commands", () => {
 		expect(readCommand(JSON.stringify({ id: 7, cmd: "fail", method: "open", times: 2 }))).toEqual({
 			command: { id: 7, cmd: "fail", method: "open", times: 2 },
 		});
+		expect(readCommand(JSON.stringify({ id: 8, cmd: "fail", method: "prompt", times: 1, refusal: "signin" }))).toEqual({
+			command: { id: 8, cmd: "fail", method: "prompt", times: 1, refusal: "signin" },
+		});
 		expect(readCommand(JSON.stringify({ id: 5, cmd: "run", session, scenario: "permission" }))).toEqual({
 			command: { id: 5, cmd: "run", session, scenario: "permission" },
 		});
@@ -111,7 +114,8 @@ describe("the dev fake bridge's commands", () => {
 			{ id: 3, cmd: "release", session, extra: true },
 			{ id: 3, cmd: "drop" },
 			{ id: 3, cmd: "restart", backendDown: false },
-			{ id: 3, cmd: "fail", method: "prompt", times: 1 },
+			{ id: 3, cmd: "fail", method: "answer", times: 1 },
+			{ id: 3, cmd: "fail", method: "open", times: 1, refusal: "nope" },
 			{ id: 3, cmd: "fail", method: "open", times: 0 },
 		]) {
 			expect(readCommand(JSON.stringify(bad))).toMatchObject({ id: 3, error: expect.any(String) });

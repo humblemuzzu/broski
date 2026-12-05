@@ -57,7 +57,9 @@ impl AttachRetry {
     /// should end: the bridge will not serve this attach however often it is sent.
     pub(crate) fn refused(&mut self, code: ProtocolErrorCode, now: Instant) -> Option<Duration> {
         match code {
-            ProtocolErrorCode::InvalidMessage | ProtocolErrorCode::UnsupportedVersion => None,
+            ProtocolErrorCode::InvalidMessage
+            | ProtocolErrorCode::UnsupportedVersion
+            | ProtocolErrorCode::Refused => None,
             ProtocolErrorCode::UnknownSession => {
                 self.unknown_session += 1;
                 if self.unknown_session >= UNKNOWN_SESSION_REFUSALS {

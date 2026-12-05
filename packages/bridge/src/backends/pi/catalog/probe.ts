@@ -26,8 +26,12 @@ export type CatalogRead = Catalog | { readonly failure: string };
 
 const PROBE_DEADLINE_MS = 20_000;
 
-export async function probeCatalog(install: PiInstall, cwd: string): Promise<CatalogRead> {
+const STOPPED: CatalogRead = { failure: "the backend stopped" };
+
+/** `stopping` ends the probe at once, its `pi` stopped before the read settles: the backend is going away. */
+export async function probeCatalog(install: PiInstall, cwd: string, stopping: AbortSignal): Promise<CatalogRead> {
 	if (!install.cli.found) return { failure: install.cli.reason };
+	if (stopping.aborted) return STOPPED;
 	const launch = { cliPath: install.cli.path, args: ["--no-session"], cwd, env: childEnv(install) };
 	const asked = Promise.withResolvers<CatalogRead>();
 	const client = new RpcClient(
@@ -37,9 +41,12 @@ export async function probeCatalog(install: PiInstall, cwd: string): Promise<Cat
 			if (failure !== undefined) asked.resolve({ failure });
 		},
 	);
+	const stop = () => asked.resolve(STOPPED);
+	stopping.addEventListener("abort", stop, { once: true });
 	try {
 		return await Promise.race([read(client), asked.promise]);
 	} finally {
+		stopping.removeEventListener("abort", stop);
 		await client.stop();
 	}
 }

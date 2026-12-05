@@ -142,6 +142,27 @@ fn a_refusal_that_lasts_past_the_window_or_will_not_pass_ends_the_view() {
 }
 
 #[test]
+fn a_refusal_only_the_person_can_lift_ends_the_view_at_once_in_the_backends_words() {
+    let mut streams = Streams::default();
+    let of = session("s");
+    let (stream, subscriber) = attached(&mut streams, &of);
+    resume_of_after_gap(&mut streams, stream, &of);
+    let view = streams.get_mut(stream).expect("stream");
+    assert_eq!(
+        view.on_attach_answer(refusal(ProtocolErrorCode::Refused), Instant::now()),
+        Next::Nothing
+    );
+    assert_eq!(
+        update(&mut streams, subscriber),
+        Some(SessionUpdate::Ended {
+            reason: ViewEnd::Refused {
+                message: "refused: Refused".to_owned()
+            }
+        })
+    );
+}
+
+#[test]
 fn an_attach_the_link_did_not_send_goes_again_after_a_pause() {
     let mut streams = Streams::default();
     let of = session("s");

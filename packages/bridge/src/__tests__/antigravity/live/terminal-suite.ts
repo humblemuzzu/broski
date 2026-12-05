@@ -56,17 +56,8 @@ export function terminalSuite(): void {
 		let terminal: Terminal | undefined;
 
 		beforeAll(async () => {
-			if (Bun.which("tmux") === null) throw new Error("the terminal test needs tmux");
 			world = AgyWorld.create({ label: "terminal" });
-			trustFolder(world.profile, world.cwd);
-			const config = join(world.root, "tmux.conf");
-			writeFileSync(config, "set-option -g remain-on-exit on\n");
-			if (tmux(config, "list-sessions").ok) {
-				throw new Error(
-					`the tmux server ${TMUX_SERVER} is already running; end it (tmux -L ${TMUX_SERVER} kill-server)`,
-				);
-			}
-			await new Terminal(world, config).comesUpAskingNothing();
+			await prepareTerminal(world);
 		}, COMES_UP_MS);
 		afterAll(async () => {
 			terminal?.quit();
@@ -77,52 +68,67 @@ export function terminalSuite(): void {
 		liveTest(
 			"watched while the terminal has it, promoted when it quits, watched again when it reopens, hosted on a prompt",
 			async () => {
-				const backend = await world.start();
-				const made = await backend.openNew();
-				expect((await run(made, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
-				const { sessionId } = made.ref;
-				const locks = new PresenceLocks(world.presenceDir, fileLock);
-				await made.close();
-				expect(locks.heldElsewhere(sessionId)).toBe(true);
-				await eventually(
-					() => !locks.heldElsewhere(sessionId),
-					"the bridge to let the session go",
-					UNVIEWED_GRACE_MS + VIEW_FOLLOWS_MS,
-				);
-
-				const agy = new Terminal(world, join(world.root, "tmux.conf"));
-				terminal = agy;
-				await agy.open(sessionId, locks);
-				const watched = await backend.open(made.ref);
-				const controllable = () => sessionCapabilities(watched.session).controllable;
-				expect(sessionCapabilities(watched.session)).toEqual({
-					controllable: false,
-					compact: false,
-					cancelQueued: false,
-					stopTask: false,
-					answer: false,
-				});
-				await watched.waitFor("notice", (event) => event.text === WATCHING_NOTICE);
-
-				const promotedAt = watched.recorder.items.length;
-				agy.quit();
-				await eventually(controllable, "the view to promote itself", VIEW_FOLLOWS_MS);
-				await watched.waitFor("session_replaced", () => true, promotedAt);
-
-				await agy.open(sessionId, locks);
-				await eventually(() => !controllable(), "the view to go back to watching", VIEW_FOLLOWS_MS);
-
-				agy.quit();
-				await eventually(controllable, "the view to promote itself again", VIEW_FOLLOWS_MS);
-				const mark = watched.recorder.items.length;
-				expect((await run(watched, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
-				await watched.waitFor("resynced", () => true, mark);
-				expect(locks.heldElsewhere(sessionId)).toBe(true);
-				watched.assertValid();
+				terminal = new Terminal(world, join(world.root, "tmux.conf"));
+				await watchedThenHosted(world, terminal);
 			},
 			testMs(2),
 		);
 	});
+}
+
+/** The world's folder trusted in its agy profile, the test's tmux server free, and `agy` alone coming up asking nothing. */
+async function prepareTerminal(world: AgyWorld): Promise<void> {
+	if (Bun.which("tmux") === null) throw new Error("the terminal test needs tmux");
+	trustFolder(world.profile, world.cwd);
+	const config = join(world.root, "tmux.conf");
+	writeFileSync(config, "set-option -g remain-on-exit on\n");
+	if (tmux(config, "list-sessions").ok) {
+		throw new Error(`the tmux server ${TMUX_SERVER} is already running; end it (tmux -L ${TMUX_SERVER} kill-server)`);
+	}
+	await new Terminal(world, config).comesUpAskingNothing();
+}
+
+async function watchedThenHosted(world: AgyWorld, agy: Terminal): Promise<void> {
+	const backend = await world.start();
+	const made = await backend.openNew();
+	expect((await run(made, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
+	const { sessionId } = made.ref;
+	const locks = new PresenceLocks(world.presenceDir, fileLock);
+	await made.close();
+	expect(locks.heldElsewhere(sessionId)).toBe(true);
+	await eventually(
+		() => !locks.heldElsewhere(sessionId),
+		"the bridge to let the session go",
+		UNVIEWED_GRACE_MS + VIEW_FOLLOWS_MS,
+	);
+
+	await agy.open(sessionId, locks);
+	const watched = await backend.open(made.ref);
+	const controllable = () => sessionCapabilities(watched.session).controllable;
+	expect(sessionCapabilities(watched.session)).toEqual({
+		controllable: false,
+		compact: false,
+		cancelQueued: false,
+		stopTask: false,
+		answer: false,
+	});
+	await watched.waitFor("notice", (event) => event.text === WATCHING_NOTICE);
+
+	const promotedAt = watched.recorder.items.length;
+	agy.quit();
+	await eventually(controllable, "the view to promote itself", VIEW_FOLLOWS_MS);
+	await watched.waitFor("session_replaced", () => true, promotedAt);
+
+	await agy.open(sessionId, locks);
+	await eventually(() => !controllable(), "the view to go back to watching", VIEW_FOLLOWS_MS);
+
+	agy.quit();
+	await eventually(controllable, "the view to promote itself again", VIEW_FOLLOWS_MS);
+	const mark = watched.recorder.items.length;
+	expect((await run(watched, OK_PROMPT)).outcome).toEqual({ kind: "completed" });
+	await watched.waitFor("resynced", () => true, mark);
+	expect(locks.heldElsewhere(sessionId)).toBe(true);
+	watched.assertValid();
 }
 
 /**

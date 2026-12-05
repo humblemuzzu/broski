@@ -8,8 +8,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import type { StoredSession } from "../../../backends/claude-code/ports";
 import type { TerminalPresenceEvent } from "../../../backends/claude-code/ports/terminal";
-import { dormantClaudeSnapshot, openPromotableWatch } from "../../../backends/claude-code/terminal/promotable-view";
+import {
+	dormantClaudeSnapshot,
+	openPromotableWatch,
+	type PromotableWatchDeps,
+} from "../../../backends/claude-code/terminal/promotable-view";
 import {
 	emptySnapshot,
 	type OpenSession,
@@ -44,270 +49,190 @@ function fakeControl(prompts: string[]): SessionControl {
 	};
 }
 
+interface RigOptions {
+	readonly cwd: string;
+	readonly model: string | undefined;
+	/** Whether a terminal holds the session at the open. */
+	readonly terminalActive: boolean;
+	/** False: a hosted CLI must not be started, and the open of one is refused. */
+	readonly hosts: boolean;
+}
+
+/** What the view's world saw: the opens, flushes and closes, the prompts a hosted CLI took, the records. */
+interface Seen {
+	readonly counts: { flushed: number; watchOpens: number; watchClosed: number; hostedOpens: number };
+	readonly prompts: string[];
+	readonly records: SinkRecord[];
+}
+
+/** A promotable view's world: its terminal's presence, what it opened, flushed and closed, and the prompts it hosted. */
+function promotableRig(options: RigOptions) {
+	const ref: SessionRef = { backend: "claude-code", sessionId: crypto.randomUUID() };
+	const stored = storedIn(options.cwd, ref.sessionId);
+	const seen: Seen = {
+		counts: { flushed: 0, watchOpens: 0, watchClosed: 0, hostedOpens: 0 },
+		prompts: [],
+		records: [],
+	};
+	const terminal = {
+		active: options.terminalActive,
+		listener: undefined as ((event: TerminalPresenceEvent) => void) | undefined,
+	};
+	const deps: PromotableWatchDeps = {
+		...viewOpeners(ref, options, seen),
+		ref,
+		watchPresence: (cb) => {
+			terminal.listener = cb;
+			return () => {
+				terminal.listener = undefined;
+			};
+		},
+		finishExited: async () => {
+			seen.counts.flushed += 1;
+		},
+		isTerminalActive: async () => terminal.active,
+		locate: async () => stored,
+		dormantSnapshot: async () => dormantClaudeSnapshot(options.model),
+		now: () => 1_000,
+	};
+	const sink: SessionSink = { emit: (record) => seen.records.push(record) };
+	return {
+		...seen,
+		/** The terminal opens the session again, or lets it go. */
+		presence: async (active: boolean) => {
+			terminal.active = active;
+			terminal.listener?.(active ? "active" : "idle");
+			await Bun.sleep(20);
+		},
+		open: async (mode?: "dormant") => {
+			const opened = await openPromotableWatch(deps, stored, sink, mode);
+			if (opened.status !== "accepted") throw new Error(`the open was refused: ${opened.rejection.message}`);
+			return opened.session;
+		},
+	};
+}
+
+function storedIn(cwd: string, sessionId: string): StoredSession {
+	return { sessionId, cwd, path: join(cwd, `${sessionId}.jsonl`), origin: "external", lastModified: Date.now() };
+}
+
+/** The watch-only view and the hosted session the promotable view switches between, counted as they open and close. */
+function viewOpeners(
+	ref: SessionRef,
+	options: RigOptions,
+	{ counts, prompts }: Seen,
+): Pick<PromotableWatchDeps, "openWatch" | "openHosted"> {
+	const watched: OpenSession = {
+		session: ref,
+		snapshot: emptySnapshot,
+		answer: async () => ({ status: "accepted" }),
+		close: async () => {
+			counts.watchClosed += 1;
+		},
+	};
+	const hosted: OpenSession = {
+		session: ref,
+		snapshot: () => dormantClaudeSnapshot(options.model),
+		control: fakeControl(prompts),
+		close: async () => {},
+	};
+	return {
+		openWatch: async () => {
+			counts.watchOpens += 1;
+			return { status: "accepted", snapshot: emptySnapshot(), session: watched };
+		},
+		openHosted: async () => {
+			if (!options.hosts)
+				return { status: "rejected", rejection: { code: "backend_error", message: "should not spawn" } };
+			counts.hostedOpens += 1;
+			return { status: "accepted", session: hosted, snapshot: hosted.snapshot() };
+		},
+	};
+}
+
+const promptOf = (text: string) => ({
+	clientRequestId: crypto.randomUUID(),
+	mode: "start" as const,
+	text,
+	attachments: [],
+});
+
 describe("PromotableWatchView", () => {
 	test("promotes watch-only -> dormant on terminal exit, revives hosted on prompt, and obeys single-answer-path rule", async () => {
 		home = createClaudeHome();
-		const ref: SessionRef = { backend: "claude-code", sessionId: crypto.randomUUID() };
-		const stored = {
-			sessionId: ref.sessionId,
-			cwd: home.projectDir,
-			path: join(home.configDir, "projects", "p", `${ref.sessionId}.jsonl`),
-			origin: "external" as const,
-			lastModified: Date.now(),
-		};
-		let listener: ((event: TerminalPresenceEvent) => void) | undefined;
-		let terminalActive = true;
-		let flushed = 0;
-		let watchClosed = 0;
-		let hostedOpens = 0;
-		const prompts: string[] = [];
-		const records: SinkRecord[] = [];
-		const sink: SessionSink = { emit: (record) => records.push(record) };
-
-		const opened = await openPromotableWatch(
-			{
-				ref,
-				watchPresence: (cb) => {
-					listener = cb;
-					return () => {
-						listener = undefined;
-					};
-				},
-				finishExited: async () => {
-					flushed += 1;
-				},
-				isTerminalActive: async () => terminalActive,
-				locate: async () => stored,
-				dormantSnapshot: async () => dormantClaudeSnapshot("claude-sonnet-4-6"),
-				openWatch: async () => ({
-					status: "accepted",
-					snapshot: emptySnapshot(),
-					session: {
-						session: ref,
-						snapshot: emptySnapshot,
-						answer: async () => ({ status: "accepted" }),
-						close: async () => {
-							watchClosed += 1;
-						},
-					},
-				}),
-				openHosted: async () => {
-					hostedOpens += 1;
-					const hosted: OpenSession = {
-						session: ref,
-						snapshot: () => dormantClaudeSnapshot("claude-sonnet-4-6"),
-						control: fakeControl(prompts),
-						close: async () => {},
-					};
-					return { status: "accepted", session: hosted, snapshot: hosted.snapshot() };
-				},
-				now: () => 1_000,
-			},
-			stored,
-			sink,
-		);
-		expect(opened.status).toBe("accepted");
-		if (opened.status !== "accepted") return;
-
-		expect(sessionCapabilities(opened.session)).toEqual({
+		const rig = promotableRig({ cwd: home.projectDir, model: "claude-sonnet-4-6", terminalActive: true, hosts: true });
+		const session = await rig.open();
+		expect(sessionCapabilities(session)).toEqual({
 			controllable: false,
 			compact: false,
 			cancelQueued: false,
 			stopTask: false,
 			answer: true,
 		});
-		expect(opened.session.answer).toBeDefined();
-		expect(opened.session.control).toBeUndefined();
+		expect(session.answer).toBeDefined();
+		expect(session.control).toBeUndefined();
 
-		terminalActive = false;
-		listener?.("idle");
-		await Bun.sleep(20);
-
-		expect(flushed).toBe(1);
-		expect(watchClosed).toBe(1);
-		expect(hostedOpens).toBe(0);
-		expect(records.map((r) => r.event.type)).toEqual(["resynced", "session_replaced"]);
-		expect(sessionCapabilities(opened.session)).toEqual({
+		await rig.presence(false);
+		expect(rig.counts).toMatchObject({ flushed: 1, watchClosed: 1, hostedOpens: 0 });
+		expect(rig.records.map((r) => r.event.type)).toEqual(["resynced", "session_replaced"]);
+		expect(sessionCapabilities(session)).toEqual({
 			controllable: true,
 			compact: true,
 			cancelQueued: true,
 			stopTask: true,
 			answer: true,
 		});
-		expect(opened.session.answer).toBeUndefined();
-		expect(opened.session.snapshot().modelId).toBe("claude-sonnet-4-6");
+		expect(session.answer).toBeUndefined();
+		expect(session.snapshot().modelId).toBe("claude-sonnet-4-6");
 
-		expect(await opened.session.control?.abort()).toEqual({ status: "accepted" });
-		expect(hostedOpens).toBe(0);
+		expect(await session.control?.abort()).toEqual({ status: "accepted" });
+		expect(rig.counts.hostedOpens).toBe(0);
 
-		const sent = await opened.session.control?.prompt({
-			clientRequestId: crypto.randomUUID(),
-			mode: "start",
-			text: "continue from phone",
-			attachments: [],
-		});
+		const sent = await session.control?.prompt(promptOf("continue from phone"));
 		expect(sent).toEqual({ status: "accepted", disposition: "started" });
-		expect(hostedOpens).toBe(1);
-		expect(prompts).toEqual(["continue from phone"]);
-		await opened.session.close();
+		expect(rig.counts.hostedOpens).toBe(1);
+		expect(rig.prompts).toEqual(["continue from phone"]);
+		await session.close();
 	});
 
 	test("returns to watch-only when a terminal re-enters while dormant, and stays watch-only when cwd is gone", async () => {
 		home = createClaudeHome();
-		const ref: SessionRef = { backend: "claude-code", sessionId: crypto.randomUUID() };
 		const subdir = join(home.projectDir, "ephemeral");
 		mkdirSync(subdir);
-		const stored = {
-			sessionId: ref.sessionId,
-			cwd: subdir,
-			path: join(home.configDir, "projects", "p", `${ref.sessionId}.jsonl`),
-			origin: "external" as const,
-			lastModified: Date.now(),
-		};
-		let listener: ((event: TerminalPresenceEvent) => void) | undefined;
-		let terminalActive = true;
-		const records: SinkRecord[] = [];
-		const openWatch = async () => ({
-			status: "accepted" as const,
-			snapshot: emptySnapshot(),
-			session: {
-				session: ref,
-				snapshot: emptySnapshot,
-				answer: async () => ({ status: "accepted" as const }),
-				close: async () => {},
-			},
-		});
+		const rig = promotableRig({ cwd: subdir, model: undefined, terminalActive: true, hosts: false });
+		const session = await rig.open();
 
-		const opened = await openPromotableWatch(
-			{
-				ref,
-				watchPresence: (cb) => {
-					listener = cb;
-					return () => {
-						listener = undefined;
-					};
-				},
-				finishExited: async () => {},
-				isTerminalActive: async () => terminalActive,
-				locate: async () => stored,
-				dormantSnapshot: async () => dormantClaudeSnapshot(undefined),
-				openWatch,
-				openHosted: async () => ({
-					status: "rejected",
-					rejection: { code: "backend_error", message: "should not spawn" },
-				}),
-				now: () => 2_000,
-			},
-			stored,
-			{ emit: (record) => records.push(record) },
-		);
-		if (opened.status !== "accepted") throw new Error("open failed");
+		await rig.presence(false);
+		expect(sessionCapabilities(session).controllable).toBe(true);
 
-		terminalActive = false;
-		listener?.("idle");
-		await Bun.sleep(20);
-		expect(sessionCapabilities(opened.session).controllable).toBe(true);
-
-		terminalActive = true;
-		listener?.("active");
-		await Bun.sleep(20);
-		expect(sessionCapabilities(opened.session).controllable).toBe(false);
-		expect(opened.session.answer).toBeDefined();
+		await rig.presence(true);
+		expect(sessionCapabilities(session).controllable).toBe(false);
+		expect(session.answer).toBeDefined();
 
 		rmSync(subdir, { recursive: true, force: true });
-		terminalActive = false;
-		listener?.("idle");
-		await Bun.sleep(20);
-		expect(sessionCapabilities(opened.session).controllable).toBe(false);
-		await opened.session.close();
+		await rig.presence(false);
+		expect(sessionCapabilities(session).controllable).toBe(false);
+		await session.close();
 	});
 
 	test("starts controllable in dormant mode for an idle terminal, watches when active, and promotes back on idle", async () => {
 		home = createClaudeHome();
-		const ref: SessionRef = { backend: "claude-code", sessionId: crypto.randomUUID() };
-		const stored = {
-			sessionId: ref.sessionId,
-			cwd: home.projectDir,
-			path: join(home.configDir, "projects", "p", `${ref.sessionId}.jsonl`),
-			origin: "external" as const,
-			lastModified: Date.now(),
-		};
-		let listener: ((event: TerminalPresenceEvent) => void) | undefined;
-		let terminalActive = false;
-		let watchOpens = 0;
-		let hostedOpens = 0;
-		const prompts: string[] = [];
-		const records: SinkRecord[] = [];
+		const rig = promotableRig({ cwd: home.projectDir, model: "sonnet", terminalActive: false, hosts: true });
+		const session = await rig.open("dormant");
+		expect(sessionCapabilities(session).controllable).toBe(true);
+		expect(rig.counts).toMatchObject({ watchOpens: 0, hostedOpens: 0 });
 
-		const opened = await openPromotableWatch(
-			{
-				ref,
-				watchPresence: (cb) => {
-					listener = cb;
-					return () => {
-						listener = undefined;
-					};
-				},
-				finishExited: async () => {},
-				isTerminalActive: async () => terminalActive,
-				locate: async () => stored,
-				dormantSnapshot: async () => dormantClaudeSnapshot("sonnet"),
-				openWatch: async () => {
-					watchOpens += 1;
-					return {
-						status: "accepted",
-						snapshot: emptySnapshot(),
-						session: {
-							session: ref,
-							snapshot: emptySnapshot,
-							answer: async () => ({ status: "accepted" }),
-							close: async () => {},
-						},
-					};
-				},
-				openHosted: async () => {
-					hostedOpens += 1;
-					const hosted: OpenSession = {
-						session: ref,
-						snapshot: () => dormantClaudeSnapshot("sonnet"),
-						control: fakeControl(prompts),
-						close: async () => {},
-					};
-					return { status: "accepted", session: hosted, snapshot: hosted.snapshot() };
-				},
-				now: () => 3_000,
-			},
-			stored,
-			{ emit: (record) => records.push(record) },
-			"dormant",
-		);
-		expect(opened.status).toBe("accepted");
-		if (opened.status !== "accepted") return;
+		await rig.presence(true);
+		expect(sessionCapabilities(session).controllable).toBe(false);
+		expect(rig.counts.watchOpens).toBe(1);
 
-		expect(sessionCapabilities(opened.session).controllable).toBe(true);
-		expect(watchOpens).toBe(0);
-		expect(hostedOpens).toBe(0);
+		await rig.presence(false);
+		expect(sessionCapabilities(session).controllable).toBe(true);
 
-		terminalActive = true;
-		listener?.("active");
-		await Bun.sleep(20);
-		expect(sessionCapabilities(opened.session).controllable).toBe(false);
-		expect(watchOpens).toBe(1);
-
-		terminalActive = false;
-		listener?.("idle");
-		await Bun.sleep(20);
-		expect(sessionCapabilities(opened.session).controllable).toBe(true);
-
-		const sent = await opened.session.control?.prompt({
-			clientRequestId: crypto.randomUUID(),
-			mode: "start",
-			text: "pick up after idle terminal",
-			attachments: [],
-		});
+		const sent = await session.control?.prompt(promptOf("pick up after idle terminal"));
 		expect(sent).toEqual({ status: "accepted", disposition: "started" });
-		expect(hostedOpens).toBe(1);
-		expect(prompts).toEqual(["pick up after idle terminal"]);
-		await opened.session.close();
+		expect(rig.counts.hostedOpens).toBe(1);
+		expect(rig.prompts).toEqual(["pick up after idle terminal"]);
+		await session.close();
 	});
 });

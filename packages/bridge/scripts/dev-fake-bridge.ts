@@ -11,20 +11,21 @@
  * `release{session}`, `run{session, scenario}` (another client, such as a terminal, starts a run that
  * plays the scenario), `restart{backendDown?}` (with `backendDown: true` the backend does not start,
  * so requests that name it are answered `unknown_backend` until the next restart), and
- * `fail{method, times}` (the backend's next `times` calls of `open` or `list` are refused as a
- * `backend_error`, across restarts). stdout answers each with one `FAKE-BRIDGE {...}` line, and says
+ * `fail{method, times, refusal?}` (the next `times` calls of the backend's `open` or `list`, or of any
+ * session's `prompt`, are refused, across restarts: as a `backend_error`, or as the refusal named in
+ * `dev-fake-bridge/scenarios.ts`). stdout answers each with one `FAKE-BRIDGE {...}` line, and says
  * `{ready}` and `{closed: session}` unprompted.
  */
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isCompiledBinary } from "../src/compiled-binary";
-import type { BackendFactory, BackendHost, JsonValue } from "../src/contract";
+import type { BackendFactory, BackendHost, JsonValue, OpenSession, Rejected } from "../src/contract";
 import { createFakeBackend, type FakeBackend } from "../src/contract/testing/fake-backend";
 import type { createBridgeServer } from "../src/server";
 import { type FakeCommand, type FakeFault, readCommand } from "./dev-fake-bridge/commands";
 import { homeOutsideTemp } from "./dev-fake-bridge/home-guard";
-import { fakeScenario } from "./dev-fake-bridge/scenarios";
+import { fakeRefusal, fakeScenario } from "./dev-fake-bridge/scenarios";
 
 const MARK = "FAKE-BRIDGE";
 
@@ -34,20 +35,31 @@ interface Bridge {
 	backend: FakeBackend;
 }
 
-/** Calls of each backend method still to be refused, which outlive a restart. */
-const faults: Record<FakeFault, number> = { open: 0, list: 0 };
+/** The answers still to come to each method's next calls, in order, which outlive a restart. */
+const faults: Record<FakeFault, Rejected[]> = { open: [], list: [], prompt: [] };
 
-/** True, and one fewer to come, when the next call of `method` is to be refused. */
-function faulted(method: FakeFault): boolean {
-	if (faults[method] === 0) return false;
-	faults[method] -= 1;
-	return true;
+/** The refusal the next call of `method` answers, if it is to be refused. */
+function faulted(method: FakeFault): Rejected | undefined {
+	return faults[method].shift();
 }
 
 const REFUSED = {
 	status: "rejected",
 	rejection: { code: "backend_error", message: "the fake bridge refused this on purpose" },
 } as const;
+
+/** Reports the session's close, so a test can wait for an idle close, and refuses the prompts a test asked to fail. */
+function watched(session: OpenSession): void {
+	const close = session.close.bind(session);
+	session.close = async () => {
+		await close();
+		say({ closed: session.session });
+	};
+	const control = session.control;
+	if (!control) return;
+	const prompt = control.prompt.bind(control);
+	control.prompt = async (input) => faulted("prompt") ?? prompt(input);
+}
 
 function say(message: Record<string, JsonValue>): void {
 	process.stdout.write(`${MARK} ${JSON.stringify(message)}\n`);
@@ -64,10 +76,7 @@ function refuseUnsafeStart(): void {
 	if (outside !== null) throw new Error(outside);
 }
 
-/**
- * The fake `make` builds, reporting each session close so a test can wait for an idle close, and
- * refusing the calls a test asked to fail.
- */
+/** The fake `make` builds, its sessions `watched`, refusing the calls a test asked to fail. */
 function factory(
 	make: (host: BackendHost) => Promise<FakeBackend>,
 	started: (fake: FakeBackend) => void,
@@ -77,17 +86,12 @@ function factory(
 		started(fake);
 		return {
 			...fake,
-			listSessions: async (query, page) => (faulted("list") ? REFUSED : fake.listSessions(query, page)),
+			listSessions: async (query, page) => faulted("list") ?? fake.listSessions(query, page),
 			open: async (target, sink) => {
-				if (faulted("open")) return REFUSED;
+				const refused = faulted("open");
+				if (refused) return refused;
 				const opened = await fake.open(target, sink);
-				if (opened.status === "rejected") return opened;
-				const session = opened.session;
-				const close = session.close.bind(session);
-				session.close = async () => {
-					await close();
-					say({ closed: session.session });
-				};
+				if (opened.status === "accepted") watched(opened.session);
 				return opened;
 			},
 		};
@@ -172,9 +176,13 @@ async function answer(linkSocket: string, bridge: Bridge, line: string): Promise
 
 function run(backend: FakeBackend, command: Exclude<FakeCommand, { cmd: "restart" }>): Record<string, JsonValue> {
 	switch (command.cmd) {
-		case "fail":
-			faults[command.method] += command.times;
+		case "fail": {
+			const refused = command.refusal
+				? ({ status: "rejected", rejection: fakeRefusal(command.refusal) } as const)
+				: REFUSED;
+			for (let call = 0; call < command.times; call++) faults[command.method].push(refused);
 			return {};
+		}
 		case "seed":
 			return { session: backend.fake.seed({ cwd: command.cwd, title: command.title ?? "Seeded" }) };
 		case "script":
