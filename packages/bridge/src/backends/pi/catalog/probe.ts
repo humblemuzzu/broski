@@ -61,15 +61,22 @@ export async function probeCatalog(install: PiInstall, cwd: string, stopping: Ab
 const MODELS_JSON_WARNING = "Warning: models.json error: ";
 
 /**
+ * The lines Pi's message goes on with (pi-coding-agent 1.8.0 `dist/core/model-config.js:135-149`,
+ * `dist/core/model-runtime.js:335-346`): a schema error's indented lines, blank lines, its `File:`, and each provider's
+ * and the availability refresh's error. What follows is no longer it: another diagnostic, prefixed `Warning: ` or
+ * `Error: `, or unprefixed for an info one (`dist/modes/diagnostics-stderr.js:6-8`), or what an extension printed.
+ */
+const CONTINUES = /^(?:$|\s|File: |Provider "|Availability refresh: )/;
+
+/**
  * Pi warns of a `models.json` it cannot read on stderr, over several lines, and goes on without the file's models
- * (pi-coding-agent 1.8.0 `dist/core/agent-session-services.js:114-117`, `dist/modes/diagnostics-stderr.js:4-9`); each
- * of its diagnostics starts with `Warning: ` or `Error: `.
+ * (`dist/core/agent-session-services.js:114-117`).
  */
 function modelsJsonError(stderr: string): string | undefined {
 	const lines = withoutTerminalEscapes(stderr).split("\n");
 	const start = lines.findIndex((line) => line.startsWith(MODELS_JSON_WARNING));
 	if (start < 0) return undefined;
-	const next = lines.findIndex((line, at) => at > start && /^(?:Warning|Error): /.test(line));
+	const next = lines.findIndex((line, at) => at > start && !CONTINUES.test(line));
 	const warning = lines.slice(start, next < 0 ? undefined : next).join("\n");
 	return phoneText(warning.slice("Warning: ".length).trim());
 }

@@ -190,6 +190,27 @@ describe("the status", () => {
 		},
 	);
 
+	test.skipIf(!piBinIsAtLeast("1.7.0"))(
+		"Pi's models.json message ends with Pi's own lines: what an extension prints after it is not part of it",
+		async () => {
+			t = await LiveRig.create();
+			const { agentDir } = t.world.env;
+			writeFileSync(join(agentDir, "models.json"), "{ not json");
+			writeFileSync(join(agentDir, "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: "sk-test" } }));
+			const extensions = join(agentDir, "extensions");
+			mkdirSync(extensions, { recursive: true });
+			writeFileSync(
+				join(extensions, "says-hello.ts"),
+				'export default function (pi) { pi.on("session_start", () => console.error("says-hello is ready")); }\n',
+			);
+			const status = await t.backend.status();
+			const warnings = status.issues.filter((issue) => issue.message.includes("models.json"));
+			expect(warnings).toHaveLength(1);
+			expect(warnings[0]?.message).toStartWith("models.json error: Failed to parse models.json:");
+			expect(warnings[0]?.message).toEndWith(`File: ${join(agentDir, "models.json")}`);
+		},
+	);
+
 	/** The status of a backend whose `pi` only prints `version`. */
 	async function statusOfPiPrinting(rig: LiveRig, version: string): Promise<BackendStatus> {
 		const pi = join(rig.world.env.root, `pi-${version}`);
