@@ -6,11 +6,14 @@
 
 import type { LiveState } from "../../../adapter-kit/live-state";
 import type { ActionResult, InteractionAnswer, RunId } from "../../../contract";
+import { noticeEvent } from "../live/live-notes";
 import type { RunTracker } from "../live/run-tracker";
 import { CANCELLED, type DialogAnswer, questionsRaised, type Raised, raisedAs } from "../ui/dialog-asks";
 import { InteractionDesk } from "../ui/interactions";
 import type { QuestionAnswers } from "../ui/questions-dialog";
 import type { Dialog, DialogReply } from "./protocol";
+
+const UNMIRRORED = "This terminal's Pi did not let the Broski link mirror its dialogs: answer them in the terminal.";
 
 export interface DialogDeps {
 	readonly live: LiveState;
@@ -25,6 +28,7 @@ export interface DialogDeps {
 export class TerminalDialogs {
 	private readonly desk: InteractionDesk;
 	private readonly open = new Map<string, AbortController>();
+	private mirrored = true;
 
 	constructor(private readonly deps: DialogDeps) {
 		this.desk = new InteractionDesk({
@@ -64,6 +68,16 @@ export class TerminalDialogs {
 		const listed = new Set(dialogs.map((entry) => entry.id));
 		for (const id of [...this.open.keys()]) if (!listed.has(id)) this.closed(id);
 		for (const entry of dialogs) this.opened(entry.id, entry.dialog);
+	}
+
+	/** The extension (v11+) could not wrap Pi's `ctx.ui`: the phone is told now, and again at each run's start. */
+	unmirrored(): void {
+		this.mirrored = false;
+		this.deps.live.emit(noticeEvent("warning", UNMIRRORED));
+	}
+
+	runStarted(): void {
+		if (!this.mirrored) this.deps.live.emit(noticeEvent("warning", UNMIRRORED));
 	}
 
 	anyOpen(): boolean {

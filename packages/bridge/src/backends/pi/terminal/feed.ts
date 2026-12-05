@@ -6,40 +6,25 @@
  */
 
 import { LiveState } from "../../../adapter-kit/live-state";
-import {
-	type AttachmentRef,
-	emptySnapshot,
-	type ImageRef,
-	type JsonValue,
-	MAX_LIST_ITEMS,
-	type SessionSnapshot,
-	sessionStatus,
-} from "../../../contract";
+import { emptySnapshot, type JsonValue, type SessionSnapshot, sessionStatus } from "../../../contract";
 import { mintActivityId, mintMessageId } from "../ids";
 import { noticeEvent } from "../live/live-notes";
 import { RunTracker } from "../live/run-tracker";
 import { NO_CHILDREN, ToolFlow } from "../live/tool-flow";
 import { announcedTasks } from "../mapping/background-tasks";
 import { customActivity } from "../mapping/custom-activity";
-import { extractUserImagePaths } from "../mapping/image-paths";
 import { compactionFinished, compactionRunOutcome, compactionStarted } from "../mapping/session-events";
 import { AssistantStream } from "../mapping/stream-blocks";
 import { modelWireId } from "../models/model-ids";
 import { permissionsSetting } from "../modes";
-import type { LiveRow, MovedLeaf } from "../ports";
+import type { LiveRow } from "../ports";
 import { assistantOf } from "./assistant-message";
 import { TerminalDialogs } from "./dialogs";
+import { TerminalLeaf } from "./leaf";
 import type { Command, EndedMessage, TerminalEvent, TerminalState } from "./protocol";
 import { SentPrompts } from "./sent-prompts";
-
-function toolFields(event: Extract<TerminalEvent, { e: "tool_start" | "tool_update" }>) {
-	return {
-		toolCallId: event.toolCallId,
-		toolName: event.toolName,
-		args: event.args,
-		...(event.parentToolCallId !== undefined && { parentToolCallId: event.parentToolCallId }),
-	};
-}
+import { TerminalTools } from "./tool-events";
+import { userMessageEvent } from "./user-message";
 
 type SessionEvent = Extract<
 	TerminalEvent,
@@ -59,32 +44,18 @@ type SessionEvent = Extract<
 	}
 >;
 
-const UNMIRRORED = "This terminal's Pi did not let the Broski link mirror its dialogs: answer them in the terminal.";
-
 export class TerminalFeed {
 	readonly live: LiveState;
 	readonly sent = new SentPrompts();
 	readonly dialogs: TerminalDialogs;
 	private readonly runs: RunTracker;
 	private readonly tools: ToolFlow;
+	private readonly toolEvents: TerminalTools;
+	private readonly leaf: TerminalLeaf;
 	private stream: AssistantStream | undefined;
 	private lastAssistant: ReturnType<typeof assistantOf> | undefined;
-	private leafId: string | null = null;
-	/** Where the terminal says its leaf is, which `/tree` moves without writing; an extension older than v11 says nothing. */
-	private moved: MovedLeaf | undefined;
 	private modelId: string | undefined;
 	private thinking: string | undefined;
-	/** Told again at each run's start, when its dialogs would show. */
-	private unmirrored = false;
-	private readonly deferredImageTools = new Map<
-		string,
-		{
-			readonly toolCallId: string;
-			readonly toolName: string;
-			readonly result: Extract<TerminalEvent, { e: "tool_end" }>["result"];
-			readonly isError: boolean;
-		}
-	>();
 
 	/**
 	 * `changed` is told when a run starts or ends or the session is renamed, which a session list shows; `command` sends
@@ -116,6 +87,8 @@ export class TerminalFeed {
 			children: NO_CHILDREN,
 			record: () => {},
 		});
+		this.toolEvents = new TerminalTools(this.tools);
+		this.leaf = new TerminalLeaf(this.live, () => this.runs.current() !== undefined);
 	}
 
 	snapshot(): SessionSnapshot {
@@ -132,7 +105,7 @@ export class TerminalFeed {
 			...(snapshot.modelId !== undefined && { modelId: snapshot.modelId }),
 			...(runStartedAt !== undefined && { runStartedAt }),
 			...(cut && { cut }),
-			...(this.moved && { leaf: this.moved }),
+			...(this.leaf.shown && { leaf: this.leaf.shown }),
 		};
 	}
 
@@ -141,8 +114,7 @@ export class TerminalFeed {
 	 * comes first, so a dialog the state lists is raised in it.
 	 */
 	reconcile(state: TerminalState): void {
-		this.leafId = state.leafId;
-		if (state.lastEntryId !== undefined) this.moveLeaf({ leafEntryId: state.leafId, lastEntryId: state.lastEntryId });
+		this.leaf.reconcile(state);
 		if (state.model) this.modelId = modelWireId(state.model);
 		this.thinking = state.thinking;
 		this.announceModel();
@@ -185,7 +157,7 @@ export class TerminalFeed {
 	event(event: TerminalEvent): void {
 		switch (event.e) {
 			case "agent_start":
-				this.leafId = event.leafId;
+				this.leaf.runStarts(event.leafId);
 				this.ensureRun();
 				return;
 			case "agent_settled":
@@ -202,30 +174,14 @@ export class TerminalFeed {
 				return;
 			case "tool_start":
 				this.ensureRun();
-				this.tools.executionStarted(toolFields(event));
+				this.toolEvents.started(event);
 				return;
 			case "tool_update":
-				this.tools.executionUpdated({
-					...toolFields(event),
-					partialResult: event.partialResult,
-				});
+				this.toolEvents.updated(event);
 				return;
-			case "tool_end": {
-				const ended = {
-					toolCallId: event.toolCallId,
-					toolName: event.toolName,
-					result: event.result,
-					isError: event.isError,
-					...(event.parentToolCallId !== undefined && { parentToolCallId: event.parentToolCallId }),
-				};
-				this.tools.executionEnded(ended);
-				if (event.parentToolCallId === undefined) {
-					const hasImage = (event.result.content ?? []).some((block) => block.type === "image");
-					if (hasImage) this.deferredImageTools.set(event.toolCallId, ended);
-					else this.tools.finishedWithoutEntry(ended);
-				}
+			case "tool_end":
+				this.toolEvents.ended(event);
 				return;
-			}
 			default:
 				this.sessionEvent(event);
 		}
@@ -265,22 +221,12 @@ export class TerminalFeed {
 				this.dialogs.closed(event.id);
 				return;
 			case "leaf":
-				this.moveLeaf({ leafEntryId: event.leafId, lastEntryId: event.lastEntryId });
+				this.leaf.treeMoved(event.leafId, event.lastEntryId);
 				return;
 			case "dialogs_unmirrored":
-				this.unmirrored = true;
-				this.live.emit(noticeEvent("warning", UNMIRRORED));
+				this.dialogs.unmirrored();
 				return;
 		}
-	}
-
-	/** The transcript the views read ends somewhere else: they read it again. */
-	private moveLeaf(moved: MovedLeaf): void {
-		const before = this.moved;
-		this.moved = moved;
-		const same = before?.leafEntryId === moved.leafEntryId && before.lastEntryId === moved.lastEntryId;
-		if (before === undefined || same || this.runs.current()) return;
-		this.live.emit({ type: "resynced", snapshot: this.live.snapshot() });
 	}
 
 	/** An extension older than the tasks list announces none: what the session shows stays as it was. */
@@ -309,15 +255,15 @@ export class TerminalFeed {
 	private ensureRun() {
 		const current = this.runs.current();
 		if (current) return current;
-		const started = this.runs.start(this.trigger(), this.leafId);
+		const started = this.runs.start(this.trigger(), this.leaf.id);
 		this.changed();
-		if (this.unmirrored) this.live.emit(noticeEvent("warning", UNMIRRORED));
+		this.dialogs.runStarted();
 		return started;
 	}
 
 	private finishRun(aborted: boolean): void {
 		if (!this.runs.current()) return;
-		this.flushDeferredImageTools();
+		this.toolEvents.flush();
 		const closing = this.closing();
 		const last = this.lastAssistant;
 		this.stream = undefined;
@@ -354,15 +300,10 @@ export class TerminalFeed {
 		if (role === "other") return;
 		const run = this.ensureRun();
 		if (role !== "assistant") return;
-		this.flushDeferredImageTools();
+		this.toolEvents.flush();
 		for (const event of this.stream?.abandon() ?? []) this.live.emit(event);
 		run.tools.nextResponse();
 		this.stream = new AssistantStream(mintMessageId(), run.tools);
-	}
-
-	private flushDeferredImageTools(): void {
-		for (const ended of this.deferredImageTools.values()) this.tools.finishedWithoutEntry(ended);
-		this.deferredImageTools.clear();
 	}
 
 	private streamed(event: Extract<TerminalEvent, { e: "stream" }>["ev"]): void {
@@ -385,54 +326,13 @@ export class TerminalFeed {
 				this.tools.responseEnded(ended, stream.unexecutedCalls(ended));
 				return;
 			}
-			case "user": {
+			case "user":
 				this.ensureRun();
-				const claimed = this.sent.claim(message.text);
-				let text = message.text;
-				let attachments: AttachmentRef[] = [];
-				if (claimed !== undefined && claimed.images.length > 0) {
-					attachments = [...claimed.images];
-				} else if (message.images !== undefined && message.images.length > 0 && message.timestamp !== undefined) {
-					attachments = message.images.map(
-						(slot): ImageRef => ({
-							kind: "image_ref",
-							id: `ts:${message.timestamp}:${slot.index}`,
-							mimeType: slot.mimeType,
-						}),
-					);
-				} else {
-					const extracted = extractUserImagePaths(text, this.cwd);
-					text = extracted.text;
-					attachments = [...extracted.files].slice(0, MAX_LIST_ITEMS);
-				}
-				this.live.emit({
-					type: "user_message",
-					messageId: mintMessageId(),
-					text,
-					attachments,
-					...(claimed !== undefined && { clientRequestId: claimed.clientRequestId }),
-				});
+				this.live.emit(userMessageEvent(message, this.sent.claim(message.text), this.cwd));
 				return;
-			}
-			case "toolResult": {
-				this.deferredImageTools.delete(message.toolCallId);
-				const timestamp = message.timestamp;
-				const content = message.result.content ?? [];
-				this.tools.finishedWithRefs(
-					{
-						toolCallId: message.toolCallId,
-						toolName: message.toolName,
-						result: message.result,
-						isError: message.isError,
-					},
-					(index): ImageRef | undefined => {
-						const block = content[index];
-						if (block?.type !== "image" || timestamp === undefined) return undefined;
-						return { kind: "image_ref", id: `ts:${timestamp}:${index}`, mimeType: block.mimeType };
-					},
-				);
+			case "toolResult":
+				this.toolEvents.resulted(message);
 				return;
-			}
 			case "custom": {
 				const activity = message.display
 					? customActivity(message.customType, message.text, message.details)
@@ -448,7 +348,7 @@ export class TerminalFeed {
 	private compactionStarted(reason: "manual" | "threshold" | "overflow"): void {
 		if (this.live.snapshot().compaction) return;
 		if (!this.runs.current()) {
-			this.runs.start("external", this.leafId, "compaction");
+			this.runs.start("external", this.leaf.id, "compaction");
 			this.changed();
 		}
 		this.live.emit(compactionStarted({ reason }));

@@ -5,6 +5,7 @@
  */
 
 import * as askSource from "./extension/ask.ts" with { type: "text" };
+import * as commandsSource from "./extension/commands.ts" with { type: "text" };
 import * as dialogsSource from "./extension/dialogs.ts" with { type: "text" };
 import * as indexSource from "./extension/index.ts" with { type: "text" };
 import * as linkSource from "./extension/link.ts" with { type: "text" };
@@ -26,6 +27,7 @@ function text(name: string, embedded: object): ExtensionFile {
 export const EXTENSION_FILES: readonly ExtensionFile[] = [
 	text("projection.ts", projectionSource),
 	text("dialogs.ts", dialogsSource),
+	text("commands.ts", commandsSource),
 	text("link.ts", linkSource),
 	text("phone-note.ts", phoneNoteSource),
 	text("ask.ts", askSource),
