@@ -158,6 +158,70 @@ describe("a template the phone sends after Pi dropped a prompt is named for its 
 });
 
 describe("a prompt held after the link that starts the run takes no id from the phone's template", () => {
+	test("a typed prompt held through a run an extension's message started", async () => {
+		const { t, terminal, live, id } = await watchedAfterLink();
+		const mark = live.recorder.items.length;
+		const typedHook = t.router.arm("rig:typed");
+		const typed = terminal.session.prompt(`${TYPED} late:typed`);
+		await typedHook.entered.promise;
+		t.router.script(id, [say("Noted.")]);
+		await terminal.session.sendCustomMessage(
+			{ customType: "drv-note", content: "a note that starts a turn", display: true },
+			{ triggerTurn: true },
+		);
+		await live.waitFor("run_finished", () => true, mark);
+
+		const held = live.recorder.items.length;
+		const phoneHook = t.router.arm("rig:phone");
+		await sendTemplate(live, "phone late:phone");
+		await phoneHook.entered.promise;
+		t.router.script(id, [holdAt(t.router.newGate(id), "Working."), say("Fixed."), say("Templated.")]);
+		typedHook.open();
+		await t.router.entered(id);
+		phoneHook.open();
+		await until(() => terminal.session.getFollowUpMessages().length === 1);
+		t.router.release(id);
+		await typed;
+		await live.waitFor("run_finished", () => true, held);
+		expect(usersSince(live, mark)).toEqual([
+			[`${TYPED} late:typed`, undefined],
+			[`${TEMPLATE_MARKER} phone late:phone`, undefined],
+		]);
+		await live.close();
+	});
+
+	test("a prompt typed during a run, held until the run ended", async () => {
+		const { t, terminal, live, id } = await watchedAfterLink();
+		const mark = live.recorder.items.length;
+		t.router.script(id, [holdAt(t.router.newGate(id), "Working."), say("Done.")]);
+		const running = terminal.session.prompt("keep going");
+		await t.router.entered(id);
+		const typedHook = t.router.arm("rig:typed");
+		const typed = terminal.session.prompt(`${TYPED} late:typed`, { streamingBehavior: "followUp" });
+		await typedHook.entered.promise;
+		t.router.release(id);
+		await running;
+		await live.waitFor("run_finished", () => true, mark);
+
+		const held = live.recorder.items.length;
+		const phoneHook = t.router.arm("rig:phone");
+		await sendTemplate(live, "phone late:phone");
+		await phoneHook.entered.promise;
+		t.router.script(id, [holdAt(t.router.newGate(id), "Working."), say("Fixed."), say("Templated.")]);
+		typedHook.open();
+		await t.router.entered(id);
+		phoneHook.open();
+		await until(() => terminal.session.getFollowUpMessages().length === 1);
+		t.router.release(id);
+		await typed;
+		await live.waitFor("run_finished", () => true, held);
+		expect(usersSince(live, held)).toEqual([
+			[`${TYPED} late:typed`, undefined],
+			[`${TEMPLATE_MARKER} phone late:phone`, undefined],
+		]);
+		await live.close();
+	});
+
 	test("a template typed in the terminal while the phone's is held", async () => {
 		const { t, terminal, live, id } = await watchedAfterLink();
 		const mark = live.recorder.items.length;

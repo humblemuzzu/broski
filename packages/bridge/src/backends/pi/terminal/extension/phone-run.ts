@@ -4,9 +4,12 @@
 // tells an extension neither which prompt, nor that it dropped one this handler passed: a later `input` handler that
 // handles it, or a model with no key, ends it with no run and no event (`:1751, 1774-1777`). So the run is the phone's
 // when the phone's text passed this handler, no other prompt Pi may expand passed it since the phone sent that text,
-// and the run does not start from the text of a plain prompt that passed it. A prompt Pi may expand that passed before
-// the phone's text, the phone's own earlier one among them, is taken as ended: one that a later `input` handler or Pi's
-// check of the model's key (`:1789-1804`) still holds, and that starts its run first, takes the phone's id.
+// and the run does not start from the text of a plain prompt that passed it. A plain prompt counts until a run starts
+// from its text, through any run that starts first: a later `input` handler may hold it through a whole run, and one
+// given while a run streams starts its own if that run ends before Pi queues it (`:1747-1764`). A prompt Pi may expand
+// that passed before the phone's text, the phone's own earlier one among them, is taken as ended: one that a later
+// `input` handler or Pi's check of the model's key (`:1789-1804`) still holds, and that starts its run first, takes
+// the phone's id.
 import type { BeforeAgentStartEvent, InputEvent } from "@earendil-works/pi-coding-agent";
 
 /** Prompts remembered as passed; the oldest is forgotten first. */
@@ -25,7 +28,7 @@ function expandable(text: string): boolean {
 
 export class PhoneRun {
 	private pending: Pending | undefined;
-	/** The other prompts that passed the `input` handler with no run under way since the last run began, as passed. */
+	/** The other prompts that passed the `input` handler and may still start a run, as they passed it. */
 	private others: string[] = [];
 	private named: string | undefined;
 
@@ -35,9 +38,8 @@ export class PhoneRun {
 		this.pending = { id, text, seen: false };
 	}
 
-	/** A prompt passed this extension's `input` handler; one given while a run streams is queued into that run. */
-	passed(event: Pick<InputEvent, "text" | "source" | "streamingBehavior">): void {
-		if (event.streamingBehavior !== undefined) return;
+	/** A prompt passed this extension's `input` handler. */
+	passed(event: Pick<InputEvent, "text" | "source">): void {
 		const pending = this.pending;
 		if (pending && !pending.seen && event.source === "extension" && event.text === pending.text) {
 			pending.seen = true;
@@ -49,10 +51,13 @@ export class PhoneRun {
 
 	/** Pi starts a run (`before_agent_start`): from a user message, or from an extension's custom message. */
 	starting(event: BeforeAgentStartEvent): void {
-		const another = event.messageType !== "user" || this.others.includes(event.prompt) || this.others.some(expandable);
-		this.named = !another && this.pending?.seen === true ? this.pending.id : undefined;
+		this.named = undefined;
+		if (event.messageType === "user") {
+			const from = this.others.indexOf(event.prompt);
+			if (from >= 0) this.others.splice(from, 1);
+			else if (this.pending?.seen === true && !this.others.some(expandable)) this.named = this.pending.id;
+		}
 		this.pending = undefined;
-		this.others = [];
 	}
 
 	/** The phone's id for the run starting now (`agent_start`), told once. */
