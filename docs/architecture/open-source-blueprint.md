@@ -519,7 +519,7 @@ Wiring:  src/server/ + mcp/  → connects listeners, core, workspace, usage, plu
 | Provider / Path | Cache Lifetime (TTL) | Confidence | Source of Truth |
 |---|---|---|---|
 | Anthropic (Claude Code SDK 0.3.328) | `300_000` (5m) or `3_600_000` (1h) | `"exact"` | `ModelUsage.cacheCreationEphemeral5mInputTokens` / `cacheCreationEphemeral1hInputTokens` (`sdk.d.ts:1575-1579`) |
-| Anthropic via Pi (`pi-ai` 1.5.2) | `300_000` (5m) or `3_600_000` (1h) | `"exact"` | `usage.cacheWrite1h` (`pi-ai/dist/types.d.ts:297`) + `getPromptCacheTtlMs` (`cache-warming.js:26`) |
+| Anthropic via Pi (`pi-ai` 1.8.0) | `300_000` (5m) or `3_600_000` (1h) | `"exact"` | `usage.cacheWrite1h` (`pi-ai/dist/types.d.ts:309`) + `getPromptCacheTtlMs` (`cache-warming.js:26`) |
 | OpenAI / Codex (in-memory) | ~5–10 min (or 24h when extended retention active) | `"estimated"` (or omit `ttlMs`) | `cached_tokens` reported; eviction time not guaranteed |
 | Google Gemini (implicit) | Uncontrolled (up to 24h best-effort) | Omit `ttlMs` | Report `cachedTokens` & `promptTokens` hit % only |
 | Google Gemini (explicit) | Configured TTL (default 1h) | `"exact"` | Explicit cache TTL |

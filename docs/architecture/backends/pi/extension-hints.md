@@ -1,10 +1,11 @@
 # How a Pi extension shows on the phone
 
-A Pi extension draws in the terminal with Pi's own components (`registerMessageRenderer`, widgets, `ui.custom`). None
-of that crosses `pi --mode rpc` (pi-coding-agent 1.5.2 `docs/rpc-extension-ui.md:12-23`), so the phone cannot use it.
-What does cross is data: a custom message's `customType`, `content` and `details`, and Pi's event bus. An extension
-that wants more than a plain card on the phone says what to show in that data, in the contract's own shapes
-(`packages/bridge/src/contract/activity.ts`). An extension that says nothing still shows, plainly.
+A Pi extension draws in the terminal with Pi's own components (`registerMessageRenderer`, a widget built from
+components, `ui.custom`). None of that crosses `pi --mode rpc` (pi-coding-agent 1.8.0
+`docs/rpc-extension-ui.md:12-23, 145`; a widget's plain lines do, and the phone ignores them), so the phone cannot
+use it. What does cross is data: a custom message's `customType`, `content` and `details`, and Pi's event bus. An
+extension that wants more than a plain card on the phone says what to show in that data, in the contract's own
+shapes (`packages/bridge/src/contract/activity.ts`). An extension that says nothing still shows, plainly.
 
 ## A message: `details.broski`
 
@@ -36,7 +37,7 @@ pi.sendMessage({
   session file alike, since the hint is stored with the message.
 
 Without a hint, a displayed message (`display: true`) shows as Pi's terminal shows a message no renderer claims
-(`dist/modes/interactive/components/custom-message.js:72-93`): its `customType` as the title ("bash-job" reads
+(pi-coding-agent 1.8.0 `dist/modes/interactive/components/custom-message.js:72-93`): its `customType` as the title ("bash-job" reads
 "Bash job") over its text as markdown. A message with `display: false` shows nothing, as in the terminal.
 
 ## A tool's result: `details.broski`
