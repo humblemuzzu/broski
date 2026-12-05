@@ -23,18 +23,21 @@ finish on the next, with an ask pending across it, with the holder killed too, a
 `claude` is ended before another re-runs the turn). A holder lives in a directory of its own, so `/clear` and reopening
 the session it left never share one; a session taken over at rest opens in the mode, model and effort its CLI runs.
 
-What is left: the same live check under launchd as §2 asks for Pi (`__cc-holder` and its `claude` alive after
-`launchctl kickstart -k`, the phone showing the run going on).
+Under launchd: a LaunchAgent with the installed service's keys (no `AbandonProcessGroup`) started a real
+`__cc-holder`; `launchctl bootout` ended the job's process group, and the holder (a group of its own, re-parented to
+launchd) and the process it held stayed alive; `stopHolders` (what `broski stop` runs) then ended both. What is left
+is §2's run of the installed service itself with a phone attached.
 
 ## 2. Bridge restarts under the installed services are not verified live
 
-Hosted Pi sessions survive a bridge restart when the daemon runs in tmux (verified on this Mac). Under the
-installed services it is reasoned, not run:
+Hosted Pi and Claude Code sessions survive a bridge restart when the daemon runs in tmux (verified on this Mac).
+Both start their holders through the shared kit (`adapter-kit/holder/link.ts`, a detached spawn: a process group of
+its own), and a holder started from a LaunchAgent survived the job's stop (§1). Not run: the installed service.
 
-- **macOS launchd** (`src/platform/service/launchd.ts`, unchanged): launchd kills by process group and the
-  holder leaves the bridge's group with `setsid`, so it should survive. Verify: `broski install`, start a
-  hosted run from the phone, `launchctl kickstart -k gui/$UID/com.broski.link`, check the
-  `__pi-holder` process and its `pi` are still alive and the phone shows the run going on.
+- **macOS launchd** (`src/platform/service/launchd.ts`): verify with `broski install`, a hosted run from the phone,
+  `launchctl kickstart -k gui/$UID/com.broski.link`, then the `__pi-holder` / `__cc-holder` process and its agent still
+  alive and the phone showing the run going on. This Mac runs the daemon in tmux (`scripts/dev-daemon.sh`), so the
+  check means stopping that daemon for the length of it.
 
 ## 3. A background agent's progress on its row
 
