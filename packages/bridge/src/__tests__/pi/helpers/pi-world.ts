@@ -18,18 +18,21 @@ import { PiRouter } from "./pi-router";
 import { createPiTestEnv, type PiTestEnv } from "./pi-test-env";
 import { PROVIDER } from "./scenarios";
 
+const DEV_DEPENDENCY_PI = resolve(import.meta.dir, "../../../../node_modules/.bin/pi");
+const CHOSEN_PI = process.env.BROSKI_TEST_PI;
+
 /**
  * The `pi` the tests run: the devDependency's, as the executable `bin` npm and bun install, so every machine and CI run
  * the same Pi. `BROSKI_TEST_PI` names another, such as the `pi` a user installed. Tests that import Pi's packages (the
  * terminal rigs, the store's parity checks) still use the devDependency's.
  */
-export const PI_BIN = testPiBinary();
+export const PI_BIN = CHOSEN_PI !== undefined && CHOSEN_PI !== "" ? resolve(CHOSEN_PI) : DEV_DEPENDENCY_PI;
 
-function testPiBinary(): string {
-	const chosen = process.env.BROSKI_TEST_PI;
-	if (chosen !== undefined && chosen !== "") return resolve(chosen);
-	return resolve(import.meta.dir, "../../../../node_modules/.bin/pi");
-}
+/**
+ * Whether the terminal rigs, which run the devDependency's Pi in process, run the same Pi as the hosted sessions. Each
+ * Pi writes where it is installed into its system prompt, so two installs never send the same one.
+ */
+export const TERMINALS_RUN_PI_BIN = PI_BIN === DEV_DEPENDENCY_PI;
 
 /** A holder as the bridge starts one from source (`server/holder-command.ts`). */
 export const HOLDER_COMMAND: readonly string[] = [
