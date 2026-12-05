@@ -40,6 +40,7 @@ export class WatchedSession {
 		private readonly tail: TranscriptTail,
 		private readonly translator: LineTranslator,
 		initial: SessionSnapshot,
+		private readonly runOpened: () => void,
 	) {
 		this.live = new LiveState(initial, () => clock.now());
 		this.live.attach({
@@ -68,11 +69,12 @@ export class WatchedSession {
 		clock: Clock,
 		home: string | undefined,
 		activeProcess: boolean,
+		runOpened: () => void,
 	): Promise<WatchedSession> {
 		const tail = new TranscriptTail(path);
 		const translator = new LineTranslator(home);
 		const initial = seeded(translator, await tail.attach(), clock.now(), activeProcess);
-		return new WatchedSession(path, clock, tail, translator, initial);
+		return new WatchedSession(path, clock, tail, translator, initial, runOpened);
 	}
 
 	/** Every open of the session gets its events; the snapshot is the state they apply on top of. */
@@ -176,7 +178,8 @@ export class WatchedSession {
 	}
 
 	private beforeEmit(event: AgentEvent): void {
-		if (event.type === "tool_started") this.desk.toolStarted(event.toolCallId, event.name, event.input);
+		if (event.type === "run_started") this.runOpened();
+		else if (event.type === "tool_started") this.desk.toolStarted(event.toolCallId, event.name, event.input);
 		else if (event.type === "tool_finished") this.desk.withdrawForTool(event.toolCallId);
 		else if (event.type === "run_finished") this.desk.withdrawForRun(event.runId);
 	}

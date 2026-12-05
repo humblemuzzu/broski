@@ -22,7 +22,11 @@ export function createTerminalWatch(deps: TerminalDeps): TerminalWatch {
 	const { services } = deps;
 	/** Only a bridge that installed the ask hook (the server gave `hookAsks`) has asks here to answer. */
 	const takesAsks = services.terminal.hookAsks !== undefined;
-	const sessions = new TerminalSessions(services.clock, services.cliEnv.HOME);
+	const sessions = new TerminalSessions(services.clock, services.cliEnv.HOME, (sessionId) => {
+		void processes.holder(sessionId).then((holder) => {
+			if (!underWay(holder?.status)) sessions.terminalIdle(sessionId);
+		});
+	});
 	const presence = new Presence();
 	const register = join(services.sdk.configRoot(), "sessions");
 	const processes = new CliProcesses(register, services.clock, deps.hosted, (sessionId, transition) => {

@@ -675,7 +675,9 @@ dormant-hosted mode (without spawning a `claude` process until the phone acts), 
 prompt or setting change, and switches back to watch-only if the process starts a new turn first. When the process
 goes idle or exits, the tail reads its last lines (`terminal/watch-session.ts` waits 2.5 s for the CLI's flush after
 the register's change) and ends the run the file left open, and the promotable view promotes (`resynced` +
-`session_replaced`). A run otherwise ends where the file says so (`system/turn_duration`, which a REPL writes at the
+`session_replaced`). A turn short enough to go busy and idle between two reads of the register shows no change
+there, so a run the file begins reads the register again (`terminal/watch-only.ts`): a process no longer under way
+ends it the same way (`terminal/missed_turn.test.ts`). A run otherwise ends where the file says so (`system/turn_duration`, which a REPL writes at the
 end of each turn) or at an interruption; a watch opened while the process is not running a turn starts with no run,
 whatever the file left open.
 
