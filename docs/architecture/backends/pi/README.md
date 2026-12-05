@@ -462,7 +462,8 @@ BROSKI_TEST_PI="$(which pi)" bun test src/__tests__/pi      # the user's own
   (measured on an M-series Mac, five runs), once per line. What each was found to be is remembered (16 files, 16 lines
   each; `store/line-memo.ts`), so a later index build reads only its last 64 bytes while the file is the same one
   (device and inode) and was never seen shorter; a line with no `\n` that grows is parsed again, and once Pi ends it
-  with `\n` it is read as any other line. Pi's in-place rewrite of a file (`_rewriteFile`) that leaves a line at the
+  with `\n` it is read as any other line. A header that is such a line (a file with no entry yet) is remembered the
+  same way. Pi's in-place rewrite of a file (`_rewriteFile`) that leaves a line at the
   same offset and length with the same last 64 bytes yet changed would be taken as it was.
 - An edit to an existing template or skill changes no stamp the catalog cache reads (it stamps the folders), so a
   read from the 30 s before is served until it expires, even after `catalog_invalidated`. `~/.agents/skills` lies

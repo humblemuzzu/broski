@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, readFileSync, renameSync, truncateSync, writeFileSync } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
+import { join } from "node:path";
 import { IndexMemo } from "../../backends/pi/store/index-memo";
 import { indexSessionFile, lastEntryId } from "../../backends/pi/store/jsonl-reader";
 import { readText } from "../../backends/pi/store/line-scanner";
@@ -143,4 +144,27 @@ test("an unterminated huge last line is parsed again as it grows, then read as a
 	appendFileSync(path, `${line.slice(-1)}\n`);
 	for (let build = 0; build < 3; build++) expect(await leafOf(path, memo)).toBe("last0001");
 	expect(reads).toEqual([half.length, hugeLength, line.length - 1, line.length]);
+});
+
+test("a header with no newline, the file's only line, is parsed once while unchanged, again as it grows, then as any header", async () => {
+	const path = join(env.sessionDir, "header-only.jsonl");
+	const header = JSON.stringify({ type: "session", version: 3, id: "hdr00001", timestamp: iso(1_000), cwd: env.cwd });
+	const half = header.slice(0, header.length / 2);
+	writeFileSync(path, half);
+	const { memo, reads } = countedMemo();
+	const idOf = async () => {
+		const index = await indexSessionFile(path, memo);
+		return index === undefined || index === "too_large" ? undefined : index.header.id;
+	};
+
+	for (let build = 0; build < 3; build++) expect(await idOf()).toBeUndefined();
+	expect(reads).toEqual([half.length]);
+
+	appendFileSync(path, header.slice(half.length));
+	for (let build = 0; build < 3; build++) expect(await idOf()).toBe("hdr00001");
+	expect(reads).toEqual([half.length, header.length]);
+
+	appendFileSync(path, "\n");
+	for (let build = 0; build < 3; build++) expect(await idOf()).toBe("hdr00001");
+	expect(reads).toEqual([half.length, header.length]);
 });

@@ -11,7 +11,14 @@ import { isUsableEntryId } from "../ids";
 import { CURRENT_SESSION_VERSION, type SessionEntry, type SessionHeader } from "./entries";
 import { asRecord, type LineKind, parseJson, stringOf } from "./entry-line";
 import { IndexMemo, type LineFacts, lineFacts } from "./index-memo";
-import { type LineVisitor, readText, type ScannedLine, type ScanSignal, scanLines } from "./line-scanner";
+import {
+	type LineReader,
+	type LineVisitor,
+	readText,
+	type ScannedLine,
+	type ScanSignal,
+	scanLines,
+} from "./line-scanner";
 import { isSessionEntry, positionalId, toCurrentVersion } from "./migration";
 import { openRegularFile } from "./open-file";
 
@@ -114,8 +121,12 @@ export async function readHeader(handle: FileHandle, size: number): Promise<Sess
 }
 
 /** `parseHeader` of a line; null for a line too long to read, which is no header. */
-async function headerOfLine(handle: FileHandle, line: ScannedLine): Promise<SessionHeader | null | undefined> {
-	const text = await readText(handle, line.offset, line.length);
+async function headerOfLine(
+	handle: FileHandle,
+	line: ScannedLine,
+	read: LineReader = readText,
+): Promise<SessionHeader | null | undefined> {
+	const text = await read(handle, line.offset, line.length);
 	return text === undefined ? null : parseHeader(text);
 }
 
@@ -161,7 +172,11 @@ class SpanIndexer {
 
 	private async visitHeader(line: ScannedLine): Promise<ScanSignal> {
 		if (line.offset >= MAX_HEADER_SCAN_BYTES) return "stop";
-		const parsed = await headerOfLine(this.handle, line);
+		const parsed = await (line.terminated
+			? headerOfLine(this.handle, line)
+			: this.memo.headers.value(this.handle, this.path, this.stats, line, () =>
+					headerOfLine(this.handle, line, this.memo.read),
+				));
 		if (parsed === null) return "stop";
 		if (parsed === undefined) return undefined;
 		this.header = parsed;
