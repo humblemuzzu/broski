@@ -96,7 +96,7 @@ async function typedHere(link: Link, ctx: ExtensionContext, text: string): Promi
 function forwardRun(pi: ExtensionAPI, link: Link): void {
 	pi.on("session_start", (_event, ctx) => guarded(() => link.begin(ctx)));
 	pi.on("session_shutdown", (event) => guarded(() => link.end(event.reason)));
-	pi.on("before_agent_start", (event) => guarded(() => link.phoneRun.starting(event.messageType === "user")));
+	pi.on("before_agent_start", (event) => guarded(() => link.phoneRun.starting(event)));
 	pi.on("agent_start", (_event, ctx) =>
 		guarded(() => {
 			const clientRequestId = link.phoneRun.take();
