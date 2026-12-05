@@ -63,7 +63,10 @@ export interface SessionFileIndex {
  */
 export const MAX_INDEXED_ENTRIES = 1_000_000;
 
-/** Pi stops looking for a header after this many bytes (`MAX_SESSION_HEADER_SCAN_BYTES`, pi-coding-agent `src/core/session-manager.ts:607`). */
+/**
+ * Pi stops looking for a header after this many bytes (`MAX_SESSION_HEADER_SCAN_BYTES`, pi-coding-agent 1.8.0
+ * `dist/core/session-manager.js:309`).
+ */
 const MAX_HEADER_SCAN_BYTES = 1024 * 1024;
 
 /**
@@ -87,7 +90,7 @@ function parseHeader(text: string): SessionHeader | null | undefined {
 
 /**
  * The version Pi's migration acts on. It compares the header's value with `<` and `>=` (`migrateToCurrentVersion`,
- * pi-coding-agent `src/core/session-manager.ts:337-347`), which convert it as `Number()` does: `"2"` is 2, and a
+ * pi-coding-agent 1.8.0 `dist/core/session-manager.js:75-85`), which convert it as `Number()` does: `"2"` is 2, and a
  * value that converts to no number passes neither test, so nothing is migrated, as for the current version.
  */
 function versionOf(value: unknown): { version?: number } {

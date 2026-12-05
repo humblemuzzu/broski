@@ -40,8 +40,8 @@ export function parseCommandId(id: CommandId): PiCommandRef | undefined {
 
 /**
  * The prompt text Pi dispatches as this command: `/name` for an extension command or a template
- * (pi-coding-agent `src/core/agent-session.ts:2101-2108`, `src/core/prompt-templates.ts:309-322`),
- * `/skill:name` for a skill (`src/core/agent-session.ts:2211-2225`).
+ * (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1821-1826`, `dist/core/prompt-templates.js:268-279`),
+ * `/skill:name` for a skill (`dist/core/agent-session.js:1850-1856`).
  */
 export function commandText(ref: PiCommandRef, args: string): string {
 	const head = ref.source === "skill" ? `/skill:${ref.name}` : `/${ref.name}`;

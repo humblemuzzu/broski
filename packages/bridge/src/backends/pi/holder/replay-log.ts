@@ -1,11 +1,12 @@
 /**
  * The holder's record of what `pi` said since the session was last at rest, for a bridge that takes the session over:
  * replayed through its ordinary event path, it rebuilds the run under way, the asks still open and the extensions'
- * statuses (pi-coding-agent 1.5.2 `docs/json.md`, `docs/rpc-extension-ui.md`). Command responses answer only the bridge
+ * statuses (pi-coding-agent 1.8.0 `docs/json.md`, `docs/rpc-extension-ui.md`). Command responses answer only the bridge
  * that sent them and are not kept. At rest (`agent_settled`, with no compaction or retry open) the record starts over
  * with only the asks nobody answered that have not timed out, and the last status per key. A permission ask and the
  * questions of `broski_ask` (which say `"run":true`) are bound to their run's signal, so Pi dropped them without a word
- * when the run ended (`rpc-mode.js:51-82`): they go then too. Another extension's questions may outlive any run.
+ * when the run ended (`dist/modes/rpc/rpc-mode.js:52-84`): they go then too. Another extension's questions may outlive
+ * any run.
  */
 
 import type { HeldState } from "../../../adapter-kit/holder/orphan-policy";

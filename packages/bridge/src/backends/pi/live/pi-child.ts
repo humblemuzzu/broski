@@ -1,5 +1,5 @@
 /**
- * The `pi --mode rpc` that hosts one session (`docs/rpc-commands.md`, pi-coding-agent 1.5.2): the commands the host
+ * The `pi --mode rpc` that hosts one session (`docs/rpc-commands.md`, pi-coding-agent 1.8.0): the commands the host
  * sends it, each a value with its own deadline. A lookup the event stream itself waits on is answered as it arrives;
  * every other answer takes its place among the events (`rpc/client.ts`).
  */

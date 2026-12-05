@@ -3,7 +3,7 @@
  * message (start, steer or queue, as the terminal's session takes it), answer what the terminal asks (`dialogs.ts`),
  * change model and thinking level, trigger compaction (extension v10+), and stop the run. Stop is the terminal's Esc:
  * Pi's extension `ctx.abort()` is bound by the interactive mode to `restoreQueuedMessagesToEditor({ abort: true })`
- * (pi-coding-agent `src/modes/interactive/interactive-mode.ts:1978-1981`), so what was queued goes back into the
+ * (pi-coding-agent 1.8.0 `dist/modes/interactive/interactive-mode.js:1641-1642`), so what was queued goes back into the
  * terminal's editor, not to the phone. Permissions mode stays terminal-only (the host permission gate does not run there).
  */
 

@@ -2,7 +2,7 @@
  * A new session's file, written by the bridge before its `pi` starts on it (`pi --session <file>`). Pi writes a new
  * session's file only with its first message, so a session nobody prompted would leave no trace and its id would answer
  * `not_found` (contract README §4: the id is stable for the session's life). The file holds the header and the entries
- * so far, as Pi writes them (pi-coding-agent 1.5.2 `docs/session-format.md:62-207`): the bridge's `broski.origin`
+ * so far, as Pi writes them (pi-coding-agent 1.8.0 `docs/session-format.md:62-207`): the bridge's `broski.origin`
  * record and the session's permissions mode. Pi chooses the model of a session that holds no message itself as it opens
  * it, so a model the phone asked for is set once the session runs (`session-hosts.ts`).
  */

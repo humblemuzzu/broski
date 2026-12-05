@@ -1,6 +1,6 @@
 /**
  * What a host starts from: a new holder with a new `pi` on the session's file (`pi --session <file>`, pi-coding-agent
- * 1.5.2 `docs/cli.md`) and the bridge's extension (`-e`), or the holder an earlier bridge left running, taken over.
+ * 1.8.0 `docs/cli.md`) and the bridge's extension (`-e`), or the holder an earlier bridge left running, taken over.
  */
 
 import { attachHolder as attachTo, holderDirFor, holderGone } from "../../../adapter-kit/holder/holders";
@@ -67,7 +67,7 @@ export async function launchedStart(
 /**
  * `pi --session <file> -e <extension>`, and the note for the end of its system prompt as the extension's flag. Not Pi's
  * own `--append-system-prompt`: given on the command line, that replaces the user's `APPEND_SYSTEM.md`
- * (pi-coding-agent 1.5.2 `dist/core/resource-loader.js:495-499`).
+ * (pi-coding-agent 1.8.0 `dist/core/resource-loader.js:497-501`).
  */
 export function hostArgs(install: PiInstall, file: string, extension: string): string[] {
 	const note = install.appendSystemPrompt;

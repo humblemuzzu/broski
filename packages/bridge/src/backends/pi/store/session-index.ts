@@ -119,8 +119,9 @@ export class SessionIndex {
 	}
 
 	/**
-	 * The session id of the file at `path`: a fork names its parent by path (`parentSession`, pi-coding-agent
-	 * `src/core/session-manager.ts:1681`). A path that is not a regular file is not opened: a named pipe would block.
+	 * The session id of the file at `path`: a fork names its parent by path (`parentSession`, pi-coding-agent 1.8.0
+	 * `dist/core/session-manager.js:1289, 1443`). A path that is not a regular file is not opened: a named pipe would
+	 * block.
 	 */
 	async idOfPath(path: string): Promise<SessionId | undefined> {
 		const key = resolve(path);

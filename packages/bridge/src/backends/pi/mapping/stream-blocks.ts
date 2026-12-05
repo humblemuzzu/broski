@@ -56,7 +56,7 @@ export class AssistantStream {
 
 	/**
 	 * Closes every block still open with the final message's text (`message_end` is the authoritative message,
-	 * pi-coding-agent 1.5.2 `docs/json.md:68, 93`). A non-empty block the stream never
+	 * pi-coding-agent 1.8.0 `docs/json.md:68, 93`). A non-empty block the stream never
 	 * opened, which a provider that sent the message whole never does, is started and finished here.
 	 * Tool calls are not touched: a call no stream started starts at its `tool_execution_start`.
 	 */
@@ -72,7 +72,7 @@ export class AssistantStream {
 	/**
 	 * The live ids of calls this stream started that Pi will never run, so no `tool_execution_*` event will
 	 * finish them: every call of a message that stopped `error` or `aborted` (the agent loop executes none of
-	 * them, pi-agent-core 1.5.2 `dist/agent-loop.js:146-156`), and a started call the final
+	 * them, pi-agent-core 1.8.0 `dist/agent-loop.js:146-156`), and a started call the final
 	 * message does not hold. Call it with the message `end` was given; whoever owns the run finishes
 	 * exactly these, `aborted`.
 	 */
@@ -136,8 +136,9 @@ export class AssistantStream {
 	}
 
 	/**
-	 * openai-completions announces a call before its id and name arrive (pi-ai 1.5.2 `dist/api/openai-completions.js:296-321`),
-	 * and `toolcall_start` then carries empty ones: such a call starts at its `toolcall_end`.
+	 * openai-completions announces a call before its id and name arrive (pi-ai 1.8.0
+	 * `dist/api/openai-completions.js:229-263`), and `toolcall_start` then carries empty ones: such a call starts at its
+	 * `toolcall_end`.
 	 */
 	private startCall(call: Pick<ToolCall, "id" | "name">): AgentEvent[] {
 		return call.id === "" || call.name === "" ? [] : [this.started(call)];
@@ -159,7 +160,7 @@ export class AssistantStream {
 /**
  * Stream rule 3: a block that streamed deltas finishes with exactly their text. The authoritative text
  * can differ (OpenAI Responses joins a reasoning summary's parts without the `\n\n` its deltas added,
- * pi-ai 1.5.2 `dist/api/openai-responses-shared.js:550-561, 631`); text the deltas fell short of is sent as a last
+ * pi-ai 1.8.0 `dist/api/openai-responses-shared.js:577-587, 658`); text the deltas fell short of is sent as a last
  * delta, and any other difference leaves the streamed text, which the transcript read at `run_finished`
  * replaces with the stored one.
  */

@@ -1,7 +1,7 @@
 import type { ThinkingSpec } from "../../../contract";
 import type { PiModel } from "../rpc/replies";
 
-/** Pi's levels, lowest first (`EXTENDED_THINKING_LEVELS`, pi-ai 1.5.2 `dist/models.js:701`). */
+/** Pi's levels, lowest first (`EXTENDED_THINKING_LEVELS`, pi-ai 1.8.0 `dist/models.js:716`). */
 const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 /** What the phone shows for each level; Pi's own values are not words (`xhigh`). */
@@ -16,8 +16,8 @@ const LABELS: Record<(typeof LEVELS)[number], string> = {
 };
 
 /**
- * The levels a model offers, as Pi's `getSupportedThinkingLevels` reads them from the model (pi-ai 1.5.2
- * `dist/models.js:702-713`): only `off` without `reasoning`; a level its `thinkingLevelMap` maps to `null` is not
+ * The levels a model offers, as Pi's `getSupportedThinkingLevels` reads them from the model (pi-ai 1.8.0
+ * `dist/models.js:717-728`): only `off` without `reasoning`; a level its `thinkingLevelMap` maps to `null` is not
  * offered, and `xhigh` and `max` only when the map names them.
  */
 export function supportedLevels(model: Pick<PiModel, "reasoning" | "thinkingLevelMap">): string[] {

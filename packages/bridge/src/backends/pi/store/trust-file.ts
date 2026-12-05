@@ -1,8 +1,8 @@
 /**
  * The trust decision `<agentDir>/trust.json` holds for a directory, read as Pi's `ProjectTrustStore.get` reads it
- * (pi-coding-agent `src/core/trust-manager.ts:45-59, 99-124, 217-226`) but without its lock: Pi's store creates the
- * agent directory and a `trust.json.lock` beside the file, and spins on the event loop while another process holds
- * it (`:138-179`). Reading needs neither, and a read path must write nothing.
+ * (pi-coding-agent 1.8.0 `dist/core/trust-manager.js:18-40, 77-100, 182-190`) but without its lock: Pi's store creates
+ * the agent directory and a `trust.json.lock` beside the file, and waits in a busy loop that blocks its event loop
+ * while another process holds it (`:112-149`). Reading needs neither, and a read path must write nothing.
  */
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";

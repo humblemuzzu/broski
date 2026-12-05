@@ -1,12 +1,11 @@
 /**
  * What a terminal `pi` and the bridge say to each other over the link socket, one JSON object per line. The terminal's
- * side is the extension (`extension/`), which sends only what Pi's extension events carry
- * (pi-coding-agent 1.5.2 `docs/extensions.md:305-1160`): the run, its text, thinking and tools, compactions, the model and
- * the thinking level, the session's name, and the background tasks other extensions announce on Pi's event bus
- * (`broski:tasks`). Pi hands extensions no event for its queue or its automatic retries, so the link carries neither.
- * The dialogs the terminal shows (Pi's select, confirm and input, and the questions on `broski:questions`) are
- * mirrored, and the phone's answer goes back as a command. Every frame is checked here, strictly and within bounds,
- * before anything reads it.
+ * side is the extension (`extension/`), which sends only what Pi's extension events carry (pi-coding-agent 1.8.0
+ * `docs/extensions.md:305-1161`): the run, its text, thinking and tools, compactions, the model and the thinking level,
+ * the session's name, and the background tasks other extensions announce on Pi's event bus (`broski:tasks`). Pi hands
+ * extensions no event for its queue or its automatic retries, so the link carries neither. The dialogs the terminal
+ * shows (Pi's select, confirm and input, and the questions on `broski:questions`) are mirrored, and the phone's answer
+ * goes back as a command. Every frame is checked here, strictly and within bounds, before anything reads it.
  */
 
 import { z } from "zod";

@@ -1,7 +1,7 @@
 /**
  * What a hosted session's `pi` reports, one record at a time and in its order (`rpc/client.ts`), into the live state
  * through `mapping/`. Pi's RPC events are its session events with each `message_update` reduced to its delta
- * (pi-coding-agent 1.5.2 `docs/json.md:31-196`). A user message or a tool result is read once Pi has said which entry
+ * (pi-coding-agent 1.8.0 `docs/json.md:31-196`). A user message or a tool result is read once Pi has said which entry
  * holds it (`entry-cursor.ts`), so the live ids and the image references are the transcript's.
  */
 

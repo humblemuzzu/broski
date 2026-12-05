@@ -1,5 +1,5 @@
 /**
- * Commands to one `pi --mode rpc` and what it answers, as values (pi-coding-agent 1.5.2 `docs/rpc.md:35-48, 73-89`).
+ * Commands to one `pi --mode rpc` and what it answers, as values (pi-coding-agent 1.8.0 `docs/rpc.md:35-48, 73-89`).
  * Every command carries an id, its response is matched by that id, and every request ends: with Pi's answer, its
  * refusal, its deadline if it has one, or the process's exit. Events and extension UI requests reach `deliver` one at a time, in the
  * order Pi wrote them. An `ordered` request's answer takes its place in that order too, so a prompt's disposition is

@@ -54,7 +54,7 @@ type Content = UserContent | null | undefined;
  * the prompt and tool declarations, never a turn; `label`, `session_info`, `usage`, `context_edit` and
  * `custom` entries are bookkeeping (the title and the adapter's own `broski.*` records among them); a
  * `branchSummary` or `compactionSummary` message is never stored as a message entry, only as the entry types handled
- * here (pi-coding-agent 1.5.2 `docs/session-format.md:237-248`); an entry type this does not know is a newer Pi's,
+ * here (pi-coding-agent 1.8.0 `docs/session-format.md:237-248`); an entry type this does not know is a newer Pi's,
  * never an error.
  */
 export function itemsOfEntry(entry: SessionEntry, context: EntryContext): TranscriptItem[] {
@@ -224,9 +224,9 @@ function assistantItems(
 }
 
 /**
- * What Pi's terminal shows under a message that did not end normally (pi-coding-agent 1.5.2
- * `dist/modes/interactive/components/assistant-message.js:162-177`): a cut-off response, or the error or abort of a message
- * with no tool calls (a call's own result shows its failure).
+ * What Pi's terminal shows under a message that did not end normally (pi-coding-agent 1.8.0
+ * `dist/modes/interactive/components/assistant-message.js:168-185`): a cut-off response, or the error or abort of a
+ * message with no tool calls (a call's own result shows its failure).
  */
 function endingText(message: AssistantMessage, content: AssistantMessage["content"]): string | undefined {
 	if (message.stopReason === "length") return "Response was truncated before completion.";

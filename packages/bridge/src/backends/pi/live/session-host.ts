@@ -119,10 +119,10 @@ export class SessionHost {
 	}
 
 	/**
-	 * Resolves once Pi has started the session (it answers its first command when every extension's `session_start`
-	 * has returned); rejects when `pi` failed to start, ended meanwhile, or an extension asked a human while it started:
-	 * Pi reads no answer before its extensions have started (pi-coding-agent 1.5.2 `dist/modes/rpc/rpc-mode.js:305,669`),
-	 * so that ask would hold the session forever.
+	 * Resolves once Pi has started the session (it answers its first command when every extension's `session_start` has
+	 * returned); rejects when `pi` failed to start, ended meanwhile, or an extension asked a human while it started: Pi
+	 * reads no answer before its extensions have started (pi-coding-agent 1.8.0
+	 * `dist/modes/rpc/rpc-mode.js:306, 661-670`), so that ask would hold the session forever.
 	 */
 	async begin(): Promise<void> {
 		const first = await Promise.race([this.child.started(), this.askedWhileStarting.promise]);

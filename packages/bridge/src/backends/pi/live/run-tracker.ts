@@ -1,7 +1,7 @@
 /**
  * The run is the adapter's: it starts when Pi answers a prompt `started`, runs on its own (an agent event with no run,
  * trigger `system`), or compacts while idle (contract README §7: Pi's run starts at the first `agent_start` or
- * `compaction_start` while idle). It ends only on `agent_settled` (`agent_end` is not the end, pi-coding-agent 1.5.2
+ * `compaction_start` while idle). It ends only on `agent_settled` (`agent_end` is not the end, pi-coding-agent 1.8.0
  * `docs/rpc.md:69`), or for a compaction that was the whole run, at its `compaction_end`.
  */
 

@@ -167,7 +167,7 @@ class PermissionGate {
 
 /**
  * The sections the session's system prompt already has, replayed from its system messages; undefined before its first
- * run. Each holds its rendered text, `<name>\n…\n</name>` (pi-coding-agent 1.5.2 `dist/core/system-prompt.js:114-118`).
+ * run. Each holds its rendered text, `<name>\n…\n</name>` (pi-coding-agent 1.8.0 `dist/core/system-prompt.js:114-118`).
  */
 function recordedSections(ctx: ExtensionContext): Record<string, string | null> | undefined {
 	const system = systemMessagesOf(ctx);

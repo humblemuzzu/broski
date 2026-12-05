@@ -1,7 +1,7 @@
 /**
  * A hosted session's model, thinking and mode: checked against the listed models and levels, applied through Pi's own
  * `set_model` and `set_thinking_level`, which change the session alone (Pi's defaults stay the user's, pi-coding-agent
- * 1.5.2 `dist/modes/rpc/rpc-mode.js:387-395, 410-413`), and shown as `model_changed`/`mode_changed`. The permissions
+ * 1.8.0 `dist/modes/rpc/rpc-mode.js:385-393, 408-411`), and shown as `model_changed`/`mode_changed`. The permissions
  * mode is the bridge's extension's (`host/extension/`), which keeps it in the session file.
  */
 
@@ -26,7 +26,9 @@ export interface SessionSettingsDeps {
 	readonly modelSwitched: () => void;
 }
 
-/** What `set_model` refuses with when the model's provider has no credentials (`dist/core/agent-session.js:2110-2112`). */
+/**
+ * What `set_model` refuses with when the model's provider has no credentials (`dist/core/agent-session.js:2150-2152`).
+ */
 const NO_CREDENTIALS = "No API key for ";
 
 export class SessionSettings {

@@ -2,7 +2,7 @@ import { rejected } from "../../adapter-kit/rejections";
 import { MAX_NAME_CHARS, type Rejected } from "../../contract";
 
 /**
- * A rename's title as Pi stores it (`appendSessionInfo`, pi-coding-agent `src/core/session-manager.ts:1304-1315`:
+ * A rename's title as Pi stores it (`appendSessionInfo`, pi-coding-agent 1.8.0 `dist/core/session-manager.js:955-966`:
  * line breaks become spaces, then trimmed), refused when that leaves nothing or too much. Pi itself takes an empty
  * name as clearing the title; the contract's rename names a session, so it is refused, hosted or not.
  */

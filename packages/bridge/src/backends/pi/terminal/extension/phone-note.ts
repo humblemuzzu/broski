@@ -6,7 +6,7 @@ const PHONE_SECTION = "broski_phone";
 
 /**
  * The phone's note as the session recorded it, unwrapped from the `<broski_phone>\n…\n</broski_phone>` Pi stores
- * (pi-coding-agent 1.5.2 `dist/core/system-prompt.js:114-118`), or undefined when the session has none.
+ * (pi-coding-agent 1.8.0 `dist/core/system-prompt.js:114-118`), or undefined when the session has none.
  */
 function recordedNote(ctx: ExtensionContext): string | undefined {
 	const system = ctx.sessionManager

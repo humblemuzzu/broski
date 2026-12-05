@@ -1,10 +1,10 @@
 /**
- * What a new session in a directory would offer, asked of a `pi --mode rpc --no-session` started there for the
- * purpose and stopped at once: the models it can run (`get_available_models`), the model and thinking level it starts
- * on (`get_state`), and its commands (`get_commands`). RPC has no listing without a session (pi-coding-agent 1.5.2
+ * What a new session in a directory would offer, asked of a `pi --mode rpc --no-session` started there for the purpose
+ * and stopped at once: the models it can run (`get_available_models`), the model and thinking level it starts on
+ * (`get_state`), and its commands (`get_commands`). RPC has no listing without a session (pi-coding-agent 1.8.0
  * `docs/rpc.md:12-18`). The probe is nobody's session, and Pi reads no answer before its extensions have started
- * (`dist/modes/rpc/rpc-mode.js:305,669`): a dialog an extension raises while it starts fails the probe at once, as it
- * fails a hosted session's start (`live/session-host.ts`), instead of holding it to its deadline.
+ * (`dist/modes/rpc/rpc-mode.js:306, 661-670`): a dialog an extension raises while it starts fails the probe at once, as
+ * it fails a hosted session's start (`live/session-host.ts`), instead of holding it to its deadline.
  */
 
 import { withoutTerminalEscapes } from "../../../adapter-kit/phone-text";

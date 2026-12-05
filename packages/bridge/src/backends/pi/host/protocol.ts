@@ -1,7 +1,7 @@
 /**
  * What the bridge and its extension in a hosted `pi` (`./extension/index.ts`) say to each other, over Pi's own RPC:
  * the extension's permission request is an `input` dialog whose title holds the call as JSON, answered with the
- * human's verdict as JSON text (pi-coding-agent 1.5.2 `docs/rpc-extension-ui.md:65-79, 176-180`); the questions another
+ * human's verdict as JSON text (pi-coding-agent 1.8.0 `docs/rpc-extension-ui.md:65-79, 176-180`); the questions another
  * extension asks on `broski:questions` travel the same way, answered with the answers as JSON text; a record reaches
  * the extension as its command, sent as a prompt, which Pi runs at once even mid-run (`docs/rpc-commands.md:31`).
  */

@@ -1,6 +1,6 @@
 /**
  * The entries a fork holds, as Pi's own `createBranchedSession` builds them (pi-coding-agent
- * `src/core/session-manager.ts:1632-1717`): the branch without its `label` entries, every entry chained
+ * 1.8.0 `dist/core/session-manager.js:1246-1351`): the branch without its `label` entries, every entry chained
  * under the one kept before it, then one fresh `label` entry per label the whole file resolves for a kept entry.
  */
 
@@ -101,7 +101,10 @@ async function recreatedLabels(
 	return labels;
 }
 
-/** Pi's 8 hex characters, unused among `taken` (`generateId`, pi-coding-agent `src/core/session-manager.ts:277-284`). */
+/**
+ * Pi's 8 hex characters, unused among `taken` (`generateId`, pi-coding-agent 1.8.0
+ * `dist/core/session-manager.js:21-29`).
+ */
 export function freshEntryId(taken: { has(id: string): boolean }): string {
 	for (let attempt = 0; attempt < 100; attempt += 1) {
 		const id = randomUUID().slice(0, 8);

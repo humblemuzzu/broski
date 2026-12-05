@@ -14,7 +14,10 @@ const ENTRY_TYPES: ReadonlySet<string> = new Set([
 	"session_info",
 ]);
 
-/** An entry of a type Pi writes (pi-coding-agent 1.5.2 `docs/session-format.md:62-207`); a newer Pi's other types are skipped. */
+/**
+ * An entry of a type Pi writes (pi-coding-agent 1.8.0 `docs/session-format.md:62-207`); a newer Pi's other types are
+ * skipped.
+ */
 export function isSessionEntry(value: unknown): value is SessionEntry {
 	if (typeof value !== "object" || value === null || !("type" in value)) return false;
 	return typeof value.type === "string" && ENTRY_TYPES.has(value.type);
@@ -31,7 +34,7 @@ export function hasStableIds(version: number): boolean {
 }
 
 /**
- * Pi's migration of one entry (`migrateV1ToV2`, `migrateV2ToV3`, pi-coding-agent 1.5.2
+ * Pi's migration of one entry (`migrateV1ToV2`, `migrateV2ToV3`, pi-coding-agent 1.8.0
  * `dist/core/session-manager.js:30-85`), in memory only: Pi rewrites the file when it opens one. A v1 entry gets
  * positional ids and a compaction's `firstKeptEntryIndex` (an index among the file's parsed lines, header 0) becomes
  * the id of that line; a v2 message of the role `hookMessage` is `custom`. `ordinal` is the entry's index among those lines.

@@ -15,7 +15,7 @@ import { clipStart } from "../bounds";
 import { entryItemId, storedToolCallId } from "../ids";
 import { phoneText } from "../phone-text";
 
-/** The parts of Pi's `BashExecutionMessage` (pi-coding-agent `src/core/messages.ts`) a card shows. */
+/** The parts of Pi's `BashExecutionMessage` (pi-coding-agent 1.8.0 `dist/core/messages.d.ts:16-29`) a card shows. */
 export interface BashRecord {
 	readonly command: string;
 	readonly output: string;

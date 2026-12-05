@@ -1,5 +1,5 @@
 /**
- * `listCommands`: the extension commands, prompt templates and skills `get_commands` names (pi-coding-agent 1.5.2
+ * `listCommands`: the extension commands, prompt templates and skills `get_commands` names (pi-coding-agent 1.8.0
  * `docs/rpc-commands.md:786-834`), as the contract's commands. RPC gives a template no argument hint, so none has one.
  * Pi's own TUI commands are not listed by Pi; the contract has `compact`, `setModel` and `session.create` for them.
  */
@@ -18,8 +18,8 @@ function byName(a: { name: string }, b: { name: string }): number {
 
 /**
  * Templates, then skills, then extension commands, each by name. A template or skill an extension command of the same
- * name hides is left out: `prompt` runs the extension command first (`dist/core/agent-session.js:1702-1711`). The
- * bridge's own command (`host/protocol.ts`) is no command of the user's.
+ * name hides is left out: `prompt` runs the extension command first (pi-coding-agent 1.8.0
+ * `dist/core/agent-session.js:1725-1733`). The bridge's own command (`host/protocol.ts`) is no command of the user's.
  */
 export function commandSummaries(commands: readonly PiCommand[]): CommandSummary[] {
 	const extensions = commands.filter((command) => command.source === "extension" && command.name !== HOST_COMMAND);

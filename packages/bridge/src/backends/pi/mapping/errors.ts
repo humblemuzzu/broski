@@ -7,7 +7,7 @@ import type { ErrorCode, ErrorInfo, RunOutcome } from "../../../contract";
 import type { AssistantMessage } from "../messages";
 import { phoneText } from "../phone-text";
 
-/** Pi's own wording when a failed message has no text (pi-coding-agent 1.5.2 `dist/core/agent-session.js:3209`). */
+/** Pi's own wording when a failed message has no text (pi-coding-agent 1.8.0 `dist/core/agent-session.js:3250`). */
 const UNKNOWN_ERROR = "Unknown error";
 
 /**

@@ -1,5 +1,5 @@
 /**
- * A session id as Pi mints one (`createSessionId`, pi-coding-agent 1.5.2 `dist/core/session-manager.js:12-14`): a
+ * A session id as Pi mints one (`createSessionId`, pi-coding-agent 1.8.0 `dist/core/session-manager.js:12-14`): a
  * UUIDv7 (RFC 9562 §5.7), the time in its first 48 bits and random bits after the version and variant.
  */
 export function uuidv7(now: number): string {

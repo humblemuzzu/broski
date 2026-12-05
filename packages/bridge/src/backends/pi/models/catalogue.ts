@@ -1,6 +1,6 @@
 /**
  * `listModels` and the model a request names, from a directory's catalog (`catalog/`): the models Pi can run there now
- * (`get_available_models` lists `getAvailableSnapshot()`, pi-coding-agent 1.5.2 `dist/modes/rpc/rpc-mode.js:403-406`).
+ * (`get_available_models` lists `getAvailableSnapshot()`, pi-coding-agent 1.8.0 `dist/modes/rpc/rpc-mode.js:401-404`).
  * RPC names no model Pi knows but cannot run, nor why, so `includeUnavailable` adds nothing.
  */
 

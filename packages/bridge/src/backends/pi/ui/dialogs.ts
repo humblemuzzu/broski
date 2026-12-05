@@ -1,5 +1,5 @@
 /**
- * An extension's UI requests in a hosted session (pi-coding-agent 1.5.2 `docs/rpc-extension-ui.md`): a dialog is the
+ * An extension's UI requests in a hosted session (pi-coding-agent 1.8.0 `docs/rpc-extension-ui.md`): a dialog is the
  * ask `dialog-asks.ts` makes of it, the bridge's own `input` a `tool_permission` (`permission-asks.ts`), and `notify` a
  * notice. A dialog nobody answered gets Pi's default, `cancelled`. Of the fire-and-forget calls, `setStatus` under the
  * bridge's own key carries the background tasks extensions announce (`mapping/background-tasks.ts`).
@@ -34,7 +34,7 @@ export interface DialogMoment {
 
 /**
  * A request in its moment: handled, dropped, or, for a dialog asked while the session starts, refused with why, since Pi
- * takes no answer before its extensions have started (pi-coding-agent 1.5.2 `dist/modes/rpc/rpc-mode.js:305,669`).
+ * takes no answer before its extensions have started (pi-coding-agent 1.8.0 `dist/modes/rpc/rpc-mode.js:306, 661-670`).
  */
 export function routeUiRequest(
 	request: UiRequest,

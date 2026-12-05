@@ -1,7 +1,7 @@
 /**
  * What a session file line is, found as cheaply as the line allows. Pi writes `{type, id, parentId,
  * timestamp, message}` in that order for every entry but `custom` and `custom_message`
- * (pi-coding-agent `src/core/session-manager.ts`, the `append*` methods), so the type, the ids and a
+ * (pi-coding-agent 1.8.0 `dist/core/session-manager.js:868-1090`, the `append*` methods), so the type, the ids and a
  * message's role are read from the first bytes with no `JSON.parse`; any other line is parsed.
  */
 

@@ -16,10 +16,10 @@ export interface AbortParts {
 }
 
 /**
- * Stops what runs, as Esc does in the terminal: the run's asks are withdrawn (Pi gets its default for each), the
- * input queued behind the run goes back to the person, and Pi aborts (pi-coding-agent 1.5.2 `docs/rpc-commands.md:94-128`).
- * Pi answers `abort` once the run has stopped, which a tool that ignores its signal can put off: past the deadline
- * the abort is still accepted, and the run ends when Pi settles it.
+ * Stops what runs, as Esc does in the terminal: the run's asks are withdrawn (Pi gets its default for each), the input
+ * queued behind the run goes back to the person, and Pi aborts (pi-coding-agent 1.8.0 `docs/rpc-commands.md:94-128`).
+ * Pi answers `abort` once the run has stopped, which a tool that ignores its signal can put off: past the deadline the
+ * abort is still accepted, and the run ends when Pi settles it.
  */
 export async function abortRun({ runs, interactions, prompts, child, live }: AbortParts): Promise<ActionResult> {
 	const run = runs.current();
