@@ -2,7 +2,7 @@
  * Per-session scripts for the scripted endpoint, and what the driver's extension in each `pi` tells the test. Each
  * request names its session (`x-session-id`), so each test session gets its own turns, its own gates and its own record
  * of what reached the model. A compaction's summary request is answered on the side, by its system prompt
- * (pi-coding-agent 1.5.2 `dist/core/compaction/utils.js:146`), and never takes a turn of the session's script.
+ * (pi-coding-agent 1.8.0 `dist/core/compaction/utils.js:146`), and never takes a turn of the session's script.
  */
 
 import type { ScriptedRequest, ScriptedTurn } from "../../helpers/scripted-openai-server";

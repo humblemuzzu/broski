@@ -206,8 +206,8 @@ describe("what ends a dialog without the human", () => {
 		expect((await t.router.answered("patient")).answer).toBe("a");
 	});
 
-	// Pi tells its client nothing when a dialog's own signal ends it (pi-coding-agent 1.5.2
-	// `dist/modes/rpc/rpc-mode.js:51-82`), so the bridge cannot tell it from a dialog still waiting: when the run ends,
+	// Pi tells its client nothing when a dialog's own signal ends it (pi-coding-agent 1.8.0
+	// `dist/modes/rpc/rpc-mode.js:52-84`), so the bridge cannot tell it from a dialog still waiting: when the run ends,
 	// the ask is raised again on its own, and only a human ends it.
 	test("one a signal of the extension's own ends outlives its run as an ask of its own, which a human ends", async () => {
 		t = await LiveRig.create();
@@ -250,7 +250,7 @@ describe("what ends a dialog without the human", () => {
 	);
 
 	// On stdin EOF Pi runs `session_shutdown`, and a dialog asked from it can never be answered: Pi exits once its event
-	// loop is empty, with the handler still waiting (pi-coding-agent 1.5.2 `dist/modes/rpc/rpc-mode.js:597-610,666-669`).
+	// loop is empty, with the handler still waiting (pi-coding-agent 1.8.0 `dist/modes/rpc/rpc-mode.js:588-603, 658-661`).
 	test("a shutdown leaves it open in its holder; stopping that pi answers it with Pi's default at once, and one asked from the shutdown handler holds nothing up", async () => {
 		t = await LiveRig.create();
 		writeFileSync(join(t.world.env.agentDir, "ask-on-shutdown"), "");

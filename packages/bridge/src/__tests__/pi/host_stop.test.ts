@@ -1,6 +1,6 @@
 /**
  * Stop on work that is not a run: a compaction by hand. Pi's own `abort()` cancels it
- * (pi `src/core/agent-session.ts:2498-2508`); the contract's abort is
+ * (pi-coding-agent 1.8.0 `dist/core/agent-session.js:2112-2123`); the contract's abort is
  * "accepted and without effect" only when nothing at all is under way (conformance rule 19: an idle session
  * emits nothing). The extension parks the handler that runs inside the work until its signal aborts.
  */

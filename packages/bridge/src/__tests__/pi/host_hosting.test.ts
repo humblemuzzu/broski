@@ -176,7 +176,7 @@ describe("project trust", () => {
 });
 
 describe("package installs", () => {
-	// In RPC mode Pi reports no missing package (pi-coding-agent 1.5.2 prints nothing for one), so it cannot be named.
+	// In RPC mode Pi reports no missing package (pi-coding-agent 1.8.0 prints nothing for one), so it cannot be named.
 	test("a configured package that is missing is never installed by the open", async () => {
 		t = await HostRig.create({ settings: { packages: ["npm:not-on-this-machine"] } });
 		const bin = join(t.rig.world.env.root, "npm-bin");

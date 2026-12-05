@@ -123,7 +123,7 @@ describe("the cache", () => {
 });
 
 describe("reading the catalog", () => {
-	// Any `pi` writes an empty `auth.json` and `models-store.json` at its first start (pi-coding-agent 1.5.2).
+	// Any `pi` writes an empty `auth.json` and `models-store.json` at its first start (pi-coding-agent 1.8.0, as this test shows).
 	test("models, status and commands leave the project as they found it, and the agent directory but for Pi's own first files", async () => {
 		t = await LiveRig.create();
 		const { agentDir } = t.world.env;

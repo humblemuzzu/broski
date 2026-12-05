@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 /**
- * Gives the plain model a 12 s cache lifetime, which Pi warms every 2 s (pi-ai 1.5.2 `dist/cache-warming.js:18-21`),
+ * Gives the plain model a 12 s cache lifetime, which Pi warms every 2 s (pi-ai 1.8.0 `dist/cache-warming.js:18-21`),
  * and a price at which a warm always pays (`:62-79`).
  */
 function warmedPlainModel(agentDir: string): void {

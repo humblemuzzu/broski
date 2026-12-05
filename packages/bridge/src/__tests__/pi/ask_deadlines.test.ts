@@ -32,7 +32,7 @@ const confirm = (interactionId: string, confirmed: boolean): InteractionAnswer =
 const typesOf = (live: LiveSession) => live.events().map((event) => event.type);
 const count = (live: LiveSession, type: string) => typesOf(live).filter((seen) => seen === type).length;
 
-// Pi reads no answer before its extensions have started (pi-coding-agent 1.5.2 `dist/modes/rpc/rpc-mode.js:305,669`).
+// Pi reads no answer before its extensions have started (pi-coding-agent 1.8.0 `dist/modes/rpc/rpc-mode.js:306, 661-670`).
 describe("an extension that asks in session_start", () => {
 	test("makes the open fail at once, naming the ask, and leaves no pi behind", async () => {
 		t = await HostRig.create();

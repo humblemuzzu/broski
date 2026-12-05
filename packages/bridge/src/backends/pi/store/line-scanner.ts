@@ -1,5 +1,5 @@
 /**
- * Splits a file into lines on LF only, by byte span, without decoding the lines, as Pi splits a session file
+ * Splits a file into lines on LF only, by byte span, without decoding the lines, as Pi splits a session file it opens
  * (pi-coding-agent 1.8.0 `dist/core/session-manager.js:345`): Pi's docs warn that `readline` also splits on
  * U+2028/U+2029, which are valid inside JSON strings (`docs/json.md:15-17`). A line is a run of bytes up to `\n`, and
  * a visitor sees where it lies and how it begins.

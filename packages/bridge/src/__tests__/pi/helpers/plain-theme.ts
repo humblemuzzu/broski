@@ -4,7 +4,7 @@ import { Theme, type ThemeBg, type ThemeColor } from "@earendil-works/pi-coding-
 
 /**
  * Every foreground token, so the compiler fails here when Pi adds one. `""` is "terminal default"
- * (pi-coding-agent `src/modes/interactive/theme/theme.ts:226-230`).
+ * (pi-coding-agent 1.8.0 `dist/modes/interactive/theme/theme.js:119, 163`).
  */
 const FOREGROUND: Record<ThemeColor, string> = {
 	accent: "",

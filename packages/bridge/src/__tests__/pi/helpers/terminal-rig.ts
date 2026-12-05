@@ -2,8 +2,8 @@
  * A terminal `pi` for the tests: Pi's own interactive session code (the devDependency, in this process) on the world's
  * scripted models, extensions bound the way the interactive
  * mode binds them (for the first session and after every switch, `setRebindSession`; `mode: "tui"`; `abortHandler` doing
- * what the Esc key does: the queue back to the editor, then the abort, pi-coding-agent
- * `src/modes/interactive/interactive-mode.ts:1978-1981, 4711-4725`). Its Broski link extension is the one the bridge
+ * what the Esc key does: the queue back to the editor, then the abort, pi-coding-agent 1.8.0
+ * `dist/modes/interactive/interactive-mode.js:1636-1643, 4131-4150`). Its Broski link extension is the one the bridge
  * installed and Pi's own loader found, and it connects to the world's real link socket.
  */
 
