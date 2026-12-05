@@ -451,10 +451,11 @@ BROSKI_TEST_PI="$(which pi)" bun test src/__tests__/pi      # the user's own
 - After a downgrade, a terminal still running the v11 link extension sends frames the older bridge's strict schemas
   refuse (its snapshot's `lastEntryId`, `leaf`, `dialogs_unmirrored`), so that bridge closes each connection and the
   terminal stays unlinked until it restarts with the copy the older bridge installs.
-- Pi tells an extension nothing when it drops a prompt, so the run a phone's template starts is told by rules
-  ([terminal-link.md](terminal-link.md)): a template the terminal typed, or the phone's own earlier one, still held by
-  a slower `input` handler or Pi's key check when the phone sends another, takes the phone's id if it starts its run
-  first.
+- Pi tells an extension nothing when it drops or rewrites a prompt, so the run a phone's template or skill starts is
+  told by its text: exactly what Pi makes of the phone's, with no other prompt passing the link's `input` handler
+  after it ([terminal-link.md](terminal-link.md)). A prompt that passed before the phone's, is held past it and
+  starts its run from exactly that text (the same template and arguments, or a rewrite into it) would take the phone's
+  id. Anything the link cannot tell gives no id, and the phone shows its prompt twice.
 - A last line is parsed once more to tell whether a crash tore it: 80 to 150 ms to read and parse a 42 MB line of
   escaped text (measured on an M-series Mac, five runs).
 - Claude Code answers `busy` while a holder stops its CLI, for at most the kit's ladder.
