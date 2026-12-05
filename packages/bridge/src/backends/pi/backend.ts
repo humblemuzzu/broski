@@ -17,6 +17,7 @@ import { parseChildSessionId } from "./ids";
 import { openChildSession } from "./live/child-open";
 import { LiveImageCache } from "./live/image-cache";
 import { SessionHosts } from "./live/session-hosts";
+import { managedToolsProblem } from "./managed-tools";
 import { ModelCatalogue } from "./models/catalogue";
 import { listPiModes } from "./modes";
 import type { PiInstall } from "./pi-install";
@@ -74,7 +75,14 @@ export function createPiParts(host: BackendHost, options: PiBackendOptions): PiP
 	});
 	const hosts = sessionHosts(options, { terminal, models, store, catalog, images });
 	const version = install.cli.found ? new CliVersion(install.cli.path, install.env) : undefined;
-	const status = () => piStatus({ cli: install.cli, version, catalogs, linkProblem: () => terminal.problem() });
+	const status = () =>
+		piStatus({
+			cli: install.cli,
+			version,
+			catalogs,
+			linkProblem: () => terminal.problem(),
+			toolsProblem: () => managedToolsProblem(install),
+		});
 	const config = new ConfigWatch(agentDir, catalog, status);
 	store.watch(hosts);
 	config.attach();

@@ -10,8 +10,9 @@ import { join, relative } from "node:path";
 import { compareVersions } from "../../adapter-kit/cli-version";
 import { createPiParts, piBackendOf } from "../../backends/pi/backend";
 import { probeCatalog } from "../../backends/pi/catalog/probe";
+import { managedToolsProblem } from "../../backends/pi/managed-tools";
 import { CHECKED_PI_VERSION, MIN_PI_VERSION } from "../../backends/pi/pi-install";
-import { BackendStatus, type CommandSummary, type ModelSummary } from "../../contract";
+import { BackendStatus, type CommandSummary, type ModelSummary, type StatusIssue } from "../../contract";
 import { LiveRig } from "./helpers/live-rig";
 import { HOLDER_COMMAND, MODELS, PI_BIN, piBinIsAtLeast, wireIdOf } from "./helpers/pi-world";
 import { useWatchdog } from "./helpers/use-watchdog";
@@ -144,9 +145,12 @@ describe("the status", () => {
 		expect(status).toMatchObject({ installed: true, auth: "signed_in", usable: true });
 		expect(status.version).toMatch(/^\d+\.\d+\.\d+/);
 		const newer = compareVersions(status.version ?? "", CHECKED_PI_VERSION) > 0;
-		expect(status.issues).toEqual(
-			newer ? [{ severity: "warning", message: expect.stringContaining("newer than") }] : [],
-		);
+		const { agentDir } = t.world.env;
+		const tools = managedToolsProblem({ cli: { found: true, path: PI_BIN }, env: t.world.env.env(), agentDir });
+		const expected: StatusIssue[] = [];
+		if (newer) expected.push({ severity: "warning", message: expect.stringContaining("newer than") });
+		if (tools !== undefined) expected.push({ severity: "warning", message: tools });
+		expect(status.issues).toEqual(expected);
 	});
 
 	test("with no model to run, Pi is signed out and not usable, and says what to do", async () => {

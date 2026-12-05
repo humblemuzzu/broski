@@ -159,7 +159,10 @@ environment, which holds secrets: never argv, never a file) and closes it. The h
 release with the RPC shutdown fix and `agent_settled.aborted`), and whether the agent dir's catalog has a model.
 `pi --version` loads no extension (experiment). A `models.json` Pi 1.7.0+ cannot read is reported in Pi's own words,
 which the probe reads from its stderr (`Warning: models.json error: …`, `dist/core/agent-session-services.js:114-117`):
-an error in place of the sign-in hint when no model is left, else a warning.
+an error in place of the sign-in hint when no model is left, else a warning. A warning also says when a hosted `pi`
+could not run its find or grep tool: Pi takes fd and rg from `<agentDir>/bin` or the PATH and downloads them only
+when not offline (`dist/utils/tools-manager.js:13-18, 63-80, 289-299`), which a hosted `pi` is (`managed-tools.ts`); a
+terminal `pi` downloads both as it starts (`dist/modes/interactive/interactive-mode.js:893-894`).
 
 ## 3. Sessions and listing
 

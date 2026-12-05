@@ -16,6 +16,8 @@ export interface StatusSources {
 	readonly catalogs: PiCatalogs;
 	/** Why the terminal link does not work, when it does not. */
 	readonly linkProblem: () => string | undefined;
+	/** Why a hosted `pi` could not run its find or grep tool, when it could not (`managed-tools.ts`). */
+	readonly toolsProblem: () => string | undefined;
 }
 
 function issue(severity: StatusIssue["severity"], message: string): StatusIssue {
@@ -62,6 +64,8 @@ export async function piStatus(sources: StatusSources): Promise<BackendStatus> {
 	}
 	const linkProblem = sources.linkProblem();
 	if (linkProblem !== undefined) issues.push(issue("warning", linkProblem));
+	const toolsProblem = sources.toolsProblem();
+	if (toolsProblem !== undefined) issues.push(issue("warning", toolsProblem));
 	return {
 		installed: true,
 		...("version" in read && { version: read.version }),
