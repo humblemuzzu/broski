@@ -177,7 +177,7 @@ class SpanIndexer {
 /**
  * Undefined for a missing file, an empty one, or one whose first line is not a Pi session header; `too_large` past
  * `MAX_INDEXED_ENTRIES`. A last line with no `\n` is an entry only when it is complete JSON, so a writer mid-append
- * never shows a torn entry.
+ * never shows a torn entry; nor does a last line a crash tore and Pi later ended with `\n` (`dropTornTail`).
  */
 export async function indexSessionFile(path: string): Promise<SessionFileIndex | "too_large" | undefined> {
 	const handle = await openRegularFile(path);
@@ -188,9 +188,24 @@ export async function indexSessionFile(path: string): Promise<SessionFileIndex |
 		const indexer = new SpanIndexer(handle);
 		await scanLines(handle, 0, stats.size, indexer.visit);
 		if (indexer.tooMany) return "too_large";
+		await dropTornTail(handle, indexer.entries);
 		return indexer.header === undefined ? undefined : fileIndex(path, stats, indexer, indexer.header);
 	} finally {
 		await handle.close();
+	}
+}
+
+/**
+ * Pi skips a line that is not JSON and opens a file at the last entry it parsed (pi-coding-agent 1.8.0
+ * `dist/core/session-manager.js:316-326, 754-765`); it ends a torn last line with `\n` as it opens the file (`:371-372`),
+ * after which the line's first bytes alone, which name an entry (`entry-line.ts`), cannot tell it is torn. So the last
+ * entries are parsed until one is JSON; a line too long to read is kept, as Pi reads it.
+ */
+async function dropTornTail(handle: FileHandle, entries: EntrySpan[]): Promise<void> {
+	for (let last = entries.at(-1); last !== undefined; last = entries.at(-1)) {
+		const text = await readText(handle, last.offset, last.length);
+		if (text === undefined || parseJson(text) !== undefined) return;
+		entries.pop();
 	}
 }
 

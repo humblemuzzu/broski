@@ -5,10 +5,11 @@
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { utimesSync } from "node:fs";
+import { appendFileSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { TITLE_CHARS } from "../../backends/pi/mapping/prompt-title";
+import { branchTo, indexSessionFile, lastEntryId } from "../../backends/pi/store/jsonl-reader";
 import { piSessionDirs } from "../../backends/pi/store/session-dir";
 import { SessionIndex } from "../../backends/pi/store/session-index";
 import { createPiTestEnv, type PiTestEnv } from "./helpers/pi-test-env";
@@ -138,3 +139,31 @@ test("the SDK's own manager reads a rename, and a cleared name, as the store doe
 
 	expect(row?.name).toBe(SessionManager.open(path, env.sessionDir).getSessionName());
 });
+
+/** "open": the line is cut off; "repaired": Pi ended it with the `\n` it adds when it opens such a file; "followed": entries were written after it. */
+function tornSession(ending: "open" | "repaired" | "followed"): string {
+	const builder = new SessionBuilder({ id: `torn-${ending}`, cwd: env.cwd, version: 3, createdAt: 1_000 });
+	builder.user("hello", 2_000);
+	const reply = builder.assistant([textBlock("hi")], 3_000);
+	const path = writeSession(env.sessionDir, builder);
+	const message = (id: string, content: string, at: number) =>
+		JSON.stringify({ type: "message", id, parentId: reply, timestamp: iso(at), message: { role: "user", content } });
+	const torn = message("torn0001", "never finished", 4_000);
+	appendFileSync(path, `${torn.slice(0, -12)}${ending === "open" ? "" : "\n"}`);
+	if (ending === "followed") appendFileSync(path, `${message("after001", "written after", 5_000)}\n`);
+	return path;
+}
+
+test.each(["open", "repaired", "followed"] as const)(
+	"a line torn mid-write (%s) is skipped as Pi's own manager skips it: the same leaf and branch",
+	async (ending) => {
+		const path = tornSession(ending);
+		const index = await indexSessionFile(path);
+		if (index === undefined || index === "too_large") throw new Error("the file was not indexed");
+		const leaf = lastEntryId(index);
+		const ours = { leaf, branch: branchTo(index, leaf).map((span) => span.entryId) };
+
+		const pi = SessionManager.open(path, env.sessionDir);
+		expect(ours).toEqual({ leaf: pi.getLeafId(), branch: pi.getBranch().map((entry) => entry.id) });
+	},
+);
