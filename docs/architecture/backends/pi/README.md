@@ -58,14 +58,14 @@ imports only Pi's packages, `node:` built-ins and itself, and that everything el
   #11692), which loses the rotated token; a refresh normally takes well under a second, and hosted children run with
   `PI_OFFLINE=1`, so none starts by itself. The ladder is no longer because a host's settle wait plus the ladder must
   fit the bridge's 5 s teardown (`host_hooks.test.ts`), after which a `pi` stuck in its shutdown would outlive the bridge
-  with nobody to kill it; waiting out the refresh's 30 s timeout (`pi-ai` `dist/auth/oauth/anthropic.js:77`) is not
-  possible there. A refresh in flight when the ladder runs out can still lose its token: an accepted residual risk. A
+  with nobody to kill it; waiting out Pi's 15 s bound on a refresh (below) is not possible there. A refresh in flight when the ladder runs out can still lose its token: an accepted residual risk. A
   stop the holder makes unasked (§1.1: unattached past its limit, its directory gone, a signal to the holder) has nobody
   waiting on it, so there `pi` gets 16 s after stdin's end (`UNASKED_STOP_AFTER_EOF_MS`): Pi bounds a refresh at 15 s
   (pi-ai `dist/auth/resolve.js:47, 78`, pi-mcp `dist/oauth/client-settings.js:78`) and waits for it to be saved before
   it exits (`dist/core/agent-session-runtime.js:329-338`). A stop a bridge asks for (`{"holder":"stop"}`) keeps the
-  short ladder, since the bridge waits on it, at most the ladder and 250 ms (`adapter-kit/holder/link.ts`), and a
-  holder still stopping `pi` past that would be taken over by the session's next open (`holder_process.test.ts`).
+  short ladder (`holder_process.test.ts`): the bridge waits on it at most the ladder and 250 ms
+  (`adapter-kit/holder/link.ts`), and a holder still stopping `pi` after that would be taken over by the session's next
+  open.
 - **Measured** (5 starts, no extensions, M-series Mac): `get_state` answered 124–141 ms after spawn; RSS about 110 MB
   per `pi`.
 - **New sessions** are written by the bridge before `pi` starts (header and `broski.origin`), because Pi writes no

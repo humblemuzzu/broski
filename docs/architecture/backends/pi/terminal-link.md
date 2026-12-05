@@ -19,7 +19,7 @@ terminal `pi` ──(Broski link extension, in the pi process)──► unix soc
 
 ## The extension
 
-`extensions/broski-link/` in the agent directory (the files of `terminal/extension/`: the entry `index.ts`, the link, its commands, dialogs, projection, the phone note and `broski_ask`) (`~/.pi/agent`, or `$PI_CODING_AGENT_DIR`), copied from `terminal/extension/` by `installExtension` at the bridge's start. The files are embedded in the bridge (text imports, `extension-sources.ts`), so a compiled bridge installs them too.
+`extensions/broski-link/` in the agent directory (`~/.pi/agent`, or `$PI_CODING_AGENT_DIR`): the files of `terminal/extension/` (the entry `index.ts`, the link, its commands, dialogs, projection, the phone note and `broski_ask`), copied there by `installExtension` at the bridge's start. The files are embedded in the bridge (text imports, `extension-sources.ts`), so a compiled bridge installs them too.
 
 **Discovery.** Pi loads `*.ts`/`*.js` files and `<dir>/index.ts|js` under `<agentDir>/extensions/`; if that folder is itself an extension (an `index.ts`/`index.js` or a `package.json` with `pi.extensions` at its top) Pi loads only that (`dist/core/package-manager.js:382-470`, `addAutoDiscoveredResources` `:2145-2214`). The installer refuses in that case and says so in `status()`.
 
