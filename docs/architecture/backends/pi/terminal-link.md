@@ -1,6 +1,6 @@
 # The terminal link
 
-A phone sees a terminal's Pi session live, and can send it a message and stop it, through a small extension the bridge installs into Pi's agent directory. This file says what runs where, why it is built the way it is, what it cannot do, and how to turn it off. The code is `packages/bridge/src/backends/pi/terminal/`; the tests are `terminal_link`, `terminal_channel`, `terminal_reconnect`, `terminal_extension`, `terminal_install` in `src/__tests__/pi/`.
+A phone sees a terminal's Pi session live, and can send it a message and stop it, through a small extension the bridge installs into Pi's agent directory. This file says what runs where, why it is built the way it is, what it cannot do, and how to turn it off. The code is `packages/bridge/src/backends/pi/terminal/`; the tests are `terminal_link`, `terminal_channel`, `terminal_reconnect`, `terminal_extension`, `terminal_extension_links`, `terminal_install` in `src/__tests__/pi/`.
 
 ```
 terminal `pi` ──(Broski link extension, in the pi process)──► unix socket ──► bridge (TerminalLinkServer) ──► the Pi adapter ──► the core ──► phone
