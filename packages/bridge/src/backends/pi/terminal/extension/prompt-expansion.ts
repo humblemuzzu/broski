@@ -10,12 +10,12 @@ import { type ExtensionAPI, parseFrontmatter, parseSkillBlock } from "@earendil-
 
 const MAX_TEMPLATE_BYTES = 1 << 20;
 
-/** Whether a run's prompt (`before_agent_start`) is what Pi made of the phone's text. */
+/** Whether a run's prompt (`before_agent_start`), or a message Pi delivered, is what Pi made of a prompt's text. */
 export type PromptMatch = (prompt: string) => boolean;
 
 const NONE: PromptMatch = () => false;
 
-export function phonePromptMatch(pi: ExtensionAPI, text: string): PromptMatch {
+export function promptMatch(pi: ExtensionAPI, text: string): PromptMatch {
 	try {
 		return text.startsWith("/skill:") ? skillMatch(pi, text) : templateMatch(pi, text);
 	} catch {

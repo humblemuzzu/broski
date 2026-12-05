@@ -1,15 +1,26 @@
 // Which run the phone's template or skill started, so the bridge gives that run's first user message, Pi's expansion of
 // it, the phone's `clientRequestId`. Pi tells an extension neither which prompt starts a run nor that it dropped one
 // this extension's `input` handler passed: a later `input` handler that handles it, or a model with no key, ends it
-// with no run and no event (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1751, 1774-1777`). A later handler may
-// also rewrite a prompt (`dist/core/extensions/runner.js:1233-1236`), so the text this handler saw is not always the
-// text a run starts from (`before_agent_start`'s `prompt`, after every handler and the expansion,
-// `agent-session.js:1779-1785`). So a run is named for the phone only when its prompt is exactly what Pi makes of the
-// phone's text (`prompt-expansion.ts`), the phone's text passed this handler, and no other prompt passed it since the
-// phone sent that text. When in doubt the run gets no id: the phone then shows its prompt twice, and never a message
-// that is not its own as its own.
+// with no run and no event (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1751, 1774-1777`); a later handler may
+// hold it for as long as it likes (`dist/core/extensions/runner.js:1216-1251`) or rewrite it (`:1233-1236`). So every
+// prompt that passed this handler is kept, with what Pi makes of it (`prompt-expansion.ts`) and its images, until a
+// run starts from it or Pi delivers it into a run. A run is the phone's when its prompt and images are exactly what Pi
+// makes of the phone's latest text, every kept prompt that would give the same is the phone's own, and no other prompt
+// passed this handler after the phone's text and is still kept. A prompt of the terminal's that gives the same text,
+// dropped or still held, so leaves the run without an id: the link cannot tell whose run it is.
+import type { ImageContent } from "@earendil-works/pi-ai";
 import type { BeforeAgentStartEvent, InputEvent } from "@earendil-works/pi-coding-agent";
 import type { PromptMatch } from "./prompt-expansion";
+
+/** Kept prompts; past it the oldest is forgotten. */
+const MAX_KEPT = 16;
+
+interface Kept {
+	readonly matches: PromptMatch;
+	readonly images: readonly ImageContent[];
+	/** The phone's `clientRequestId`, for a prompt the phone sent to start a run. */
+	readonly phoneId?: string;
+}
 
 interface Pending {
 	readonly id: string;
@@ -18,32 +29,66 @@ interface Pending {
 	seen: boolean;
 }
 
+function sameImages(a: readonly ImageContent[], b: readonly ImageContent[]): boolean {
+	return a.length === b.length && a.every((image, i) => image.data === b[i]?.data && image.mimeType === b[i]?.mimeType);
+}
+
 export class PhoneRun {
 	private pending: Pending | undefined;
-	/** The other prompts that passed the `input` handler since the phone sent its text. */
-	private others = 0;
+	private kept: Kept[] = [];
+	/** The kept prompts that are not the phone's and passed after its latest text. */
+	private others = new Set<Kept>();
 	private named: string | undefined;
+	/** A user message follows `before_agent_start` as the run's own, not as one Pi delivered into it. */
+	private starting = false;
+
+	constructor(private readonly matchOf: (text: string) => PromptMatch) {}
 
 	/** The phone sent `text`, which Pi expands, to the idle terminal; `matches` tells Pi's expansion of it. */
 	sent(id: string, text: string, matches: PromptMatch): void {
 		this.pending = { id, text, matches, seen: false };
-		this.others = 0;
+		this.others.clear();
 	}
 
 	/** A prompt passed this extension's `input` handler. */
-	passed(event: Pick<InputEvent, "text" | "source">): void {
+	passed(event: Pick<InputEvent, "text" | "source" | "images">): void {
 		const pending = this.pending;
-		if (pending && !pending.seen && event.source === "extension" && event.text === pending.text) pending.seen = true;
-		else this.others++;
+		const images = event.images ?? [];
+		if (pending && !pending.seen && event.source === "extension" && event.text === pending.text) {
+			pending.seen = true;
+			this.keep({ matches: pending.matches, images, phoneId: pending.id });
+			return;
+		}
+		const kept: Kept = { matches: this.matchOf(event.text), images };
+		this.keep(kept);
+		if (pending) this.others.add(kept);
 	}
 
 	/** Pi starts a run (`before_agent_start`): from a user message, or from an extension's custom message. */
-	starting(event: BeforeAgentStartEvent): void {
-		const pending = this.pending;
-		const phones =
-			event.messageType === "user" && pending?.seen === true && this.others === 0 && pending.matches(event.prompt);
-		this.named = phones ? pending.id : undefined;
+	runStarting(event: BeforeAgentStartEvent): void {
+		this.named = undefined;
+		this.starting = event.messageType === "user";
+		if (event.messageType === "user") {
+			const same = this.kept.filter(
+				(kept) => kept.matches(event.prompt) && sameImages(kept.images, event.images ?? []),
+			);
+			const phone = same.find((kept) => kept.phoneId !== undefined && kept.phoneId === this.pending?.id);
+			if (phone && same.every((kept) => kept.phoneId !== undefined) && this.others.size === 0) {
+				this.named = phone.phoneId;
+			}
+			this.forgetOne(same);
+		}
 		this.pending = undefined;
+		this.others.clear();
+	}
+
+	/** A user message Pi wrote (`message_end`): one it delivered into the run is a kept prompt no run will start from. */
+	delivered(text: string): void {
+		if (this.starting) {
+			this.starting = false;
+			return;
+		}
+		this.forgetOne(this.kept.filter((kept) => kept.matches(text)));
 	}
 
 	/** The phone's id for the run starting now (`agent_start`), told once. */
@@ -55,7 +100,25 @@ export class PhoneRun {
 
 	reset(): void {
 		this.pending = undefined;
-		this.others = 0;
+		this.kept = [];
+		this.others.clear();
 		this.named = undefined;
+		this.starting = false;
+	}
+
+	private keep(kept: Kept): void {
+		this.kept.push(kept);
+		if (this.kept.length > MAX_KEPT) this.kept.shift();
+	}
+
+	/**
+	 * One of `same` was what the run started from, or what Pi delivered; which one, identical texts cannot tell. The
+	 * phone's is forgotten first, so a prompt of the terminal's is kept as long as it might still start a run.
+	 */
+	private forgetOne(same: readonly Kept[]): void {
+		const gone = same.findLast((kept) => kept.phoneId !== undefined) ?? same[0];
+		if (gone === undefined) return;
+		this.kept.splice(this.kept.indexOf(gone), 1);
+		this.others.delete(gone);
 	}
 }

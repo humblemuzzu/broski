@@ -6,7 +6,7 @@
 // work on Pi's event paths beyond copying a few fields, a bounded buffer, and a timer that never keeps `pi` alive.
 // The one exception: a session the phone started keeps the phone's note in its system prompt (`phone-note.ts`) and
 // its `broski_ask` tool (`ask.ts`).
-import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
+import type { AssistantMessageEvent, UserMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, InputEventResult } from "@earendil-works/pi-coding-agent";
 import { AskHandoff } from "./ask";
 import { Link } from "./link";
@@ -81,7 +81,7 @@ function watchInput(pi: ExtensionAPI, link: Link): void {
 	pi.on("input", async (event, ctx) => {
 		const result: InputEventResult =
 			event.source === "interactive" ? await typedHere(link, ctx, event.text) : { action: "continue" };
-		if (result.action === "continue") guarded(() => link.phoneRun.passed(event));
+		if (result.action === "continue" && link.linked) guarded(() => link.phoneRun.passed(event));
 		return result;
 	});
 }
@@ -97,7 +97,7 @@ async function typedHere(link: Link, ctx: ExtensionContext, text: string): Promi
 function forwardRun(pi: ExtensionAPI, link: Link): void {
 	pi.on("session_start", (_event, ctx) => guarded(() => link.begin(ctx)));
 	pi.on("session_shutdown", (event) => guarded(() => link.end(event.reason)));
-	pi.on("before_agent_start", (event) => guarded(() => link.phoneRun.starting(event)));
+	pi.on("before_agent_start", (event) => guarded(() => link.phoneRun.runStarting(event)));
 	pi.on("agent_start", (_event, ctx) =>
 		guarded(() => {
 			const clientRequestId = link.phoneRun.take();
@@ -124,9 +124,19 @@ function forwardRun(pi: ExtensionAPI, link: Link): void {
 			if (ev !== undefined) link.emit(ctx, { e: "stream", ev });
 		}),
 	);
-	pi.on("message_end", (event, ctx) =>
-		guarded(() => link.emit(ctx, { e: "message_end", message: endedMessage(event.message) })),
-	);
+	pi.on("message_end", (event, ctx) => {
+		const message = event.message;
+		guarded(() => link.emit(ctx, { e: "message_end", message: endedMessage(message) }));
+		if (message.role !== "user") return;
+		const content = message.content;
+		guarded(() => link.phoneRun.delivered(userText(content)));
+	});
+}
+
+/** A user message's text as Pi queues it: its text blocks, one after another (`agent-session.js:1918-1944`). */
+function userText(content: UserMessage["content"]): string {
+	if (typeof content === "string") return content;
+	return content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
 }
 
 function forwardTools(pi: ExtensionAPI, link: Link): void {

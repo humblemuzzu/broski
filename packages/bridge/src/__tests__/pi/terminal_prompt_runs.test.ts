@@ -6,15 +6,13 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { extensionEntry } from "../../backends/pi/terminal/install";
-import type { AgentEvent } from "../../contract";
-import { type LiveSession, promptInput } from "../../contract/testing/conformance-harness";
+import { promptInput } from "../../contract/testing/conformance-harness";
 import type { LiveRig } from "./helpers/live-rig";
+import { sendTemplate, until, usersSince, watchedAfterLink, withoutKey } from "./helpers/phone-templates";
 import { TEMPLATE_MARKER, TEMPLATE_NAME } from "./helpers/pi-world";
-import { holdAt, PROVIDER, say } from "./helpers/scenarios";
-import type { Terminal } from "./helpers/terminal-rig";
+import { holdAt, say } from "./helpers/scenarios";
 import { useTerminalRigs } from "./helpers/terminal-rigs";
 import { useWatchdog } from "./helpers/use-watchdog";
 
@@ -22,59 +20,6 @@ useWatchdog();
 const rigs = useTerminalRigs();
 
 const TYPED = "fix the failing test";
-const LATE_EXTENSION = join(import.meta.dir, "helpers", "late-input-extension.ts");
-
-/** The terminal loads the link, then `late-input-extension.ts`, whose `input` handler so runs after the link's. */
-function loadAfterLink(t: LiveRig): void {
-	const path = join(t.world.env.agentDir, "settings.json");
-	const settings = JSON.parse(readFileSync(path, "utf8"));
-	settings.extensions = [...settings.extensions, extensionEntry(t.world.env.agentDir), LATE_EXTENSION];
-	writeFileSync(path, JSON.stringify(settings, null, 2));
-}
-
-async function watchedAfterLink() {
-	const watched = await rigs.watched(loadAfterLink);
-	const paths = watched.terminal.session.resourceLoader.getExtensions().extensions.map((extension) => extension.path);
-	const link = extensionEntry(watched.t.world.env.agentDir);
-	expect(paths.filter((path) => path === link)).toEqual([link]);
-	expect(paths.indexOf(link)).toBeLessThan(paths.indexOf(LATE_EXTENSION));
-	return watched;
-}
-
-/** The phone sends the driver's template with `args`; the terminal answers that it started. Its `clientRequestId`. */
-async function sendTemplate(live: LiveSession, args: string): Promise<string> {
-	const clientRequestId = crypto.randomUUID();
-	const input = promptInput(args, "start", clientRequestId, { attachments: [], command: `prompt:${TEMPLATE_NAME}` });
-	expect(await live.control.prompt(input)).toEqual({ status: "accepted", disposition: "started" });
-	return clientRequestId;
-}
-
-/** Each user message since `mark`: its text and its `clientRequestId`. */
-function usersSince(live: LiveSession, mark: number): [string, string | undefined][] {
-	return live
-		.events()
-		.slice(mark)
-		.flatMap((event: AgentEvent): [string, string | undefined][] =>
-			event.type === "user_message" ? [[event.text, event.clientRequestId]] : [],
-		);
-}
-
-async function until(done: () => boolean): Promise<void> {
-	while (!done()) await new Promise<void>((resolve) => setImmediate(resolve));
-}
-
-/** The terminal's model has no key until the returned function puts it back. */
-async function withoutKey(t: LiveRig, terminal: Terminal): Promise<() => Promise<void>> {
-	const models = join(t.world.env.agentDir, "models.json");
-	const kept = readFileSync(models, "utf8");
-	const refresh = () => terminal.session.modelRuntime.refresh({ providers: [PROVIDER], allowNetwork: false });
-	writeFileSync(models, kept.replace(`"apiKey":"scripted-key"`, `"apiKey":"$BROSKI_TEST_NO_SUCH_KEY"`));
-	await refresh();
-	return async () => {
-		writeFileSync(models, kept);
-		await refresh();
-	};
-}
 
 describe("a template the phone sends after Pi dropped a prompt is named for its run", () => {
 	test("the phone's own template dropped for a model with no key, then one sent with the key back", async () => {
@@ -122,7 +67,7 @@ describe("a template the phone sends after Pi dropped a prompt is named for its 
 	});
 
 	test("the phone's template and a typed prompt that an input hook after the link's handled", async () => {
-		const { t, terminal, live, id } = await watchedAfterLink();
+		const { t, terminal, live, id } = await watchedAfterLink(rigs);
 		const mark = live.recorder.items.length;
 		await sendTemplate(live, "dropped late-drop");
 		await t.router.inputNoted(`/${TEMPLATE_NAME} dropped late-drop`);
@@ -137,7 +82,7 @@ describe("a template the phone sends after Pi dropped a prompt is named for its 
 	});
 
 	test("of two sent before Pi started a run, the later one is named; here it also starts the run", async () => {
-		const { t, terminal, live, id } = await watchedAfterLink();
+		const { t, terminal, live, id } = await watchedAfterLink(rigs);
 		const mark = live.recorder.items.length;
 		const hook = t.router.arm("rig:first");
 		await sendTemplate(live, "first late:first");
@@ -157,7 +102,7 @@ describe("a template the phone sends after Pi dropped a prompt is named for its 
 		await live.close();
 	});
 	test("of two sent before Pi started a run, the earlier one that starts it gets neither id", async () => {
-		const { t, terminal, live, id } = await watchedAfterLink();
+		const { t, terminal, live, id } = await watchedAfterLink(rigs);
 		const mark = live.recorder.items.length;
 		const first = t.router.arm("rig:first");
 		await sendTemplate(live, "first late:first");
@@ -183,7 +128,7 @@ describe("a template the phone sends after Pi dropped a prompt is named for its 
 
 describe("a prompt held after the link that starts the run takes no id from the phone's template", () => {
 	test("a typed prompt held through a run an extension's message started", async () => {
-		const { t, terminal, live, id } = await watchedAfterLink();
+		const { t, terminal, live, id } = await watchedAfterLink(rigs);
 		const mark = live.recorder.items.length;
 		const typedHook = t.router.arm("rig:typed");
 		const typed = terminal.session.prompt(`${TYPED} late:typed`);
@@ -215,7 +160,7 @@ describe("a prompt held after the link that starts the run takes no id from the 
 	});
 
 	test("a prompt typed during a run, held until the run ended", async () => {
-		const { t, terminal, live, id } = await watchedAfterLink();
+		const { t, terminal, live, id } = await watchedAfterLink(rigs);
 		const mark = live.recorder.items.length;
 		t.router.script(id, [holdAt(t.router.newGate(id), "Working."), say("Done.")]);
 		const running = terminal.session.prompt("keep going");
@@ -247,7 +192,7 @@ describe("a prompt held after the link that starts the run takes no id from the 
 	});
 
 	test("a template typed in the terminal while the phone's is held", async () => {
-		const { t, terminal, live, id } = await watchedAfterLink();
+		const { t, terminal, live, id } = await watchedAfterLink(rigs);
 		const mark = live.recorder.items.length;
 		const phoneHook = t.router.arm("rig:phone");
 		await sendTemplate(live, "phone late:phone");
@@ -271,7 +216,7 @@ describe("a prompt held after the link that starts the run takes no id from the 
 
 describe("a prompt an input hook after the link's rewrote takes no id from the phone's template", () => {
 	test("typed after the phone's template that the hook took", async () => {
-		const { t, terminal, live, id } = await watchedAfterLink();
+		const { t, terminal, live, id } = await watchedAfterLink(rigs);
 		const mark = live.recorder.items.length;
 		await sendTemplate(live, "dropped late-drop");
 		await t.router.inputNoted(`/${TEMPLATE_NAME} dropped late-drop`);
@@ -284,7 +229,7 @@ describe("a prompt an input hook after the link's rewrote takes no id from the p
 	});
 
 	test("typed before the phone's template and held until it started the run", async () => {
-		const { t, terminal, live, id } = await watchedAfterLink();
+		const { t, terminal, live, id } = await watchedAfterLink(rigs);
 		const mark = live.recorder.items.length;
 		const typedHook = t.router.arm("rig:typed");
 		const typed = terminal.session.prompt("rewrite: fix it late:typed");

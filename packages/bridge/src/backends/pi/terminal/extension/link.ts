@@ -7,6 +7,7 @@ import { Commands } from "./commands";
 import { RemoteDialogs } from "./dialogs";
 import { PhoneRun } from "./phone-run";
 import { branchOf, type Frame, type Json, MAX_TEXT, read } from "./projection";
+import { promptMatch } from "./prompt-expansion";
 
 const VERSION = "11";
 const LINK_VERSION = 1;
@@ -58,11 +59,17 @@ export class Link {
 	/** Pi's dialogs could not be mirrored: each bridge that connects is told (`dialogs_unmirrored`). */
 	private unmirrored = false;
 	readonly dialogs = new RemoteDialogs((event) => this.post(event));
-	readonly phoneRun = new PhoneRun();
+	readonly phoneRun: PhoneRun;
 	private readonly commands: Commands;
 
 	constructor(private readonly pi: ExtensionAPI) {
+		this.phoneRun = new PhoneRun((text) => promptMatch(pi, text));
 		this.commands = new Commands(pi, this.dialogs, () => this.running, this.phoneRun);
+	}
+
+	/** Whether this `pi` is a linked terminal: the interactive one, on a session with a file. */
+	get linked(): boolean {
+		return !this.stopped;
 	}
 
 	begin(ctx: ExtensionContext): void {
