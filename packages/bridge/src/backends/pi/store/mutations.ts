@@ -95,7 +95,7 @@ export async function forkStored(
 	const spans = opened.items.branch.slice(0, end);
 	const header = forkHeader(opened.file, opened.head.path, deps.now);
 	const ownedAlready = await holdsOrigin(opened.file, spans);
-	const directory = opened.head.cwd === undefined ? dirname(opened.head.path) : deps.dirs.forCwd(opened.head.cwd);
+	const directory = opened.head.cwd === undefined ? dirname(opened.head.path) : deps.dirs.ofHeaderCwd(opened.head.cwd);
 	const originId = ownedAlready ? undefined : freshEntryId(new Set(spans.map((span) => span.entryId)));
 	const written = await writeForkFile({ source: opened.file, spans, directory, header, originId });
 	if ("failure" in written) return rejected("backend_error", `the fork could not be written: ${written.failure}`);

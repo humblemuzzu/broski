@@ -33,8 +33,13 @@ export interface SessionRoot {
 }
 
 export interface SessionDirs {
-	/** The directory a new session of `cwd` is written to. */
+	/** The directory a new session of `cwd` is written to: under its real path, as a terminal there writes it. */
 	forCwd(cwd: string): string;
+	/**
+	 * The directory Pi keeps a session in whose header names `cwd`, and writes its forks to: the cwd resolved but not
+	 * followed through symlinks (pi-coding-agent 1.8.0 `dist/core/session-manager.js:293-298, 665, 1385`).
+	 */
+	ofHeaderCwd(cwd: string): string;
 	/** The directories a listing reads, every cwd's when `cwd` is undefined; missing ones are skipped. */
 	toScan(cwd: string | undefined): string[];
 	/** The global root and the own directory of each project the store knows. */
@@ -62,6 +67,10 @@ class ResolvedSessionDirs implements SessionDirs {
 
 	forCwd(cwd: string): string {
 		return this.explicitFor(cwd) ?? defaultDirOf(this.defaultRoot, canonicalCwd(cwd));
+	}
+
+	ofHeaderCwd(cwd: string): string {
+		return this.explicitFor(cwd) ?? defaultDirOf(this.defaultRoot, resolve(cwd));
 	}
 
 	toScan(cwd: string | undefined): string[] {
