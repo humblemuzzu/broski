@@ -136,7 +136,7 @@ describe("a template the phone sends after Pi dropped a prompt is named for its 
 		await live.close();
 	});
 
-	test("of two sent before Pi started a run, the run named is the one it starts from; the other queues unnamed", async () => {
+	test("of two sent before Pi started a run, the later one is named; here it also starts the run", async () => {
 		const { t, terminal, live, id } = await watchedAfterLink();
 		const mark = live.recorder.items.length;
 		const hook = t.router.arm("rig:first");
