@@ -18,6 +18,7 @@ import { testHolders } from "../helpers/test-holders";
 import { installElicitServer } from "./elicit-server";
 import { ModelEcho } from "./model-echo";
 import { Activity, type Observed, observe } from "./observed-backend";
+import { BACKGROUND_AGENT_ROUTE } from "./scenarios";
 import { SessionRouter } from "./session-router";
 import { type HoldSeam, TerminalAsks } from "./terminal-asks";
 
@@ -71,7 +72,7 @@ export class ClaudeWorld {
 	): Promise<ClaudeWorld> {
 		const home = createClaudeHome();
 		const router = new SessionRouter();
-		const server = serveScriptedAnthropic([], { routes: router.routes() });
+		const server = serveScriptedAnthropic([], { routes: [...router.routes(), BACKGROUND_AGENT_ROUTE] });
 		const cliPath = testClaudeBinary();
 		prepareHome(home);
 		const terminalAsks = new TerminalAsks(seam);

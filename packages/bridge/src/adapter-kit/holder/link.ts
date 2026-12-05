@@ -11,6 +11,7 @@ import { createConnection, type Socket } from "node:net";
 import { sep } from "node:path";
 import { type JsonlItem, JsonlSplitter } from "../jsonl";
 import { type ChildExit, STOP_BUDGET_MS } from "../stdio-child";
+import { removeStale } from "./holders";
 import { controlLine, controlOf, type HelloFrame, type HolderSignal, socketOf } from "./protocol";
 
 /** Where holders live, and the command that starts one: the bridge binary with the backend's holder subcommand. */
@@ -114,6 +115,7 @@ export class HolderLink {
 			await new Promise((resolve) => setTimeout(resolve, 20));
 		}
 		if (failed === undefined) child.kill("SIGTERM");
+		removeStale(dir);
 		return failed ?? "the holder did not start in time";
 	}
 

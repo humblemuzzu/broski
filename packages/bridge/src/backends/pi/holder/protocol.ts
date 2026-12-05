@@ -24,7 +24,7 @@ export interface HolderSpec {
 	readonly extension: string;
 }
 
-/** `holder.json`, for a later bridge to find the holder by; the bridge never signals a pid it reads here. */
+/** `holder.json`, for a later bridge to find the holder by; it signals `piPid` only while `agentStart` matches. */
 export interface HolderMeta {
 	readonly holderVersion: number;
 	readonly pid: number;

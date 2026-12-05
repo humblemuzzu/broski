@@ -288,13 +288,16 @@ which takes over every holder under its root when it starts, is always given a t
 
 ### D8. Run boundaries and outcomes
 
-A run starts when the adapter dispatches a prompt, or when a frame of a turn arrives with no send pending
-(`session_state_changed: running`, trigger `system`: a background agent's wake-up turn). It ends on
-`session_state_changed: idle` and, for a run being stopped, at its interrupted turn's `result` (D9): `idle` comes after
-the last `result`, not between turns the CLI chains without a send, and it waits for background agents
-(`spike/subagent.test.ts`), so a Stop that spares one would otherwise leave its run open until the agent ends. It
-also ends when the process ends (aborted after a Stop, else an `error` outcome `backend_unavailable`), and when a Stop
-cancelled the only send before the CLI began it.
+A run starts when the adapter dispatches a prompt, or when a turn begins with no run active (trigger `system`: a
+background agent's wake-up turn): at its `session_state_changed: running`, or at its `system/init`, which opens every
+turn and is all a wake-up turn brings when the CLI never went `idle` (`fixtures/frames/subagent-background.jsonl`). A
+subagent's frames begin no turn of the session's. It ends on `session_state_changed: idle` and, for a run being stopped,
+at its interrupted turn's `result`, or at the interrupt's receipt when no turn of it was under way (D9): `idle` comes
+after the last `result`, not between turns the CLI chains without a send, and it waits for background agents
+(`spike/subagent.test.ts`) but not for background shells (measured on CLI 2.1.336: `idle` right after the `result`
+while a `run_in_background` shell runs), so a Stop that spares an agent would otherwise leave its run open until the
+agent ends. It also ends when the process ends (aborted after a Stop, else an `error` outcome `backend_unavailable`),
+and when a Stop cancelled the only send before the CLI began it.
 
 A turn's outcome (`mapping/outcome.ts`) reads `terminal_reason` first: `aborted_streaming`/`aborted_tools` are
 `aborted` although the subtype is `error_during_execution` and `is_error` is true; `max_turns`, `budget_exhausted`
@@ -322,7 +325,8 @@ Stop (`live/abort.ts`) sends `interrupt` with `cancelQueued: true` (the runtime 
 argument, so `sdk/interrupt.ts` types it); the CLI has 5 s to answer, then the process is ended. A Stop that reached
 the CLI before the message it was meant for (the receipt lists nothing) is sent again once the turn begins. Everything
 queued or steered and not yet delivered goes back to the person as one `input_returned`, steering first. "Deny and
-stop" (`ui/desk.ts` `stopsRun`) is the same Stop.
+stop" (`ui/desk.ts` `stopsRun`) is the same Stop, after a denial with `interrupt: true` that ends the turn inside the
+CLI (`aborted_tools`).
 
 Stop ends the turn and spares the background tasks. Every host declares `perTaskStopAffordance` (0.3.336 `sdk.d.ts`
 `Options.perTaskStopAffordance`: "When declared, an interrupt on an open-input (interactive stream-json) session spares
@@ -331,18 +335,26 @@ the consumer's own affordance … The CLI also fails closed on absence: without 
 background tasks"; the SDK sends it in `initialize`, where the first client's declaration holds for the process, so a
 host that takes a holder's CLI over keeps it). Measured on CLI 2.1.336: without it an interrupt kills a background
 agent (`task_updated` `killed`, `task_notification` `stopped`), with it the agent runs on; a background shell
-(`run_in_background`) survives an interrupt either way. A spared agent keeps the CLI from `idle`, so the run being
-stopped ends at its interrupted turn's `result` (an `aborted` outcome, `live/frame-handler.ts`), the agent's child
-session keeps its own run (D20), and the turn the CLI runs once the agent ends is a run of its own (trigger `system`,
-D8).
+(`run_in_background`) survives an interrupt either way. A denial with `interrupt: true` spares the agent as well
+(measured, with and without the Stop that follows it). A spared agent keeps the CLI from `idle`, so the run being
+stopped ends without it. A Stop that finds a turn under way ends the run at that turn's `result` (an `aborted`
+outcome, `live/frame-handler.ts`). A Stop once the run's answer is over, the run open only because the agent runs,
+has no turn to interrupt: the CLI answers with an empty receipt and nothing more (measured), so the run ends there,
+`aborted` (`live/abort.ts`). The receipt comes after every frame the CLI wrote before it, so by then the host knows
+whether a turn was under way (`RunTracker.turnsOver`: a turn of the run has ended at its `result` and none has opened
+since; only `init`, `command_lifecycle: started` and the main thread's `user`, `assistant` and `stream_event` frames
+open one). The agent's child session keeps its own run (D20), and the turn the CLI runs once the agent ends is a run
+of its own (trigger `system`, D8).
 
 `SessionControl.stopTask(id)` (`live/stop-task.ts`) is `Query.stopTask` (`sdk.d.ts`: "Stop a running task. A
 task_notification with status 'stopped' will be emitted"; the `stop_task` control request) for a task the session's
 `backgroundTasks` lists (`BackgroundTask.id` is the CLI's `task_id`), and `not_found` for any other. The CLI's frames
 end it: `task_notification` `stopped` (an `activity`, D22) and `background_tasks_changed` without it
-(`integration/background_stop_real.test.ts`: Stop ends the run and spares a background agent whose child keeps its
-run, and the agent stops from its row; the conformance rule stops two background shells one at a time, the run going
-on, and a Stop leaves the second listed).
+(`integration/background_stop_real.test.ts`: a Stop mid-answer ends the run and spares a background agent whose child
+keeps its run, and the agent stops from its row; a Stop once the answer is over ends the run the agent held open, and
+the agent's wake-up is a run of its own; "Deny and stop" spares the agent too. The conformance rule leaves a background
+shell and a background agent running: the shell stops from its row, the run going on; a Stop mid-answer, and one once
+a later run's answer is over, leave the agent listed until it stops from its row).
 
 ### D10. A prompt's send uuid is its `clientRequestId`
 
@@ -499,7 +511,7 @@ mapper's `system` switch is exhaustive the same way (`mapping/system-frames.ts`)
 | `user` | `tool_result` blocks as `tool_finished`; a prompt this host did not send as `user_message` |
 | `stream_event` | text and thinking as `block_started`/`block_delta`/`block_finished` |
 | `result/success`, `result/error_during_execution`, `result/error_max_turns`, `result/error_max_budget_usd`, `result/error_max_structured_output_retries` | `usage_updated`; a compaction still open ends; the outcome is the host's `run_finished` (D8) |
-| `system/init` | the host's: model, mode, catalogues; the mapper reads the model and that a turn began |
+| `system/init` | the host's: model, mode, catalogues, a turn begun (with no run active it starts one, D8); the mapper only reads the model and that a turn began |
 | `system/status` | `compacting` as `compaction_started`; `null` with `compact_result` as `compaction_finished`; the permission mode is the host's |
 | `system/compact_boundary` | `compaction_finished` with the token counts |
 | `system/api_retry` | `retry_scheduled`; `retry_finished` from the next frame of the main loop |
@@ -768,7 +780,8 @@ scripted `Query` (`helpers/fake-query.ts`).
   `hosted_hook.test.ts`, `own_writes.test.ts`, `ids_three_ways.test.ts`, `register_writers.test.ts` (a REPL in a
   terminal on the bridge's native PTY, `claude -p` and an SDK app, each held mid-turn), `plan_usage.test.ts` (the
   scripted endpoint's `anthropic-ratelimit-unified-*` headers to the plan meter), `background_stop_real.test.ts` (a
-  Stop that spares a background agent, which then stops from its row, D9), `mcp_notify.test.ts`.
+  Stop mid-answer, a Stop once the answer is over and a "Deny and stop", each sparing a background agent, D9),
+  `mcp_notify.test.ts`.
 - `integration/bridge_restart.test.ts`: a bridge's backend in its own process, SIGKILLed mid-run (D32); `holder/`:
   the holder's replay log and the CLI settings it keeps.
 - `spike/`: the real CLI's behaviour the adapter relies on, the regression suite for every pin bump; the frame

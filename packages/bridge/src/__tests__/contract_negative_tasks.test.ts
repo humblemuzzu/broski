@@ -1,5 +1,6 @@
 import { describe, test } from "bun:test";
 import type { OpenSession, SessionControl } from "../contract/backend";
+import type { ActionResult } from "../contract/input";
 import { backgroundTasksStopOneAtATime } from "../contract/testing/rules-tasks";
 import {
 	accepted,
@@ -14,6 +15,21 @@ import {
 /** Every task the session lists, stopped through its own control. */
 async function stopEvery(session: OpenSession, control: SessionControl): Promise<void> {
 	for (const task of session.snapshot().backgroundTasks) await control.stopTask?.(task.id);
+}
+
+/** The active run has a finished text block and nothing open: what is left of it is the background work. */
+function answered(session: OpenSession): boolean {
+	const { run, blocks, tools } = session.snapshot();
+	const text = run?.items.some((item) => item.kind === "block" && item.block === "text") ?? false;
+	return text && blocks.length === 0 && tools.length === 0;
+}
+
+/** The session's `abort` replaced by `abort`, which may call the real one. */
+function breakAbort(abort: (session: OpenSession, control: SessionControl) => Promise<ActionResult>) {
+	return breakSessions((session) => {
+		const control = session.control;
+		return control ? { ...session, control: { ...control, abort: () => abort(session, control) } } : session;
+	});
 }
 
 describe("the background task rule fails", () => {
@@ -78,22 +94,31 @@ describe("the background task rule fails", () => {
 
 	test("for a Stop of the run that stops the tasks too", () =>
 		fails(
-			breakSessions((session) => {
-				const control = session.control;
-				if (!control) return session;
-				return {
-					...session,
-					control: {
-						...control,
-						abort: async () => {
-							await stopEvery(session, control);
-							return control.abort();
-						},
-					},
-				};
+			breakAbort(async (session, control) => {
+				await stopEvery(session, control);
+				return control.abort();
 			}),
 			backgroundTasksStopOneAtATime,
 			/a Stop of the run stopped a background task/,
+		));
+
+	test("for a Stop that leaves open a run whose answer is over", () =>
+		fails(
+			breakAbort(async (session, control) => (answered(session) ? accepted : control.abort())),
+			backgroundTasksStopOneAtATime,
+			/timed out .* run_finished/,
+		));
+
+	test("for a Stop that ends a run whose answer is over and stops its tasks too", () =>
+		fails(
+			breakAbort(async (session, control) => {
+				const over = answered(session);
+				const result = await control.abort();
+				if (over) await stopEvery(session, control);
+				return result;
+			}),
+			backgroundTasksStopOneAtATime,
+			/a Stop of a run whose answer was over stopped a background task/,
 		));
 
 	test("for a stop offered with no way to leave a task running", () =>

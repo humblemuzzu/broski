@@ -7,7 +7,7 @@ import { INTERRUPT_DEADLINE_MS } from "../../../backends/claude-code/live/shutdo
 import { FakeQuery } from "../helpers/fake-query";
 import { FailingQuery } from "./helpers/failing-query";
 import { flush, promptOf, sent, tempProject } from "./helpers/fake-host";
-import { frame, idle, init, lifecycle, result, running } from "./helpers/frames";
+import { assistant, frame, idle, init, lifecycle, result, running } from "./helpers/frames";
 import { fakeRig } from "./helpers/rig";
 
 const projects: { remove: () => void }[] = [];
@@ -107,6 +107,26 @@ describe("Stop", () => {
 		query.push(abortedTurn(), idle());
 		await flush();
 		expect(live.events().at(-1)).toMatchObject({ type: "run_finished", outcome: { kind: "aborted" } });
+		await rig.dispose();
+	});
+
+	test("a Stop once every turn is over ends at its receipt the run a subagent holds open; the wake-up is a run of its own", async () => {
+		const query = new FakeQuery({ interrupt: async () => ({ still_queued: [], cancelled: [] }) });
+		const { rig, live } = await hosted(query);
+		await live.control.prompt(promptOf("work"));
+		const subagentText = assistant(crypto.randomUUID(), { parent_tool_use_id: "toolu_1", agent_id: "agent-1" });
+		query.push(running(), init(), assistant(), result(), subagentText);
+		await flush();
+		const runs = () => live.events().filter((event) => event.type === "run_started" || event.type === "run_finished");
+		expect(runs()).toHaveLength(1);
+		expect((await live.control.abort()).status).toBe("accepted");
+		expect(runs().at(-1)).toMatchObject({ type: "run_finished", outcome: { kind: "aborted" } });
+		query.push(subagentText, init(), assistant(), result(), idle());
+		await flush();
+		expect(runs().slice(2)).toMatchObject([
+			{ type: "run_started", trigger: "system" },
+			{ type: "run_finished", outcome: { kind: "completed" } },
+		]);
 		await rig.dispose();
 	});
 

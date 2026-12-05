@@ -190,7 +190,7 @@ Declared traits are checked against behaviour, both ways where the contract can 
 | `delete` | ✓ | ✓ the Trash (pi §3) |
 | `compact` (session) | ✓ as a `/compact` prompt (CC D30) | ✓, but refused while running: Pi's `compact()` aborts the run (pi §7) |
 | `cancelQueued` (session) | ✓ per item, the adapter's queue (CC D9) | ✗ clear-all only (pi §6) |
-| `stopTask` (session) | ✓ one background shell or agent at a time, and Stop spares the rest (CC D9) | ✗ an extension's background tasks have no stop the bridge can send (pi §11) |
+| `stopTask` (session) | ✓ one background shell or agent at a time, and Stop spares the rest (CC D9) | ✗ an extension's background tasks have no stop the bridge can send (pi §8.1) |
 | `controllable` (session) | ✗ for terminal sessions (CC D28) | ✓ for a session this bridge runs, and for a terminal's through the link (a message, Stop, and answers to its dialogs); ✗ for one another client made |
 | `answer` (session) | ✓ for a terminal session the hook raised an ask on | ✓ for a terminal's dialogs, raised as asks; the first answer, the terminal's or the phone's, wins |
 
@@ -224,8 +224,8 @@ SinkRecord    = EventEnvelope without seq and session      // what an adapter em
 
 | Event | Meaning | Claude Code | Pi |
 |---|---|---|---|
-| `run_started{runId, trigger}` | The agent began a run | synth.: first frame after a send to an idle session, or `session_state_changed running` (CC D8) | synth.: first `agent_start`/`compaction_start` while idle, or a `prompt` Pi answers `started` (pi §5) |
-| `run_finished{runId, outcome}` | It will not continue on its own | `session_state_changed idle`, which waits for background agents (CC D8) | `agent_settled` (pi §5) |
+| `run_started{runId, trigger}` | The agent began a run | synth.: first frame after a send to an idle session, or a turn no send began: `session_state_changed running` or its `system/init` (CC D8) | synth.: first `agent_start`/`compaction_start` while idle, or a `prompt` Pi answers `started` (pi §5) |
+| `run_finished{runId, outcome}` | It will not continue on its own | `session_state_changed idle`, which waits for background agents; a Stop ends a run sooner (CC D8, D9) | `agent_settled` (pi §5) |
 | `user_message{messageId, text, attachments[], clientRequestId?}` | Input reaching the model, including delivered steer and queue input | the adapter's own send; a prompt typed in a terminal from its transcript tail (CC §5) | `message_start` role user (pi §5) |
 | `block_started/delta/finished` | One text, thinking or plan block | `stream_event` `content_block_*`; whole `assistant` frames (CC §5) | `text_*`/`thinking_*` in `message_update` (pi §5) |
 | `tool_started/updated/finished` | One tool call | `tool_use`; `tool_progress`; `tool_result` + `tool_use_result` (CC §5) | `tool_execution_*`; `partialResult` is a snapshot (pi §5) |
@@ -590,7 +590,7 @@ A backend's extras are typed `extension{extension}` events, declared in `Capabil
 27. Runs another client starts are live when declared: with `externalLive`, a run another client starts is reported, with trigger `external`.
 28. Sessions survive a restart, and runs end with it or go on under a new `RunId`: after a restart of the bridge the session is still there. Without `runsSurviveRestart` its run is not. With it, the reopened snapshot has a run under another `RunId` that carries the original prompt's `clientRequestId` and can be aborted, and an ask pending before the restart is in its session's reopened snapshot (same kind and title) and can be answered there, after which its run finishes.
 29. A watched session that takes answers checks them and resolves its ask once: a session with `control` has no `answer` of its own; with `watchedAsk`, the watched session opens without `control` and with `answer`, its ask is pending (in the open snapshot or raised after), invalid answers are `invalid_input` and leave it pending, a valid one resolves it `answered`, a repeat is `stale`, and an answer after `close` is `closed`.
-30. Background tasks stop one at a time, and a Stop of the run leaves them running: with `stopTask`, a run that leaves two tasks in the background (`background`) lists both; stopping one is accepted and takes it, and only it, off the list while the run goes on; stopping it again is `not_found`; an abort ends the run and the other task stays listed until it is stopped too.
+30. Background tasks stop one at a time, and a Stop of the run leaves them running: with `stopTask`, a run that leaves two tasks in the background (`background`) lists both; stopping one is accepted and takes it, and only it, off the list while the run goes on; stopping it again is `not_found`; an abort ends the run and the other task stays listed. A run that then answers while that task runs and stays open for it (as Claude Code's does for a background agent) is ended `aborted` by an abort, and the task stays listed until it is stopped too.
 
 Every scenario's stream also passes the stream rules (§7), and every catalog event is validated as it arrives. `src/__tests__/contract_conformance.test.ts` runs the suite against the fake with every capability, with none optional, and with runs that survive a restart; the Pi and Claude Code adapters run it in their own test directories, and the Antigravity adapter on the user's own `agy`, opt-in (`BROSKI_TEST_AGY=1`, [Antigravity README](../backends/antigravity/README.md) §16).
 

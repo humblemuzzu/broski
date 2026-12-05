@@ -40,7 +40,7 @@ export const FRAME_KINDS: Readonly<Record<FrameKey, Disposition>> = {
 	"result/error_max_budget_usd": { shows: "as result/success" },
 	"result/error_max_structured_output_retries": { shows: "as result/success" },
 	"system/init": {
-		ignored: `${HOST}: model, mode, catalogues; the mapper only reads the model and that a turn began`,
+		ignored: `${HOST}: model, mode, catalogues, a turn begun (with no run active it starts one); the mapper only reads the model and that a turn began`,
 	},
 	"system/status": {
 		shows: "status compacting as compaction_started; status null with compact_result as compaction_finished",

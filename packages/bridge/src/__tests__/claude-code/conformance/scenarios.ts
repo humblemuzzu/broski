@@ -2,12 +2,14 @@
  * Each conformance `Scenario` as the model's side of the run, as the spike tests show the real CLI: Write in `default` mode asks
  * `tool_permission`; AskUserQuestion asks `questions`; plan mode's Write-then-ExitPlanMode asks `plan_approval`; the
  * elicitation server's tools ask `form` and `confirm`; an Agent call shows a child session; a Bash call with
- * `run_in_background` leaves its shell listed in the background until it is stopped.
+ * `run_in_background` leaves its shell listed in the background until it is stopped, and so does a background Agent
+ * call its agent, which also keeps the CLI from `idle` (adapter README D8).
  */
 
 import type { InteractionKind } from "../../../contract";
 import type { Feature, Scenario } from "../../../contract/testing/conformance-types";
-import type { ScriptedRequest, ScriptedTurn } from "../../helpers/scripted-anthropic-server";
+import type { ScriptedRequest, ScriptedRoute, ScriptedTurn } from "../../helpers/scripted-anthropic-server";
+import { sideKind } from "../../helpers/scripted-anthropic-side";
 import { planPathIn } from "../spike/rig/plan-script";
 import { type ElicitTool, elicitToolName } from "./elicit-server";
 import type { ScriptStep } from "./session-router";
@@ -33,7 +35,7 @@ export function scenarioSteps(scenario: Scenario, context: ScenarioContext): Scr
 			return [{ text: ["Held answer."], gate: context.gate() }];
 		case "background":
 			return [
-				{ toolCalls: [napInTheBackground("first"), napInTheBackground("second")] },
+				{ toolCalls: [napInTheBackground("first"), watchInTheBackground] },
 				{ text: ["Both are running."], gate: context.gate() },
 			];
 		case "interaction":
@@ -54,6 +56,25 @@ export function scenarioSteps(scenario: Scenario, context: ScenarioContext): Scr
 function napInTheBackground(name: string) {
 	return { name: "Bash", args: { command: "sleep 60", description: `Nap ${name}`, run_in_background: true } };
 }
+
+const WATCH_PROMPT = "Watch the build until you are stopped.";
+
+const watchInTheBackground = {
+	name: "Agent",
+	args: {
+		description: "Watch the build",
+		prompt: WATCH_PROMPT,
+		subagent_type: "general-purpose",
+		run_in_background: true,
+	},
+};
+
+/** The background agent's requests, answered for a minute: longer than any rule, so the agent runs until stopped. */
+export const BACKGROUND_AGENT_ROUTE: ScriptedRoute = {
+	name: "background agent",
+	when: (request) => sideKind(request.body) === "subagent" && JSON.stringify(request.body).includes(WATCH_PROMPT),
+	turns: () => ({ text: Array.from({ length: 600 }, (_, i) => `w${i} `), delayMs: 100 }),
+};
 
 function readReadme(context: ScenarioContext): ScriptedTurn {
 	return { toolCalls: [{ name: "Read", args: { file_path: `${context.cwd}/README.md` } }] };

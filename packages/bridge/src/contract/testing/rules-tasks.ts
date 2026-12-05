@@ -4,7 +4,8 @@ import { abortAndConfirm } from "./rules-runs";
 
 /**
  * A session that stops background tasks one at a time (`SessionControl.stopTask`): a stopped task leaves the list and
- * nothing else stops with it, neither the run nor the other tasks; a Stop of the run leaves the tasks running.
+ * nothing else stops with it, neither the run nor the other tasks; a Stop of the run leaves the tasks running, whether
+ * it comes mid-answer or once the answer is over and only the tasks keep the run open.
  */
 export async function backgroundTasksStopOneAtATime(rig: Rig): Promise<void> {
 	const live = await rig.openNew();
@@ -26,7 +27,26 @@ export async function backgroundTasksStopOneAtATime(rig: Rig): Promise<void> {
 	await abortAndConfirm(live);
 	await rig.driver.quiesce();
 	expect(listsTask(live, second.id), "a Stop of the run stopped a background task");
+	await abortOnceTheAnswerIsOver(rig, live, second.id);
 	await stopAndSeeItGo(live, second.id);
+}
+
+/**
+ * A run answers while `task` runs on. A backend may keep the run open until its background work ends (Claude Code's
+ * waits for its background agents); a Stop then ends it `aborted` and leaves the task running.
+ */
+async function abortOnceTheAnswerIsOver(rig: Rig, live: LiveSession, task: TaskId): Promise<void> {
+	await rig.arrange(live.ref, { kind: "reply" });
+	const mark = live.recorder.items.length;
+	const started = await live.prompt("Answer while the task runs.");
+	expect(started.status === "accepted" && started.disposition === "started", "the run did not start");
+	const answer = await live.waitFor("block_started", (event) => event.kind === "text", mark);
+	await live.waitFor("block_finished", (event) => event.blockId === answer.blockId, mark);
+	await rig.driver.quiesce();
+	if (live.reduced().run === undefined) return;
+	await abortAndConfirm(live);
+	await rig.driver.quiesce();
+	expect(listsTask(live, task), "a Stop of a run whose answer was over stopped a background task");
 }
 
 async function stopAndSeeItGo(live: LiveSession, id: TaskId): Promise<void> {

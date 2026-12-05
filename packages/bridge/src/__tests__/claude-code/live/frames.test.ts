@@ -70,18 +70,23 @@ describe("run boundaries", () => {
 		await rig.dispose();
 	});
 
-	test("an idle with no run is ignored, and only `running` starts a run nobody sent: stray frames and an init do not", async () => {
+	test("an idle with no run is ignored, stray frames start no run, and a turn's `running` or `init` starts one nobody sent", async () => {
 		const { rig, query, live } = await hosted();
 		query.push(idle());
 		await flush();
 		expect(live.events()).toEqual([]);
-		query.push(streamEvent(), assistant(), init(), result());
+		query.push(streamEvent(), assistant(), result());
 		await flush();
 		expect(live.events()).toEqual([]);
 		expect(rig.mapping.mapped.length).toBeGreaterThan(0);
-		query.push(running(), idle());
+		query.push(running(), idle(), init(), assistant(), result(), idle());
 		await flush();
-		expect(types(live.events())).toEqual(["run_started", "run_finished"]);
+		expect(live.events()).toMatchObject([
+			{ type: "run_started", trigger: "system" },
+			{ type: "run_finished" },
+			{ type: "run_started", trigger: "system" },
+			{ type: "run_finished", outcome: { kind: "completed" } },
+		]);
 		await rig.dispose();
 	});
 

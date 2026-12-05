@@ -26,6 +26,11 @@ import type { SessionSettings } from "./settings";
 type SystemFrame = Extract<SDKMessage, { type: "system" }>;
 type EntryFrame = Extract<SDKMessage, { type: "user" | "assistant" }>;
 
+/** A frame of the main thread, not of a subagent: a background agent's frames go on between the main thread's turns. */
+function mainThread(frame: EntryFrame | Extract<SDKMessage, { type: "stream_event" }>): boolean {
+	return frame.parent_tool_use_id === null && !("agent_id" in frame && frame.agent_id !== undefined);
+}
+
 export interface FrameDeps {
 	readonly live: SessionEmitter;
 	readonly runs: RunTracker;
@@ -84,10 +89,10 @@ export class FrameHandler {
 			case "user":
 				if (frame.type === "user") this.userFrame(frame);
 				this.entry(frame);
-				this.began();
+				if (mainThread(frame)) this.inTurn();
 				break;
 			case "stream_event":
-				this.began();
+				if (mainThread(frame)) this.inTurn();
 				break;
 			case "conversation_reset":
 				this.resetting = true;
@@ -105,7 +110,7 @@ export class FrameHandler {
 
 	/**
 	 * A Stop's turn ends its run at its result: a background task the Stop spared (`perTaskStopAffordance`, D9) keeps the
-	 * CLI from `idle` until it ends, and what the CLI does then is a turn of its own.
+	 * CLI from `idle` until it ends, and what the CLI does then is a turn, and a run, of its own.
 	 */
 	private result(frame: Extract<SDKMessage, { type: "result" }>): void {
 		const outcome = this.deps.mapping.turnOutcome(frame);
@@ -124,7 +129,8 @@ export class FrameHandler {
 				deps.persisted();
 				deps.settings.modelFromInit(frame.model);
 				deps.settings.modeFromFrame(frame.permissionMode);
-				this.began();
+				this.unsentTurn();
+				this.inTurn();
 				break;
 			case "status":
 				if (frame.permissionMode !== undefined) deps.settings.modeFromFrame(frame.permissionMode);
@@ -163,21 +169,33 @@ export class FrameHandler {
 		if (runs.markStarted() && runs.current?.aborting) this.deps.stopAgain();
 	}
 
+	/** A frame of a main-thread turn: the turn is under way until its `result`. */
+	private inTurn(): void {
+		this.deps.runs.markInTurn();
+		this.began();
+	}
+
+	/**
+	 * Every turn opens with `init`, not always after `running`: the turn a background agent's end wakes, the CLI never
+	 * having gone `idle`, may bring `init` alone (`subagent-background.jsonl`). With no run active, either begins a run
+	 * nobody sent (D8).
+	 */
+	private unsentTurn(): void {
+		if (!this.deps.runs.current) this.deps.systemRun();
+	}
+
 	private state(state: "idle" | "running" | "requires_action"): void {
-		const { runs } = this.deps;
 		if (state === "idle") {
 			this.deps.endRun();
 			return;
 		}
-		if (state === "running" && !runs.current) this.deps.systemRun();
+		if (state === "running") this.unsentTurn();
 		this.began();
 	}
 
 	/** Every main-thread `user` and `assistant` frame is a chain entry under its own uuid (D26). */
 	private entry(frame: EntryFrame): void {
-		if (frame.parent_tool_use_id !== null || frame.uuid === undefined) return;
-		if ("agent_id" in frame && frame.agent_id !== undefined) return;
-		this.deps.runs.noteEntry(frame.uuid);
+		if (mainThread(frame) && frame.uuid !== undefined) this.deps.runs.noteEntry(frame.uuid);
 	}
 
 	private lifecycle(frame: CommandLifecycle): void {
@@ -185,7 +203,7 @@ export class FrameHandler {
 		if (frame.state === "started" || frame.state === "completed") {
 			const delivered = queue.settleSteered(frame.commandUuid);
 			if (delivered) live.emit(delivered.event);
-			if (frame.state === "started") this.began();
+			if (frame.state === "started") this.inTurn();
 			return;
 		}
 		if (frame.state !== "cancelled") return;

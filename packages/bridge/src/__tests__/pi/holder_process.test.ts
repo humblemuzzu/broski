@@ -252,6 +252,16 @@ describe("pi", () => {
 		await eventually(() => holderDirs(world?.holders ?? "").length === 0, "both holders to go");
 	});
 
+	test("whose holder cannot start leaves no directory behind", async () => {
+		world = holderWorld();
+		const launched = await HolderLink.launch(
+			{ root: world.holders, command: ["/bin/sh", "-c", "exit 3"] },
+			world.spec(),
+		);
+		expect(launched).toBe("the holder exited (code 3) before it listened");
+		expect(holderDirs(world.holders)).toEqual([]);
+	});
+
 	test("is stopped when the holder's directory is removed", async () => {
 		const { world, holder } = await started();
 		rmSync(world.dir, { recursive: true, force: true });

@@ -51,6 +51,7 @@ export class FakeSession implements RunHost {
 	private readonly scripts: FakeStep[][] = [];
 	private readonly waiters = new Map<InteractionId, (reply: InteractionReply) => void>();
 	private readonly resolved = new Set<InteractionId>();
+	private readonly backgroundWaiters: (() => void)[] = [];
 
 	constructor(
 		private env: FakeEnvironment,
@@ -117,6 +118,9 @@ export class FakeSession implements RunHost {
 		this.snapshot = applyEvent(this.snapshot, { at, event });
 		this.sink?.emit({ at, event });
 		this.refreshSummary(at, event);
+		if (event.type === "background_tasks_changed" && event.tasks.length === 0) {
+			for (const settle of this.backgroundWaiters.splice(0)) settle();
+		}
 	}
 
 	ask(interaction: Interaction): Promise<InteractionReply> {
@@ -124,6 +128,13 @@ export class FakeSession implements RunHost {
 		this.waiters.set(interaction.id, reply.resolve);
 		this.emit({ type: "interaction_requested", interaction });
 		return reply.promise;
+	}
+
+	backgroundSettled(): Promise<void> | undefined {
+		if (this.snapshot.backgroundTasks.length === 0) return undefined;
+		const settled = Promise.withResolvers<void>();
+		this.backgroundWaiters.push(settled.resolve);
+		return settled.promise;
 	}
 
 	deliverSteers(): void {

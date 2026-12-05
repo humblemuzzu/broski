@@ -276,6 +276,7 @@ export class SessionHost {
 			live: this.live,
 			query: () => this.slot.query,
 			kill: () => this.slot.close(),
+			endRun: () => endRun(runEndOf(this, this.prompts), { kind: "aborted" }),
 			closed: () => this.finished,
 		});
 	}

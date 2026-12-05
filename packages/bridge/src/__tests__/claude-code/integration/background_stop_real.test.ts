@@ -1,14 +1,15 @@
 /**
  * Adapter README D9 on the real CLI: hosts declare `perTaskStopAffordance`, so a Stop ends the turn and its run and
  * spares a background agent, whose child session keeps its run; the agent is stopped from its own row
- * (`SessionControl.stopTask`), and the CLI's turn that follows is a run of its own.
+ * (`SessionControl.stopTask`), and the CLI's turn that follows is a run of its own. A Stop once the answer is over
+ * ends the run the agent alone held open, and "Deny and stop" spares the agent as Stop does.
  */
 
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { stopHolders } from "../../../adapter-kit/holder/holders";
 import { claudeCodeBackendFactory } from "../../../backends/claude-code/factory";
-import type { AgentBackend, OpenTarget } from "../../../contract";
+import type { AgentBackend, Interaction, InteractionReply, OpenTarget, RunId } from "../../../contract";
 import { CatalogRecorder, LiveSession, SessionRecorder } from "../../../contract/testing/conformance-harness";
 import { claudeTestEnv, createClaudeHome } from "../../helpers/claude-home";
 import { type ScriptedTurn, serveScriptedAnthropic } from "../../helpers/scripted-anthropic-server";
@@ -21,7 +22,8 @@ expectNoOrphans();
 
 const CLI_TEST_MS = 60_000;
 const WAIT_MS = 20_000;
-const SLOW_AGENT: ScriptedTurn = { text: Array.from({ length: 200 }, (_, i) => `a${i} `), delayMs: 100 };
+const words = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix}${i} `);
+const SLOW_AGENT: ScriptedTurn = { text: words("a", 200), delayMs: 100 };
 const AGENT_CALL = {
 	description: "Survey the repo",
 	prompt: "Read README.md",
@@ -34,14 +36,14 @@ afterEach(async () => {
 	for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
-async function world(): Promise<{ backend: AgentBackend; cwd: string }> {
+async function world(
+	answer: ScriptedTurn,
+	agent: ScriptedTurn,
+	wakeUp: string,
+): Promise<{ backend: AgentBackend; cwd: string }> {
 	const home = createClaudeHome();
-	const turns: ScriptedTurn[] = [
-		{ toolCalls: [{ name: "Agent", args: AGENT_CALL }] },
-		{ text: Array.from({ length: 60 }, (_, i) => `m${i} `), delayMs: 100 },
-		{ text: ["The survey was stopped."] },
-	];
-	const subagent: ScriptedTurn[] = [{ toolCalls: [{ name: "Read", args: { file_path: "README.md" } }] }, SLOW_AGENT];
+	const turns: ScriptedTurn[] = [{ toolCalls: [{ name: "Agent", args: AGENT_CALL }] }, answer, { text: [wakeUp] }];
+	const subagent: ScriptedTurn[] = [{ toolCalls: [{ name: "Read", args: { file_path: "README.md" } }] }, agent];
 	const server = serveScriptedAnthropic(turns, { sideRequests: { subagent } });
 	const env = claudeTestEnv({ url: server.url, home, proxy: server.proxyUrl });
 	const holders = testHolders(home.root);
@@ -74,7 +76,8 @@ async function open(backend: AgentBackend, target: OpenTarget): Promise<LiveSess
 test(
 	"Stop ends the run and spares a background agent, which stops from its own row",
 	async () => {
-		const { backend, cwd } = await world();
+		const talk = { text: words("m", 60), delayMs: 100 };
+		const { backend, cwd } = await world(talk, SLOW_AGENT, "The survey was stopped.");
 		const modes = [{ axis: "permissions", value: "bypassPermissions" }];
 		const live = await open(backend, { kind: "new", options: { cwd, modes } });
 		expect((await live.prompt("Survey in the background, then talk.")).status).toBe("accepted");
@@ -101,6 +104,87 @@ test(
 		const woke = await live.runAfter(mark);
 		expect(woke.outcome).toEqual({ kind: "completed" });
 		expect(JSON.stringify(live.events().slice(mark))).toContain("The survey was stopped.");
+		live.assertSettled();
+	},
+	CLI_TEST_MS,
+);
+
+test(
+	"Stop after the answer ends the run a background agent held open; the agent runs on and its wake-up is a run of its own",
+	async () => {
+		const agentWork = { text: words("a", 40), delayMs: 150 };
+		const { backend, cwd } = await world({ text: ["Launched."] }, agentWork, "The survey is in.");
+		const modes = [{ axis: "permissions", value: "bypassPermissions" }];
+		const live = await open(backend, { kind: "new", options: { cwd, modes } });
+		expect((await live.prompt("Survey in the background.")).status).toBe("accepted");
+		const listed = await live.waitFor("background_tasks_changed", (event) => event.tasks.length === 1);
+		const [agent] = listed.tasks;
+		if (agent?.childSession === undefined) throw new Error("the background agent names no child session");
+		const child = await open(backend, { kind: "existing", session: agent.childSession });
+		await live.waitFor("usage_updated");
+		await Bun.sleep(500);
+		const heldRun = live.reduced().run?.runId;
+		if (heldRun === undefined) throw new Error("the run ended with its answer");
+
+		const mark = live.recorder.items.length;
+		expect((await live.control.abort()).status).toBe("accepted");
+		const finished = await live.waitFor("run_finished", (event) => event.runId === heldRun, mark);
+		expect(finished.outcome).toEqual({ kind: "aborted" });
+		expect(live.reduced().backgroundTasks.map((task) => task.id)).toEqual([agent.id]);
+		expect(child.reduced().run).toBeDefined();
+
+		await agentEndsAndWakes(live, mark, heldRun, "The survey is in.");
+		expect((await child.waitFor("run_finished")).outcome).toEqual({ kind: "completed" });
+		live.assertSettled();
+	},
+	CLI_TEST_MS,
+);
+
+/** The agent the Stop of `stopped` spared ends on its own, and the turn it wakes is a run of its own, completed. */
+async function agentEndsAndWakes(live: LiveSession, mark: number, stopped: RunId, wakeUp: string): Promise<void> {
+	const woke = await live.waitFor("run_started", (event) => event.runId !== stopped, mark);
+	expect(woke.trigger).toBe("system");
+	const wokeEnd = await live.waitFor("run_finished", (event) => event.runId === woke.runId, mark);
+	expect(wokeEnd.outcome).toEqual({ kind: "completed" });
+	expect(live.reduced().backgroundTasks).toEqual([]);
+	const ended = await live.waitFor("activity", (event) => event.activity.kind === "agent", mark);
+	expect(ended.activity.status).toBe("completed");
+	expect(JSON.stringify(live.events().slice(mark))).toContain(wakeUp);
+}
+
+const permission = (optionId: string): InteractionReply => ({ kind: "tool_permission", optionId, grantIds: [] });
+
+/** Allows every ask that comes before the one for `tool`, which it returns unanswered. */
+async function askFor(live: LiveSession, tool: string): Promise<Interaction> {
+	for (let after = 0; ; after = live.recorder.items.length) {
+		const { interaction } = await live.waitFor("interaction_requested", () => true, after);
+		if (interaction.origin?.toolName === tool) return interaction;
+		const reply = permission("allow_once");
+		expect(await live.control.answer({ interactionId: interaction.id, reply })).toEqual({ status: "accepted" });
+	}
+}
+
+test(
+	"Deny and stop while a background agent runs ends the run aborted and spares the agent, as Stop does",
+	async () => {
+		const write = { toolCalls: [{ name: "Write", args: { file_path: "notes.txt", content: "x\n" } }] };
+		const agentWork = { text: words("a", 40), delayMs: 150 };
+		const { backend, cwd } = await world(write, agentWork, "The survey is in.");
+		const live = await open(backend, { kind: "new", options: { cwd } });
+		expect((await live.prompt("Survey in the background, then write.")).status).toBe("accepted");
+		const ask = await askFor(live, "Write");
+		const [agent] = live.reduced().backgroundTasks;
+		if (agent === undefined) throw new Error("no background agent is listed");
+		const askedRun = live.reduced().run?.runId;
+		if (askedRun === undefined) throw new Error("no run is active");
+
+		const mark = live.recorder.items.length;
+		const reply = permission("deny_stop");
+		expect(await live.control.answer({ interactionId: ask.id, reply })).toEqual({ status: "accepted" });
+		const finished = await live.waitFor("run_finished", (event) => event.runId === askedRun, mark);
+		expect(finished.outcome).toEqual({ kind: "aborted" });
+		expect(live.reduced().backgroundTasks.map((task) => task.id)).toEqual([agent.id]);
+		await agentEndsAndWakes(live, mark, askedRun, "The survey is in.");
 		live.assertSettled();
 	},
 	CLI_TEST_MS,
