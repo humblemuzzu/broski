@@ -12,8 +12,10 @@
 // exactly what Pi makes of the phone's latest text, every kept prompt that would give the same is the phone's own, and
 // no other prompt passed this handler after the phone's text and is still kept. A prompt of the terminal's that gives
 // the same, dropped or still held, so leaves the run without an id: the link cannot tell whose run it is. So does a
-// kept prompt whose expansion cannot be told (a template changed since Pi loaded it, `template-bodies.ts`): it could
-// be any run's. Identical texts expand alike, from the one body Pi loaded, whenever they are compared.
+// kept prompt of the terminal's whose expansion cannot be told (a template changed since Pi loaded it,
+// `template-bodies.ts`): it could be any run's. The phone's own prompt never stands in the way, since a run it starts
+// shows the phone's own message either way; one whose expansion cannot be told names no run and is not kept, so it
+// holds nothing up. Identical texts expand alike, from the one body Pi loaded, whenever they are compared.
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type {
 	BeforeAgentStartCustomEvent,
@@ -25,8 +27,14 @@ import type { PromptMatch } from "./prompt-expansion";
 /** Kept prompts; past it the oldest is forgotten. */
 const MAX_KEPT = 16;
 
+/**
+ * Whether a run's prompt is what Pi made of a kept prompt's text; undefined when that cannot be told, which only a
+ * prompt of the terminal's can be, since the phone's is kept only when its expansion is known.
+ */
+type Verdict = (prompt: string) => boolean | undefined;
+
 interface Kept {
-	readonly matches: PromptMatch;
+	readonly matches: Verdict;
 	readonly images: readonly ImageContent[];
 	/** The phone's `clientRequestId`, for a prompt the phone sent to start a run. */
 	readonly phoneId?: string;
@@ -35,16 +43,22 @@ interface Kept {
 interface Pending {
 	readonly id: string;
 	readonly text: string;
-	readonly matches: PromptMatch;
+	readonly matches: PromptMatch | undefined;
 	seen: boolean;
 }
 
-/** `matchOf(text)`, worked out when first asked, as Pi expands a prompt only after every `input` handler. */
-function later(matchOf: (text: string) => PromptMatch, text: string): PromptMatch {
+type MatchOf = (text: string) => PromptMatch | undefined;
+
+/** `matchOf(text)`, worked out once, when first asked, as Pi expands a prompt only after every `input` handler. */
+function later(matchOf: MatchOf, text: string): Verdict {
+	let worked = false;
 	let match: PromptMatch | undefined;
 	return (prompt) => {
-		match ??= matchOf(text);
-		return match(prompt);
+		if (!worked) {
+			match = matchOf(text);
+			worked = true;
+		}
+		return match?.(prompt);
 	};
 }
 
@@ -69,7 +83,7 @@ export class PhoneRun {
 	/** A user message follows `before_agent_start` as the run's own, not as one Pi delivered into it. */
 	private starting = false;
 
-	constructor(private readonly matchOf: (text: string) => PromptMatch) {}
+	constructor(private readonly matchOf: MatchOf) {}
 
 	/** The phone sent `text`, which Pi expands, to the idle terminal. */
 	sent(id: string, text: string): void {
@@ -83,7 +97,7 @@ export class PhoneRun {
 		const images = event.images ?? [];
 		if (pending && !pending.seen && event.source === "extension" && event.text === pending.text) {
 			pending.seen = true;
-			this.keep({ matches: pending.matches, images, phoneId: pending.id });
+			if (pending.matches) this.keep({ matches: pending.matches, images, phoneId: pending.id });
 			return;
 		}
 		const kept: Kept = { matches: later(this.matchOf, event.text), images };

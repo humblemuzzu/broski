@@ -70,16 +70,26 @@ test("a delivered copy whose text carries Pi's image hint settles nothing, so th
 });
 
 test("a kept terminal prompt whose expansion cannot be told could be any run's: the phone's run is not named", () => {
-	const run = new PhoneRun((text) =>
-		text === "/edited x" ? () => undefined : (prompt) => prompt === expansionOf(text),
-	);
+	const run = new PhoneRun((text) => (text === "/edited x" ? undefined : (prompt) => prompt === expansionOf(text)));
 	typed(run, "/edited x");
 	phoneSent(run, "phone-id", "/tpl x");
 	expect(started(run, "/tpl x")).toBeUndefined();
 });
 
-test("the phone's own prompt whose expansion cannot be told names no run", () => {
-	const run = new PhoneRun(() => () => undefined);
-	phoneSent(run, "phone-id", "/tpl x");
-	expect(started(run, "/tpl x")).toBeUndefined();
+test("the phone's own prompt whose expansion cannot be told names no run, and holds up no later one", () => {
+	const run = new PhoneRun((text) => (text === "/edited a" ? undefined : (prompt) => prompt === expansionOf(text)));
+	phoneSent(run, "first", "/edited a");
+	expect(started(run, "/edited a")).toBeUndefined();
+	phoneSent(run, "second", "/tpl b");
+	expect(started(run, "/tpl b")).toBe("second");
+});
+
+test("the phone's own prompt whose expansion cannot be told, starting after a later send, takes neither id", () => {
+	const run = new PhoneRun((text) => (text === "/edited a" ? undefined : (prompt) => prompt === expansionOf(text)));
+	phoneSent(run, "first", "/edited a");
+	typed(run, "go");
+	expect(started(run, "go")).toBeUndefined();
+	phoneSent(run, "second", "/tpl b");
+	expect(started(run, "/edited a")).toBeUndefined();
+	expect(started(run, "/tpl b")).toBeUndefined();
 });

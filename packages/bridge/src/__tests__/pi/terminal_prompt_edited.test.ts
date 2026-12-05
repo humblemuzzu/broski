@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { promptInput } from "../../contract/testing/conformance-harness";
 import type { LiveRig } from "./helpers/live-rig";
 import { sendTemplate, until, usersSince, watchedAfterLink } from "./helpers/phone-templates";
 import { TEMPLATE_MARKER, TEMPLATE_NAME } from "./helpers/pi-world";
@@ -145,6 +146,25 @@ describe("a template file edited after Pi loaded it", () => {
 		expect(usersSince(live, mark)).toEqual([
 			[`${TEMPLATE_MARKER} same late-hold`, undefined],
 			[`${TEMPLATE_MARKER} same late-hold`, undefined],
+		]);
+		await live.close();
+	});
+
+	test("the phone's prompt of it, which names no run, leaves the phone's next template of another file named", async () => {
+		const { t, live, id } = await rigs.watched(writeTwin);
+		const mark = live.recorder.items.length;
+		editTemplate(t);
+		t.router.script(id, [say("Edited."), say("Twin.")]);
+		await sendTemplate(live, "z");
+		await live.waitFor("run_finished", () => true, mark);
+		const between = live.recorder.items.length;
+		const clientRequestId = crypto.randomUUID();
+		const input = promptInput("y", "start", clientRequestId, { attachments: [], command: `prompt:${TWIN}` });
+		expect(await live.control.prompt(input)).toEqual({ status: "accepted", disposition: "started" });
+		await live.waitFor("run_finished", () => true, between);
+		expect(usersSince(live, mark)).toEqual([
+			[`${TEMPLATE_MARKER} z`, undefined],
+			[`${TEMPLATE_MARKER} y`, clientRequestId],
 		]);
 		await live.close();
 	});

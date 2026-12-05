@@ -4,23 +4,19 @@
 // skill's block is read with Pi's own `parseSkillBlock`, so its match needs no file. Pi exports no template expansion,
 // so it is computed here from the body Pi loaded for the template `getCommands` names (`template-bodies.ts`), with Pi's
 // argument parsing and substitution copied (`prompt-templates.js:11-100`, the same from 1.5.1 to 1.8.0). A template
-// whose body cannot be told, and anything else this cannot work out, answers that it cannot tell, never a wrong match.
+// whose body cannot be told, and anything else this cannot work out, gives no match at all, never a wrong one.
 import { type ExtensionAPI, parseSkillBlock } from "@earendil-works/pi-coding-agent";
 import type { TemplateBodies } from "./template-bodies";
 
-/**
- * Whether a run's prompt (`before_agent_start`), or a message Pi delivered, is what Pi made of a prompt's text;
- * undefined when that cannot be told.
- */
-export type PromptMatch = (prompt: string) => boolean | undefined;
+/** Whether a run's prompt (`before_agent_start`), or a message Pi delivered, is what Pi made of a prompt's text. */
+export type PromptMatch = (prompt: string) => boolean;
 
-const UNKNOWN: PromptMatch = () => undefined;
-
-export function promptMatch(pi: ExtensionAPI, text: string, bodies: TemplateBodies): PromptMatch {
+/** Undefined when what Pi makes of `text` cannot be told. */
+export function promptMatch(pi: ExtensionAPI, text: string, bodies: TemplateBodies): PromptMatch | undefined {
 	try {
 		return text.startsWith("/skill:") ? skillMatch(pi, text) : templateMatch(pi, text, bodies);
 	} catch {
-		return UNKNOWN;
+		return undefined;
 	}
 }
 
@@ -39,13 +35,13 @@ function skillMatch(pi: ExtensionAPI, text: string): PromptMatch {
 }
 
 /** `expandPromptTemplate`: the first template of the name, its body with the arguments put in. */
-function templateMatch(pi: ExtensionAPI, text: string, bodies: TemplateBodies): PromptMatch {
+function templateMatch(pi: ExtensionAPI, text: string, bodies: TemplateBodies): PromptMatch | undefined {
 	const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(text);
 	if (!match) return (prompt) => prompt === text;
 	const template = pi.getCommands().find((command) => command.source === "prompt" && command.name === match[1]);
 	if (!template) return (prompt) => prompt === text;
 	const body = bodies.body(template.sourceInfo.path);
-	if (body === undefined) return UNKNOWN;
+	if (body === undefined) return undefined;
 	const expanded = substituteArgs(body, parseCommandArgs(match[2] ?? ""));
 	return (prompt) => prompt === expanded;
 }
