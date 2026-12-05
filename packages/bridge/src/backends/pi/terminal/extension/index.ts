@@ -74,7 +74,8 @@ export default function brokskiLink(pi: ExtensionAPI): void {
 
 /**
  * What the user types here while the phone runs the session asks first (`Link.typed`); nothing else is held. What goes
- * on to Pi is counted to tell the run the phone's prompt starts (`phone-run.ts`).
+ * on to Pi is checked for the phone's own text, and any other prompt counted, to tell the run the phone's prompt starts
+ * (`phone-run.ts`).
  */
 function watchInput(pi: ExtensionAPI, link: Link): void {
 	pi.on("input", async (event, ctx) => {
