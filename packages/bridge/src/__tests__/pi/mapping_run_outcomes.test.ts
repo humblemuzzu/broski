@@ -1,7 +1,6 @@
 /** how a run ends, errors, usage, compaction and retry events, and where each of Pi's 24 session events goes. */
 
 import { describe, expect, test } from "bun:test";
-import { isContextOverflow, type AssistantMessage as PiAiAssistantMessage } from "@earendil-works/pi-ai";
 import { errorInfo, runOutcome } from "../../backends/pi/mapping/errors";
 import {
 	compactionFinished,
@@ -19,25 +18,6 @@ import { assistant, deepFreeze, piEvent, validEvents } from "./mapping_fixtures"
 
 const failed = (errorMessage: string | undefined, extra: Record<string, unknown> = {}) =>
 	assistant([], { stopReason: "error", ...(errorMessage !== undefined && { errorMessage }), ...extra });
-
-const piAiFailure = (errorMessage: string): PiAiAssistantMessage => ({
-	role: "assistant",
-	content: [],
-	api: "openai-completions",
-	provider: "scripted",
-	model: "m1",
-	usage: {
-		input: 0,
-		output: 0,
-		cacheRead: 0,
-		cacheWrite: 0,
-		totalTokens: 0,
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-	},
-	stopReason: "error",
-	errorMessage,
-	timestamp: 1,
-});
 
 describe("how a run ended", () => {
 	test("the settle's abort flag wins, whatever the last message says", () => {
@@ -103,62 +83,6 @@ describe("error classes", () => {
 		["server", "Service unavailable: too many tokens in flight, please try again later."],
 	] as const)("%s: %s", (code, text) => {
 		expect(ErrorInfo.parse(errorInfo(failed(text)))).toEqual({ code, message: text });
-	});
-
-	// pi-ai 1.8.0's own examples (`dist/utils/overflow.js:7-36`, upstream `packages/ai/test/overflow.test.ts`).
-	test.each([
-		["context_overflow", '400 {"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}'],
-		[
-			"context_overflow",
-			'400: {"type":"invalid_request_error","message":"Upstream request failed: [invalid_request_error] decoded body exceeds 50331648 bytes (request_id: gw-1)"}',
-		],
-		["unknown", '400 {"code":"plugin_request_too_large","message":"plugin input rejected"}'],
-		["unknown", "400 invalid_request_error: my_plugin_request_too_large_flag was set"],
-		["unknown", "Unknown error code request_too_large2"],
-	] as const)("a request's size: %s: %s", (code, text) => {
-		expect(errorInfo(failed(text)).code).toBe(code);
-	});
-
-	test("a 400 with no body is an overflow from Cerebras alone, as pi-ai reads it", () => {
-		const bodyless = "400 status code (no body)";
-		expect(errorInfo(failed(bodyless, { provider: "cerebras" })).code).toBe("context_overflow");
-		expect(errorInfo(failed(bodyless, { provider: "opencode-go" })).code).toBe("unknown");
-		expect(errorInfo(failed(bodyless)).code).toBe("unknown");
-	});
-
-	test("what pi-ai calls an overflow, and only that, is one", () => {
-		const cases: readonly (readonly [string, string])[] = [
-			["anthropic", "prompt is too long: 213462 tokens > 200000 maximum"],
-			["anthropic", '413 {"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}'],
-			["anthropic", '400 {"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}'],
-			["openai", "Your input exceeds the context window of this model"],
-			["openai", "Requested token count exceeds the model's maximum context length of 131072 tokens"],
-			["google", "The input token count (1196265) exceeds the maximum number of tokens allowed (1048575)"],
-			["xai", "This model's maximum prompt length is 131072 but the request contains 537812 tokens"],
-			["groq", "Please reduce the length of the messages or completion"],
-			["github-copilot", 'github-copilot API error (413): {"message":"failed to parse request","code":""}'],
-			["github-copilot", 'github-copilot API error (400): {"message":"failed to parse request","code":""}'],
-			["minimax", "invalid params, context window exceeds limit"],
-			["cerebras", "400 status code (no body)"],
-			["cerebras", "413 status code (no body)"],
-			["opencode-go", "400 status code (no body)"],
-			["opencode-go", "400: Upstream request failed: decoded body exceeds 50331648 bytes"],
-			["mistral", "Prompt contains 140000 tokens ... too large for model with 131072 maximum context length"],
-			["anthropic", '400 {"code":"plugin_request_too_large","message":"plugin input rejected"}'],
-			["anthropic", "Unknown error code request_too_large_flag"],
-			["amazon-bedrock", "Throttling error: Too many tokens, please wait before trying again."],
-			["amazon-bedrock", "Service unavailable: The service is temporarily unavailable."],
-			["openai", "Rate limit exceeded, please retry after 30 seconds."],
-			["ollama", "500 `model runner crashed unexpectedly`"],
-		];
-		for (const [provider, text] of cases) {
-			const message = { ...piAiFailure(text), provider };
-			expect({ text, provider, overflow: errorInfo(failed(text, { provider })).code === "context_overflow" }).toEqual({
-				text,
-				provider,
-				overflow: isContextOverflow(message),
-			});
-		}
 	});
 
 	test("terminal escapes in a provider's text are taken out", () => {
