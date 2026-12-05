@@ -73,7 +73,7 @@ describe("a terminal moving in its session's tree", () => {
 		await live.close();
 	});
 
-	test("what the terminal writes after the move ends the branch shown again, a ! command too", async () => {
+	test("what the terminal writes after the move ends the branch shown again, a ! command too, until it moves back", async () => {
 		const { t, terminal, live, id } = await rigs.watched();
 		const { two } = await twoBranches(t, terminal, id);
 		await terminal.session.navigateTree(two);
@@ -83,6 +83,11 @@ describe("a terminal moving in its session's tree", () => {
 		t.router.script(id, [say("reply three")]);
 		await terminal.session.prompt("three");
 		await showing(t, id, ["ping", "two", "bash", "three"]);
+
+		const mark = live.recorder.items.length;
+		await terminal.session.navigateTree(two);
+		await showing(t, id, ["ping", "two"]);
+		await live.waitFor("resynced", () => true, mark);
 		await live.close();
 	});
 

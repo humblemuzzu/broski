@@ -278,7 +278,8 @@ export class TerminalFeed {
 	private moveLeaf(moved: MovedLeaf): void {
 		const before = this.moved;
 		this.moved = moved;
-		if (before === undefined || before.leafEntryId === moved.leafEntryId || this.runs.current()) return;
+		const same = before?.leafEntryId === moved.leafEntryId && before.lastEntryId === moved.lastEntryId;
+		if (before === undefined || same || this.runs.current()) return;
 		this.live.emit({ type: "resynced", snapshot: this.live.snapshot() });
 	}
 

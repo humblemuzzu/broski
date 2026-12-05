@@ -240,10 +240,9 @@ withdrawn when its run ends, and one the gate raises once the run's abort has be
 while `clear_queue` is in flight) ends at once with Pi's default, which blocks the call; left alone it would outlive
 `run_finished` as an ask nothing can answer (`live_permissions.test.ts`). `broski_ask`'s card is bound to its tool
 call's signal too (its title says `run: true`) and is withdrawn the same way, however the run ended
-(`live_broski_ask.test.ts`). Any other dialog still pending when its run
-ends is raised again on its own and only a human ends it. Shutdown expires every ask; a dialog asked from a
-`session_shutdown` handler after stdin closed can never be answered, and Pi exits once its event loop is empty
-(`rpc-mode.js:597-610, 666-669`, experiment).
+(`live_broski_ask.test.ts`). Any other dialog still pending when its run ends is raised again on its own and only a
+human ends it. Shutdown expires every ask; a dialog asked from a `session_shutdown` handler after stdin closed can
+never be answered, and Pi exits once its event loop is empty (`rpc-mode.js:597-610, 666-669`, experiment).
 
 ### 8.5 Re-delivery
 
