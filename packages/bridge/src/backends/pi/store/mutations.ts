@@ -95,7 +95,7 @@ export async function forkStored(
 	const spans = opened.items.branch.slice(0, end);
 	const header = forkHeader(opened.file, opened.head.path, deps.now);
 	const ownedAlready = await holdsOrigin(opened.file, spans);
-	const directory = opened.head.cwd === undefined ? dirname(opened.head.path) : deps.dirs.ofHeaderCwd(opened.head.cwd);
+	const directory = forkDirectory(deps.dirs, opened.head.path, opened.head.cwd);
 	const originId = ownedAlready ? undefined : freshEntryId(new Set(spans.map((span) => span.entryId)));
 	const written = await writeForkFile({ source: opened.file, spans, directory, header, originId });
 	if ("failure" in written) return rejected("backend_error", `the fork could not be written: ${written.failure}`);
@@ -103,6 +103,19 @@ export async function forkStored(
 	return created
 		? { status: "accepted", session: { backend: "pi", sessionId: header.id } }
 		: rejected("backend_error", "the fork was written but cannot be read back");
+}
+
+/**
+ * Where a fork is written: beside its source when the source lies where its cwd's sessions go, under the real path as
+ * the bridge and a terminal in that folder file them (`forCwd`) or under the header's path as Pi keeps them
+ * (`ofHeaderCwd`), so whoever listed the source lists the fork; else where Pi's own fork goes, the sessions directory
+ * set or the header cwd's (pi-coding-agent 1.8.0 `dist/core/agent-session-runtime.js:221, 239`).
+ */
+function forkDirectory(dirs: SessionDirs, sourcePath: string, cwd: string | undefined): string {
+	const sourceDir = dirname(sourcePath);
+	if (cwd === undefined) return sourceDir;
+	const piDir = dirs.ofHeaderCwd(cwd);
+	return sourceDir === piDir || sourceDir === dirs.forCwd(cwd) ? sourceDir : piDir;
 }
 
 function forkHeader(source: SessionFileIndex, sourcePath: string, now: () => number): SessionHeader {
