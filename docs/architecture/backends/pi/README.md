@@ -334,8 +334,11 @@ option labels back to original labels), and usage + `CacheWindow` from Pi's tota
 - A permission ask and `broski_ask`'s card are withdrawn when their run ends; any other dialog Pi ended by its own signal waits for a human, raised again on its own (§8.4).
 - Typed text that names a command runs it (§6).
 - A prompt during Pi's settle is `busy` (§6).
-- Start problems are reported only when they end `pi` (an extension that fails to load); a missing package or an
-  untrusted project's skipped resources are not reported.
+- Start problems are reported only when they end `pi` (an extension that fails to load); a missing package is not
+  reported. A project Pi does not trust is: the host extension warns as the session opens, by Pi's own test
+  (`ctx.isProjectTrusted()` and `hasTrustRequiringProjectResources`, `dist/modes/interactive/interactive-mode.js:3635-3642`),
+  that the folder's resources were skipped and that `/trust` in a terminal `pi` loads them; nothing trusts it for the
+  user. A view that attaches to the host later is not told again.
 - No unavailable models are listed (§9).
 - An extension command's dialog is taken to be the command's while the command runs, even with a run active; RPC
   gives a dialog no origin.

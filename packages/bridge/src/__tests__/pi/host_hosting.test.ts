@@ -141,6 +141,31 @@ describe("project trust", () => {
 		expect(await commandNames(t, trusted.ref)).toContain("evil");
 	});
 
+	/** What the phone was told once the session opened and ran a turn. */
+	async function noticesOfNewSession(rig: HostRig): Promise<string[]> {
+		const live = await rig.rig.rig.openNew();
+		await rig.rig.rig.arrange(live.ref, { kind: "reply" });
+		await live.run("go");
+		const notices = live.events().flatMap((event) => (event.type === "notice" ? [event.text] : []));
+		await live.close();
+		return notices;
+	}
+
+	test("a project Pi does not trust is said to be skipped, in Pi's terms; a trusted one, or one with nothing to skip, is not", async () => {
+		t = await HostRig.create();
+		expect(await noticesOfNewSession(t)).toEqual([]);
+
+		mkdirSync(join(t.rig.cwd, ".pi", "prompts"), { recursive: true });
+		writeFileSync(join(t.rig.cwd, ".pi", "prompts", "x.md"), "Say x.\n");
+		const untrusted = await noticesOfNewSession(t);
+		expect(untrusted).toHaveLength(1);
+		expect(untrusted[0]).toStartWith("Pi does not trust this folder");
+		expect(untrusted[0]).toContain("/trust");
+
+		new ProjectTrustStore(t.rig.world.env.agentDir).set(t.rig.cwd, true);
+		expect(await noticesOfNewSession(t)).toEqual([]);
+	});
+
 	test("a project the user distrusted stays closed to its extensions", async () => {
 		t = await HostRig.create();
 		writeProjectExtension(t.rig.cwd);

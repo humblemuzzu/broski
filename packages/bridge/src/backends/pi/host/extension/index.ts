@@ -1,4 +1,4 @@
-// broski-host-extension v3: written by the Broski bridge for the `pi` processes it starts (`pi --mode rpc -e <this file>`).
+// broski-host-extension v4: written by the Broski bridge for the `pi` processes it starts (`pi --mode rpc -e <this file>`).
 //
 // It never loads in a `pi` you start yourself. In the bridge's own `pi` it asks the phone before a tool runs when the
 // session's permissions mode says so, writes the session records the bridge hands it (`broski.*` custom entries),
@@ -6,14 +6,16 @@
 // ask (`broski:questions`), gives the model its own way to ask them (the `broski_ask` tool), keeps the process on the
 // one session the bridge opened it for, and tells the model how the phone draws answers: at the end of the system
 // prompt of a session the phone starts, and as a message in one it takes over, so a session's system prompt never
-// changes and its prompt cache stays warm.
+// changes and its prompt cache stays warm. It tells the phone when Pi does not trust the session's folder, so the
+// folder's own Pi resources are not loaded, as Pi tells its terminal user.
 import { getCurrentSystemMessage, type JsonObject, validateToolArguments } from "@earendil-works/pi-ai";
-import type {
-	ExtensionAPI,
-	ExtensionContext,
-	SessionEntry,
-	ToolCallEvent,
-	ToolCallEventResult,
+import {
+	type ExtensionAPI,
+	type ExtensionContext,
+	hasTrustRequiringProjectResources,
+	type SessionEntry,
+	type ToolCallEvent,
+	type ToolCallEventResult,
 } from "@earendil-works/pi-coding-agent";
 import { ASK_TOOL, askOnPhone, offerAsk, parsed, registerAsk } from "./ask";
 
@@ -38,6 +40,11 @@ const PROMPT_NOTE_MESSAGE = "broski.phone_note";
  */
 const ASK_TOOL_ANNOUNCE = "broski:ask-tool";
 const ASK_TOOL_PROBE = "broski:probe-ask-tool";
+
+const UNTRUSTED =
+	"Pi does not trust this folder, so this session runs without the folder's own Pi settings, extensions, skills, " +
+	"prompt templates and MCP servers. To trust it, run pi in this folder in a terminal and use /trust; Pi loads them " +
+	"in the sessions it starts after that.";
 
 const UNANSWERED = "The permission request ended before it was answered.";
 const DENIED = "The user denied this tool call.";
@@ -212,6 +219,16 @@ function placeNote(
 	return { message: { customType: PROMPT_NOTE_MESSAGE, content: note, display: false } };
 }
 
+/**
+ * Pi's own test before it warns its terminal user (pi-coding-agent 1.8.0
+ * `dist/modes/interactive/interactive-mode.js:3635-3642`): the folder holds what needs trust, and Pi was not given it.
+ */
+function warnIfUntrusted(ctx: ExtensionContext): void {
+	if (!ctx.isProjectTrusted() && hasTrustRequiringProjectResources(ctx.sessionManager.getCwd())) {
+		ctx.ui.notify(UNTRUSTED, "warning");
+	}
+}
+
 export default function broskiHost(pi: ExtensionAPI): void {
 	const gate = new PermissionGate(pi);
 	let ui: ExtensionContext["ui"] | undefined;
@@ -226,6 +243,7 @@ export default function broskiHost(pi: ExtensionAPI): void {
 		gate.load(ctx.sessionManager.getEntries());
 		pi.events.emit(ASK_TOOL_PROBE, { claim });
 		offerAsk(pi, systemMessagesOf(ctx), phoneAsk);
+		warnIfUntrusted(ctx);
 	});
 	pi.events.on(TASKS, (tasks) => {
 		try {
