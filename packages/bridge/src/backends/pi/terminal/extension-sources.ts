@@ -13,6 +13,7 @@ import * as phoneNoteSource from "./extension/phone-note.ts" with { type: "text"
 import * as phoneRunSource from "./extension/phone-run.ts" with { type: "text" };
 import * as projectionSource from "./extension/projection.ts" with { type: "text" };
 import * as promptExpansionSource from "./extension/prompt-expansion.ts" with { type: "text" };
+import * as templateBodiesSource from "./extension/template-bodies.ts" with { type: "text" };
 
 export interface ExtensionFile {
 	readonly name: string;
@@ -29,6 +30,7 @@ function text(name: string, embedded: object): ExtensionFile {
 export const EXTENSION_FILES: readonly ExtensionFile[] = [
 	text("projection.ts", projectionSource),
 	text("dialogs.ts", dialogsSource),
+	text("template-bodies.ts", templateBodiesSource),
 	text("prompt-expansion.ts", promptExpansionSource),
 	text("phone-run.ts", phoneRunSource),
 	text("commands.ts", commandsSource),

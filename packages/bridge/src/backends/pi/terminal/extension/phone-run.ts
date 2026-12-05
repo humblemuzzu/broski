@@ -11,7 +11,9 @@
 // (`image-process.js:6-29`), so images are compared by their data. A run is the phone's when its prompt and images are
 // exactly what Pi makes of the phone's latest text, every kept prompt that would give the same is the phone's own, and
 // no other prompt passed this handler after the phone's text and is still kept. A prompt of the terminal's that gives
-// the same, dropped or still held, so leaves the run without an id: the link cannot tell whose run it is.
+// the same, dropped or still held, so leaves the run without an id: the link cannot tell whose run it is. So does a
+// kept prompt whose expansion cannot be told (a template changed since Pi loaded it, `template-bodies.ts`): it could
+// be any run's. Identical texts expand alike, from the one body Pi loaded, whenever they are compared.
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type {
 	BeforeAgentStartCustomEvent,
@@ -55,7 +57,7 @@ function sameImages(a: readonly ImageContent[], b: readonly ImageContent[]): boo
 }
 
 function told(kept: Kept, text: string, images: readonly ImageContent[]): boolean {
-	return kept.matches(text) && sameImages(kept.images, images);
+	return kept.matches(text) === true && sameImages(kept.images, images);
 }
 
 export class PhoneRun {
@@ -69,9 +71,9 @@ export class PhoneRun {
 
 	constructor(private readonly matchOf: (text: string) => PromptMatch) {}
 
-	/** The phone sent `text`, which Pi expands, to the idle terminal; `matches` tells Pi's expansion of it. */
-	sent(id: string, text: string, matches: PromptMatch): void {
-		this.pending = { id, text, matches, seen: false };
+	/** The phone sent `text`, which Pi expands, to the idle terminal. */
+	sent(id: string, text: string): void {
+		this.pending = { id, text, matches: this.matchOf(text), seen: false };
 		this.others.clear();
 	}
 
@@ -93,16 +95,21 @@ export class PhoneRun {
 	runStarting(event: RunTrigger): void {
 		this.named = undefined;
 		this.starting = event.messageType === "user";
-		if (event.messageType === "user") {
-			const same = this.kept.filter((kept) => told(kept, event.prompt, event.images ?? []));
-			const phone = same.find((kept) => kept.phoneId !== undefined && kept.phoneId === this.pending?.id);
-			if (phone && same.every((kept) => kept.phoneId !== undefined) && this.others.size === 0) {
-				this.named = phone.phoneId;
-			}
-			this.forgetOne(same);
-		}
+		if (event.messageType === "user") this.userRun(event.prompt, event.images ?? []);
 		this.pending = undefined;
 		this.others.clear();
+	}
+
+	/** A run from a user message: the phone's only when nothing kept but the phone's own could have given it. */
+	private userRun(prompt: string, images: readonly ImageContent[]): void {
+		const fitting = this.kept.filter((kept) => sameImages(kept.images, images));
+		const same = fitting.filter((kept) => kept.matches(prompt) === true);
+		const unsure = fitting.some((kept) => kept.matches(prompt) === undefined);
+		const phone = same.find((kept) => kept.phoneId !== undefined && kept.phoneId === this.pending?.id);
+		if (phone && !unsure && same.every((kept) => kept.phoneId !== undefined) && this.others.size === 0) {
+			this.named = phone.phoneId;
+		}
+		this.forgetOne(same);
 	}
 
 	/** A user message Pi wrote (`message_end`): one it delivered into the run is a kept prompt no run will start from. */

@@ -8,6 +8,7 @@ import { RemoteDialogs } from "./dialogs";
 import { PhoneRun } from "./phone-run";
 import { branchOf, type Frame, type Json, MAX_TEXT, read } from "./projection";
 import { promptMatch } from "./prompt-expansion";
+import { TemplateBodies } from "./template-bodies";
 
 const VERSION = "11";
 const LINK_VERSION = 1;
@@ -63,7 +64,8 @@ export class Link {
 	private readonly commands: Commands;
 
 	constructor(private readonly pi: ExtensionAPI) {
-		this.phoneRun = new PhoneRun((text) => promptMatch(pi, text));
+		const bodies = new TemplateBodies();
+		this.phoneRun = new PhoneRun((text) => promptMatch(pi, text, bodies));
 		this.commands = new Commands(pi, this.dialogs, () => this.running, this.phoneRun);
 	}
 

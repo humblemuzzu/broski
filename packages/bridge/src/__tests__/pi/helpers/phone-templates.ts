@@ -23,8 +23,14 @@ function loadAfterLink(t: LiveRig): void {
 }
 
 /** A watched terminal session whose Pi loaded `late-input-extension.ts` after the link, as checked. */
-export async function watchedAfterLink(rigs: { watched(prepare?: (t: LiveRig) => void): Promise<Watched> }) {
-	const watched = await rigs.watched(loadAfterLink);
+export async function watchedAfterLink(
+	rigs: { watched(prepare?: (t: LiveRig) => void): Promise<Watched> },
+	prepare: (t: LiveRig) => void = () => undefined,
+) {
+	const watched = await rigs.watched((t) => {
+		loadAfterLink(t);
+		prepare(t);
+	});
 	const paths = watched.terminal.session.resourceLoader.getExtensions().extensions.map((extension) => extension.path);
 	const link = extensionEntry(watched.t.world.env.agentDir);
 	expect(paths.filter((path) => path === link)).toEqual([link]);

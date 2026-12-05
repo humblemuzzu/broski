@@ -1,25 +1,26 @@
 // What Pi makes of a template or skill the phone sends, so the run it starts is told by its prompt: Pi expands a skill
 // command into a `<skill>` block and a template into its body with the arguments put in, after every `input` handler
 // (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1779-1785, 1850-1874`, `dist/core/prompt-templates.js:268-282`). A
-// skill's block is read with Pi's own `parseSkillBlock`. Pi exports no template expansion, so it is computed here from
-// the file `getCommands` names for the template, with Pi's argument parsing and substitution copied
-// (`prompt-templates.js:11-100`, the same from 1.5.1 to 1.8.0). Anything this cannot read, and any way Pi's expansion
-// differs from it, gives no match, never a wrong one.
-import { readFileSync, statSync } from "node:fs";
-import { type ExtensionAPI, parseFrontmatter, parseSkillBlock } from "@earendil-works/pi-coding-agent";
+// skill's block is read with Pi's own `parseSkillBlock`, so its match needs no file. Pi exports no template expansion,
+// so it is computed here from the body Pi loaded for the template `getCommands` names (`template-bodies.ts`), with Pi's
+// argument parsing and substitution copied (`prompt-templates.js:11-100`, the same from 1.5.1 to 1.8.0). A template
+// whose body cannot be told, and anything else this cannot work out, answers that it cannot tell, never a wrong match.
+import { type ExtensionAPI, parseSkillBlock } from "@earendil-works/pi-coding-agent";
+import type { TemplateBodies } from "./template-bodies";
 
-const MAX_TEMPLATE_BYTES = 1 << 20;
+/**
+ * Whether a run's prompt (`before_agent_start`), or a message Pi delivered, is what Pi made of a prompt's text;
+ * undefined when that cannot be told.
+ */
+export type PromptMatch = (prompt: string) => boolean | undefined;
 
-/** Whether a run's prompt (`before_agent_start`), or a message Pi delivered, is what Pi made of a prompt's text. */
-export type PromptMatch = (prompt: string) => boolean;
+const UNKNOWN: PromptMatch = () => undefined;
 
-const NONE: PromptMatch = () => false;
-
-export function promptMatch(pi: ExtensionAPI, text: string): PromptMatch {
+export function promptMatch(pi: ExtensionAPI, text: string, bodies: TemplateBodies): PromptMatch {
 	try {
-		return text.startsWith("/skill:") ? skillMatch(pi, text) : templateMatch(pi, text);
+		return text.startsWith("/skill:") ? skillMatch(pi, text) : templateMatch(pi, text, bodies);
 	} catch {
-		return NONE;
+		return UNKNOWN;
 	}
 }
 
@@ -38,14 +39,14 @@ function skillMatch(pi: ExtensionAPI, text: string): PromptMatch {
 }
 
 /** `expandPromptTemplate`: the first template of the name, its body with the arguments put in. */
-function templateMatch(pi: ExtensionAPI, text: string): PromptMatch {
+function templateMatch(pi: ExtensionAPI, text: string, bodies: TemplateBodies): PromptMatch {
 	const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(text);
 	if (!match) return (prompt) => prompt === text;
 	const template = pi.getCommands().find((command) => command.source === "prompt" && command.name === match[1]);
 	if (!template) return (prompt) => prompt === text;
-	const path = template.sourceInfo.path;
-	if (statSync(path).size > MAX_TEMPLATE_BYTES) return NONE;
-	const expanded = substituteArgs(parseFrontmatter(readFileSync(path, "utf-8")).body, parseCommandArgs(match[2] ?? ""));
+	const body = bodies.body(template.sourceInfo.path);
+	if (body === undefined) return UNKNOWN;
+	const expanded = substituteArgs(body, parseCommandArgs(match[2] ?? ""));
 	return (prompt) => prompt === expanded;
 }
 

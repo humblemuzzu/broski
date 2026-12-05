@@ -457,7 +457,10 @@ BROSKI_TEST_PI="$(which pi)" bun test src/__tests__/pi      # the user's own
   sees no difference), until then, until 16 newer prompts are kept, or until a session starts; the phone then shows
   that prompt twice. A prompt another extension's `input` handler rewrites, text or images, into exactly the phone's is
   the one case no extension can tell apart (Pi lets a handler return any text and images, and names no source in
-  `before_agent_start`).
+  `before_agent_start`). A template edited after the terminal's Pi loaded it and before the link first read it cannot
+  be told until a session starts (a reload included), since Pi goes on with the text it loaded: the phone's prompt of it
+  gets no id, and a terminal prompt of it keeps every run with its images without the phone's id while it is
+  kept.
 - A last line is parsed once more to tell whether a crash tore it, and a last line with no `\n` (a writer mid-append,
   or a crash before Pi ends it) to tell what it is: 80 to 150 ms to read and parse a 42 MB line of escaped text
   (measured on an M-series Mac, five runs), once per line. What each was found to be is remembered (16 files, 16 lines

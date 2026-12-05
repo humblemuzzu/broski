@@ -5,8 +5,9 @@
 // the terminal's own `pi` process and does nothing unless the Broski bridge is running on this machine: no output, no
 // work on Pi's event paths beyond copying a few fields, a bounded buffer, and a timer that never keeps `pi` alive.
 // The exceptions: a session the phone started keeps the phone's note in its system prompt (`phone-note.ts`) and its
-// `broski_ask` tool (`ask.ts`); and a prompt template typed here has its file read once, when a run starts or a
-// message is delivered after it, to tell the run the phone's prompt starts (`phone-run.ts`).
+// `broski_ask` tool (`ask.ts`); and a prompt template has its file read at most once while this extension runs, when a
+// run starts or a message is delivered after a prompt of it, to tell the run the phone's prompt starts
+// (`phone-run.ts`, `template-bodies.ts`).
 import type { AssistantMessageEvent, ImageContent, UserMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, InputEventResult } from "@earendil-works/pi-coding-agent";
 import { AskHandoff } from "./ask";

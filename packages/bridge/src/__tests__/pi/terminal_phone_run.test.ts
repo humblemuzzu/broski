@@ -31,7 +31,7 @@ function started(run: PhoneRun, text: string, images?: ImageContent[]): string |
 }
 
 function phoneSent(run: PhoneRun, id: string, text: string, images?: ImageContent[]): void {
-	run.sent(id, text, (prompt) => prompt === expansionOf(text));
+	run.sent(id, text);
 	run.passed({ text, source: "extension", ...(images && { images }) });
 }
 
@@ -67,4 +67,19 @@ test("a delivered copy whose text carries Pi's image hint settles nothing, so th
 	const hinted =
 		"TPL x\n\n[Image: original 4000x3000, displayed at 2000x1500. Multiply coordinates by 2.00 to map to original image.]";
 	expect(deliveredThenPhone(PNG, hinted, { ...PNG, data: "resized" })).toBeUndefined();
+});
+
+test("a kept terminal prompt whose expansion cannot be told could be any run's: the phone's run is not named", () => {
+	const run = new PhoneRun((text) =>
+		text === "/edited x" ? () => undefined : (prompt) => prompt === expansionOf(text),
+	);
+	typed(run, "/edited x");
+	phoneSent(run, "phone-id", "/tpl x");
+	expect(started(run, "/tpl x")).toBeUndefined();
+});
+
+test("the phone's own prompt whose expansion cannot be told names no run", () => {
+	const run = new PhoneRun(() => () => undefined);
+	phoneSent(run, "phone-id", "/tpl x");
+	expect(started(run, "/tpl x")).toBeUndefined();
 });

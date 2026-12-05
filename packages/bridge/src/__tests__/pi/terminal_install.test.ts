@@ -46,6 +46,7 @@ const WRITTEN = [
 	"phone-run.ts",
 	"projection.ts",
 	"prompt-expansion.ts",
+	"template-bodies.ts",
 ];
 
 describe("installing", () => {

@@ -4,7 +4,6 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { RemoteDialogs } from "./dialogs";
 import type { PhoneRun } from "./phone-run";
 import { type Frame, read } from "./projection";
-import { promptMatch } from "./prompt-expansion";
 
 const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const NO_CREDENTIALS = "No API key for ";
@@ -162,7 +161,7 @@ export class Commands {
 		const handled = expand && this.runsCommand(text);
 		const clientRequestId = read(command, "clientRequestId");
 		if (idle && expand && !handled && typeof clientRequestId === "string") {
-			this.phoneRun.sent(clientRequestId, text, promptMatch(this.pi, text));
+			this.phoneRun.sent(clientRequestId, text);
 		}
 		this.pi.sendUserMessage(content, { deliverAs, expandPromptTemplates: expand });
 		if (handled) return { ok: true, disposition: "handled" };
