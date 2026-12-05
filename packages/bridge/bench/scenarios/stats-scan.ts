@@ -76,6 +76,7 @@ await runScenario(async () => {
 		dbPath: join(root, "stats.sqlite"),
 		pricingCachePath: join(root, "pricing.json"),
 		piSessionsDir: piDir,
+		piSubSessionsDir: join(root, "pi-sessions-sub"),
 		claudeDirs: [join(root, "claude", "projects")],
 		claudeStatsCachePath: join(root, "claude", "stats-cache.json"),
 		codexHome: join(root, "codex"),

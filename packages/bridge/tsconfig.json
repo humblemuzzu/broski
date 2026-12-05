@@ -19,6 +19,7 @@
     "bench/**/*.ts",
     "scripts/gen-contract.ts",
     "scripts/check-layers.ts",
+    "scripts/prices.ts",
     "scripts/cc-drift.ts",
     "scripts/contract-gen/**/*.ts",
     "scripts/mutate-core.ts",

@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { fnv1a } from "./types";
 
 const CHUNK_BYTES = 64 * 1024;
-const MAX_LINE_BYTES = 4 * 1024 * 1024;
+/** A pi session line embedding a sub-agent's conversation reaches tens of megabytes; past this a line is corrupt. */
+const MAX_LINE_BYTES = 128 * 1024 * 1024;
 const GUARD_BYTES = 64;
 const MAX_ZSTD_BYTES = 128 * 1024 * 1024;
 

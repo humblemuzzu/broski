@@ -25,7 +25,7 @@ import {
 	MAX_STATS_UNPRICED_MODELS,
 } from "../contract";
 import { clip } from "../contract/clip";
-import type { PriceBook } from "./pricing";
+import type { StatsPricing } from "./pricing";
 import type { StatsStore } from "./store";
 import { HARNESS_DISPLAY_NAME, HARNESSES, localDayKey, type SourceProgress, utcHourKey } from "./types";
 
@@ -78,7 +78,7 @@ export interface QueryInput {
 	readonly anchorPath: string;
 }
 
-export function querySummary(store: StatsStore, priceBook: PriceBook, input: QueryInput): StatsSummary {
+export function querySummary(store: StatsStore, pricing: StatsPricing, input: QueryInput): StatsSummary {
 	const now = input.now ?? Date.now();
 	const timeZone = validTimeZone(input.timeZone);
 	// The store keys day buckets in this machine's zone, so the day window must be cut in it too.
@@ -114,7 +114,7 @@ export function querySummary(store: StatsStore, priceBook: PriceBook, input: Que
 			: queryDailySeries(store, window.sinceDay, window.untilDay, input.harness);
 	const unpricedModels = queryUnpricedModels(store, window.sinceDay, window.untilDay, input.harness);
 	const sources = buildSourceStatuses(input.sources);
-	const priceInfo = priceBook.info();
+	const priceInfo = pricing.info();
 
 	return {
 		status: "accepted",

@@ -1,6 +1,6 @@
 /**
- * Fails when an import in src/contract, src/core, the core's infrastructure, src/adapter-kit or src/backends breaks
- * the bridge's layers (see layerViolations, docs/architecture/contract/README.md §2 and
+ * Fails when an import in src/contract, src/core, the core's infrastructure, src/adapter-kit, src/backends or
+ * src/stats/core breaks the bridge's layers (see layerViolations, docs/architecture/contract/README.md §2 and
  * docs/architecture/core/README.md).
  *
  *   bun scripts/check-layers.ts
@@ -25,7 +25,7 @@ const infrastructure = CORE_INFRASTRUCTURE.map((path) => {
 	return { path: file, source: readFileSync(file, "utf8") };
 });
 const files = [
-	...["contract", "core", "adapter-kit", "backends"].flatMap((dir) => sourceFiles(join(SRC, dir))),
+	...["contract", "core", "adapter-kit", "backends", "stats/core"].flatMap((dir) => sourceFiles(join(SRC, dir))),
 	...infrastructure,
 ];
 const problems = layerViolations(SRC, files);
@@ -34,5 +34,5 @@ if (problems.length > 0) {
 	process.exit(1);
 }
 console.log(
-	`layers: ${files.length} files in src/contract, src/core, its infrastructure, src/adapter-kit and src/backends import only what their layer allows`,
+	`layers: ${files.length} files in src/contract, src/core, its infrastructure, src/adapter-kit, src/backends and src/stats/core import only what their layer allows`,
 );

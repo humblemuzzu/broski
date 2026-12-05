@@ -1,19 +1,10 @@
 import { basename, dirname } from "node:path";
-import { normalizeModelName, parseMs, safeNum, type TurnEvent } from "../types";
+import { tokens, type UsageCall } from "../core/call";
+import { parseMs, safeNum } from "../types";
+import type { SourceSink } from "./sink";
 
-export interface GrokLineContext {
-	readonly sourcePath: string;
-	readonly hasDedup: (key: string) => boolean;
-	readonly setDedup: (key: string) => void;
-	readonly emitTurn: (turn: TurnEvent) => void;
-}
-
-export function grokLineMatches(buf: Buffer): boolean {
-	return buf.includes("turn_completed");
-}
-
-export function parseGrokLine(buf: Buffer, ctx: GrokLineContext): void {
-	if (!grokLineMatches(buf)) return;
+export function parseGrokLine(buf: Buffer, sink: SourceSink): void {
+	if (!buf.includes("turn_completed")) return;
 	let entry: Record<string, unknown>;
 	try {
 		const raw = JSON.parse(buf.toString("utf8")) as unknown;
@@ -22,79 +13,57 @@ export function parseGrokLine(buf: Buffer, ctx: GrokLineContext): void {
 	} catch {
 		return;
 	}
-
 	const params = entry.params as Record<string, unknown> | undefined;
 	const update = params?.update as Record<string, unknown> | undefined;
 	if (update?.sessionUpdate !== "turn_completed") return;
-
 	const meta = params?._meta as Record<string, unknown> | undefined;
 	const ms = parseMs(meta?.agentTimestampMs ?? entry.timestamp);
 	if (!Number.isFinite(ms)) return;
-
-	const sessionId = (typeof params?.sessionId === "string" && params.sessionId) || basename(dirname(ctx.sourcePath));
+	const sessionId = (typeof params?.sessionId === "string" && params.sessionId) || basename(dirname(sink.path));
 	const promptId = typeof update.promptId === "string" ? update.promptId : "";
 	const usage = update.usage as Record<string, unknown> | undefined;
 	if (!usage) return;
-
 	const modelUsage = usage.modelUsage as Record<string, Record<string, unknown>> | undefined;
 	if (modelUsage && typeof modelUsage === "object" && Object.keys(modelUsage).length > 0) {
-		for (const [rawModel, u] of Object.entries(modelUsage)) {
-			emitGrokRecord(sessionId, promptId, ms, rawModel, u, ctx);
-		}
+		for (const [model, u] of Object.entries(modelUsage)) emit(sessionId, promptId, ms, model, u, sink);
 		return;
 	}
-
-	const rawModel = typeof update.model === "string" ? update.model : "grok-4";
-	emitGrokRecord(sessionId, promptId, ms, rawModel, usage, ctx);
+	emit(sessionId, promptId, ms, typeof update.model === "string" ? update.model : "grok-4", usage, sink);
 }
 
-function emitGrokRecord(
+function emit(
 	sessionId: string,
 	promptId: string,
 	ms: number,
-	rawModel: string,
+	model: string,
 	u: Record<string, unknown>,
-	ctx: GrokLineContext,
+	sink: SourceSink,
 ): void {
-	const { provider, model } = normalizeModelName("xai", rawModel);
-	const dedupKey = `${sessionId}:${promptId}:${ms}:${model}`;
-	if (ctx.hasDedup(dedupKey)) return;
-	ctx.setDedup(dedupKey);
-
 	const rawIn = safeNum(u.inputTokens);
-	const cachedIn = Math.min(rawIn, safeNum(u.cachedReadTokens));
-	const cacheCreation = Math.min(rawIn - cachedIn, safeNum(u.cacheCreationTokens));
-	const uncachedInput = Math.max(0, rawIn - cachedIn - cacheCreation);
+	const cacheRead = Math.min(rawIn, safeNum(u.cachedReadTokens));
+	const cacheWrite = Math.min(rawIn - cacheRead, safeNum(u.cacheCreationTokens));
+	const input = Math.max(0, rawIn - cacheRead - cacheWrite);
 	const output = safeNum(u.outputTokens);
-	const reasoning = Math.min(output, safeNum(u.reasoningTokens));
-	if (uncachedInput + cachedIn + cacheCreation + output === 0) return;
-
+	if (input + cacheRead + cacheWrite + output === 0) return;
+	// Grok Build reports what xAI billed, in ten-billionths of a dollar.
 	const ticks = safeNum(u.costUsdTicks);
-	const reportedCostUsd = ticks > 0 ? ticks / 1e10 : undefined;
-
-	ctx.emitTurn({
-		harness: "grok",
-		sessionKey: `grok:${sessionId}`,
-		sessionId,
-		cwd: "",
+	const call: UsageCall = {
+		key: `${sessionId}:${promptId}:${ms}:${model}`,
 		ms,
+		provider: "xai",
 		model,
-		provider,
-		thinking: "unknown",
-		speedTier: "standard",
-		tokens: {
-			uncachedInput,
-			cachedInput: cachedIn,
-			cacheCreation,
-			cacheCreation1h: 0,
-			output,
-			reasoning,
-		},
-		reportedCostUsd,
-		durationMs: 0,
+		tokens: tokens(input, cacheRead, cacheWrite, 0, output, safeNum(u.reasoningTokens)),
+		kind: "main",
+		webSearches: 0,
+		speed: "standard",
+		geo: "global",
+		storedUsd: ticks > 0 ? ticks / 1e10 : undefined,
+		trustStored: true,
+		effort: undefined,
 		error: false,
-		extra: false,
-		afterCompaction: false,
-		isSubagent: false,
-	});
+		aborted: false,
+		durationMs: 0,
+		agent: undefined,
+	};
+	sink.turn({ harness: "grok", call, sessionKey: `grok:${sessionId}`, sessionId, cwd: "", afterCompaction: false });
 }

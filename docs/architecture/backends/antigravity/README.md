@@ -815,8 +815,8 @@ Google's rules for third-party ACP clients (above) come first; these are the res
 | No automatic answers | `live/asks.ts` |
 
 Outside the backend, the bridge reads Antigravity plan limits exclusively via official `agy usage --json`
-(`usage/antigravity-usage.ts`) and reads agy's local conversation SQLite files only for local stats
-(`stats/sources/antigravity.ts`), which send nothing anywhere.
+(`usage/antigravity-usage.ts`) and reads agy's local conversation SQLite files and brain transcripts only for local
+stats (`stats/core/readers/agy-db.ts`, read-only and opened immutable when idle), which send nothing anywhere.
 
 ## 13. Capabilities
 

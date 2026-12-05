@@ -1,34 +1,40 @@
 import type { StatsScanState, StatsSummary } from "../contract";
 import type { StatsQuery } from "../core/ports";
-import { PriceBook } from "./pricing";
+import { StatsPricing } from "./pricing";
 import { querySummary } from "./query";
 import { StatsScanner } from "./scanner";
 import { StatsStore } from "./store";
+import { repriceCalls } from "./store-reprice";
 import type { StatsPaths } from "./types";
 
+const PRICES_META = "prices";
+
 /**
- * Owns the SQLite ledger, pricing catalog, and incremental scanner. Runs either directly
- * in-process (for tests) or inside the dedicated stats Worker thread (in production).
+ * Owns the SQLite ledger, the price book and the incremental scanner. Runs inside the dedicated stats Worker in
+ * production, in-process in tests.
  */
 export class StatsEngine {
 	readonly store: StatsStore;
-	readonly priceBook: PriceBook;
+	readonly pricing: StatsPricing;
 	readonly scanner: StatsScanner;
 	private scanInflight: Promise<{ changed: boolean; parsedFiles: number }> | undefined;
 	private scanState: StatsScanState = "fresh";
 	private lastScanAt = 0;
-	private controller = new AbortController();
+	private readonly controller = new AbortController();
 
 	constructor(
 		private readonly paths: StatsPaths,
 		options?: { readonly disableRemotePricing?: boolean },
 	) {
 		this.store = new StatsStore(paths.dbPath);
-		this.priceBook = new PriceBook({
+		this.pricing = new StatsPricing({
 			cachePath: paths.pricingCachePath,
 			disableRemote: options?.disableRemotePricing,
 		});
-		this.scanner = new StatsScanner(this.store, this.priceBook, paths);
+		this.scanner = new StatsScanner(this.store, this.pricing, paths);
+		this.store.rollup();
+		this.scanner.applyParserVersions();
+		this.repriceIfStale();
 	}
 
 	async scan(refreshPricing = false): Promise<{ changed: boolean; parsedFiles: number }> {
@@ -43,7 +49,7 @@ export class StatsEngine {
 	}
 
 	summary(query: StatsQuery): StatsSummary {
-		return querySummary(this.store, this.priceBook, {
+		return querySummary(this.store, this.pricing, {
 			range: query.range,
 			...(query.harness !== undefined && { harness: query.harness }),
 			...(query.timeZone !== undefined && { timeZone: query.timeZone }),
@@ -53,21 +59,17 @@ export class StatsEngine {
 		});
 	}
 
-	/**
-	 * Serves immediately from SQLite when a scan is already running or fresh; kicks off a
-	 * background scan when stale or explicitly requested via `query.refresh`.
-	 */
+	/** Serves from SQLite at once; starts a background scan when stale or asked to refresh. */
 	async readSummary(query: StatsQuery, staleAfterMs = 60_000): Promise<StatsSummary> {
 		const now = Date.now();
 		const isStale = query.refresh === true || this.lastScanAt === 0 || now - this.lastScanAt >= staleAfterMs;
 		if (isStale && !this.scanInflight) {
 			if (this.lastScanAt === 0) {
-				// First request waits up to 1.5s for the newest files so the first render is populated.
+				// The first request waits up to 1.5 s for the newest files, so the first render is populated.
 				await Promise.race([
 					this.scan(Boolean(query.refresh)),
 					new Promise<void>((resolve) => {
-						const t = setTimeout(resolve, 1_500);
-						t.unref?.();
+						setTimeout(resolve, 1_500).unref?.();
 					}),
 				]);
 			} else {
@@ -82,11 +84,17 @@ export class StatsEngine {
 		this.store.close();
 	}
 
+	/** Stored costs were computed with other prices than the ones now in force: compute them again. */
+	private repriceIfStale(): void {
+		const version = this.pricing.version();
+		if (this.store.meta(PRICES_META) === version) return;
+		repriceCalls(this.store.db, this.pricing.book, Date.now());
+		this.store.setMeta(PRICES_META, version);
+	}
+
 	private async runScan(refreshPricing: boolean): Promise<{ changed: boolean; parsedFiles: number }> {
-		if (refreshPricing || this.priceBook.needsRefresh(Date.now())) {
-			const updated = await this.priceBook.refresh(Date.now(), refreshPricing);
-			if (updated) this.store.repriceStaleBuckets(this.priceBook);
-		}
+		if (refreshPricing || this.pricing.needsRefresh(Date.now())) await this.pricing.refresh(Date.now(), refreshPricing);
+		this.repriceIfStale();
 		const res = await this.scanner.scanAll(this.controller.signal);
 		let parsedFiles = 0;
 		for (const p of this.scanner.progress.values()) parsedFiles += p.parsedFiles;

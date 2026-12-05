@@ -48,6 +48,7 @@ const transpiler = new Bun.Transpiler({ loader: "ts" });
  *   `node:` built-ins, zod (to check what a backend reads from a process it talks to) and that backend's own SDK; an
  *   `extension/` directory in it only as text.
  * - An `extension/` directory under `src/backends/<id>/` imports only itself, `node:` built-ins and its agent's packages.
+ * - `src/stats/core/`, the usage core the pi harness vendors, imports only itself, its JSON and `node:` built-ins.
  * - Every specifier is a plain string, so the check sees what is loaded.
  */
 export function layerViolations(src: string, files: readonly SourceFile[]): string[] {
@@ -58,17 +59,27 @@ export function layerViolations(src: string, files: readonly SourceFile[]): stri
 		core: join(src, "core"),
 		adapterKit: join(src, "adapter-kit"),
 		backends: join(src, "backends"),
+		statsCore: join(src, "stats", "core"),
 	};
 	return files.flatMap((file) => problemsOf(file, layout).map((problem) => `${relative(src, file.path)}: ${problem}`));
 }
 
-type Layout = { src: string; contract: string; testing: string; core: string; adapterKit: string; backends: string };
+type Layout = {
+	src: string;
+	contract: string;
+	testing: string;
+	core: string;
+	adapterKit: string;
+	backends: string;
+	statsCore: string;
+};
 type Judge = (specifier: string | undefined) => string[];
 
 function problemsOf(file: SourceFile, layout: Layout): string[] {
 	if (within(file.path, layout.contract)) return specifiersOf(file).flatMap(contractJudge(file, layout));
 	if (within(file.path, layout.core)) return specifiersOf(file).flatMap(coreJudge(file, layout));
 	if (within(file.path, layout.adapterKit)) return specifiersOf(file).flatMap(adapterKitJudge(file, layout));
+	if (within(file.path, layout.statsCore)) return specifiersOf(file).flatMap(statsCoreJudge(file, layout));
 	if (infrastructureOf(layout).has(withoutExtension(file.path))) {
 		return specifiersOf(file).flatMap(infrastructureJudge(file, layout));
 	}
@@ -148,6 +159,19 @@ function adapterKitJudge(file: SourceFile, layout: Layout): Judge {
 		}
 		if (LOADERS.has(specifier)) return [`${specifier} loads modules this check cannot see`];
 		return specifier.startsWith("node:") || isPackage(specifier, "zod") ? [] : [`${specifier} is not zod or node`];
+	};
+}
+
+function statsCoreJudge(file: SourceFile, layout: Layout): Judge {
+	return (specifier) => {
+		if (specifier === undefined) return ["an import whose specifier is not a plain string"];
+		if (specifier.startsWith(".")) {
+			return within(resolve(dirname(file.path), specifier), layout.statsCore)
+				? []
+				: [`${specifier} leaves src/stats/core`];
+		}
+		if (LOADERS.has(specifier)) return [`${specifier} loads modules this check cannot see`];
+		return specifier.startsWith("node:") ? [] : [`${specifier} is not a node: built-in`];
 	};
 }
 

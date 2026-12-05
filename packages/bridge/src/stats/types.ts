@@ -1,4 +1,5 @@
-import type { StatsCostSource, StatsHarness, StatsScanState } from "../contract";
+import type { StatsHarness, StatsScanState } from "../contract";
+import type { UsageCall } from "./core/call";
 
 export const HARNESSES: readonly StatsHarness[] = [
 	"pi",
@@ -20,56 +21,25 @@ export const HARNESS_DISPLAY_NAME: Readonly<Record<StatsHarness, string>> = {
 	gemini: "Gemini CLI",
 };
 
-export type SpeedTier = "standard" | "fast" | "ultrafast" | "flex";
-export type ContextTier = "base" | "long200k" | "long272k";
-
-export interface RawTokenCounts {
-	readonly uncachedInput: number;
-	readonly cachedInput: number;
-	readonly cacheCreation: number;
-	readonly cacheCreation1h: number;
-	readonly output: number;
-	readonly reasoning: number;
-}
-
-export interface PricedTurn {
-	readonly inputUsd: number;
-	readonly outputUsd: number;
-	readonly cacheReadUsd: number;
-	readonly cacheWriteUsd: number;
-	readonly totalUsd: number;
-	readonly speedPremiumUsd: number;
-	readonly cacheSavingsUsd: number;
-	readonly costSource: StatsCostSource;
-	readonly contextTier: ContextTier;
-	readonly priceSig: string;
-	readonly unpriced: boolean;
-}
-
+/** One billed call as a reader saw it, with the session it belongs to. */
 export interface TurnEvent {
 	readonly harness: StatsHarness;
+	readonly call: UsageCall;
 	readonly sessionKey: string;
 	readonly sessionId: string;
 	readonly cwd: string;
-	readonly ms: number;
-	readonly model: string;
-	readonly provider: string;
-	readonly thinking: string;
-	readonly speedTier: SpeedTier;
-	readonly tokens: RawTokenCounts;
-	readonly reportedCostUsd: number | undefined;
-	readonly durationMs: number;
-	readonly error: boolean;
-	readonly extra: boolean;
-	/** Explicit turn count for rolled-up subagent runs; defaults to `extra ? 0 : 1`. */
-	readonly turnCount?: number;
-	/** True for multi-turn aggregates so single-request >200k/>272k tiers are not applied. */
-	readonly aggregate?: boolean;
+	/** The first call after a compaction: its cache rebuild is expected, not a bust. */
 	readonly afterCompaction: boolean;
-	readonly isSubagent: boolean;
-	readonly subagentName?: string;
-	readonly subagentRunStart?: boolean;
-	readonly subagentFailed?: boolean;
+}
+
+/** One sub-agent run, counted once however many files record it. */
+export interface RunEvent {
+	readonly harness: StatsHarness;
+	readonly key: string;
+	readonly ms: number;
+	readonly sessionKey: string;
+	readonly agent: string;
+	readonly failed: boolean;
 }
 
 export interface SourceCursor {
@@ -99,6 +69,7 @@ export interface StatsPaths {
 	readonly dbPath: string;
 	readonly pricingCachePath: string;
 	readonly piSessionsDir: string;
+	readonly piSubSessionsDir: string;
 	readonly claudeDirs: readonly string[];
 	readonly claudeStatsCachePath: string;
 	readonly codexHome: string;
@@ -111,19 +82,15 @@ export interface StatsPaths {
 export function fnv1a(input: string | Uint8Array): string {
 	let hash = 2166136261;
 	if (typeof input === "string") {
-		for (let i = 0; i < input.length; i++) {
-			hash = Math.imul(hash ^ input.charCodeAt(i), 16777619);
-		}
+		for (let i = 0; i < input.length; i++) hash = Math.imul(hash ^ input.charCodeAt(i), 16777619);
 	} else {
-		for (let i = 0; i < input.length; i++) {
-			hash = Math.imul(hash ^ (input[i] ?? 0), 16777619);
-		}
+		for (let i = 0; i < input.length; i++) hash = Math.imul(hash ^ (input[i] ?? 0), 16777619);
 	}
 	return (hash >>> 0).toString(36);
 }
 
-/** Compact 64-bit dual-FNV key (14 chars max) to keep the SQLite dedup B-tree small. */
-export function compactDedupKey(raw: string): string {
+/** A 64-bit dual-FNV digest (at most 15 characters) of a long key, to keep SQLite's key B-trees small. */
+export function compactKey(raw: string): string {
 	if (raw.length <= 20) return raw;
 	let h1 = 2166136261;
 	let h2 = 0x811c9dc5 ^ 0x9e3779b9;
@@ -143,72 +110,6 @@ export function safeNum(value: unknown): number {
 export function parseMs(value: unknown): number {
 	const ms = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : Number.NaN;
 	return Number.isFinite(ms) && ms > 0 ? Math.trunc(ms) : Number.NaN;
-}
-
-export function canonicalProvider(provider: string): string {
-	const p = provider.trim().toLowerCase();
-	if (p === "gemini" || p === "vertex_ai" || p === "vertex_ai-language-models" || p === "agy" || p === "antigravity") {
-		return "google";
-	}
-	if (p === "bedrock" || p === "bedrock_converse" || p === "claude" || p === "claude-bridge" || p === "claude-agent") {
-		return "anthropic";
-	}
-	if (p === "azure" || p === "chatgpt" || p === "codex" || p === "openai-codex") {
-		return "openai";
-	}
-	if (p === "grok") return "xai";
-	if (p === "kimi" || p === "kimi-coding" || p === "kimi-for-coding" || p === "kimi-code" || p === "moonshot") {
-		return "moonshotai";
-	}
-	return p;
-}
-
-export function normalizeModelName(provider: string, rawModel: string): { provider: string; model: string } {
-	let model = rawModel.trim();
-	let prov = canonicalProvider(provider);
-	const slash = model.indexOf("/");
-	if (slash !== -1) {
-		if (!prov || prov === "unknown") prov = canonicalProvider(model.slice(0, slash));
-		model = model.slice(slash + 1);
-	}
-	model = model.replace(/\[[^\]]+\]$/, "").trim();
-	if (/^claude-/.test(model)) {
-		model = model.replace(/-\d{8}$/, "");
-	}
-	const inferred = inferProvider(model);
-	if (!prov || prov === "unknown" || (prov === "opencode" && inferred !== "unknown")) {
-		prov = inferred;
-	}
-	return { provider: prov || "unknown", model: model || "unknown" };
-}
-
-export function inferProvider(model: string): string {
-	const m = model.toLowerCase();
-	if (m.startsWith("claude-")) return "anthropic";
-	if (/^(gpt-|o1|o3|o4|codex-|chatgpt-)/.test(m)) return "openai";
-	if (m.startsWith("gemini-")) return "google";
-	if (m.startsWith("grok-")) return "xai";
-	if (m.startsWith("deepseek-")) return "deepseek";
-	if (m.startsWith("kimi-") || m.startsWith("moonshot-") || /^k2p\d/.test(m)) return "moonshotai";
-	if (m.startsWith("qwen")) return "qwen";
-	if (m.startsWith("glm-")) return "zai";
-	if (m.startsWith("minimax-")) return "minimax";
-	if (m.startsWith("mistral-") || m.startsWith("codestral")) return "mistral";
-	return "unknown";
-}
-
-export function isUnpriceableModel(model: string): boolean {
-	const m = model.toLowerCase();
-	return (
-		!m ||
-		m === "unknown" ||
-		m === "<synthetic>" ||
-		m === "synthetic" ||
-		m === "opus" ||
-		m === "sonnet" ||
-		m === "haiku" ||
-		m === "fable"
-	);
 }
 
 export function localDayKey(ms: number): string {

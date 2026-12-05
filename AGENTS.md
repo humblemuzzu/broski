@@ -217,6 +217,8 @@ packages/bridge/src/
   workspace/     files, git and terminals over the contract, behind the core's WorkspaceHost port (workspace-host.ts)
   usage/         plan usage readers and sampling (Claude from the rate-limit readings its hosted sessions report; Antigravity
                  via `agy usage --json`) behind the core's UsageReader port; no sign-in of any agent is read
+  stats/         local token and cost analytics over every agent's own files; `stats/core/` (readers, dated vendor
+                 prices) is pure and may be vendored by other tools (docs/architecture/stats.md)
   transport/     send queue and frame limits
   platform/ config/ doctor/ wizard/ commands/ lifecycle/ logging/  the CLI and service around the bridge
 packages/link/   the Rust link stack: crypto, proto, core, daemon, power, relay; contract (the phone core's models and reducer); session (the phone side of the link); client (the mobile core over it); render (highlighting via @pierre/highlights wasm2c, diffs and tool rows for both apps); voice (dictation's names, xAI request and answer); testkit (the daemon, relay, LAN and bridge harness the phone crates' tests share); mobile (BroskiCore, the UniFFI facade); push-mobile (BroskiPush, minimal push-only facade for the iOS NotificationService extension); uniffi-bindgen

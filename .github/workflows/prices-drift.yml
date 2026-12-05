@@ -1,0 +1,29 @@
+name: Stats price drift
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: Curated prices and the bundled catalog vs today's sources
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: packages/bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Vendor pages still say what the curated prices quote
+        run: bun scripts/prices.ts verify
+      - name: The bundled catalog is current (run `bun scripts/prices.ts snapshot` when this fails)
+        if: ${{ !cancelled() }}
+        run: bun scripts/prices.ts snapshot --check
