@@ -3,16 +3,17 @@
  * byte span, migration in memory, and the branch to a leaf walked with a visited set.
  */
 
+import type { Stats } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { MAX_ID_CHARS } from "../../../contract";
-import { type EntryRecords, readEntryRecord } from "../broski-entries";
+import type { EntryRecords } from "../broski-entries";
 import { isUsableEntryId } from "../ids";
 import { CURRENT_SESSION_VERSION, type SessionEntry, type SessionHeader } from "./entries";
-import { asRecord, type LineKind, lineKind, parseJson, stringOf } from "./entry-line";
+import { asRecord, type LineKind, parseJson, stringOf } from "./entry-line";
+import { IndexMemo, type LineFacts, lineFacts } from "./index-memo";
 import { type LineVisitor, readText, type ScannedLine, type ScanSignal, scanLines } from "./line-scanner";
 import { isSessionEntry, positionalId, toCurrentVersion } from "./migration";
 import { openRegularFile } from "./open-file";
-import { TornTails } from "./torn-tail";
 
 /** A file's identity at one moment; an index read at another stamp is stale. */
 export interface FileStamp {
@@ -125,22 +126,38 @@ class SpanIndexer {
 	readonly entries: EntrySpan[] = [];
 	readonly records = new Map<string, EntryRecords>();
 	tooMany = false;
+	/** The last entry, when its whole line was parsed. */
+	parsedLast: EntrySpan | undefined;
 	private ordinal = 0;
 
-	constructor(private readonly handle: FileHandle) {}
+	constructor(
+		private readonly handle: FileHandle,
+		private readonly path: string,
+		private readonly stats: Stats,
+		private readonly memo: IndexMemo,
+	) {}
 
 	readonly visit: LineVisitor = async (line) => {
 		if (this.header === undefined) return this.visitHeader(line);
-		const kind = await lineKind(this.handle, line);
+		const { kind, found, json } = await this.factsOf(line);
 		if (kind === undefined) return undefined;
 		this.ordinal += 1;
 		const span = this.spanOf(kind, line);
-		if (span !== undefined) this.entries.push(span);
-		if (kind.type === "custom") await this.noteRecord(kind, line);
+		if (span !== undefined) {
+			this.entries.push(span);
+			this.parsedLast = json ? span : undefined;
+		}
+		if (found !== undefined) this.records.set(found.entryId, { ...this.records.get(found.entryId), ...found.records });
 		if (this.entries.length <= MAX_INDEXED_ENTRIES) return undefined;
 		this.tooMany = true;
 		return "stop";
 	};
+
+	private factsOf(line: ScannedLine): Promise<LineFacts> {
+		const find = () => lineFacts(this.handle, line, this.memo.read);
+		if (line.terminated) return find();
+		return this.memo.unterminated.value(this.handle, this.path, this.stats, line, find);
+	}
 
 	private async visitHeader(line: ScannedLine): Promise<ScanSignal> {
 		if (line.offset >= MAX_HEADER_SCAN_BYTES) return "stop";
@@ -151,13 +168,6 @@ class SpanIndexer {
 		this.headerEnd = line.offset + line.length;
 		this.version = parsed.version ?? 1;
 		return undefined;
-	}
-
-	private async noteRecord(kind: LineKind, line: ScannedLine): Promise<void> {
-		const record = kind.record ?? asRecord(parseJson((await readText(this.handle, line.offset, line.length)) ?? ""));
-		const found = record === undefined ? undefined : readEntryRecord({ ...record, type: kind.type });
-		if (found === undefined) return;
-		this.records.set(found.entryId, { ...this.records.get(found.entryId), ...found.records });
 	}
 
 	private spanOf(kind: LineKind, line: ScannedLine): EntrySpan | undefined {
@@ -181,22 +191,22 @@ class SpanIndexer {
 /**
  * Undefined for a missing file, an empty one, or one whose first line is not a Pi session header; `too_large` past
  * `MAX_INDEXED_ENTRIES`. A last line with no `\n` is an entry only when it is complete JSON, so a writer mid-append
- * never shows a torn entry; nor does a last line a crash tore and Pi later ended with `\n` (`torn-tail.ts`), which
- * `tails` remembers across builds.
+ * never shows a torn entry; nor does a last line a crash tore and Pi later ended with `\n` (`torn-tail.ts`). `memo`
+ * keeps what such last lines were found to be across builds (`index-memo.ts`).
  */
 export async function indexSessionFile(
 	path: string,
-	tails = new TornTails(),
+	memo = new IndexMemo(),
 ): Promise<SessionFileIndex | "too_large" | undefined> {
 	const handle = await openRegularFile(path);
 	if (handle === undefined) return undefined;
 	try {
 		const stats = await handle.stat();
 		if (stats.size === 0) return undefined;
-		const indexer = new SpanIndexer(handle);
+		const indexer = new SpanIndexer(handle, path, stats, memo);
 		await scanLines(handle, 0, stats.size, indexer.visit);
 		if (indexer.tooMany) return "too_large";
-		await tails.drop(handle, path, stats, indexer.entries);
+		await memo.tails.drop(handle, path, stats, indexer.entries, indexer.parsedLast);
 		return indexer.header === undefined ? undefined : fileIndex(path, stats, indexer, indexer.header);
 	} finally {
 		await handle.close();

@@ -78,6 +78,8 @@ export async function readBytes(handle: FileHandle, offset: number, length: numb
 	return buffer;
 }
 
+export type LineReader = (handle: FileHandle, offset: number, length: number) => Promise<string | undefined>;
+
 export async function readText(handle: FileHandle, offset: number, length: number): Promise<string | undefined> {
 	return (await readBytes(handle, offset, length))?.toString("utf8");
 }

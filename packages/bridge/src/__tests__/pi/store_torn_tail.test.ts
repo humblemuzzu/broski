@@ -1,14 +1,15 @@
 /**
- * A last line is parsed to tell whether a crash tore it (store/torn-tail.ts); what it was found to be is remembered, so
- * a rebuild of the index reads no unchanged last line again, and a file that changed is read again where it did.
+ * A last line is parsed to tell whether a crash tore it (store/torn-tail.ts), and one with no `\n` to tell what it is
+ * (store/index-memo.ts); what each was found to be is remembered, so a rebuild of the index reads no unchanged last line
+ * again, and a line that grew or a file that changed is read again where it did.
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, readFileSync, renameSync, truncateSync, writeFileSync } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
+import { IndexMemo } from "../../backends/pi/store/index-memo";
 import { indexSessionFile, lastEntryId } from "../../backends/pi/store/jsonl-reader";
 import { readText } from "../../backends/pi/store/line-scanner";
-import { TornTails } from "../../backends/pi/store/torn-tail";
 import { createPiTestEnv, type PiTestEnv } from "./helpers/pi-test-env";
 import { iso, SessionBuilder, textBlock, writeSession } from "./store_fixtures";
 
@@ -39,78 +40,107 @@ function hugeSession(): { path: string; huge: string; hugeLength: number; reply:
 	return { path, huge: "huge0001", hugeLength: Buffer.byteLength(line), reply };
 }
 
-/** Tails whose reads of whole lines are counted by length. */
-function countedTails(): { tails: TornTails; reads: number[] } {
+/** A memo whose reads of whole lines are counted by length. */
+function countedMemo(): { memo: IndexMemo; reads: number[] } {
 	const reads: number[] = [];
-	const tails = new TornTails((handle: FileHandle, offset: number, length: number) => {
+	const memo = new IndexMemo((handle: FileHandle, offset: number, length: number) => {
 		reads.push(length);
 		return readText(handle, offset, length);
 	});
-	return { tails, reads };
+	return { memo, reads };
 }
 
-async function leafOf(path: string, tails: TornTails): Promise<string | null> {
-	const index = await indexSessionFile(path, tails);
+async function leafOf(path: string, memo: IndexMemo): Promise<string | null> {
+	const index = await indexSessionFile(path, memo);
 	if (index === undefined || index === "too_large") throw new Error("the file was not indexed");
 	return lastEntryId(index);
 }
 
 test("a rebuild with the huge last line unchanged does not read it again", async () => {
 	const { path, huge, hugeLength } = hugeSession();
-	const { tails, reads } = countedTails();
+	const { memo, reads } = countedMemo();
 
-	expect(await leafOf(path, tails)).toBe(huge);
+	expect(await leafOf(path, memo)).toBe(huge);
 	expect(reads).toEqual([hugeLength]);
-	expect(await leafOf(path, tails)).toBe(huge);
-	expect(await leafOf(path, tails)).toBe(huge);
+	expect(await leafOf(path, memo)).toBe(huge);
+	expect(await leafOf(path, memo)).toBe(huge);
 	expect(reads).toEqual([hugeLength]);
 });
 
 test("an appended file has its new last line checked, and the huge one under it is not read again", async () => {
 	const { path, huge, hugeLength } = hugeSession();
-	const { tails, reads } = countedTails();
-	await leafOf(path, tails);
+	const { memo, reads } = countedMemo();
+	await leafOf(path, memo);
 
 	const torn = message("torn0001", huge, "never finished", 5_000).slice(0, -12);
 	appendFileSync(path, `${torn}\n`);
-	expect(await leafOf(path, tails)).toBe(huge);
+	expect(await leafOf(path, memo)).toBe(huge);
 	expect(reads).toEqual([hugeLength, torn.length]);
 
 	const after = message("after001", huge, "written after", 6_000);
 	appendFileSync(path, `${after}\n`);
-	expect(await leafOf(path, tails)).toBe("after001");
+	expect(await leafOf(path, memo)).toBe("after001");
 	expect(reads).toEqual([hugeLength, torn.length, after.length]);
 });
 
 test("a file put in its place, or cut shorter, has its huge last line read again", async () => {
 	const { path, huge, hugeLength } = hugeSession();
-	const { tails, reads } = countedTails();
-	await leafOf(path, tails);
+	const { memo, reads } = countedMemo();
+	await leafOf(path, memo);
 
 	const replacement = `${path}.new`;
 	writeFileSync(replacement, readFileSync(path));
 	renameSync(replacement, path);
-	expect(await leafOf(path, tails)).toBe(huge);
+	expect(await leafOf(path, memo)).toBe(huge);
 	expect(reads).toEqual([hugeLength, hugeLength]);
 
 	const whole = readFileSync(path).length;
 	const after = message("after001", huge, "written after", 6_000);
 	appendFileSync(path, `${after}\n`);
-	await leafOf(path, tails);
+	await leafOf(path, memo);
 	truncateSync(path, whole);
-	expect(await leafOf(path, tails)).toBe(huge);
+	expect(await leafOf(path, memo)).toBe(huge);
 	expect(reads).toEqual([hugeLength, hugeLength, after.length, hugeLength]);
 });
 
 test("a last line rewritten in place under the same length is read again, and the line under it then checked", async () => {
 	const { path, hugeLength, reply } = hugeSession();
-	const { tails, reads } = countedTails();
-	await leafOf(path, tails);
+	const { memo, reads } = countedMemo();
+	await leafOf(path, memo);
 
 	const bytes = readFileSync(path);
 	bytes.write("xxxxxxxxxxxx", bytes.length - 13, "latin1");
 	writeFileSync(path, bytes);
-	expect(await leafOf(path, tails)).toBe(reply);
+	expect(await leafOf(path, memo)).toBe(reply);
 	expect(reads.slice(0, 2)).toEqual([hugeLength, hugeLength]);
 	expect(reads).toHaveLength(3);
+});
+
+test("an unterminated huge last line that is whole JSON is parsed once over three builds, and is an entry", async () => {
+	const { path, reply } = hugeSession();
+	const line = message("last0001", reply, '"'.repeat(HUGE_CHARS), 5_000);
+	appendFileSync(path, line);
+	const { memo, reads } = countedMemo();
+
+	for (let build = 0; build < 3; build++) expect(await leafOf(path, memo)).toBe("last0001");
+	expect(reads).toEqual([line.length]);
+});
+
+test("an unterminated huge last line is parsed again as it grows, then read as any line once Pi ends it", async () => {
+	const { path, huge, hugeLength } = hugeSession();
+	const line = message("last0001", huge, '"'.repeat(HUGE_CHARS), 5_000);
+	const half = line.slice(0, line.length / 2);
+	appendFileSync(path, half);
+	const { memo, reads } = countedMemo();
+
+	for (let build = 0; build < 3; build++) expect(await leafOf(path, memo)).toBe(huge);
+	expect(reads).toEqual([half.length, hugeLength]);
+
+	appendFileSync(path, line.slice(half.length, -1));
+	for (let build = 0; build < 3; build++) expect(await leafOf(path, memo)).toBe(huge);
+	expect(reads).toEqual([half.length, hugeLength, line.length - 1]);
+
+	appendFileSync(path, `${line.slice(-1)}\n`);
+	for (let build = 0; build < 3; build++) expect(await leafOf(path, memo)).toBe("last0001");
+	expect(reads).toEqual([half.length, hugeLength, line.length - 1, line.length]);
 });

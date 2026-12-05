@@ -6,7 +6,7 @@
  */
 
 import type { FileHandle } from "node:fs/promises";
-import { readText, type ScannedLine } from "./line-scanner";
+import { type LineReader, readText, type ScannedLine } from "./line-scanner";
 
 /** Printable ASCII but `"` and `\`: an id outside it is not one Pi minted. */
 const ID = "[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]{1,128}";
@@ -60,11 +60,15 @@ export interface LineKind {
 }
 
 /** Undefined for a blank line, one that is not a JSON object, one with no string `type`, or one too long to read. */
-export async function lineKind(handle: FileHandle, line: ScannedLine): Promise<LineKind | undefined> {
+export async function lineKind(
+	handle: FileHandle,
+	line: ScannedLine,
+	read: LineReader = readText,
+): Promise<LineKind | undefined> {
 	const prefix = line.terminated ? readPrefix(line.head) : undefined;
 	if (prefix) return { ...prefix, record: undefined };
 	if (line.length === 0) return undefined;
-	const text = await readText(handle, line.offset, line.length);
+	const text = await read(handle, line.offset, line.length);
 	return text === undefined ? undefined : kindOfRecord(asRecord(parseJson(text)));
 }
 

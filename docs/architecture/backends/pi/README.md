@@ -455,14 +455,15 @@ BROSKI_TEST_PI="$(which pi)" bun test src/__tests__/pi      # the user's own
   its `input` handler (at most 16) until a run starts from it or Pi delivers it ([terminal-link.md](terminal-link.md)).
   One that gives the phone's exact text keeps that text from getting the phone's id, held or dropped alike (the link
   sees no difference), until then, until 16 newer prompts are kept, or until a session starts; the phone then shows
-  that prompt twice. A prompt
-  another extension's `input` handler rewrites into exactly the phone's text is the one case no extension can tell
-  apart (Pi lets a handler return any text and names no source in `before_agent_start`).
-- A last line is parsed once more to tell whether a crash tore it: 80 to 150 ms to read and parse a 42 MB line of
-  escaped text (measured on an M-series Mac, five runs), once per line. What it was found to be is remembered (16 files,
-  16 lines each; `store/torn-tail.ts`), so a later index build reads only its last 64 bytes while the file is the same
-  one (device and inode) and was never seen shorter; Pi's in-place rewrite of a file (`_rewriteFile`) that leaves a
-  line at the same offset and length with the same last 64 bytes yet torn would be taken as it was.
+  that prompt twice. A prompt another extension's `input` handler rewrites into exactly the phone's text is the one
+  case no extension can tell apart (Pi lets a handler return any text and names no source in `before_agent_start`).
+- A last line is parsed once more to tell whether a crash tore it, and a last line with no `\n` (a writer mid-append,
+  or a crash before Pi ends it) to tell what it is: 80 to 150 ms to read and parse a 42 MB line of escaped text
+  (measured on an M-series Mac, five runs), once per line. What each was found to be is remembered (16 files, 16 lines
+  each; `store/line-memo.ts`), so a later index build reads only its last 64 bytes while the file is the same one
+  (device and inode) and was never seen shorter; a line with no `\n` that grows is parsed again, and once Pi ends it
+  with `\n` it is read as any other line. Pi's in-place rewrite of a file (`_rewriteFile`) that leaves a line at the
+  same offset and length with the same last 64 bytes yet changed would be taken as it was.
 - An edit to an existing template or skill changes no stamp the catalog cache reads (it stamps the folders), so a
   read from the 30 s before is served until it expires, even after `catalog_invalidated`. `~/.agents/skills` lies
   outside the agent dir: the cache stamps it, but nothing watches it.
