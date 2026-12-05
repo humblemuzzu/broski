@@ -6,7 +6,7 @@ import type { ExtensionAPI, ExtensionContext, InputEventResult } from "@earendil
 import { RemoteDialogs } from "./dialogs";
 import { type Frame, type Json, MAX_TEXT, read } from "./projection";
 
-const VERSION = "10";
+const VERSION = "11";
 const LINK_VERSION = 1;
 const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const NO_CREDENTIALS = "No API key for ";
@@ -57,6 +57,8 @@ export class Link {
 	private readonly tools = new Map<string, { name: string; args: Json }>();
 	/** The background tasks extensions announced last (`broski:tasks`), which a snapshot carries. */
 	private tasks: Json = [];
+	/** Pi's dialogs could not be mirrored: each bridge that connects is told (`dialogs_unmirrored`). */
+	private unmirrored = false;
 	readonly dialogs = new RemoteDialogs((event) => this.post(event));
 
 	constructor(private readonly pi: ExtensionAPI) {}
@@ -64,7 +66,6 @@ export class Link {
 	begin(ctx: ExtensionContext): void {
 		if (ctx.mode !== "tui" || ctx.sessionManager.getSessionFile() === undefined) return;
 		this.ctx = ctx;
-		this.dialogs.watch(ctx.ui);
 		this.running = false;
 		this.compacting = false;
 		this.onCompactStart = undefined;
@@ -73,6 +74,13 @@ export class Link {
 		this.tools.clear();
 		this.stopped = false;
 		this.connect();
+		// A Pi whose `ctx.ui` cannot be wrapped (frozen, or a copy per extension) still links; its dialogs stay here.
+		try {
+			this.dialogs.watch(ctx.ui);
+			this.unmirrored = false;
+		} catch {
+			this.unmirrored = true;
+		}
 	}
 
 	end(reason: string): void {
@@ -316,6 +324,7 @@ export class Link {
 			this.queuedBytes = 0;
 			this.dirty = false;
 			this.flush();
+			if (this.unmirrored) this.post({ e: "dialogs_unmirrored" });
 			this.phoneRunning = read(frame, "running") === true;
 			if (this.phoneRunning) this.ctx?.ui.notify(RUNNING_NOTICE, "warning");
 		} else if (type === "hosted" && this.welcomed && this.socket === socket) {

@@ -8,7 +8,8 @@
  * `/drv-ping` notes that it ran, `/drv-ask` asks a confirmation outside any run, `/drv-abort` aborts the run as an
  * extension can (`ctx.abort()`), `/drv-usage` records a subagent's
  * usage on the session's model with `pi.appendUsage` (Pi 1.8.0+): `SUBAGENT_USAGE`. With `ask-on-shutdown` in the agent
- * dir, `session_shutdown` asks a confirmation too.
+ * dir, `session_shutdown` asks a confirmation too; with `freeze-ui`, `session_start` freezes the `ctx.ui` every extension
+ * shares, before the extensions found in the agent dir start (Pi loads the settings' extensions first).
  */
 
 import { existsSync } from "node:fs";
@@ -32,6 +33,7 @@ async function note(body: Note): Promise<void> {
 
 export default function driverExtension(pi: ExtensionAPI): void {
 	pi.on("session_start", async (_event, ctx) => {
+		if (existsSync(join(process.env.PI_CODING_AGENT_DIR ?? "", "freeze-ui"))) Object.freeze(ctx.ui);
 		await note({ kind: "start", sessionId: ctx.sessionManager.getSessionId() });
 	});
 

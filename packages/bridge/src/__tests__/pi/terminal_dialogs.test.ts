@@ -4,6 +4,8 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { TerminalFeed } from "../../backends/pi/terminal/feed";
 import type { Interaction, InteractionReply } from "../../contract";
 import type { LiveSession } from "../../contract/testing/conformance-harness";
@@ -11,6 +13,7 @@ import { LiveRig } from "./helpers/live-rig";
 import { askHuman, say } from "./helpers/scenarios";
 import { type Terminal, TerminalRig } from "./helpers/terminal-rig";
 import { useWatchdog } from "./helpers/use-watchdog";
+import { until } from "./host_rig";
 
 useWatchdog();
 
@@ -164,6 +167,26 @@ describe("a dialog in the terminal", () => {
 		await ui.editor("Edit commit message", "draft");
 		const notice = await live.waitFor("notice", () => true, mark);
 		expect(notice.text).toBe("The terminal is waiting for an answer: Edit commit message");
+		await live.close();
+	});
+
+	test("a Pi whose ctx.ui cannot be wrapped still links: runs reach the phone, which is told dialogs stay in the terminal", async () => {
+		t = await LiveRig.create({ link: true });
+		writeFileSync(join(t.world.env.agentDir, "freeze-ui"), "");
+		terminals = new TerminalRig(t);
+		const terminal = await terminals.open(undefined, { dialogs: "waiting" });
+		const id = terminal.session.sessionManager.getSessionId();
+		const registry = t.world.parts.terminal.registry;
+		await until(() => registry.session(terminal.file) !== undefined, "the terminal to link");
+		t.router.script(id, [say("pong")]);
+		await terminal.session.prompt("ping");
+		const live = await t.rig.open({ backend: "pi", sessionId: id });
+		const mark = live.recorder.items.length;
+		t.router.script(id, [say("again")]);
+		await terminal.session.prompt("once more");
+		const notice = await live.waitFor("notice", () => true, mark);
+		expect(notice).toMatchObject({ level: "warning", text: expect.stringContaining("answer them in the terminal") });
+		expect((await live.waitFor("run_finished", () => true, mark)).outcome.kind).toBe("completed");
 		await live.close();
 	});
 

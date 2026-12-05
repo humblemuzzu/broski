@@ -168,6 +168,8 @@ export const TerminalEvent = z.discriminatedUnion("e", [
 	z.strictObject({ e: z.literal("dialog_open"), id: Id, dialog: Dialog }),
 	/** Answered in the terminal, or ended by the extension that asked. */
 	z.strictObject({ e: z.literal("dialog_close"), id: Id }),
+	/** The extension (v11+) could not wrap Pi's `ctx.ui`: the terminal's dialogs are not mirrored. */
+	z.strictObject({ e: z.literal("dialogs_unmirrored") }),
 ]);
 export type TerminalEvent = z.infer<typeof TerminalEvent>;
 

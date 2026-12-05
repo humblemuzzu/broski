@@ -53,9 +53,12 @@ type SessionEvent = Extract<
 			| "ui_prompt"
 			| "tasks"
 			| "dialog_open"
-			| "dialog_close";
+			| "dialog_close"
+			| "dialogs_unmirrored";
 	}
 >;
+
+const UNMIRRORED = "This terminal's Pi did not let the Broski link mirror its dialogs: answer them in the terminal.";
 
 export class TerminalFeed {
 	readonly live: LiveState;
@@ -68,6 +71,8 @@ export class TerminalFeed {
 	private leafId: string | null = null;
 	private modelId: string | undefined;
 	private thinking: string | undefined;
+	/** Told again at each run's start, when its dialogs would show. */
+	private unmirrored = false;
 	private readonly deferredImageTools = new Map<
 		string,
 		{
@@ -254,6 +259,10 @@ export class TerminalFeed {
 			case "dialog_close":
 				this.dialogs.closed(event.id);
 				return;
+			case "dialogs_unmirrored":
+				this.unmirrored = true;
+				this.live.emit(noticeEvent("warning", UNMIRRORED));
+				return;
 		}
 	}
 
@@ -285,6 +294,7 @@ export class TerminalFeed {
 		if (current) return current;
 		const started = this.runs.start(this.trigger(), this.leafId);
 		this.changed();
+		if (this.unmirrored) this.live.emit(noticeEvent("warning", UNMIRRORED));
 		return started;
 	}
 
