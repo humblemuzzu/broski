@@ -1,4 +1,8 @@
-/** The prompts the phone sent through a terminal, until the terminal echoes them as user messages. */
+/**
+ * The prompts the phone sent through a terminal, until the terminal echoes them as user messages: by their text, or, for
+ * a template or skill the phone started a run with, as the run's first user message, which Pi wrote as its expansion
+ * (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1781-1786`).
+ */
 
 import { type ClientRequestId, type ImageRef, MAX_LIST_ITEMS } from "../../../contract";
 
@@ -13,13 +17,22 @@ interface Sent {
 	readonly images: readonly ImageRef[];
 	/** It was sent to an idle terminal, so it starts the run. */
 	readonly startsRun: boolean;
+	/** A template or a skill, which Pi expands into other text. */
+	readonly expands: boolean;
 }
 
 export class SentPrompts {
 	private sent: Sent[] = [];
+	private firstOfRun = false;
 
-	add(clientRequestId: ClientRequestId, text: string, startsRun: boolean, images: readonly ImageRef[] = []): void {
-		this.sent.push({ clientRequestId, text, images, startsRun });
+	add(
+		clientRequestId: ClientRequestId,
+		text: string,
+		startsRun: boolean,
+		images: readonly ImageRef[] = [],
+		expands = false,
+	): void {
+		this.sent.push({ clientRequestId, text, images, startsRun, expands });
 		if (this.sent.length > MAX_LIST_ITEMS) this.sent.shift();
 	}
 
@@ -27,9 +40,17 @@ export class SentPrompts {
 		return this.sent.some((prompt) => prompt.startsRun);
 	}
 
-	/** The oldest prompt whose text a user message repeats; the prompt is no longer waited for. */
+	/** A run started: its first user message may be a prompt's expansion. */
+	runStarted(): void {
+		this.firstOfRun = true;
+	}
+
+	/** The prompt a user message is the echo of; the prompt is no longer waited for. */
 	claim(text: string): ClaimedPrompt | undefined {
-		const index = this.sent.findIndex((prompt) => prompt.text === text);
+		const first = this.firstOfRun;
+		this.firstOfRun = false;
+		let index = this.sent.findIndex((prompt) => prompt.text === text);
+		if (index < 0 && first) index = this.sent.findIndex((prompt) => prompt.startsRun && prompt.expands);
 		if (index < 0) return undefined;
 		const [claimed] = this.sent.splice(index, 1);
 		return claimed === undefined ? undefined : { clientRequestId: claimed.clientRequestId, images: claimed.images };

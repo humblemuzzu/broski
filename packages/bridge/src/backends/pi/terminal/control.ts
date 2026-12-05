@@ -129,7 +129,8 @@ export function terminalControl(session: TerminalSession, deps: TerminalControlD
 					...(image.name !== undefined && { name: image.name }),
 				};
 			});
-			session.feed.sent.add(input.clientRequestId, text, input.mode === "start", imageRefs);
+			const expands = ref !== undefined && ref.source !== "extension";
+			session.feed.sent.add(input.clientRequestId, text, input.mode === "start", imageRefs, expands);
 			const answer = await session.command({
 				kind: "prompt",
 				mode: input.mode,
@@ -141,6 +142,7 @@ export function terminalControl(session: TerminalSession, deps: TerminalControlD
 				session.feed.sent.forget(input.clientRequestId);
 				return refusal(answer);
 			}
+			if (answer.disposition === "handled") session.feed.sent.forget(input.clientRequestId);
 			const result: PromptResult = {
 				status: "accepted",
 				disposition:

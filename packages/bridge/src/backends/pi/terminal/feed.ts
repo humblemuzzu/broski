@@ -256,6 +256,7 @@ export class TerminalFeed {
 		const current = this.runs.current();
 		if (current) return current;
 		const started = this.runs.start(this.trigger(), this.leaf.id);
+		this.sent.runStarted();
 		this.changed();
 		this.dialogs.runStarted();
 		return started;

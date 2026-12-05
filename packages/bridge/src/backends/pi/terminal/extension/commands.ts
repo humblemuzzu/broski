@@ -155,7 +155,20 @@ export class Commands {
 					]
 				: text;
 		const deliverAs = mode === "steer" ? "steer" : "followUp";
-		this.pi.sendUserMessage(content, { deliverAs, expandPromptTemplates: read(command, "expand") === true });
+		const expand = read(command, "expand") === true;
+		this.pi.sendUserMessage(content, { deliverAs, expandPromptTemplates: expand });
+		if (expand && this.runsCommand(text)) return { ok: true, disposition: "handled" };
 		return { ok: true, disposition: idle ? "started" : mode === "steer" ? "steered" : "queued" };
+	}
+
+	/**
+	 * Pi runs text that names an extension command as that command, at once and with no user message, by the name
+	 * `getCommands` lists it under (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1727-1733, 1821-1828, 2879-2885`).
+	 */
+	private runsCommand(text: string): boolean {
+		if (!text.startsWith("/")) return false;
+		const space = text.indexOf(" ");
+		const name = space === -1 ? text.slice(1) : text.slice(1, space);
+		return this.pi.getCommands().some((command) => command.source === "extension" && command.name === name);
 	}
 }

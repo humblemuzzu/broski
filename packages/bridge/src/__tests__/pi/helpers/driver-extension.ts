@@ -5,11 +5,12 @@
  *   `driver_hold`      parks inside the run until the test opens its gate or the run is aborted;
  *   `ask_human`        opens one of Pi's dialogs, or asks on `broski:questions`, and returns the answer;
  *   `driver_subagent`  runs a subagent whose conversation it returns in its details, as a user's Task tool does.
- * `/drv-ping` notes that it ran, `/drv-ask` asks a confirmation outside any run, `/drv-abort` aborts the run as an
- * extension can (`ctx.abort()`), `/drv-usage` records a subagent's
- * usage on the session's model with `pi.appendUsage` (Pi 1.8.0+): `SUBAGENT_USAGE`. With `ask-on-shutdown` in the agent
- * dir, `session_shutdown` asks a confirmation too; with `freeze-ui`, `session_start` freezes the `ctx.ui` every extension
- * shares, before the extensions found in the agent dir start (Pi loads the settings' extensions first).
+ * `/drv-ping` notes that it ran, `/drv-say` sends its arguments as a user message (`pi.sendUserMessage`), `/drv-ask`
+ * asks a confirmation outside any run, `/drv-abort` aborts the run as an extension can (`ctx.abort()`), `/drv-usage`
+ * records a subagent's usage on the session's model with `pi.appendUsage` (Pi 1.8.0+): `SUBAGENT_USAGE`. With
+ * `ask-on-shutdown` in the agent dir, `session_shutdown` asks a confirmation too; with `freeze-ui`, `session_start`
+ * freezes the `ctx.ui` every extension shares, before the extensions found in the agent dir start (Pi loads the
+ * settings' extensions first).
  */
 
 import { existsSync } from "node:fs";
@@ -106,6 +107,13 @@ export default function driverExtension(pi: ExtensionAPI): void {
 		description: "Records that it ran.",
 		handler: async (args) => {
 			await note({ kind: "command", args });
+		},
+	});
+
+	pi.registerCommand("drv-say", {
+		description: "Sends its arguments as a user message.",
+		handler: async (args) => {
+			pi.sendUserMessage(args);
 		},
 	});
 

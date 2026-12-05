@@ -206,7 +206,8 @@ const FailureCode = z.enum(["busy", "no_model", "invalid_input", "not_found", "a
 export const CommandAnswer = z.discriminatedUnion("ok", [
 	z.strictObject({
 		ok: z.literal(true),
-		disposition: z.enum(["started", "steered", "queued", "stopped", "answered", "applied", "compacted"]),
+		/** `handled` (v11+): the prompt named an extension command, which Pi ran instead. */
+		disposition: z.enum(["started", "steered", "queued", "handled", "stopped", "answered", "applied", "compacted"]),
 	}),
 	z.strictObject({ ok: z.literal(false), code: FailureCode, message: Text }),
 ]);
