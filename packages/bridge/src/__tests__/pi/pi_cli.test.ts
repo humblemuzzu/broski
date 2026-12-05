@@ -1,13 +1,20 @@
 /** Finding the user's `pi`, asking it its version, and what the doctor says of both. */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { readCliVersion } from "../../adapter-kit/cli-version";
-import { MIN_PI_VERSION, PI_INSTALL_COMMAND, PI_INSTALL_FIX, PI_UPDATE_FIX } from "../../backends/pi/pi-install";
+import {
+	CHECKED_PI_VERSION,
+	MIN_PI_VERSION,
+	PI_INSTALL_COMMAND,
+	PI_INSTALL_FIX,
+	PI_UPDATE_FIX,
+} from "../../backends/pi/pi-install";
 import { piCliCheck } from "../../doctor/checks/pi-cli";
 import { resolvePiCli } from "../../server/pi-cli-path";
+import { PI_BIN } from "./helpers/pi-world";
 
 const dirs: string[] = [];
 
@@ -65,6 +72,21 @@ describe("pi --version", () => {
 		expect(await readCliVersion(join(tmpdir(), "no-such-pi"))).toEqual({
 			problem: expect.stringContaining("did not print a version"),
 		});
+	});
+});
+
+describe("the Pi the tests run", () => {
+	test("the bridge says it was checked against the devDependency's version", () => {
+		const manifest = JSON.parse(readFileSync(resolve(import.meta.dir, "../../../package.json"), "utf8"));
+		expect(manifest.devDependencies["@earendil-works/pi-coding-agent"]).toBe(CHECKED_PI_VERSION);
+	});
+
+	test("is the devDependency's unless BROSKI_TEST_PI names another", async () => {
+		const home = mkdtempSync(join(tmpdir(), "broski-pi-home-"));
+		dirs.push(home);
+		const ran = await readCliVersion(PI_BIN, { PATH: process.env.PATH ?? "", HOME: home });
+		const chosen = process.env.BROSKI_TEST_PI;
+		expect(ran).toEqual({ version: chosen ? expect.any(String) : CHECKED_PI_VERSION });
 	});
 });
 

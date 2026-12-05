@@ -18,8 +18,18 @@ import { PiRouter } from "./pi-router";
 import { createPiTestEnv, type PiTestEnv } from "./pi-test-env";
 import { PROVIDER } from "./scenarios";
 
-/** The `pi` of the devDependency, run as the user's own would be: the executable `bin` npm and bun install. */
-export const PI_BIN = resolve(import.meta.dir, "../../../../node_modules/.bin/pi");
+/**
+ * The `pi` the tests run: the devDependency's, as the executable `bin` npm and bun install, so every machine and CI run
+ * the same Pi. `BROSKI_TEST_PI` names another, such as the `pi` a user installed. Tests that import Pi's packages (the
+ * terminal rigs, the store's parity checks) still use the devDependency's.
+ */
+export const PI_BIN = testPiBinary();
+
+function testPiBinary(): string {
+	const chosen = process.env.BROSKI_TEST_PI;
+	if (chosen !== undefined && chosen !== "") return resolve(chosen);
+	return resolve(import.meta.dir, "../../../../node_modules/.bin/pi");
+}
 
 /** A holder as the bridge starts one from source (`server/holder-command.ts`). */
 export const HOLDER_COMMAND: readonly string[] = [

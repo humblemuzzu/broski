@@ -8,7 +8,7 @@ import { type CliVersion, compareVersions } from "../../adapter-kit/cli-version"
 import { type BackendStatus, MAX_LIST_ITEMS, MAX_TEXT_CHARS, type StatusIssue } from "../../contract";
 import { clipStart } from "./bounds";
 import type { PiCatalogs } from "./catalog/catalogs";
-import { MIN_PI_VERSION, PI_UPDATE_FIX, type PiCli } from "./pi-install";
+import { CHECKED_PI_VERSION, MIN_PI_VERSION, PI_UPDATE_FIX, type PiCli } from "./pi-install";
 
 export interface StatusSources {
 	readonly cli: PiCli;
@@ -40,6 +40,13 @@ export async function piStatus(sources: StatusSources): Promise<BackendStatus> {
 			issue(
 				"warning",
 				`Pi ${read.version} is older than ${MIN_PI_VERSION}, the oldest Pi this bridge runs as intended. ${PI_UPDATE_FIX}`,
+			),
+		);
+	} else if (compareVersions(read.version, CHECKED_PI_VERSION) > 0) {
+		issues.push(
+			issue(
+				"warning",
+				`Pi ${read.version} is newer than ${CHECKED_PI_VERSION}, the Pi this bridge was checked against; some features may not work as intended.`,
 			),
 		);
 	}

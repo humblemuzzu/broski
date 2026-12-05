@@ -7,9 +7,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { compareVersions } from "../../adapter-kit/cli-version";
 import { createPiParts, piBackendOf } from "../../backends/pi/backend";
 import { probeCatalog } from "../../backends/pi/catalog/probe";
-import { MIN_PI_VERSION } from "../../backends/pi/pi-install";
+import { CHECKED_PI_VERSION, MIN_PI_VERSION } from "../../backends/pi/pi-install";
 import { BackendStatus, type CommandSummary, type ModelSummary } from "../../contract";
 import { LiveRig } from "./helpers/live-rig";
 import { HOLDER_COMMAND, MODELS, PI_BIN, wireIdOf } from "./helpers/pi-world";
@@ -140,8 +141,12 @@ describe("the status", () => {
 	test("with a model to run, Pi is installed, signed in and usable, with its version and nothing to report", async () => {
 		t = await LiveRig.create();
 		const status = await t.backend.status();
-		expect(status).toMatchObject({ installed: true, auth: "signed_in", usable: true, issues: [] });
+		expect(status).toMatchObject({ installed: true, auth: "signed_in", usable: true });
 		expect(status.version).toMatch(/^\d+\.\d+\.\d+/);
+		const newer = compareVersions(status.version ?? "", CHECKED_PI_VERSION) > 0;
+		expect(status.issues).toEqual(
+			newer ? [{ severity: "warning", message: expect.stringContaining("newer than") }] : [],
+		);
 	});
 
 	test("with no model to run, Pi is signed out and not usable, and says what to do", async () => {
@@ -152,28 +157,43 @@ describe("the status", () => {
 		expect(status.issues.map((issue) => issue.message).join("\n")).toContain("/login");
 	});
 
-	test("a pi older than the oldest this bridge runs as intended is a warning naming both versions", async () => {
-		t = await LiveRig.create();
-		const old = join(t.world.env.root, "old-pi");
-		writeFileSync(old, "#!/bin/sh\necho 1.4.0\n");
-		chmodSync(old, 0o755);
+	/** The status of a backend whose `pi` only prints `version`. */
+	async function statusOfPiPrinting(rig: LiveRig, version: string): Promise<BackendStatus> {
+		const pi = join(rig.world.env.root, `pi-${version}`);
+		writeFileSync(pi, `#!/bin/sh\necho ${version}\n`);
+		chmodSync(pi, 0o755);
 		const parts = createPiParts(
 			{ catalog: { emit: () => {} } },
 			{
-				install: { cli: { found: true, path: old }, env: t.world.env.env(), agentDir: t.world.env.agentDir },
-				hostDir: join(t.world.env.root, "old-host"),
-				holders: { root: t.world.holdersRoot, command: HOLDER_COMMAND },
+				install: { cli: { found: true, path: pi }, env: rig.world.env.env(), agentDir: rig.world.env.agentDir },
+				hostDir: join(rig.world.env.root, `host-${version}`),
+				holders: { root: rig.world.holdersRoot, command: HOLDER_COMMAND },
 			},
 		);
 		const backend = piBackendOf(parts);
 		try {
-			const status = await backend.status();
-			const warning = status.issues.find((issue) => issue.message.includes("1.4.0"));
-			expect(warning).toMatchObject({ severity: "warning" });
-			expect(warning?.message).toContain(MIN_PI_VERSION);
+			return await backend.status();
 		} finally {
 			await backend.dispose();
 		}
+	}
+
+	test("a pi older than the oldest this bridge runs as intended is a warning naming both versions", async () => {
+		t = await LiveRig.create();
+		const status = await statusOfPiPrinting(t, "1.4.0");
+		const warning = status.issues.find((issue) => issue.message.includes("1.4.0"));
+		expect(warning).toMatchObject({ severity: "warning" });
+		expect(warning?.message).toContain(MIN_PI_VERSION);
+	});
+
+	test("a pi newer than the one this bridge was checked against is a warning naming both versions", async () => {
+		t = await LiveRig.create();
+		const status = await statusOfPiPrinting(t, "99.0.0");
+		const warning = status.issues.find((issue) => issue.message.includes("99.0.0"));
+		expect(warning).toMatchObject({ severity: "warning" });
+		expect(warning?.message).toContain(CHECKED_PI_VERSION);
+		const checked = await statusOfPiPrinting(t, CHECKED_PI_VERSION);
+		expect(checked.issues.some((issue) => issue.message.includes("newer than"))).toBe(false);
 	});
 
 	test("a pi that cannot be found is not installed, and says how to point the bridge at it", async () => {

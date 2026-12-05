@@ -16,6 +16,9 @@ export const PI_UPDATE_FIX = `Update Pi: ${PI_INSTALL_COMMAND}`;
  */
 export const MIN_PI_VERSION = "1.5.1";
 
+/** The Pi the adapter's facts and tests were checked against: the devDependency's version (`pi_cli.test.ts` holds them equal). */
+export const CHECKED_PI_VERSION = "1.8.0";
+
 export type PiCli =
 	| { readonly found: true; readonly path: string }
 	| { readonly found: false; readonly reason: string };
