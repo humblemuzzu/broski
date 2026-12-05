@@ -213,9 +213,11 @@ function sessionWrites({ store, hosts }: PiParts): Pick<AgentBackend, "open" | "
 async function disposeParts({ store, config, catalogs, terminal, hosts, catalog }: PiParts): Promise<void> {
 	store.dispose();
 	config.stop();
+	// At once: an open that finishes while the probes and the link wind down must find the hosts closed.
+	const hostsEnded = hosts.dispose();
 	await catalogs.dispose();
 	await terminal.stop();
-	await hosts.dispose();
+	await hostsEnded;
 	catalog.silence();
 }
 
