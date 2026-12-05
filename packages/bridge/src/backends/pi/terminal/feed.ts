@@ -26,7 +26,7 @@ import { compactionFinished, compactionRunOutcome, compactionStarted } from "../
 import { AssistantStream } from "../mapping/stream-blocks";
 import { modelWireId } from "../models/model-ids";
 import { permissionsSetting } from "../modes";
-import type { LiveRow } from "../ports";
+import type { LiveRow, MovedLeaf } from "../ports";
 import { assistantOf } from "./assistant-message";
 import { TerminalDialogs } from "./dialogs";
 import type { Command, EndedMessage, TerminalEvent, TerminalState } from "./protocol";
@@ -54,7 +54,8 @@ type SessionEvent = Extract<
 			| "tasks"
 			| "dialog_open"
 			| "dialog_close"
-			| "dialogs_unmirrored";
+			| "dialogs_unmirrored"
+			| "leaf";
 	}
 >;
 
@@ -69,6 +70,8 @@ export class TerminalFeed {
 	private stream: AssistantStream | undefined;
 	private lastAssistant: ReturnType<typeof assistantOf> | undefined;
 	private leafId: string | null = null;
+	/** Where the terminal says its leaf is, which `/tree` moves without writing; an extension older than v11 says nothing. */
+	private moved: MovedLeaf | undefined;
 	private modelId: string | undefined;
 	private thinking: string | undefined;
 	/** Told again at each run's start, when its dialogs would show. */
@@ -129,6 +132,7 @@ export class TerminalFeed {
 			...(snapshot.modelId !== undefined && { modelId: snapshot.modelId }),
 			...(runStartedAt !== undefined && { runStartedAt }),
 			...(cut && { cut }),
+			...(this.moved && { leaf: this.moved }),
 		};
 	}
 
@@ -138,6 +142,7 @@ export class TerminalFeed {
 	 */
 	reconcile(state: TerminalState): void {
 		this.leafId = state.leafId;
+		if (state.lastEntryId !== undefined) this.moveLeaf({ leafEntryId: state.leafId, lastEntryId: state.lastEntryId });
 		if (state.model) this.modelId = modelWireId(state.model);
 		this.thinking = state.thinking;
 		this.announceModel();
@@ -259,11 +264,22 @@ export class TerminalFeed {
 			case "dialog_close":
 				this.dialogs.closed(event.id);
 				return;
+			case "leaf":
+				this.moveLeaf({ leafEntryId: event.leafId, lastEntryId: event.lastEntryId });
+				return;
 			case "dialogs_unmirrored":
 				this.unmirrored = true;
 				this.live.emit(noticeEvent("warning", UNMIRRORED));
 				return;
 		}
+	}
+
+	/** The transcript the views read ends somewhere else: they read it again. */
+	private moveLeaf(moved: MovedLeaf): void {
+		const before = this.moved;
+		this.moved = moved;
+		if (before === undefined || before.leafEntryId === moved.leafEntryId || this.runs.current()) return;
+		this.live.emit({ type: "resynced", snapshot: this.live.snapshot() });
 	}
 
 	/** An extension older than the tasks list announces none: what the session shows stays as it was. */

@@ -61,6 +61,7 @@ function terminal(): Terminal {
 				getSessionId: () => "terminal-session",
 				getSessionName: () => undefined,
 				getLeafId: () => null,
+				getEntries: () => [],
 			},
 		}) as unknown as ExtensionContext;
 	const link = new Link(pi);

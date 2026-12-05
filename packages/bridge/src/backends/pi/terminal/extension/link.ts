@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext, InputEventResult } from "@earendil-works/pi-coding-agent";
 import { RemoteDialogs } from "./dialogs";
-import { type Frame, type Json, MAX_TEXT, read } from "./projection";
+import { branchOf, type Frame, type Json, MAX_TEXT, read } from "./projection";
 
 const VERSION = "11";
 const LINK_VERSION = 1;
@@ -228,7 +228,7 @@ export class Link {
 		return {
 			running,
 			...(running && this.runStartedAt !== undefined && { runStartedAt: this.runStartedAt }),
-			leafId: ctx?.sessionManager.getLeafId() ?? null,
+			...(ctx ? branchOf(ctx.sessionManager) : { leafId: null }),
 			...(model && { model: { provider: model.provider, id: model.id, images: model.input.includes("image") } }),
 			thinking: this.pi.getThinkingLevel(),
 			blocks: [...this.blocks].map(([index, block]) => ({ index, kind: block.kind, text: block.text })),

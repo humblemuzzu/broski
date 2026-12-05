@@ -1,6 +1,6 @@
 /**
- * `readTranscript`: the items of the branch the transcript shows (the file's last entry, or the live
- * cut while a run is active), newest first, paged by item. A position is the entry's
+ * `readTranscript`: the items of the branch the transcript shows (the file's last entry, the leaf a linked terminal
+ * moved to, or the live cut while a run is active), newest first, paged by item. A position is the entry's
  * place on the branch counted from the root, the item's index in its entry, and that item's id: appends
  * and a run's cut leave the root-side positions alone, and an id that no longer sits there refuses the cursor.
  */
@@ -17,7 +17,7 @@ import type {
 } from "../../../contract";
 import { cursorScope, decodeCursor, encodeCursor } from "../cursor";
 import { isCount } from "../mapping/usage";
-import type { LiveOverlay } from "../ports";
+import type { LiveOverlay, MovedLeaf } from "../ports";
 import { BranchItems, type ItemsOfEntry } from "./branch-items";
 import { branchTo, isStillAppendedTo, lastEntryId, type SessionFileIndex } from "./jsonl-reader";
 import { hasStableIds } from "./migration";
@@ -42,12 +42,16 @@ export async function openBranch(
 	if (head === undefined) return rejected("not_found", `no Pi session ${sessionId}`);
 	const file = await openFileIndex(index, head.path);
 	if (isRejection(file)) return file;
-	const cut = live.row(sessionId)?.cut;
-	const leaf = cut === undefined ? lastEntryId(file) : cut.leafEntryId;
+	const row = live.row(sessionId);
+	const leaf = row?.cut !== undefined ? row.cut.leafEntryId : shownLeaf(row?.leaf, lastEntryId(file));
 	if (leaf !== null && !file.byId.has(leaf)) {
-		return rejected("backend_error", "the entry the run started after is not in the session file");
+		return rejected("backend_error", "the entry the transcript ends at is not in the session file");
 	}
 	return { head, file, items: new BranchItems(file, branchTo(file, leaf), itemsOf) };
+}
+
+function shownLeaf(moved: MovedLeaf | undefined, last: string | null): string | null {
+	return moved !== undefined && moved.lastEntryId === last ? moved.leafEntryId : last;
 }
 
 interface TranscriptPosition {

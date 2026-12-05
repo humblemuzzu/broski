@@ -36,6 +36,15 @@ export interface TranscriptCut {
 	readonly leafEntryId: string | null;
 }
 
+/**
+ * Where a linked terminal moved the session's leaf with `/tree`, which Pi does not write: the transcript ends there while
+ * the file's last entry is still `lastEntryId`, and at the file's last entry once the terminal wrote after the move.
+ */
+export interface MovedLeaf {
+	readonly leafEntryId: string | null;
+	readonly lastEntryId: string | null;
+}
+
 /** What the live sessions know of a session they host, for the store's rows and pages. */
 export interface LiveRow {
 	readonly status: SessionStatus;
@@ -43,6 +52,8 @@ export interface LiveRow {
 	readonly runStartedAt?: Timestamp;
 	/** Present exactly while a run is active. */
 	readonly cut?: TranscriptCut;
+	/** A linked terminal's leaf; a run's `cut` comes first. */
+	readonly leaf?: MovedLeaf;
 }
 
 /** Implemented by the live sessions (`live/`), read by the store (`store/`) on every read. */

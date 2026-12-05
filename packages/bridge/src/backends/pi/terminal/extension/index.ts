@@ -11,7 +11,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AskHandoff } from "./ask";
 import { Link } from "./link";
 import { keepPhoneNote } from "./phone-note";
-import { clip, compact, endedMessage, type Frame, MAX_TEXT, toolResult } from "./projection";
+import { branchOf, clip, compact, endedMessage, type Frame, MAX_TEXT, toolResult } from "./projection";
 
 function guarded(work: () => void): void {
 	try {
@@ -61,7 +61,10 @@ export default function brokskiLink(pi: ExtensionAPI): void {
 		tui = ctx.mode === "tui";
 		guarded(() => ask.sync(ctx));
 	});
-	pi.on("session_tree", (_event, ctx) => guarded(() => ask.sync(ctx)));
+	pi.on("session_tree", (_event, ctx) => {
+		guarded(() => ask.sync(ctx));
+		guarded(() => link.emit(ctx, { e: "leaf", ...branchOf(ctx.sessionManager) }));
+	});
 	pi.on("before_agent_start", (event, ctx) => guarded(() => keepPhoneNote(event.systemPromptOptions.sections, ctx)));
 	pi.events.on("broski:tasks", (tasks) => guarded(() => link.tasksChanged(compact(tasks ?? []))));
 	pi.events.on("broski:questions", (request) => {

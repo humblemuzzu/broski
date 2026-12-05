@@ -168,6 +168,8 @@ export const TerminalEvent = z.discriminatedUnion("e", [
 	z.strictObject({ e: z.literal("dialog_open"), id: Id, dialog: Dialog }),
 	/** Answered in the terminal, or ended by the extension that asked. */
 	z.strictObject({ e: z.literal("dialog_close"), id: Id }),
+	/** `/tree` moved the leaf (v11+), which Pi does not write: `lastEntryId` is the file's last entry then. */
+	z.strictObject({ e: z.literal("leaf"), leafId: Id.nullable(), lastEntryId: Id.nullable() }),
 	/** The extension (v11+) could not wrap Pi's `ctx.ui`: the terminal's dialogs are not mirrored. */
 	z.strictObject({ e: z.literal("dialogs_unmirrored") }),
 ]);
@@ -178,6 +180,8 @@ export const TerminalState = z.strictObject({
 	running: z.boolean(),
 	runStartedAt: z.int().nonnegative().optional(),
 	leafId: Id.nullable(),
+	/** The file's last entry (v11+), which differs from `leafId` after a `/tree` move. */
+	lastEntryId: Id.nullable().optional(),
 	model: z.strictObject({ provider: Name, id: Name, images: z.boolean() }).optional(),
 	thinking: Name.optional(),
 	blocks: z.array(z.strictObject({ index: Count, kind: z.enum(["text", "thinking"]), text: Text })).max(1_000),

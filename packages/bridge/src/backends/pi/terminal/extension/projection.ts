@@ -1,4 +1,5 @@
 // The few fields of Pi's events the link sends, cut to size.
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 export const MAX_TEXT = 256 * 1024;
 const MAX_LEAF = 64 * 1024;
@@ -120,4 +121,12 @@ export function endedMessage(message: unknown): Frame {
 		provider: String(read(message, "provider") ?? "unknown"),
 		...(typeof errorMessage === "string" && { errorMessage: clip(errorMessage, MAX_TEXT) }),
 	};
+}
+
+/**
+ * The session's leaf, and the file's last entry: a `/tree` move without a summary changes only the leaf, and writes
+ * nothing (pi-coding-agent 1.8.0 `dist/core/session-manager.js:1202-1215`).
+ */
+export function branchOf(manager: Pick<ExtensionContext["sessionManager"], "getLeafId" | "getEntries">): Frame {
+	return { leafId: manager.getLeafId(), lastEntryId: manager.getEntries().at(-1)?.id ?? null };
 }
