@@ -223,7 +223,8 @@ replay buffer, discovery); Claude Code adds its spec, its replay log and its tak
   SIGKILL) is asked of the holder step by step (`eof`, then `signal`), so an intentional close (idle, delete,
   `dispose` of an idle host) ends the CLI as before. A kill that comes without that close is the SDK reaping its
   processes as the bridge exits (`process.on("exit")`): the CLI outlives it. The holder's own stop (`broski stop`, the
-  orphan deadline: idle 10 min, running 4 h, asking 24 h, Pi's) runs the kit's ladder.
+  orphan deadline: idle 10 min, running 4 h, asking 24 h, Pi's) runs the kit's ladder, whose first step Pi's holder
+  widens to 16 s for a stop nobody asked for (Pi's README §1) and Claude Code's keeps.
 - **The replay** (`holder/replay-log.ts`) is the session since it was last at rest (`session_state_changed` `idle`):
   the CLI's frames, and the bridge's own sends in their place (the CLI never echoes a prompt). Not kept: the answers to
   the dead bridge's control requests, which only it could match, and `keep_alive`. An ask (`control_request`) stays
@@ -255,7 +256,9 @@ replay buffer, discovery); Claude Code adds its spec, its replay log and its tak
   run `backend_unavailable`, its asks expired for the phone; nothing reaches the CLI) and the registry takes the holder
   over again in a new host, which replays the session's state. `replaced` (another bridge took it): the host ends its
   run saying so and lets the session be (`live/process-end.ts` `endText`). A holder stopping its CLI answers a bridge
-  that connects `stopping` instead of greeting it, and the session is refused `busy` until the holder is gone.
+  that connects `stopping` instead of greeting it (`adapter-kit/holder/holder.ts`), and the session is refused `busy`
+  ("still shutting down") until the holder is gone, rather than started beside the CLI that still runs on it
+  (`integration/holder_stopping.test.ts`).
 - **The register** (D28): the CLI's pid comes in the hello, so its entry is the bridge's own whatever session it names.
 - **A holder that is gone** (a reboot, a kill): a holder killed on its own leaves its CLI running with no stdin and
   nobody reading it, and a CLI in the middle of a turn goes on running tools. So before anything else starts on the
