@@ -455,8 +455,9 @@ BROSKI_TEST_PI="$(which pi)" bun test src/__tests__/pi      # the user's own
   its `input` handler (at most 16) until a run starts from it or Pi delivers it ([terminal-link.md](terminal-link.md)).
   One that gives the phone's exact text keeps that text from getting the phone's id, held or dropped alike (the link
   sees no difference), until then, until 16 newer prompts are kept, or until a session starts; the phone then shows
-  that prompt twice. A prompt another extension's `input` handler rewrites into exactly the phone's text is the one
-  case no extension can tell apart (Pi lets a handler return any text and names no source in `before_agent_start`).
+  that prompt twice. A prompt another extension's `input` handler rewrites, text or images, into exactly the phone's is
+  the one case no extension can tell apart (Pi lets a handler return any text and images, and names no source in
+  `before_agent_start`).
 - A last line is parsed once more to tell whether a crash tore it, and a last line with no `\n` (a writer mid-append,
   or a crash before Pi ends it) to tell what it is: 80 to 150 ms to read and parse a 42 MB line of escaped text
   (measured on an M-series Mac, five runs), once per line. What each was found to be is remembered (16 files, 16 lines

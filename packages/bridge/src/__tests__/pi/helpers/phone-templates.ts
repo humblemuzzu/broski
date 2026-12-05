@@ -32,10 +32,19 @@ export async function watchedAfterLink(rigs: { watched(prepare?: (t: LiveRig) =>
 	return watched;
 }
 
-/** The phone sends the driver's template with `args`; the terminal answers that it started. Its `clientRequestId`. */
-export async function sendTemplate(live: LiveSession, args: string): Promise<string> {
+/** A 1×1 PNG: Pi keeps its bytes, since it needs no conversion or resize (`dist/utils/image-resize-core.js:53-63`). */
+export const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/**
+ * The phone sends the driver's template with `args`, and the pixel when `withPixel`; the terminal answers that it
+ * started. Its `clientRequestId`.
+ */
+export async function sendTemplate(live: LiveSession, args: string, withPixel = false): Promise<string> {
 	const clientRequestId = crypto.randomUUID();
-	const input = promptInput(args, "start", clientRequestId, { attachments: [], command: `prompt:${TEMPLATE_NAME}` });
+	const attachments = withPixel
+		? [{ kind: "image" as const, mimeType: "image/png", data: PIXEL, name: "pixel.png" }]
+		: [];
+	const input = promptInput(args, "start", clientRequestId, { attachments, command: `prompt:${TEMPLATE_NAME}` });
 	expect(await live.control.prompt(input)).toEqual({ status: "accepted", disposition: "started" });
 	return clientRequestId;
 }

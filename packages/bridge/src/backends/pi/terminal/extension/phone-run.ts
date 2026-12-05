@@ -4,12 +4,20 @@
 // with no run and no event (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1751, 1774-1777`); a later handler may
 // hold it for as long as it likes (`dist/core/extensions/runner.js:1216-1251`) or rewrite it (`:1233-1236`). So every
 // prompt that passed this handler is kept, with what Pi makes of it (`prompt-expansion.ts`) and its images, until a
-// run starts from it or Pi delivers it into a run. A run is the phone's when its prompt and images are exactly what Pi
-// makes of the phone's latest text, every kept prompt that would give the same is the phone's own, and no other prompt
-// passed this handler after the phone's text and is still kept. A prompt of the terminal's that gives the same text,
-// dropped or still held, so leaves the run without an id: the link cannot tell whose run it is.
+// run starts from it or Pi delivers it into a run. A prompt is told by its text and its images, the same at both: a
+// run's prompt and images are what Pi made of them (`before_agent_start`), and a delivered message keeps the same bytes
+// of each image whenever its text is still that prompt, since an image Pi drops, converts or resizes adds a hint to the
+// text (`:1946-1959`, `dist/utils/image-process.js:41-80`); only an image's MIME name may change without one
+// (`image-process.js:6-29`), so images are compared by their data. A run is the phone's when its prompt and images are
+// exactly what Pi makes of the phone's latest text, every kept prompt that would give the same is the phone's own, and
+// no other prompt passed this handler after the phone's text and is still kept. A prompt of the terminal's that gives
+// the same, dropped or still held, so leaves the run without an id: the link cannot tell whose run it is.
 import type { ImageContent } from "@earendil-works/pi-ai";
-import type { BeforeAgentStartEvent, InputEvent } from "@earendil-works/pi-coding-agent";
+import type {
+	BeforeAgentStartCustomEvent,
+	BeforeAgentStartUserEvent,
+	InputEvent,
+} from "@earendil-works/pi-coding-agent";
 import type { PromptMatch } from "./prompt-expansion";
 
 /** Kept prompts; past it the oldest is forgotten. */
@@ -38,8 +46,16 @@ function later(matchOf: (text: string) => PromptMatch, text: string): PromptMatc
 	};
 }
 
+type RunTrigger =
+	| Pick<BeforeAgentStartUserEvent, "messageType" | "prompt" | "images">
+	| Pick<BeforeAgentStartCustomEvent, "messageType">;
+
 function sameImages(a: readonly ImageContent[], b: readonly ImageContent[]): boolean {
-	return a.length === b.length && a.every((image, i) => image.data === b[i]?.data && image.mimeType === b[i]?.mimeType);
+	return a.length === b.length && a.every((image, i) => image.data === b[i]?.data);
+}
+
+function told(kept: Kept, text: string, images: readonly ImageContent[]): boolean {
+	return kept.matches(text) && sameImages(kept.images, images);
 }
 
 export class PhoneRun {
@@ -74,13 +90,11 @@ export class PhoneRun {
 	}
 
 	/** Pi starts a run (`before_agent_start`): from a user message, or from an extension's custom message. */
-	runStarting(event: BeforeAgentStartEvent): void {
+	runStarting(event: RunTrigger): void {
 		this.named = undefined;
 		this.starting = event.messageType === "user";
 		if (event.messageType === "user") {
-			const same = this.kept.filter(
-				(kept) => kept.matches(event.prompt) && sameImages(kept.images, event.images ?? []),
-			);
+			const same = this.kept.filter((kept) => told(kept, event.prompt, event.images ?? []));
 			const phone = same.find((kept) => kept.phoneId !== undefined && kept.phoneId === this.pending?.id);
 			if (phone && same.every((kept) => kept.phoneId !== undefined) && this.others.size === 0) {
 				this.named = phone.phoneId;
@@ -92,12 +106,12 @@ export class PhoneRun {
 	}
 
 	/** A user message Pi wrote (`message_end`): one it delivered into the run is a kept prompt no run will start from. */
-	delivered(text: string): void {
+	delivered(text: string, images: readonly ImageContent[]): void {
 		if (this.starting) {
 			this.starting = false;
 			return;
 		}
-		this.forgetOne(this.kept.filter((kept) => kept.matches(text)));
+		this.forgetOne(this.kept.filter((kept) => told(kept, text, images)));
 	}
 
 	/** The phone's id for the run starting now (`agent_start`), told once. */

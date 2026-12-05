@@ -7,7 +7,7 @@
 // The exceptions: a session the phone started keeps the phone's note in its system prompt (`phone-note.ts`) and its
 // `broski_ask` tool (`ask.ts`); and a prompt template typed here has its file read once, when a run starts or a
 // message is delivered after it, to tell the run the phone's prompt starts (`phone-run.ts`).
-import type { AssistantMessageEvent, UserMessage } from "@earendil-works/pi-ai";
+import type { AssistantMessageEvent, ImageContent, UserMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, InputEventResult } from "@earendil-works/pi-coding-agent";
 import { AskHandoff } from "./ask";
 import { Link } from "./link";
@@ -130,7 +130,7 @@ function forwardRun(pi: ExtensionAPI, link: Link): void {
 		guarded(() => link.emit(ctx, { e: "message_end", message: endedMessage(message) }));
 		if (message.role !== "user") return;
 		const content = message.content;
-		guarded(() => link.phoneRun.delivered(userText(content)));
+		guarded(() => link.phoneRun.delivered(userText(content), userImages(content)));
 	});
 }
 
@@ -138,6 +138,11 @@ function forwardRun(pi: ExtensionAPI, link: Link): void {
 function userText(content: UserMessage["content"]): string {
 	if (typeof content === "string") return content;
 	return content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+}
+
+function userImages(content: UserMessage["content"]): ImageContent[] {
+	if (typeof content === "string") return [];
+	return content.flatMap((block) => (block.type === "image" ? [block] : []));
 }
 
 function forwardTools(pi: ExtensionAPI, link: Link): void {
