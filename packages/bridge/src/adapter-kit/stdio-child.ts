@@ -97,10 +97,10 @@ export class StdioChild {
 		this.child.stdout.resume();
 	}
 
-	/** Ends the process however long it takes to go, within the ladder's budget. */
-	async stop(): Promise<ChildExit> {
+	/** Ends the process however long it takes to go, within the ladder's budget; `afterEofMs` widens its first step. */
+	async stop(afterEofMs = EXIT_AFTER_EOF_MS): Promise<ChildExit> {
 		this.endInput();
-		if (await this.exitsWithin(EXIT_AFTER_EOF_MS)) return this.exited;
+		if (await this.exitsWithin(afterEofMs)) return this.exited;
 		this.signal("SIGTERM");
 		if (await this.exitsWithin(EXIT_AFTER_TERM_MS)) return this.exited;
 		this.signal("SIGKILL");

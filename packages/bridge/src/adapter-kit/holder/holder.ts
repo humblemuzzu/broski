@@ -32,7 +32,7 @@ export interface HeldChild {
 	readonly pid: number | undefined;
 	readonly exited: Promise<ChildExit>;
 	write(record: string): void;
-	stop(): Promise<unknown>;
+	stop(afterEofMs?: number): Promise<unknown>;
 	endInput(): void;
 	signal(signal: HolderSignal): void;
 	stderrTail(): string;
@@ -63,6 +63,11 @@ export interface HolderPlug {
 	metaKey(): string;
 	/** Before the holder's own stop: whatever no bridge can answer any more. */
 	stopping(child: HeldChild): void;
+	/**
+	 * How long the agent may take after stdin's end when the holder stops it unasked, which nobody waits on; the
+	 * ladder's own first step when undefined. A stop a bridge asks for keeps the ladder, since the bridge waits on it.
+	 */
+	readonly unaskedStopAfterEofMs?: number;
 	/** Whether a bridge is told of an oversized record, which is dropped either way. */
 	tellsOversized(item: Extract<JsonlItem, { kind: "oversized" }>): boolean;
 }
@@ -144,8 +149,8 @@ export class Holder {
 		this.watch.unref();
 	}
 
-	/** Ends the agent by its shutdown ladder; the holder ends after it. */
-	stop(): void {
+	/** Ends the agent by its shutdown ladder; the holder ends after it. `asked`: a bridge asked for the stop. */
+	stop(asked = false): void {
 		if (this.stopping) return;
 		this.stopping = true;
 		const child = this.child;
@@ -154,7 +159,7 @@ export class Holder {
 			return;
 		}
 		this.plug.stopping(child);
-		void child.stop();
+		void child.stop(asked ? undefined : this.plug.unaskedStopAfterEofMs);
 	}
 
 	private attached(socket: Socket): void {
@@ -216,7 +221,7 @@ export class Holder {
 	}
 
 	private control(frame: Readonly<Record<string, unknown>>): void {
-		if (frame.holder === "stop") this.stop();
+		if (frame.holder === "stop") this.stop(true);
 		else if (frame.holder === "eof") this.child?.endInput();
 		else if (frame.holder === "signal" && (frame.signal === "SIGTERM" || frame.signal === "SIGKILL")) {
 			this.child?.signal(frame.signal);

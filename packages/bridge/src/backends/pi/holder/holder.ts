@@ -13,7 +13,7 @@ import {
 	Holder as KitHolder,
 	type HolderOptions as KitHolderOptions,
 } from "../../../adapter-kit/holder/holder";
-import { PiProcess } from "../rpc/child";
+import { PiProcess, UNASKED_STOP_AFTER_EOF_MS } from "../rpc/child";
 import { isRunDump } from "../rpc/jsonl";
 import { HOLDER_VERSION, type HolderSpec } from "./protocol";
 import { ReplayLog } from "./replay-log";
@@ -52,5 +52,6 @@ function piPlug(spec: HolderSpec, clock: HolderClock): HolderPlug {
 			}
 		},
 		tellsOversized: (item) => !isRunDump(item),
+		unaskedStopAfterEofMs: UNASKED_STOP_AFTER_EOF_MS,
 	};
 }
