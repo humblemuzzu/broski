@@ -73,7 +73,7 @@ export class Link {
 		this.tools.clear();
 		this.stopped = false;
 		this.connect();
-		// A Pi whose `ctx.ui` cannot be wrapped (frozen, or a copy per extension) still links; its dialogs stay here.
+		// A Pi whose `ctx.ui` cannot be wrapped (frozen, so wrapping throws) still links; its dialogs stay here.
 		try {
 			this.dialogs.watch(ctx.ui);
 			this.unmirrored = false;
