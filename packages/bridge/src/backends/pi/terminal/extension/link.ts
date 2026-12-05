@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext, InputEventResult } from "@earendil-works/pi-coding-agent";
 import { Commands } from "./commands";
 import { RemoteDialogs } from "./dialogs";
+import { PhoneRun } from "./phone-run";
 import { branchOf, type Frame, type Json, MAX_TEXT, read } from "./projection";
 
 const VERSION = "11";
@@ -57,10 +58,11 @@ export class Link {
 	/** Pi's dialogs could not be mirrored: each bridge that connects is told (`dialogs_unmirrored`). */
 	private unmirrored = false;
 	readonly dialogs = new RemoteDialogs((event) => this.post(event));
+	readonly phoneRun = new PhoneRun();
 	private readonly commands: Commands;
 
 	constructor(private readonly pi: ExtensionAPI) {
-		this.commands = new Commands(pi, this.dialogs, () => this.running);
+		this.commands = new Commands(pi, this.dialogs, () => this.running, this.phoneRun);
 	}
 
 	begin(ctx: ExtensionContext): void {
@@ -68,6 +70,7 @@ export class Link {
 		this.ctx = ctx;
 		this.running = false;
 		this.commands.reset();
+		this.phoneRun.reset();
 		this.runStartedAt = undefined;
 		this.blocks.clear();
 		this.tools.clear();

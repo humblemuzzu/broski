@@ -36,7 +36,16 @@ function agentDir(): string {
 }
 
 const files = (dir: string) => readdirSync(extensionDirectory(dir)).sort();
-const WRITTEN = ["ask.ts", "commands.ts", "dialogs.ts", "index.ts", "link.ts", "phone-note.ts", "projection.ts"];
+const WRITTEN = [
+	"ask.ts",
+	"commands.ts",
+	"dialogs.ts",
+	"index.ts",
+	"link.ts",
+	"phone-note.ts",
+	"phone-run.ts",
+	"projection.ts",
+];
 
 describe("installing", () => {
 	test("writes its files, entry point marked, and says so once", () => {

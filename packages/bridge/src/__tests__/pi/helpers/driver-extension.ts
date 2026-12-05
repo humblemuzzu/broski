@@ -10,7 +10,9 @@
  * records a subagent's usage on the session's model with `pi.appendUsage` (Pi 1.8.0+): `SUBAGENT_USAGE`. With
  * `ask-on-shutdown` in the agent dir, `session_shutdown` asks a confirmation too; with `freeze-ui`, `session_start`
  * freezes the `ctx.ui` every extension shares, before the extensions found in the agent dir start (Pi loads the
- * settings' extensions first).
+ * settings' extensions first). Its `input` handler, which runs before those of the agent dir's extensions, handles an
+ * extension's message ending in ` drv-drop`, so Pi starts no run for it (noted as an input), and holds one ending in
+ * ` drv-gate` at the gate `rig:prompt-hook` first.
  */
 
 import { existsSync } from "node:fs";
@@ -26,6 +28,7 @@ async function gate(name: string, signal: AbortSignal | undefined): Promise<stri
 type Note =
 	| { readonly kind: "start" | "shutdown"; readonly sessionId: string }
 	| { readonly kind: "ask"; readonly tag: string; readonly answer: string | boolean | null }
+	| { readonly kind: "input"; readonly text: string }
 	| { readonly kind: "command"; readonly args: string };
 
 async function note(body: Note): Promise<void> {
@@ -36,6 +39,16 @@ export default function driverExtension(pi: ExtensionAPI): void {
 	pi.on("session_start", async (_event, ctx) => {
 		if (existsSync(join(process.env.PI_CODING_AGENT_DIR ?? "", "freeze-ui"))) Object.freeze(ctx.ui);
 		await note({ kind: "start", sessionId: ctx.sessionManager.getSessionId() });
+	});
+
+	pi.on("input", async (event) => {
+		if (event.source !== "extension") return { action: "continue" };
+		if (event.text.endsWith(" drv-drop")) {
+			await note({ kind: "input", text: event.text });
+			return { action: "handled" };
+		}
+		if (event.text.endsWith(" drv-gate")) await gate("rig:prompt-hook", undefined);
+		return { action: "continue" };
 	});
 
 	pi.on("session_shutdown", async (_event, ctx) => {

@@ -9,6 +9,7 @@ import { KEY_FILE, SOCKET_FILE, TerminalLinkServer } from "../../backends/pi/ter
 import { LINK_VERSION } from "../../backends/pi/terminal/protocol";
 import { TerminalRegistry } from "../../backends/pi/terminal/registry";
 import type { AgentEvent } from "../../contract";
+import { promptInput } from "../../contract/testing/conformance-harness";
 import { type Client, dial as dialWith, directoryOf, hello, STATE } from "./helpers/link-client";
 import { LiveRig } from "./helpers/live-rig";
 import { useWatchdog } from "./helpers/use-watchdog";
@@ -187,6 +188,43 @@ describe("a terminal that loaded an older copy of the extension", () => {
 			rejection: { code: "unsupported" },
 		});
 		expect(client.lines).toEqual([]);
+	});
+
+	test("a v10 copy names no run: a template's expansion shows without the phone's id, and no later message takes it", async () => {
+		t = await LiveRig.create({ link: true });
+		const file = join(t.world.env.sessionDir, "v10.jsonl");
+		writeFileSync(file, "");
+		const client = await dial(directoryOf(t));
+		client.send(hello(t, { extension: "10" }, file));
+		expect(await client.next()).toMatchObject({ t: "welcome" });
+		client.send({ t: "snapshot", reason: "connect", state: STATE });
+		const registry = t.world.parts.terminal.registry;
+		await until(() => registry.session(file) !== undefined, "the v10 terminal to be held");
+		const session = registry.session(file);
+		if (!session) throw new Error("expected session");
+		const events: AgentEvent[] = [];
+		session.feed.live.attach({ emit: (record) => events.push(record.event) });
+
+		const clientRequestId = crypto.randomUUID();
+		const input = promptInput("src", "start", clientRequestId, { attachments: [], command: "prompt:review" });
+		const prompted = terminalControl(session).prompt(input);
+		const command = await client.next();
+		expect(command).toMatchObject({ t: "command", command: { kind: "prompt", text: "/review src", clientRequestId } });
+		client.send({ t: "result", id: Reflect.get(Object(command), "id"), answer: { ok: true, disposition: "started" } });
+		expect(await prompted).toEqual({ status: "accepted", disposition: "started" });
+		for (const text of ["Review the code in src.", "fix the failing test"]) {
+			client.send({ t: "event", event: { e: "agent_start", leafId: null } });
+			client.send({ t: "event", event: { e: "message_end", message: { role: "user", text } } });
+			client.send({ t: "event", event: { e: "agent_settled", aborted: false } });
+		}
+		await until(() => events.filter((event) => event.type === "run_finished").length === 2, "both runs to end");
+		const users = events.flatMap((event) =>
+			event.type === "user_message" ? [[event.text, event.clientRequestId]] : [],
+		);
+		expect(users).toEqual([
+			["Review the code in src.", undefined],
+			["fix the failing test", undefined],
+		]);
 	});
 });
 

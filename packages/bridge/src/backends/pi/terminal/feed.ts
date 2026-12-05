@@ -6,7 +6,13 @@
  */
 
 import { LiveState } from "../../../adapter-kit/live-state";
-import { emptySnapshot, type JsonValue, type SessionSnapshot, sessionStatus } from "../../../contract";
+import {
+	type ClientRequestId,
+	emptySnapshot,
+	type JsonValue,
+	type SessionSnapshot,
+	sessionStatus,
+} from "../../../contract";
 import { mintActivityId, mintMessageId } from "../ids";
 import { noticeEvent } from "../live/live-notes";
 import { RunTracker } from "../live/run-tracker";
@@ -158,7 +164,7 @@ export class TerminalFeed {
 		switch (event.e) {
 			case "agent_start":
 				this.leaf.runStarts(event.leafId);
-				this.ensureRun();
+				this.ensureRun(event.clientRequestId);
 				return;
 			case "agent_settled":
 				this.finishRun(event.aborted);
@@ -252,11 +258,12 @@ export class TerminalFeed {
 		return this.sent.startsRun ? "prompt" : "external";
 	}
 
-	private ensureRun() {
+	/** `phonePrompt`: the phone's prompt the terminal says the run starts from. */
+	private ensureRun(phonePrompt?: ClientRequestId) {
 		const current = this.runs.current();
 		if (current) return current;
 		const started = this.runs.start(this.trigger(), this.leaf.id);
-		this.sent.runStarted();
+		this.sent.runStarted(phonePrompt);
 		this.changed();
 		this.dialogs.runStarted();
 		return started;

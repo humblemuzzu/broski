@@ -2,6 +2,7 @@
 // a dialog, the model, the thinking level, a compaction.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { RemoteDialogs } from "./dialogs";
+import type { PhoneRun } from "./phone-run";
 import { type Frame, read } from "./projection";
 
 const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -16,6 +17,7 @@ export class Commands {
 		private readonly pi: ExtensionAPI,
 		private readonly dialogs: RemoteDialogs,
 		private readonly running: () => boolean,
+		private readonly phoneRun: PhoneRun,
 	) {}
 
 	compactionStarted(): void {
@@ -156,8 +158,11 @@ export class Commands {
 				: text;
 		const deliverAs = mode === "steer" ? "steer" : "followUp";
 		const expand = read(command, "expand") === true;
+		const handled = expand && this.runsCommand(text);
+		const clientRequestId = read(command, "clientRequestId");
+		if (idle && expand && !handled && typeof clientRequestId === "string") this.phoneRun.sent(clientRequestId, text);
 		this.pi.sendUserMessage(content, { deliverAs, expandPromptTemplates: expand });
-		if (expand && this.runsCommand(text)) return { ok: true, disposition: "handled" };
+		if (handled) return { ok: true, disposition: "handled" };
 		return { ok: true, disposition: idle ? "started" : mode === "steer" ? "steered" : "queued" };
 	}
 

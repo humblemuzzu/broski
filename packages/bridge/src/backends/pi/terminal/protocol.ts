@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import type { JsonValue } from "../../../contract";
+import { ClientRequestId, type JsonValue } from "../../../contract";
 import { AskedQuestions, QuestionAnswers } from "../ui/questions-dialog";
 
 /**
@@ -119,7 +119,8 @@ export const DialogReply = z.union([
 export type DialogReply = z.infer<typeof DialogReply>;
 
 export const TerminalEvent = z.discriminatedUnion("e", [
-	z.strictObject({ e: z.literal("agent_start"), leafId: Id.nullable() }),
+	/** `clientRequestId` (v11+): the phone's prompt this run starts from, as far as the extension can tell. */
+	z.strictObject({ e: z.literal("agent_start"), leafId: Id.nullable(), clientRequestId: ClientRequestId.optional() }),
 	z.strictObject({ e: z.literal("agent_settled"), aborted: z.boolean() }),
 	z.strictObject({ e: z.literal("message_start"), role: z.enum(["user", "assistant", "toolResult", "other"]) }),
 	z.strictObject({ e: z.literal("stream"), ev: StreamEvent }),
@@ -236,6 +237,8 @@ export const Command = z.discriminatedUnion("kind", [
 		text: Text,
 		/** Dispatches a `/command` and expands a template or skill, which a plain message must not. */
 		expand: z.boolean(),
+		/** The phone's own id, which an extension (v11+) names the run with that the prompt starts. */
+		clientRequestId: ClientRequestId,
 		images: z.array(z.strictObject({ mimeType: Name, data: z.string().max(6_000_000) })).max(100),
 	}),
 	z.strictObject({ kind: z.literal("abort") }),

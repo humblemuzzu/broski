@@ -123,6 +123,11 @@ export class PiRouter {
 		return this.until(() => this.asks.find((ask) => ask.tag === tag));
 	}
 
+	/** Resolves once an extension's `input` handler noted `text`. */
+	inputNoted(text: string): Promise<void> {
+		return this.until(() => (this.inputs.includes(text) ? true : undefined)).then(() => undefined);
+	}
+
 	/** Resolves once `/drv-ping` has run `count` times. */
 	commandsRan(count: number): Promise<void> {
 		return this.until(() => (this.commandRuns.length >= count ? true : undefined)).then(() => undefined);

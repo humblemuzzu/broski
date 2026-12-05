@@ -136,6 +136,7 @@ export function terminalControl(session: TerminalSession, deps: TerminalControlD
 				mode: input.mode,
 				text,
 				expand: ref !== undefined,
+				clientRequestId: input.clientRequestId,
 				images: images.map((image) => ({ mimeType: image.mimeType, data: image.data })),
 			});
 			if (!answer.ok) {

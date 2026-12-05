@@ -1,7 +1,8 @@
 /**
  * The prompts the phone sent through a terminal, until the terminal echoes them as user messages: by their text, or, for
- * a template or skill the phone started a run with, as the run's first user message, which Pi wrote as its expansion
- * (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1781-1786`).
+ * a template or skill, as the first user message of the run the terminal says it started (`agent_start`'s
+ * `clientRequestId`, `extension/phone-run.ts`), which Pi wrote as its expansion (pi-coding-agent 1.8.0
+ * `dist/core/agent-session.js:1781-1786`).
  */
 
 import { type ClientRequestId, type ImageRef, MAX_LIST_ITEMS } from "../../../contract";
@@ -23,7 +24,8 @@ interface Sent {
 
 export class SentPrompts {
 	private sent: Sent[] = [];
-	private firstOfRun = false;
+	/** The prompt the run under way started from, until its first user message. */
+	private named: ClientRequestId | undefined;
 
 	add(
 		clientRequestId: ClientRequestId,
@@ -40,17 +42,22 @@ export class SentPrompts {
 		return this.sent.some((prompt) => prompt.startsRun);
 	}
 
-	/** A run started: its first user message may be a prompt's expansion. */
-	runStarted(): void {
-		this.firstOfRun = true;
+	/**
+	 * A run started, from the prompt `named` when the terminal said so. A template or skill sent to start a run is no
+	 * longer waited for unless it is the one named: Pi dropped it, queued it into this run as text the phone never sent,
+	 * or the extension is older than v11 and names no run.
+	 */
+	runStarted(named: ClientRequestId | undefined): void {
+		this.named = named;
+		this.sent = this.sent.filter((prompt) => !(prompt.startsRun && prompt.expands) || prompt.clientRequestId === named);
 	}
 
 	/** The prompt a user message is the echo of; the prompt is no longer waited for. */
 	claim(text: string): ClaimedPrompt | undefined {
-		const first = this.firstOfRun;
-		this.firstOfRun = false;
+		const named = this.named;
+		this.named = undefined;
 		let index = this.sent.findIndex((prompt) => prompt.text === text);
-		if (index < 0 && first) index = this.sent.findIndex((prompt) => prompt.startsRun && prompt.expands);
+		if (index < 0 && named !== undefined) index = this.sent.findIndex((prompt) => prompt.clientRequestId === named);
 		if (index < 0) return undefined;
 		const [claimed] = this.sent.splice(index, 1);
 		return claimed === undefined ? undefined : { clientRequestId: claimed.clientRequestId, images: claimed.images };
@@ -64,5 +71,6 @@ export class SentPrompts {
 	/** The run ended: what was sent for it and never echoed was not taken. */
 	clear(): void {
 		this.sent = [];
+		this.named = undefined;
 	}
 }

@@ -49,6 +49,8 @@ export class TerminalRig {
 	readonly shown: ShownDialog[] = [];
 	/** What Esc put back into the terminal's editor, one entry per queued message. */
 	readonly restored: string[] = [];
+	/** What the terminal reported of extensions' errors, as `<event>: <error>` (a dropped `sendUserMessage` among them). */
+	readonly errors: string[] = [];
 	private readonly runtimes: AgentSessionRuntime[] = [];
 
 	constructor(private readonly t: { readonly world: PiWorld }) {}
@@ -87,6 +89,7 @@ export class TerminalRig {
 					this.restored.push(...queued.steering, ...queued.followUp);
 					void bound.abort();
 				},
+				onError: (error) => this.errors.push(`${error.event}: ${error.error}`),
 			});
 		runtime.setRebindSession(bind);
 		const { session } = runtime;
@@ -94,6 +97,11 @@ export class TerminalRig {
 		const path = session.sessionManager.getSessionFile();
 		if (path === undefined) throw new Error("the terminal session has no file");
 		return { session, runtime, file: path };
+	}
+
+	/** Resolves once the terminal has reported an extension's error. */
+	async failed(): Promise<void> {
+		while (this.errors.length === 0) await new Promise<void>((resolve) => setImmediate(resolve));
 	}
 
 	/** Resolves once the terminal's UI has been told something. */

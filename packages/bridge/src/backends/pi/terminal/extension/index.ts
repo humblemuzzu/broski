@@ -7,7 +7,7 @@
 // The one exception: a session the phone started keeps the phone's note in its system prompt (`phone-note.ts`) and
 // its `broski_ask` tool (`ask.ts`).
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, InputEventResult } from "@earendil-works/pi-coding-agent";
 import { AskHandoff } from "./ask";
 import { Link } from "./link";
 import { keepPhoneNote } from "./phone-note";
@@ -53,7 +53,7 @@ export default function brokskiLink(pi: ExtensionAPI): void {
 	forwardRun(pi, link);
 	forwardTools(pi, link);
 	forwardSession(pi, link);
-	guardTyping(pi, link);
+	watchInput(pi, link);
 	const ask = new AskHandoff(pi, link.dialogs);
 	// A bridge's own `pi` puts the questions on the phone itself (`host/extension/`).
 	let tui = false;
@@ -72,23 +72,40 @@ export default function brokskiLink(pi: ExtensionAPI): void {
 	});
 }
 
-/** What the user types here while the phone runs the session asks first (`Link.typed`); nothing else is held. */
-function guardTyping(pi: ExtensionAPI, link: Link): void {
+/**
+ * What the user types here while the phone runs the session asks first (`Link.typed`); nothing else is held. What goes
+ * on to Pi is counted to tell the run the phone's prompt starts (`phone-run.ts`).
+ */
+function watchInput(pi: ExtensionAPI, link: Link): void {
 	pi.on("input", async (event, ctx) => {
-		if (event.source !== "interactive") return { action: "continue" };
-		try {
-			return await link.typed(ctx, event.text);
-		} catch {
-			return { action: "continue" };
-		}
+		const result: InputEventResult =
+			event.source === "interactive" ? await typedHere(link, ctx, event.text) : { action: "continue" };
+		if (result.action === "continue") guarded(() => link.phoneRun.passed(event));
+		return result;
 	});
+}
+
+async function typedHere(link: Link, ctx: ExtensionContext, text: string): Promise<InputEventResult> {
+	try {
+		return await link.typed(ctx, text);
+	} catch {
+		return { action: "continue" };
+	}
 }
 
 function forwardRun(pi: ExtensionAPI, link: Link): void {
 	pi.on("session_start", (_event, ctx) => guarded(() => link.begin(ctx)));
 	pi.on("session_shutdown", (event) => guarded(() => link.end(event.reason)));
+	pi.on("before_agent_start", (event) => guarded(() => link.phoneRun.starting(event.messageType === "user")));
 	pi.on("agent_start", (_event, ctx) =>
-		guarded(() => link.emit(ctx, { e: "agent_start", leafId: ctx.sessionManager.getLeafId() })),
+		guarded(() => {
+			const clientRequestId = link.phoneRun.take();
+			link.emit(ctx, {
+				e: "agent_start",
+				leafId: ctx.sessionManager.getLeafId(),
+				...(clientRequestId !== undefined && { clientRequestId }),
+			});
+		}),
 	);
 	pi.on("agent_settled", (event, ctx) => guarded(() => link.emit(ctx, { e: "agent_settled", aborted: event.aborted })));
 	pi.on("message_start", (event, ctx) =>
