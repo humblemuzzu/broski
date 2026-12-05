@@ -246,10 +246,11 @@ Keep files under 400 lines and functions under 50; a new concern gets a new file
   (`isolatedClaudeSdk`), and never touch the real `~/.claude`. After a pin bump, re-record the frame fixtures
   (`CC_SPIKE_RECORD=1`). The installed `.d.ts` wins over any doc.
 - **Pi** runs as the user's own `pi` (config `pi.cliPath`, else `PATH`; `server/pi-cli-path.ts`), driven over
-  `pi --mode rpc`; production code imports no `@earendil-works` package (`check:layers`), except the extension the
-  adapter writes for `pi` (`backends/pi/host/extension/`), read by the rest only as text. Models, commands and settings
-  come from Pi itself (`get_available_models`, `get_commands`, `get_state`). `@earendil-works/pi-coding-agent` 1.6.0 is
-  an exact devDependency: the tests run its `pi`, and the docs and `dist/` of that version are where Pi facts are checked
+  `pi --mode rpc`; production code imports no `@earendil-works` package (`check:layers`), except the extensions the
+  adapter writes for `pi` (`backends/pi/host/extension/`, `backends/pi/terminal/extension/`), read by the rest only as
+  text. Models, commands and settings come from Pi itself (`get_available_models`, `get_commands`, `get_state`).
+  `@earendil-works/pi-coding-agent` 1.8.0 is an exact devDependency: the tests run its `pi` (`BROSKI_TEST_PI` names
+  another, such as the user's), and the docs and `dist/` of that version are where Pi facts are checked
   ([`docs/architecture/backends/pi/README.md`](docs/architecture/backends/pi/README.md)).
 - **Antigravity** runs as the user's own `agy` (config `antigravity.cliPath`, else `PATH`;
   `server/antigravity-cli-path.ts`), driven over `agy acp` (ACP v1, JSON-RPC over stdio) plus official CLI
