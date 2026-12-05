@@ -50,7 +50,7 @@ export class ConfigWatch {
 		try {
 			// Recursive, so a file inside `prompts/` or `skills/` is seen: on macOS one FSEvents stream, not a descriptor per file.
 			const watcher = watch(this.agentDir, { persistent: false, recursive: true }, (_event, filename) => {
-				const scopes = filename === null ? BOTH : SCOPES.get(topEntry(filename));
+				const scopes = filename === null ? BOTH : scopesOf(filename);
 				if (scopes !== undefined) this.schedule(scopes);
 			});
 			watcher.on("error", () => {
@@ -90,8 +90,12 @@ export class ConfigWatch {
 	}
 }
 
-/** The entry of the agent dir a changed path lies in: `prompts/review.md` is in `prompts`. */
-function topEntry(filename: string): string {
-	const slash = filename.indexOf("/");
-	return slash === -1 ? filename : filename.slice(0, slash);
+/**
+ * What a change at `filename`, a path in the agent dir, invalidates: what its first entry holds, and nothing under a
+ * hidden entry or `node_modules`, which Pi's discovery skips (`dist/core/package-manager.js:333-336, 438-441`).
+ */
+function scopesOf(filename: string): readonly CatalogScope[] | undefined {
+	const [top = "", ...below] = filename.split("/");
+	if (below.some((name) => name.startsWith(".") || name === "node_modules")) return undefined;
+	return SCOPES.get(top);
 }

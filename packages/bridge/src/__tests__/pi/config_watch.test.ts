@@ -120,19 +120,30 @@ for (const [what, path, text, scopes] of ADDED) {
 }
 
 test(
-	"a session file written under the agent dir announces nothing",
+	"a session file, or a dependency or hidden file of an extension, announces nothing",
 	async () => {
 		t = await LiveRig.create();
 		const rig = t;
 		const sessions = join(rig.world.env.agentDir, "sessions", "--work--");
 		mkdirSync(sessions, { recursive: true });
+		const extension = join(rig.world.env.agentDir, "extensions", "mine");
+		mkdirSync(join(extension, "node_modules", "dep"), { recursive: true });
+		mkdirSync(join(extension, ".cache"), { recursive: true });
 		await writeUntilAnnounced(join(rig.world.env.agentDir, "prompts", "probe.md"), "Probe.\n", () =>
 			invalidated(rig, "commands"),
 		);
 		const before = rig.catalog.items.length;
-		for (let line = 0; line < 5; line++) writeFileSync(join(sessions, "s.jsonl"), `${"{}\n".repeat(line + 1)}`);
+		for (let line = 0; line < 5; line++) {
+			writeFileSync(join(sessions, "s.jsonl"), `${"{}\n".repeat(line + 1)}`);
+			writeFileSync(join(extension, "node_modules", "dep", "index.js"), `// ${line}\n`);
+			writeFileSync(join(extension, ".cache", "state.json"), `${line}\n`);
+		}
 		await Bun.sleep(ANNOUNCE_MS);
-		expect(rig.catalog.items.slice(before).filter((event) => event.type === "catalog_invalidated")).toEqual([]);
+		// The status read after the extension folder appeared starts a `pi`, whose first start writes `auth.json`.
+		const commands = rig.catalog.items
+			.slice(before)
+			.filter((event) => event.type === "catalog_invalidated" && event.scope === "commands");
+		expect(commands).toEqual([]);
 	},
 	TEST_MS,
 );
