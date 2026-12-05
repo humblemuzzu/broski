@@ -73,18 +73,16 @@ export interface SessionFileIndex {
 export const MAX_INDEXED_ENTRIES = 1_000_000;
 
 /**
- * Pi stops looking for a header after this many bytes (`MAX_SESSION_HEADER_SCAN_BYTES`, pi-coding-agent 1.8.0
- * `dist/core/session-manager.js:309`).
- */
-const MAX_HEADER_SCAN_BYTES = 1024 * 1024;
-
-/**
- * The header a line holds, as Pi's discovery reads it (`parseSessionHeaderCandidate`, `:677-683`):
- * undefined for a blank or malformed line (skipped), null for a first entry that is not a session header.
+ * The header a line holds, as Pi reads it (`parseSessionEntryLine` and `parseSessionHeaderCandidate`, pi-coding-agent
+ * 1.8.0 `dist/core/session-manager.js:316-326, 379-389`): undefined for a line Pi skips, one that is blank, malformed
+ * or a JSON value that is false (`null`, `0`, `""`); null for a first entry that is not a session header, which ends
+ * the search.
  */
 function parseHeader(text: string): SessionHeader | null | undefined {
-	const record = asRecord(parseJson(text));
-	if (record === undefined) return undefined;
+	const value = parseJson(text);
+	if (!value) return undefined;
+	const record = asRecord(value);
+	if (record === undefined) return null;
 	const id = stringOf(record.id);
 	if (record.type !== "session" || id === undefined || id.length === 0 || id.length > MAX_ID_CHARS) return null;
 	return {
@@ -108,10 +106,15 @@ function versionOf(value: unknown): { version?: number } {
 	return { version: Number.isNaN(version) ? CURRENT_SESSION_VERSION : version };
 }
 
-/** The header of the file open as `handle`; undefined when the file is not a Pi session. */
+/**
+ * The header of the file open as `handle`; undefined when the file is not a Pi session. It is the first line Pi does not
+ * skip, wherever it lies, as Pi's session list (`buildSessionInfo`, `:497-521`) and its open (`:1367-1384`, which
+ * falls back to the whole file past its 1 MiB bounded scan) find it; only `findById` and `findMostRecentSession` give up
+ * at `MAX_SESSION_HEADER_SCAN_BYTES` (`:309, 432-441`), and the bridge finds a session as the list does.
+ */
 export async function readHeader(handle: FileHandle, size: number): Promise<SessionHeader | undefined> {
 	let found: SessionHeader | undefined;
-	await scanLines(handle, 0, Math.min(size, MAX_HEADER_SCAN_BYTES), async (line) => {
+	await scanLines(handle, 0, size, async (line) => {
 		const parsed = await headerOfLine(handle, line);
 		if (parsed === undefined) return undefined;
 		found = parsed ?? undefined;
@@ -171,7 +174,6 @@ class SpanIndexer {
 	}
 
 	private async visitHeader(line: ScannedLine): Promise<ScanSignal> {
-		if (line.offset >= MAX_HEADER_SCAN_BYTES) return "stop";
 		const parsed = await (line.terminated
 			? headerOfLine(this.handle, line)
 			: this.memo.headers.value(this.handle, this.path, this.stats, line, () =>

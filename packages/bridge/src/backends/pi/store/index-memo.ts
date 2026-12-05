@@ -4,9 +4,9 @@
  * `dist/core/session-manager.js:316-326, 356-359`), then ends it with `\n` (`:371-372`); a writer mid-append leaves one
  * too. Such a line has no prefix to read (`entry-line.ts`), so it is parsed: once while it is unchanged, again as soon as
  * it grows or the file changes, and once ended with `\n` it is read as any other line. A file whose header is that line
- * is a session to Pi when the header parses: its discovery reads a final header with no `\n` within
- * `MAX_SESSION_HEADER_SCAN_BYTES` (`:309, 390-431`), and its open takes the line as the first entry (`:356-369`) and
- * only then ends it with `\n` (`:371-372`), so the header is remembered the same way.
+ * is a session to Pi when the header parses: its list reads the final line as any other (`buildSessionInfo`,
+ * `:497-521`), and its open takes it as the first entry (`:356-369`) and only then ends it with `\n` (`:371-372`), so
+ * the header is remembered the same way.
  */
 
 import type { FileHandle } from "node:fs/promises";
