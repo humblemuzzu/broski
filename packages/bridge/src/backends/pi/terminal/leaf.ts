@@ -39,6 +39,7 @@ export class TerminalLeaf {
 	}
 
 	treeMoved(leafId: string | null, lastEntryId: string | null): void {
+		this.current = leafId;
 		this.move({ leafEntryId: leafId, lastEntryId });
 	}
 

@@ -46,6 +46,7 @@ export class PiRouter {
 	private readonly gates = new Map<string, Gate>();
 	private readonly seen = new Map<string, ScriptedRequest[]>();
 	private readonly watchers = new Set<() => void>();
+	private summaryHold: (ArmedGate & { readonly released: Promise<void> }) | undefined;
 	private gateCount = 0;
 
 	/** Appends to the session's script; a session with none left is answered `Done.`. */
@@ -70,6 +71,14 @@ export class PiRouter {
 		const released = Promise.withResolvers<void>();
 		const gate = { entered: Promise.withResolvers<void>(), released: released.promise, open: () => released.resolve() };
 		this.armed.set(name, gate);
+		return gate;
+	}
+
+	/** Every compaction's summary waits from now on, its compaction under way, until the gate is opened. */
+	holdSummaries(): ArmedGate {
+		const released = Promise.withResolvers<void>();
+		const gate = { entered: Promise.withResolvers<void>(), released: released.promise, open: () => released.resolve() };
+		this.summaryHold = gate;
 		return gate;
 	}
 
@@ -157,7 +166,10 @@ export class PiRouter {
 	};
 
 	readonly route = (request: ScriptedRequest): ScriptedTurn => {
-		if (isSummary(request)) return { text: [SUMMARY_TEXT] };
+		if (isSummary(request)) {
+			this.summaryHold?.entered.resolve();
+			return { text: [SUMMARY_TEXT], ...(this.summaryHold && { hold: this.summaryHold.released }) };
+		}
 		const { sessionId } = request;
 		if (sessionId === undefined) return DEFAULT_TURN;
 		this.seen.set(sessionId, [...this.requests(sessionId), request]);

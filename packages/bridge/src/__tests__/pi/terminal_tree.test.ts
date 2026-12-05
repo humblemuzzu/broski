@@ -2,8 +2,9 @@
  * `/tree` in a terminal moves the session's leaf in that `pi` alone: Pi writes nothing for a move without a summary
  * (pi-coding-agent 1.8.0 `dist/core/session-manager.js:1202-1215`, `dist/core/agent-session.js:3521-3529`), so the file's
  * last entry still ends the branch the terminal left. The link extension (v11) tells the bridge where the leaf went, and
- * the phone shows that branch until the terminal writes again. An older extension says nothing, and the phone shows the
- * file's last entry, as it always did.
+ * the phone shows that branch until the terminal writes again, and names the leaf a compaction starts at, so the phone
+ * keeps showing it while the compaction runs. An older extension says nothing, and the phone shows the file's last
+ * entry, as it always did.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -91,7 +92,41 @@ describe("a terminal moving in its session's tree", () => {
 		await live.close();
 	});
 
-	test("an extension older than v11 says nothing of a move, and the phone shows the file's last entry as before", async () => {
+	test("a compaction of the idle terminal keeps the last exchange in view while it runs", async () => {
+		const { t, terminal, live, id } = await rigs.watched();
+		await showing(t, id, ["ping"]);
+		const summary = t.router.holdSummaries();
+		const compacted = terminal.session.compact();
+		await summary.entered.promise;
+		await live.waitFor("compaction_started");
+		expect(await shownTexts(t, id)).toEqual(["ping"]);
+
+		summary.open();
+		await compacted;
+		await live.waitFor("compaction_finished");
+		await showing(t, id, ["ping"]);
+		await live.close();
+	});
+
+	test("a compaction after a move keeps the branch the terminal moved to in view while it runs", async () => {
+		const { t, terminal, live, id } = await rigs.watched();
+		const { two } = await twoBranches(t, terminal, id);
+		await terminal.session.navigateTree(two);
+		await showing(t, id, ["ping", "two"]);
+		const summary = t.router.holdSummaries();
+		const compacted = terminal.session.compact();
+		await summary.entered.promise;
+		await live.waitFor("compaction_started");
+		expect(await shownTexts(t, id)).toEqual(["ping", "two"]);
+
+		summary.open();
+		await compacted;
+		await live.waitFor("compaction_finished");
+		await showing(t, id, ["ping", "two"]);
+		await live.close();
+	});
+
+	test("an extension older than v11 says nothing of a move or a compaction's leaf: the phone reads the file as before", async () => {
 		const { t, terminals } = await rigs.start();
 		const terminal = await terminals.open();
 		const id = terminal.session.sessionManager.getSessionId();
@@ -115,6 +150,10 @@ describe("a terminal moving in its session's tree", () => {
 			await until(() => registry.session(terminal.file) !== undefined, "the v10 terminal to be held");
 			expect(await shownTexts(t, id)).toEqual(["ping", "one"]);
 			expect(registry.session(terminal.file)?.feed.row()).toEqual({ status: "idle" });
+
+			client.send({ t: "event", event: { e: "compaction_start", reason: "manual" } });
+			await until(() => registry.session(terminal.file)?.feed.row().cut !== undefined, "the compaction's run");
+			expect(registry.session(terminal.file)?.feed.row().cut).toEqual({ leafEntryId: leafId });
 		} finally {
 			for (const socket of sockets) socket.destroy();
 		}

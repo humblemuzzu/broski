@@ -156,7 +156,9 @@ function forwardSession(pi: ExtensionAPI, link: Link): void {
 	pi.on("thinking_level_select", (event, ctx) => guarded(() => link.emit(ctx, { e: "thinking", level: event.level })));
 	pi.on("session_info_changed", (_event, ctx) => guarded(() => link.emit(ctx, { e: "name" })));
 	pi.on("session_before_compact", (event, ctx) =>
-		guarded(() => link.emit(ctx, { e: "compaction_start", reason: event.reason })),
+		guarded(() =>
+			link.emit(ctx, { e: "compaction_start", reason: event.reason, leafId: ctx.sessionManager.getLeafId() }),
+		),
 	);
 	pi.on("session_compact", (event, ctx) =>
 		guarded(() =>

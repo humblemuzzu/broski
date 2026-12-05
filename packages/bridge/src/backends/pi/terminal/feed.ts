@@ -201,7 +201,7 @@ export class TerminalFeed {
 				this.changed();
 				return;
 			case "compaction_start":
-				this.compactionStarted(event.reason);
+				this.compactionStarted(event);
 				return;
 			case "compaction_end":
 				this.compactionEnded(event);
@@ -345,10 +345,10 @@ export class TerminalFeed {
 		}
 	}
 
-	private compactionStarted(reason: "manual" | "threshold" | "overflow"): void {
+	private compactionStarted({ reason, leafId }: Extract<TerminalEvent, { e: "compaction_start" }>): void {
 		if (this.live.snapshot().compaction) return;
 		if (!this.runs.current()) {
-			this.runs.start("external", this.leaf.id, "compaction");
+			this.runs.start("external", leafId === undefined ? this.leaf.id : leafId, "compaction");
 			this.changed();
 		}
 		this.live.emit(compactionStarted({ reason }));

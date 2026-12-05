@@ -150,7 +150,12 @@ export const TerminalEvent = z.discriminatedUnion("e", [
 	z.strictObject({ e: z.literal("model"), provider: Name, id: Name }),
 	z.strictObject({ e: z.literal("thinking"), level: Name }),
 	z.strictObject({ e: z.literal("name") }),
-	z.strictObject({ e: z.literal("compaction_start"), reason: z.enum(["manual", "threshold", "overflow"]) }),
+	/** `leafId` (v11+): the leaf Pi compacts at, which its compaction entry is appended to. */
+	z.strictObject({
+		e: z.literal("compaction_start"),
+		reason: z.enum(["manual", "threshold", "overflow"]),
+		leafId: Id.nullable().optional(),
+	}),
 	z.strictObject({
 		e: z.literal("compaction_end"),
 		reason: z.enum(["manual", "threshold", "overflow"]),
