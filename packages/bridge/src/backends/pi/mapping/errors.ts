@@ -14,8 +14,8 @@ const UNKNOWN_ERROR = "Unknown error";
  * Pi gives a failure no class, only the provider's text, so the class is read from it, the first pattern that matches
  * winning: a quota error sent as an HTTP 429 is a quota, and a throttle of one API key is a throttle, not a bad key.
  * A status code or a bare word counts only on its own, as in pi-ai's own retry patterns. An overflow is read as Pi
- * reads it, from the provider error patterns of pi-ai 1.5.2 `dist/utils/overflow.js:37-82`, after the throttles and
- * Bedrock's unavailable service those patterns exclude (`:78-79`): Bedrock throttles with "Too many tokens".
+ * reads it, from the provider error patterns of pi-ai 1.8.0 `dist/utils/overflow.js:38-70`, after the throttles and
+ * Bedrock's unavailable service those patterns exclude (`:80-84`): Bedrock throttles with "Too many tokens".
  */
 const CLASSES: readonly (readonly [ErrorCode, RegExp])[] = [
 	[
@@ -29,7 +29,7 @@ const CLASSES: readonly (readonly [ErrorCode, RegExp])[] = [
 	["server", /^Service unavailable:/i],
 	[
 		"context_overflow",
-		/prompt (?:is )?too long|prompt exceeds max length|request_too_large|input is too long for requested model|exceeds the context window|exceeds (?:the )?(?:model'?s )?maximum context length|context window exceeded|input token count.*exceeds the maximum|maximum prompt length is \d+|reduce the length of the messages|maximum context length is \d+ tokens|exceeds (?:the )?maximum allowed input length|is longer than the model'?s context length|exceeds the limit of \d+|exceeds the available context size|greater than the context length|context window exceeds limit|exceeded model token limit|too large for model with \d+ maximum context length|but the configured context size is|model_context_window_exceeded|exceeded (?:max )?context length|range of input length should be|context[_ ]length[_ ]exceeded|too many tokens|token limit exceeded|^(?:[\w -]+ API error \(413\):|413(?:\s|:|$))/i,
+		/prompt (?:is )?too long|prompt exceeds max length|(?<![a-z0-9_])request_too_large(?![a-z0-9_])|decoded body exceeds \d+ bytes|input is too long for requested model|exceeds the context window|exceeds (?:the )?(?:model'?s )?maximum context length|context window exceeded|input token count.*exceeds the maximum|maximum prompt length is \d+|reduce the length of the messages|maximum context length is \d+ tokens|exceeds (?:the )?maximum allowed input length|is longer than the model'?s context length|exceeds the limit of \d+|exceeds the available context size|greater than the context length|context window exceeds limit|exceeded model token limit|too large for model with \d+ maximum context length|but the configured context size is|model_context_window_exceeded|exceeded (?:max )?context length|range of input length should be|context[_ ]length[_ ]exceeded|too many tokens|token limit exceeded|^(?:[\w -]+ API error \(413\):|413(?:\s|:|$))/i,
 	],
 	[
 		"auth",
@@ -71,9 +71,16 @@ export function runOutcome(lastAssistant: AssistantMessage | undefined, aborted:
 
 export function errorInfo(message: AssistantMessage): ErrorInfo {
 	const text = message.errorMessage?.trim() ? message.errorMessage : UNKNOWN_ERROR;
-	return { code: errorCode(text), message: phoneText(text) };
+	return { code: errorCode(text, message.provider), message: phoneText(text) };
 }
 
-function errorCode(text: string): ErrorCode {
-	return CLASSES.find(([, pattern]) => pattern.test(text))?.[0] ?? "unknown";
+/** A 400 with no body is an overflow from Cerebras alone (pi-ai 1.8.0 `dist/utils/overflow.js:70, 151`). */
+const CEREBRAS_BODYLESS_OVERFLOW = /^4(?:00|13)\s*(?:status code)?\s*\(no body\)/i;
+
+function errorCode(text: string, provider: string | undefined): ErrorCode {
+	for (const [code, pattern] of CLASSES) {
+		if (pattern.test(text)) return code;
+		if (code === "context_overflow" && provider === "cerebras" && CEREBRAS_BODYLESS_OVERFLOW.test(text)) return code;
+	}
+	return "unknown";
 }
