@@ -184,8 +184,9 @@ tool result from `broski.tool_outcome`.
 `message_update` carries no `partial` over RPC; `toolcall_start` names its call (`docs/json.md:72-93`). Message ids
 are minted by the adapter. A run starts on `agent_start` or a `started` prompt, and ends only on `agent_settled`
 (`aborted` decides aborted). Usage is pulled with `get_session_stats` after each assistant message, before a run's and
-a compaction run's end, as a session opens, and when Pi's built-in idle cache warmer appends a `usage` entry
-(`entry_appended`). `Usage.cache` reads the model's `promptCache` (`short` / `long` with `cacheWrite1h`, falling back
+a compaction run's end, as a session opens, and when Pi appends a `usage` entry (`entry_appended`): only its idle
+cache warmer's (`kind: "cache_warm"`) moves the cache window, since usage an extension records with `pi.appendUsage`
+(1.8.0+, a subagent's) was another context's request. `Usage.cache` reads the model's `promptCache` (`short` / `long` with `cacheWrite1h`, falling back
 to Anthropic 5m/1h only on `provider === "anthropic"` without `promptCache`), labelling explicit writes `exact` and
 read-only refreshes `estimated`. Oversized `agent_end` dumps are dropped silently in both `rpc/client.ts`
 and `holder/holder.ts` (>64 MiB). An extension's `sendMessage` with no turn starts no run.

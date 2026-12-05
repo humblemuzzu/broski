@@ -159,7 +159,10 @@ const EVENTS = {
 	auto_retry_end: z.object({ type: z.literal("auto_retry_end"), success: z.boolean() }),
 	thinking_level_changed: z.object({ type: z.literal("thinking_level_changed"), level: z.string() }),
 	session_info_changed: z.object({ type: z.literal("session_info_changed"), name: optionalString }),
-	/** A `usage` entry is a request Pi sent itself, as its cache warming does (`dist/core/cache-warmer.js:188-189`). */
+	/**
+	 * A `usage` entry is usage no message carries: Pi's cache warming (`kind: "cache_warm"`,
+	 * `dist/core/cache-warmer.js:188-189`) or an extension's `pi.appendUsage` (1.8.0+, `dist/core/agent-session.js:2926-2928`).
+	 */
 	entry_appended: z.object({
 		type: z.literal("entry_appended"),
 		entry: z.object({

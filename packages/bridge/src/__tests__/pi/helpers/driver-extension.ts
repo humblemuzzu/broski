@@ -5,7 +5,8 @@
  *   `driver_hold`      parks inside the run until the test opens its gate or the run is aborted;
  *   `ask_human`        opens one of Pi's dialogs, or asks on `broski:questions`, and returns the answer;
  *   `driver_subagent`  runs a subagent whose conversation it returns in its details, as a user's Task tool does.
- * `/drv-ping` notes that it ran, `/drv-ask` asks a confirmation outside any run. With `ask-on-shutdown` in the agent
+ * `/drv-ping` notes that it ran, `/drv-ask` asks a confirmation outside any run, `/drv-usage` records a subagent's
+ * usage on the session's model with `pi.appendUsage` (Pi 1.8.0+): `SUBAGENT_USAGE`. With `ask-on-shutdown` in the agent
  * dir, `session_shutdown` asks a confirmation too.
  */
 
@@ -105,6 +106,15 @@ export default function driverExtension(pi: ExtensionAPI): void {
 		},
 	});
 
+	pi.registerCommand("drv-usage", {
+		description: "Records a subagent's usage.",
+		handler: async (_args, ctx) => {
+			const model = ctx.model;
+			if (model === undefined) throw new Error("drv-usage needs a model");
+			pi.appendUsage({ kind: "subagent", provider: model.provider, model: model.id, usage: SUBAGENT_USAGE });
+		},
+	});
+
 	pi.registerCommand("drv-ask", {
 		description: "Asks a confirmation outside any run.",
 		handler: async (_args, ctx) => {
@@ -113,6 +123,16 @@ export default function driverExtension(pi: ExtensionAPI): void {
 		},
 	});
 }
+
+/** A cache write of 500 tokens for $0.25. */
+export const SUBAGENT_USAGE = {
+	input: 0,
+	output: 0,
+	cacheRead: 0,
+	cacheWrite: 500,
+	totalTokens: 500,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0.25, total: 0.25 },
+};
 
 const ASSISTANT = { api: "openai-completions", provider: "scripted", model: "scripted-1", timestamp: 1 };
 

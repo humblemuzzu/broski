@@ -2,7 +2,8 @@
  * On the real adapter and the real `pi`: the cache window of `usage_updated` is the latest request's own, read from the
  * assistant message Pi ends, and kept when a later request touches no cache. The scripted provider is OpenAI's
  * completions API, which publishes no lifetime, so no countdown is claimed unless the model's `promptCache` gives one;
- * Pi's own idle cache warming then keeps the window alive and adds its cost to the totals.
+ * Pi's own idle cache warming then keeps the window alive and adds its cost to the totals. Usage an extension records
+ * for a request of another context (`pi.appendUsage`, Pi 1.8.0+) is counted and leaves the window alone.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -10,8 +11,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Usage } from "../../contract";
 import type { LiveSession } from "../../contract/testing/conformance-harness";
+import { SUBAGENT_USAGE } from "./helpers/driver-extension";
 import { LiveRig } from "./helpers/live-rig";
-import { MODELS, wireIdOf } from "./helpers/pi-world";
+import { MODELS, piBinIsAtLeast, wireIdOf } from "./helpers/pi-world";
 import { useWatchdog } from "./helpers/use-watchdog";
 
 useWatchdog();
@@ -94,4 +96,29 @@ describe("the cache window of a hosted pi", () => {
 		expect(warmed.usage.costUsd ?? 0).toBeGreaterThan(ran?.costUsd ?? 0);
 		expect(t.router.requests(live.ref.sessionId).length).toBeGreaterThanOrEqual(2);
 	});
+
+	test.skipIf(!piBinIsAtLeast("1.8.0"))(
+		"a subagent's usage an extension records is counted in the totals and does not move the window",
+		async () => {
+			t = await LiveRig.create();
+			const live = await t.rig.openNew();
+			t.router.script(live.ref.sessionId, [{ text: ["first"], cachedTokens: 30 }]);
+			await live.run("one");
+			const ran = lastUsage(live);
+			expect(ran?.cache).toMatchObject({ cachedTokens: 30 });
+			await Bun.sleep(10);
+
+			const recorded = await live.control.prompt({
+				clientRequestId: crypto.randomUUID(),
+				mode: "start",
+				text: "/drv-usage",
+				attachments: [],
+			});
+			expect(recorded).toEqual({ status: "accepted", disposition: "handled" });
+			const counted = await live.waitFor("usage_updated", (event) => (event.usage.costUsd ?? 0) > (ran?.costUsd ?? 0));
+			expect(counted.usage.costUsd).toBeCloseTo((ran?.costUsd ?? 0) + SUBAGENT_USAGE.cost.total);
+			expect(counted.usage.cacheWriteTokens).toBe((ran?.cacheWriteTokens ?? 0) + SUBAGENT_USAGE.cacheWrite);
+			expect(counted.usage.cache).toEqual(ran?.cache);
+		},
+	);
 });

@@ -1,8 +1,9 @@
 /**
  * A hosted session's `usage_updated`. Pi emits no usage event, so its totals are asked for (`get_session_stats`) where
- * they change: as the session opens, after each assistant message and each request Pi sends itself, after a compaction
- * and a model switch, and at a run's end (contract README §7, "pull after `message_end`"). The cache window is the
- * latest assistant message's own, kept until a later request touches the cache. An unchanged figure is not sent again;
+ * they change: as the session opens, after each assistant message and each usage entry Pi appends (its cache warming's,
+ * or usage an extension records with `pi.appendUsage`), after a compaction and a model switch, and at a run's end
+ * (contract README §7, "pull after `message_end`"). The cache window is the latest assistant message's own, kept until
+ * a later request of this session's context touches the cache. An unchanged figure is not sent again;
  * asks made while one is out share its answer's turn.
  */
 
@@ -76,9 +77,9 @@ export class UsageFeed {
 	}
 
 	/**
-	 * A request Pi sent itself, as its idle cache warming does (pi-coding-agent 1.5.2 `dist/core/cache-warmer.js:188`):
-	 * one that touched the cache keeps the window alive from its time, with the lifetime it had, and its cost is in
-	 * the totals.
+	 * A request of this session's context Pi sent itself, as its idle cache warming does (pi-coding-agent 1.8.0
+	 * `dist/core/cache-warmer.js:188`): one that touched the cache keeps the window alive from its time, with the lifetime
+	 * it had, and its cost is in the totals.
 	 */
 	requested(request: CacheRequest): void {
 		const touched = cacheWindowOf(request, this.cache, this.promptCacheOf(request));
