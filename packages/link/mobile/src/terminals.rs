@@ -7,13 +7,41 @@ use std::sync::Arc;
 
 use broski_client as client;
 use broski_client::{ClientError, MuxSnapshot, MuxTerminalUpdate, CAP_MUX};
-use broski_mux_proto::{Group, Preview, Provider, SendGate, Status, Terminal};
+use broski_mux_proto::{
+    Group, Preview, Provider, SendGate, Status, Terminal, Uploaded, FEATURE_CLIPBOARD,
+    FEATURE_HANDOFF, FEATURE_UPLOAD,
+};
 
 /// The `Machine.caps()` bit of a machine that serves its terminals over the link; without it the
 /// app shows "Update Broski on this Mac".
 #[uniffi::export]
 pub fn cap_mux() -> u32 {
     CAP_MUX
+}
+
+/// The `MuxWorkspace.features()` of a machine that takes uploads into its terminals.
+#[uniffi::export]
+pub fn mux_feature_upload() -> String {
+    FEATURE_UPLOAD.to_owned()
+}
+
+/// The `MuxWorkspace.features()` of a machine whose pasteboard `clipboard_set` writes.
+#[uniffi::export]
+pub fn mux_feature_clipboard() -> String {
+    FEATURE_CLIPBOARD.to_owned()
+}
+
+/// The `MuxWorkspace.features()` of a machine that continues a conversation in a terminal.
+#[uniffi::export]
+pub fn mux_feature_handoff() -> String {
+    FEATURE_HANDOFF.to_owned()
+}
+
+/// An uploaded file's path as one shell word, for the app to insert when `MuxUploaded.pasted` is
+/// false.
+#[uniffi::export]
+pub fn mux_quoted_path(path: String) -> String {
+    client::quoted_path(&path)
 }
 
 #[uniffi::remote(Record)]
@@ -43,6 +71,9 @@ pub enum MuxTerminalUpdate {
     },
     Status {
         status: Option<Status>,
+    },
+    Clipboard {
+        text: String,
     },
     Closed {
         reason: String,
@@ -105,6 +136,37 @@ impl MuxWorkspace {
 
     pub async fn undo_close(&self, terminal: String) -> Result<(), ClientError> {
         self.0.undo_close(terminal).await
+    }
+
+    /// What the machine serves beside terminals (`mux_feature_*`), once a snapshot is `live`.
+    pub fn features(&self) -> Vec<String> {
+        self.0.features()
+    }
+
+    /// A file into `terminal`; where it landed, and whether the provider typed its path itself.
+    pub async fn upload(
+        &self,
+        terminal: String,
+        name: String,
+        bytes: Vec<u8>,
+    ) -> Result<Uploaded, ClientError> {
+        self.0.upload(terminal, name, bytes).await
+    }
+
+    /// Text the person sends to the Mac's pasteboard.
+    pub async fn clipboard_set(&self, text: String) -> Result<(), ClientError> {
+        self.0.clipboard_set(text).await
+    }
+
+    /// Continues a conversation the bridge hosts in a new terminal; its id. Refused
+    /// `ClientError.Mux(AgentBusy)` while the conversation works.
+    pub async fn handoff(
+        &self,
+        backend: String,
+        session_id: String,
+        provider: Option<String>,
+    ) -> Result<String, ClientError> {
+        self.0.handoff(backend, session_id, provider).await
     }
 
     pub fn stop(&self) {

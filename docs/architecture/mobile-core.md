@@ -55,6 +55,7 @@ and a machine ends through `Phone.forget`).
 | `list.rows()`, `next_change()`, `load_more()`, `refresh()`, `close()` | one session list |
 | `machine.caps()`, `watch_terminals() -> MuxWorkspace`, `attach_terminal(id, mode, cols, rows, cell_w, cell_h) -> MuxTerminalView` | the Mac's terminals over the link ([below](#terminals-over-the-link)) |
 | `workspace.snapshot()`, `next_change() -> MuxSnapshot`, `set_previews(on)`, `set_provider_enabled(p, on)`, `rescan()`, `create(provider?, cwd, argv?)`, `close(id, undo_secs)`, `undo_close(id)`, `stop()` | a Terminals screen's data |
+| `workspace.features()`, `upload(id, name, bytes) -> Uploaded`, `clipboard_set(text)`, `handoff(backend, session_id, provider?)`, `quoted_path(path)` | files, the Mac's pasteboard and "Continue in a terminal" ([below](#files-copies-and-handoff)) |
 | `view.next_update() -> MuxTerminalUpdate`, `send_input(bytes)`, `send_automatic_input(bytes)`, `resize(cols, rows, cell_w, cell_h)`, `focus(on)`, `claim(take)`, `send(text, submit, gate)`, `interrupt()`, `detach()` | a terminal screen's data |
 | `inbox.rows()`, `next_change() -> InboxUpdate`, `refresh()`, `load_more()`, `search(query)`, `keep(sessions)`, `mark_seen(machine_id, session)`, `mark_unread(machine_id, session)`, `mark_all_seen()`, `seen()`, `restore_seen(state)`, `restore_cache(bytes)`, `answer(machine_id, session, interaction_id, option_id) -> AnswerOutcome` | the home screen |
 
@@ -417,6 +418,35 @@ re-exported as `broski_client::broski_mux_proto`.
   daemon's `provider_gone` reached the view before it stopped or not.
 - **Detach.** `detach` (or dropping the view) lets the channel go with a CLOSE; a view detached while
   its attach is out lets the channel go when the answer arrives.
+
+### Files, copies and handoff
+
+Plan §7.3, [terminals.md §10](terminals.md#10-clipboard-uploads-and-handoff).
+
+- **What the machine serves.** `workspace.features()` is `mux.hello`'s answer in this link session
+  (`upload`, `handoff`, `clipboard`), known once a snapshot is `live`; whether a provider tells of copies
+  is its caps' `clipboard`.
+- **Copies** (`mux/queue.rs`, `views.rs`): a `clipboard` event, which the machine sends only to a phone
+  with a channel on the terminal, reaches each view of that terminal as `MuxTerminalUpdate::Clipboard
+  {text}` (at most 32 KiB), before the stream's next update, the last four kept for a UI that does not
+  pull. Nothing in the core touches the phone's pasteboard: the app offers the text. The machine took
+  every OSC 52 out of the stream, so the emulator never sees one and answers no query.
+- **Text to the Mac.** `clipboard_set(text)` (at most 32 KiB, `InvalidRequest` past it) writes the Mac's
+  pasteboard; a machine without one (no `clipboard` feature) refuses `Mux{Unsupported}`.
+- **Uploads** (`mux/upload.rs`). `upload(terminal, name, bytes)` (at most 25 MiB, `InvalidRequest` past it,
+  before anything is sent) runs one at a time per machine: `mux.upload_begin`, then the bytes as
+  `UPLOAD_DATA` frames of at most 64 KiB on `STREAM_MUX_DATA`, each sent once the link's bulk tier holds
+  at most 256 KiB unsent (`Session::bulk_drained`), so the bridge's messages keep their budget and the
+  shared lock is never held while waiting; under the machine's lock, so none reaches a link session that
+  started over since the upload began (`LinkReset`). `mux.upload_finish` goes only once every frame is in
+  the link: it travels on the interactive tier, which would overtake bulk still queued. A failure, a
+  timeout or a caller that stops waiting gives the upload up on the machine (`mux.upload_abort`, nobody
+  waiting for its answer). The answer is `Uploaded{path, pasted}`: with `pasted` false nothing was typed,
+  and the app may insert `quoted_path(path)` (one shell word: as it is when every character is plain,
+  else single-quoted with each `'` closed, escaped and opened again).
+- **Handoff.** `handoff(backend, session_id, provider?)` asks the machine to continue a conversation the
+  bridge hosts in a new terminal; the new terminal's id. Refused `Mux{AgentBusy}` while the conversation
+  works, `Mux{NotFound}`, `Mux{Unsupported}`, or `Mux{ProviderOffline}` when the bridge did not let it go.
 
 ## Machines
 

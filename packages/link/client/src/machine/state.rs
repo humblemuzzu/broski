@@ -112,6 +112,8 @@ pub(crate) struct Shared {
     client: ClientInfo,
     state: Mutex<State>,
     inbox: Arc<Notify>,
+    /// One upload to the machine's terminals at a time (`mux/upload.rs`).
+    uploading: tokio::sync::Mutex<()>,
 }
 
 impl Shared {
@@ -144,6 +146,7 @@ impl Shared {
             client,
             state: Mutex::new(state),
             inbox,
+            uploading: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -161,6 +164,10 @@ impl Shared {
 
     pub(crate) fn client(&self) -> &ClientInfo {
         &self.client
+    }
+
+    pub(crate) fn uploading(&self) -> &tokio::sync::Mutex<()> {
+        &self.uploading
     }
 
     pub(crate) fn poke_inbox(&self) {

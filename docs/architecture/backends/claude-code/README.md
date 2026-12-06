@@ -768,6 +768,21 @@ host and whichever decides first applies.
   `broski uninstall` removes them whether or not a service was installed (`commands/daemon-service.ts`). A bridge that
   is not running leaves the URL dead, which the CLI treats as a non-blocking failure: the terminal prompts as usual.
 
+### D33. A hosted session let go to a terminal
+
+`handoff` (contract README §5 rule 16, core README §27; `handoff.ts`, `live/registry.ts`) is how the phone's "Continue
+in a terminal" stops this bridge running a session so a terminal's `claude` can. Refused: a subagent's conversation
+(`unsupported`: it is no session a CLI resumes), a missing CLI (`backend_error`), a session a terminal's process already
+runs (`busy`, the register as D28 reads it), a session with no transcript (`not_found`). Otherwise, under the session's
+lock (after the takeover of holders an earlier bridge left, D32): a host with work under way (a run, an ask, a
+compaction, a retry, queued input, a background task) is `busy`; an idle one ends at once, with no idle grace (D1), its
+CLI closed as the SDK closes it; and the answer waits until the CLI's own pid (the host's, and that of a host still
+ending) has exited, at most the SDK's SIGTERM grace and a second, else `busy` ("still shutting down"), so the terminal's
+`claude` never starts beside it. Exiting removes its register entry. The answer is the session's folder, where the CLI
+keeps its transcript under its project, and `[<the user's claude>, "--resume", <id>]`, the binary D3 resolves
+(`integration/handoff.test.ts`: refused while a run holds, the CLI still running after the view closed, gone with its
+register entry by the time the answer comes).
+
 ## 8. Capabilities
 
 ### D30. The declared traits

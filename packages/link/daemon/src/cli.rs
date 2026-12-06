@@ -97,6 +97,7 @@ impl RunArgs {
             screen_port: broski_screen::DEFAULT_SCREEN_PORT,
             watch_dialogs: true,
             mux_sources: broski_mux::sources(broski_mux::LoginShell::of_this_user()),
+            pasteboard: Some(std::sync::Arc::new(crate::Pbcopy)),
             bridge_cmd: self.bridge_cmd,
             home,
             durations: Durations::default(),

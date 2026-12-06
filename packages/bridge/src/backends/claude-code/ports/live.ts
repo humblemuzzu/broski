@@ -5,6 +5,7 @@ import type {
 	NativeIds,
 	OpenResult,
 	OpenTarget,
+	Rejected,
 	SessionId,
 	SessionRef,
 	SessionSink,
@@ -42,6 +43,11 @@ export interface LiveSessions extends LiveOverlay {
 	summary(sessionId: SessionId): SessionSummary | undefined;
 	/** Ends the session's host, if any, before its file goes (D27). */
 	end(sessionId: SessionId): Promise<void>;
+	/**
+	 * Ends the session's host now, with no idle grace, and resolves once every CLI this bridge ran for it has exited, so
+	 * a terminal can resume it (D33); `busy` while the host has work under way or a CLI will not exit.
+	 */
+	handoff(sessionId: SessionId): Promise<Rejected | undefined>;
 	/** Ends every host; nothing is emitted afterwards. */
 	dispose(): Promise<void>;
 }

@@ -67,6 +67,17 @@ export interface TerminalFacts {
 }
 
 /**
+ * How a terminal on the machine goes on with a session the backend let go: the folder to run in (the session's own,
+ * which the agent may need to find its transcript) and the command line that resumes it, the user's own CLI first.
+ */
+export interface TerminalResume {
+	readonly cwd: string;
+	readonly argv: readonly string[];
+}
+
+export type HandoffResult = ({ status: "accepted" } & TerminalResume) | Rejected;
+
+/**
  * `snapshot` is the live state at the moment `open` resolves. Nothing is emitted into the sink
  * before that moment, and everything emitted after it applies on top of `snapshot`.
  */
@@ -101,6 +112,14 @@ export interface AgentBackend {
 	 * asks again whenever the program in front changes and every few seconds.
 	 */
 	locate?(facts: TerminalFacts): Promise<SessionRef | undefined>;
+	/**
+	 * Lets the session go to a terminal: ends the process this backend runs for it now, without the grace an idle one
+	 * gets, and resolves once that process is gone, so the terminal's never runs beside it; then answers how a terminal
+	 * resumes it. Rejected `busy` while the backend has work in flight in it (a run, an ask, queued input) or another
+	 * process runs it, `not_found` for a session it does not have. It aborts and answers nothing: the core asks only for
+	 * a session it holds no work of (core README §27).
+	 */
+	handoff?(session: SessionRef): Promise<HandoffResult>;
 	/** Closes every open session; nothing is emitted afterwards. */
 	dispose(): Promise<void>;
 }

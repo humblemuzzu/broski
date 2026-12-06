@@ -81,14 +81,15 @@ impl Tasks {
         if let Some(task) = supervisor_task {
             joined_set.spawn(joined(task));
         }
+        let runs = Arc::new(RecentRuns::new(options.durations.reported_memory));
+        let feed = spawn_feed(options, &parts, &runs, shutdown.clone(), &mut joined_set);
         let responder = Arc::new(make_responder(
             options,
             &parts,
             supervisor,
+            &feed,
             shutdown.clone(),
         ));
-        let runs = Arc::new(RecentRuns::new(options.durations.reported_memory));
-        let feed = spawn_feed(options, &parts, &runs, shutdown.clone(), &mut joined_set);
         spawn_fusion(options, &parts, &feed, runs, &shutdown, &mut joined_set);
         let letters = spawn_letters(options, &parts, feed, shutdown.clone(), &mut joined_set);
         joined_set.spawn(joined(spawn_power(options, &parts, shutdown.clone())));
@@ -132,6 +133,7 @@ fn session_deps(
     options: &RunOptions,
     parts: &Parts,
     supervisor: Option<Supervisor>,
+    feed: &feed::Handle,
     shutdown: watch::Receiver<bool>,
 ) -> Arc<SessionDeps> {
     Arc::new(SessionDeps {
@@ -150,6 +152,8 @@ fn session_deps(
         screen_enabled: parts.screen_enabled.clone(),
         screen_port: options.screen_port,
         hub: parts.hub.clone(),
+        feed: feed.clone(),
+        pasteboard: options.pasteboard.clone(),
         shutdown,
         idle_limit: options.durations.session_idle,
         dial_timeout: options.durations.dial_timeout,
@@ -161,6 +165,7 @@ fn make_responder(
     options: &RunOptions,
     parts: &Parts,
     supervisor: Option<Supervisor>,
+    feed: &feed::Handle,
     shutdown: watch::Receiver<bool>,
 ) -> Responder {
     Responder {
@@ -169,7 +174,7 @@ fn make_responder(
         offers: parts.offers.clone(),
         registry: parts.registry.clone(),
         relay: parts.relay.clone(),
-        deps: session_deps(options, parts, supervisor, shutdown),
+        deps: session_deps(options, parts, supervisor, feed, shutdown),
     }
 }
 

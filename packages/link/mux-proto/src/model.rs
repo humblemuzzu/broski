@@ -55,6 +55,9 @@ pub struct ProviderCaps {
     pub create: bool,
     /// Reads a terminal's screen as text: `mux.read`, and the previews of a subscription that asks.
     pub read_screen: bool,
+    /// Tells of what a terminal's programs copy (OSC 52, or the provider's own copy events), as
+    /// `clipboard` events to a phone attached to it.
+    pub clipboard: bool,
 }
 
 #[cfg_attr(
@@ -221,12 +224,24 @@ impl Terminal {
 }
 
 /// The answer to `mux.hello`. A new `instance_id` means a new daemon: every channel is gone.
+/// `features` names what this machine serves beyond terminals (`FEATURE_*`); a phone offers only
+/// those.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HelloAnswer {
     pub instance_id: String,
     pub providers: Vec<Provider>,
+    #[serde(default)]
+    pub features: Vec<String>,
 }
+
+/// `mux.upload_begin`, `mux.upload_finish` and `mux.upload_abort`, with the bytes as `UPLOAD_DATA`.
+pub const FEATURE_UPLOAD: &str = "upload";
+/// `mux.clipboard_set` writes the machine's pasteboard. What terminals copy comes as `clipboard`
+/// events from the providers whose caps say `clipboard`, apart from this.
+pub const FEATURE_CLIPBOARD: &str = "clipboard";
+/// `mux.handoff`: a conversation the bridge hosts continued in a terminal.
+pub const FEATURE_HANDOFF: &str = "handoff";
 
 /// Everything the machine reports, as of event `seq`: the answer to `mux.subscribe` and the data
 /// of a `resync`. Its message never passes `MAX_MACHINE_CONTROL_BYTES`.

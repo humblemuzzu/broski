@@ -8,6 +8,7 @@ import { imageRead } from "../../adapter-kit/image-read";
 import { isRejected } from "../../adapter-kit/rejections";
 import type { AgentBackend, BackendHost, CommandsListResult, SessionRef } from "../../contract";
 import { CatalogFeed } from "./catalog-feed";
+import { handoff } from "./handoff";
 import { LiveImageCache } from "./live/image-cache";
 import { createLiveSessions } from "./live/registry";
 import { CLAUDE_CODE_MAPPING } from "./mapping";
@@ -98,6 +99,7 @@ export function claudeCodeBackendOf(parts: ClaudeCodeParts): AgentBackend {
 			const sessionId = terminal.locate(pid);
 			return sessionId === undefined ? undefined : { backend: "claude-code", sessionId };
 		},
+		handoff: (ref) => handoff(parts, ref),
 		dispose: async () => {
 			try {
 				configWatch.dispose();

@@ -280,7 +280,7 @@ impl Model {
                 return Applied::Terminals(vec![status.terminal]);
             }
             Event::Resync(state) => return Applied::Terminals(self.replace(state)),
-            Event::Previews(_) => {}
+            Event::Previews(_) | Event::Clipboard(_) => {}
         }
         Applied::Other
     }

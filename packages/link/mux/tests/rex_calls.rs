@@ -7,11 +7,11 @@ mod common;
 use std::time::Duration;
 
 use broski_mux::{
-    AttachRequest, CreateRequest, Discovery, Downstream, MuxHub, SendOutcome, SendRequest,
+    AttachRequest, CreateRequest, Downstream, MuxHub, SendOutcome, SendRequest, UploadRequest,
 };
 use broski_mux_proto::{AttachMode, ErrorKind, Resize, SendGate, CLOSE_PROVIDER_GONE};
 use common::fake_rex::FakeRex;
-use common::next_item;
+use common::{next_item, upload};
 use serde_json::json;
 
 const T1: &str = "rex:default/block:b1";
@@ -179,18 +179,32 @@ async fn only_the_newest_close_within_its_time_is_undone_and_handed_back() {
 }
 
 #[tokio::test]
-async fn an_upload_is_half_closed_and_its_path_typed_by_rex() {
+async fn an_upload_streams_as_it_arrives_is_half_closed_and_its_path_typed_by_rex() {
     let fake = FakeRex::start().await;
-    let (_hub, rex) = fake.hub().await;
-    let connector = rex.discover().await.pop().expect("the started connector");
+    let (hub, _) = fake.hub().await;
     let bytes: Vec<u8> = (0..150_000u32).map(|i| (i % 251) as u8).collect();
-    let uploaded = connector
-        .upload("block:b1", "../notes.txt", bytes.clone())
+    let uploaded = upload(&hub, T1, "../notes.txt", &bytes)
         .await
         .expect("uploaded");
     assert!(uploaded.pasted);
     assert_eq!(uploaded.path, "notes.txt");
+    let begun = fake.calls("com.superlogical.terminal.upload_begin");
+    assert_eq!(begun[0]["args"]["size"], bytes.len());
     assert_eq!(fake.world().uploads, [("../notes.txt".to_owned(), bytes)]);
+
+    let request = UploadRequest {
+        name: "half.bin".to_owned(),
+        size: 10,
+    };
+    let mut half = hub.upload(T1, request).await.expect("begun");
+    half.write(b"12345").await.expect("written");
+    drop(half);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(
+        fake.world().uploads.len(),
+        1,
+        "a dropped upload keeps nothing"
+    );
 }
 
 #[tokio::test]

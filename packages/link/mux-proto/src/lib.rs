@@ -11,14 +11,15 @@ mod frame;
 pub mod limits;
 mod model;
 mod request;
+mod transfer;
 
 pub use control::{
     control_frame, ControlError, ErrorKind, FromMachine, Outcome, Reply, ReplyError, Request,
     ServerEvent,
 };
 pub use event::{
-    Event, GroupsChanged, Preview, Previews, ProvidersChanged, TerminalRemoved, TerminalStatus,
-    TerminalUpserted,
+    Clipboard, Event, GroupsChanged, Preview, Previews, ProvidersChanged, TerminalRemoved,
+    TerminalStatus, TerminalUpserted,
 };
 pub use frame::{
     Closed, Focus, Frame, FrameError, Kind, Reset, Resize, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
@@ -26,12 +27,16 @@ pub use frame::{
 };
 pub use model::{
     Exit, Foreground, FullState, Group, HelloAnswer, LinkedSession, Owner, Provider, ProviderCaps,
-    ProviderKind, ProviderState, Status, StatusState, Terminal,
+    ProviderKind, ProviderState, Status, StatusState, Terminal, FEATURE_CLIPBOARD, FEATURE_HANDOFF,
+    FEATURE_UPLOAD,
 };
 pub use request::{
     AttachAnswer, AttachMode, AttachParams, ChannelParams, ClaimParams, CloseParams, CreateAnswer,
     CreateParams, HelloParams, ProviderSetParams, ReadAnswer, ReadParams, SendGate, SendParams,
     SubscribeParams, TerminalParams,
+};
+pub use transfer::{
+    ClipboardSetParams, HandoffParams, UploadAnswer, UploadBeginParams, UploadParams, Uploaded,
 };
 
 // Every name this crate exports to the apps starts with `Mux`: Swift compiles all of BroskiCore's

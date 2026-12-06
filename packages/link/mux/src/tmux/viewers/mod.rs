@@ -21,7 +21,9 @@ use tokio::sync::{oneshot, Notify};
 use super::control::{Commands, OnReply, Reply};
 use super::paint::Probe;
 use super::structure::Pane;
+use crate::clipboard::Osc52;
 use crate::connector::{Downstream, HUMAN_QUIET};
+use crate::report::Reporter;
 
 type Then = fn(&Viewers, u64, Sizing, Reply);
 
@@ -37,6 +39,8 @@ pub(super) struct Viewers {
     session: u32,
     commands: Arc<Commands>,
     nudge: Arc<Notify>,
+    /// Where a copy a pane's program makes is told.
+    report: Reporter,
     state: Mutex<State>,
 }
 
@@ -51,6 +55,8 @@ struct State {
     ignoring: bool,
     typed_at: Option<Instant>,
     ended: bool,
+    /// Each pane's output without OSC 52, from the first output this client read of it.
+    osc52: BTreeMap<u32, Osc52>,
 }
 
 struct Viewer {
@@ -74,12 +80,18 @@ struct Viewer {
 }
 
 impl Viewers {
-    pub(super) fn new(session: u32, commands: Arc<Commands>, nudge: Arc<Notify>) -> Arc<Viewers> {
+    pub(super) fn new(
+        session: u32,
+        commands: Arc<Commands>,
+        nudge: Arc<Notify>,
+        report: Reporter,
+    ) -> Arc<Viewers> {
         Arc::new_cyclic(|me| Viewers {
             me: me.clone(),
             session,
             commands,
             nudge,
+            report,
             state: Mutex::new(State::default()),
         })
     }

@@ -6,6 +6,7 @@
 
 import { adoptLeftHolders, holderDirs } from "../../../adapter-kit/holder/holders";
 import { REPLAY_TRUNCATED_NOTICE } from "../../../adapter-kit/holder/protocol";
+import { exitedWithin } from "../../../adapter-kit/process-identity";
 import { CLOSED, isRejected, rejected } from "../../../adapter-kit/rejections";
 import {
 	emptySnapshot,
@@ -33,7 +34,11 @@ import type { HostHooks, HostStart } from "./host-types";
 import { KeyedLock } from "./keyed-lock";
 import { newSessionState } from "./new-session";
 import { openView } from "./open-view";
+import { CLI_TERM_GRACE_MS } from "./shutdown";
 import { isDirectory, storedStart } from "./stored-start";
+
+/** A CLI closed past its SDK's own SIGTERM grace has been killed, and exits in moments. */
+const CLI_EXIT_WAIT_MS = CLI_TERM_GRACE_MS + 1_000;
 
 function notASession(sessionId: string): Rejected {
 	return rejected("not_found", `no Claude Code session ${clip(sessionId, 64)}`);
@@ -133,6 +138,19 @@ class Registry implements LiveSessions, LiveOverlay {
 	end(sessionId: SessionId): Promise<void> {
 		return this.locks.run(sessionId, async () => {
 			await this.hosts.get(sessionId)?.finish();
+		});
+	}
+
+	async handoff(sessionId: SessionId): Promise<Rejected | undefined> {
+		await this.adopting;
+		return this.locks.run(sessionId, async () => {
+			const host = this.hosts.get(sessionId);
+			const live = host !== undefined && !host.ended ? host : undefined;
+			if (live && !live.idle()) return rejected("busy", "the session has work under way");
+			const pids = [live?.cliPid, this.ending.get(sessionId)?.cliPid].filter((pid) => pid !== undefined);
+			await live?.finish();
+			const exited = await Promise.all(pids.map((pid) => exitedWithin(pid, CLI_EXIT_WAIT_MS)));
+			return exited.every(Boolean) ? undefined : rejected("busy", "the session's Claude Code is still shutting down");
 		});
 	}
 

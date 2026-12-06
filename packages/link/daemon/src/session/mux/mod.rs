@@ -2,27 +2,37 @@
 //! requests answered from the hub, the hub's events, and the output of each attached terminal.
 
 mod channels;
+mod handoff;
 mod requests;
+mod transfers;
+mod uploads;
 
 use std::collections::HashMap;
 use std::future::poll_fn;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 
-use broski_link_core::STREAM_MUX_CTRL;
+use broski_link_core::{STREAM_MUX_CTRL, STREAM_MUX_DATA};
 use broski_mux::{Downstream, MuxHub, Next, Subscription};
 use broski_mux_proto::{control_frame, Closed, Frame, Kind, CLOSE_UNSUPPORTED, CONTROL_CHANNEL};
 use tokio::task::{Id, JoinError, JoinSet};
 use tracing::debug;
 
-use super::{Actor, Input};
+use super::{Actor, Input, SessionDeps};
+use crate::feed;
+use crate::pasteboard::Pasteboard;
 use channels::Channels;
 use requests::{Asked, Work};
+use uploads::Uploads;
 
 pub(super) struct MuxPump {
     instance_id: String,
     hub: MuxHub,
+    feed: feed::Handle,
+    pasteboard: Option<Arc<dyn Pasteboard>>,
     subscription: Option<Subscription>,
     channels: Channels,
+    uploads: Uploads,
     requests: JoinSet<Work>,
     asked: HashMap<Id, Asked>,
 }
@@ -47,22 +57,27 @@ pub(super) enum Outgoing {
 }
 
 impl MuxPump {
-    pub(super) fn new(instance_id: String, hub: MuxHub) -> MuxPump {
+    pub(super) fn new(deps: &SessionDeps) -> MuxPump {
         MuxPump {
-            instance_id,
-            hub,
+            instance_id: deps.instance_id.clone(),
+            hub: deps.hub.clone(),
+            feed: deps.feed.clone(),
+            pasteboard: deps.pasteboard.clone(),
             subscription: None,
             channels: Channels::default(),
+            uploads: Uploads::default(),
             requests: JoinSet::new(),
             asked: HashMap::new(),
         }
     }
 
-    /// A fresh link session has seen nothing of the old one: every attach is released, requests
-    /// still running are dropped unanswered, and the subscription ends.
+    /// A fresh link session has seen nothing of the old one: every attach is released, an upload
+    /// under way is given up, requests still running are dropped unanswered, and the subscription
+    /// ends.
     pub(super) fn reset(&mut self) {
         self.subscription = None;
         self.channels.clear();
+        self.uploads.clear();
         self.requests = JoinSet::new();
         self.asked.clear();
     }
@@ -88,6 +103,12 @@ impl MuxPump {
             }
             Kind::Close => {
                 let _ = self.channels.detach(frame.channel);
+                None
+            }
+            Kind::UploadData => {
+                if stream == STREAM_MUX_DATA {
+                    self.uploads.data(frame.channel, frame.payload);
+                }
                 None
             }
             Kind::SizeControl | Kind::Reset => None,
@@ -116,7 +137,10 @@ impl MuxPump {
             return Poll::Ready(MuxIn::Answered(joined));
         }
         if let Some(subscription) = &mut self.subscription {
-            if let Poll::Ready(next) = subscription.poll_next(cx) {
+            let channels = &self.channels;
+            if let Poll::Ready(next) =
+                subscription.poll_next(cx, |terminal| channels.shows(terminal))
+            {
                 return Poll::Ready(MuxIn::Event(next));
             }
         }

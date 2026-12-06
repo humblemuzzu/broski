@@ -83,7 +83,8 @@ fn the_full_state_has_the_planned_json_shape() {
                 "status": true,
                 "groups": false,
                 "create": false,
-                "read_screen": false
+                "read_screen": false,
+                "clipboard": false
             }
         }],
         "groups": [{
@@ -127,10 +128,17 @@ fn the_empty_answers_of_a_machine_with_no_providers() {
     let hello = HelloAnswer {
         instance_id: "00ff".into(),
         providers: Vec::new(),
+        features: vec!["upload".into()],
     };
     assert_eq!(
         serde_json::to_value(&hello).expect("json"),
-        json!({"instance_id": "00ff", "providers": []})
+        json!({"instance_id": "00ff", "providers": [], "features": ["upload"]})
+    );
+    let without =
+        serde_json::from_value::<HelloAnswer>(json!({"instance_id": "00ff", "providers": []}));
+    assert_eq!(
+        without.expect("features default").features,
+        Vec::<String>::new()
     );
     let empty = FullState {
         seq: 0,

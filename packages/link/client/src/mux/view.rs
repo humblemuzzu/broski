@@ -28,6 +28,9 @@ pub enum MuxTerminalUpdate {
     Title { title: String },
     /// The agent status the terminal reports (OSC 7501), or none any more.
     Status { status: Option<Status> },
+    /// A program in the terminal copied `text` (OSC 52, or a copy the provider tells of), at most
+    /// `MAX_CLIPBOARD_BYTES`. Offer it to the person; nothing has touched the phone's pasteboard.
+    Clipboard { text: String },
     /// The channel closed; nothing follows. `reason` is `exited` (with `exit_code` or `signal`),
     /// `closed` (on purpose), `unsupported` (the machine cannot stream the terminal) or
     /// `provider_gone` (its provider went away and did not come back while the view tried again).

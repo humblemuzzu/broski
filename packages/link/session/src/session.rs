@@ -124,6 +124,23 @@ impl Session {
         self.queue_mux(STREAM_MUX_DATA, frame)
     }
 
+    /// Resolves once the bulk tier (bridge, screen and mux data) holds at most `max` bytes the link
+    /// has not taken, so a sender of many messages (an upload) keeps the tier's budget for the
+    /// others; `Closed` once the session is over. While the link is down it waits for it to return.
+    pub async fn bulk_drained(&self, max: usize) -> Result<(), SendFailure> {
+        loop {
+            let moved = self.shared.outbound_moved.notified();
+            tokio::pin!(moved);
+            moved.as_mut().enable();
+            match locked(&self.shared.outbound).bulk_queued() {
+                None => return Err(SendFailure::Closed),
+                Some(queued) if queued <= max => return Ok(()),
+                Some(_) => {}
+            }
+            moved.await;
+        }
+    }
+
     /// Asks the machine to restart its bridge.
     pub fn restart_bridge(&self) -> Result<(), SendFailure> {
         self.queue(STREAM_CONTROL, control::bridge_restart(), None)

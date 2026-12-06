@@ -182,7 +182,7 @@ async fn handle(
             deps.runs.observe(&value, Instant::now());
             live_activity.handle(deps, &value).await;
         }
-        Some("link_decision_result" | "link_locate_result") => {
+        Some("link_decision_result" | "link_locate_result" | "link_handoff_result") => {
             let group = match value.get("request") {
                 Some(group) if !group.is_null() => group.to_string(),
                 _ => UNGROUPED.to_owned(),

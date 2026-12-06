@@ -3,16 +3,13 @@
 
 mod common;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
-use broski_mux::{
-    Always, Connector, CreateRequest, Discovery, HerdrCore, MuxHub, SendOutcome, SendRequest,
-};
-use broski_mux_proto::{ErrorKind, ProviderState, SendGate};
+use broski_mux::{CreateRequest, MuxHub, SendOutcome, SendRequest, UploadRequest};
+use broski_mux_proto::{ErrorKind, SendGate};
 use common::fake_herdr::{hello, terminal, FakeCore};
-use common::{state_until, MemorySettings};
+use common::upload;
 use serde_json::json;
 
 const T1: &str = "herdr-core:default/t1";
@@ -132,41 +129,69 @@ async fn calls_map_to_herdr_core_methods() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn uploads_with_terminal_put() {
-    let fake = FakeCore::start(hello(&FEATURES), vec![terminal("t1", 120, 40)]).await;
-    fake.answer(
-        "terminal.put",
-        json!({"path": "/Users/me/.local/state/herdr-core/default/files/t1/a.png", "bytes": 3}),
-    );
-    let core = Arc::new(HerdrCore::new("default", fake.socket.clone()));
-    let source: Box<dyn Discovery> = Box::new(Always(Arc::clone(&core) as Arc<dyn Connector>));
-    let hub = MuxHub::start(Box::new(MemorySettings::default()), vec![source]).await;
-    state_until(&hub, "connected", |state| {
-        state.providers[0].state == ProviderState::Connected
-    })
-    .await;
-    let uploaded = core
-        .upload("t1", "a.png", vec![1, 2, 3])
-        .await
-        .expect("put");
+async fn uploads_in_pieces_herdr_core_takes_as_they_arrive() {
+    let (fake, hub) = connected(&FEATURES).await;
+    assert!(hub.providers()[0].caps.native_upload);
+    let path = "/Users/me/.local/state/herdr-core/default/files/t1/a.png";
+    fake.answer("terminal.put_begin", json!({"transfer": "x"}));
+    fake.answer("terminal.put_chunk", json!({"bytes": 0}));
+    fake.answer("terminal.put_finish", json!({"path": path, "bytes": 0}));
+    let bytes: Vec<u8> = (0..1_500_000u32).map(|i| (i % 251) as u8).collect();
+    let uploaded = upload(&hub, T1, "a.png", &bytes).await.expect("put");
+    assert_eq!((uploaded.path.as_str(), uploaded.pasted), (path, false));
+    let begun = fake.calls("terminal.put_begin");
+    assert_eq!(begun.len(), 1);
+    let transfer = begun[0]["transfer"]
+        .as_str()
+        .expect("a transfer id")
+        .to_owned();
+    assert!(transfer.len() >= 16 && transfer.chars().all(|c| c.is_ascii_hexdigit()));
     assert_eq!(
-        (uploaded.path.as_str(), uploaded.pasted),
         (
-            "/Users/me/.local/state/herdr-core/default/files/t1/a.png",
-            false
-        )
+            begun[0]["terminal"].clone(),
+            begun[0]["name"].clone(),
+            begun[0]["bytes"].clone()
+        ),
+        (json!("t1"), json!("a.png"), json!(bytes.len()))
     );
-    let params = fake.call("terminal.put").await;
-    let data = base64::engine::general_purpose::STANDARD.encode([1, 2, 3]);
+    let pieces = fake.calls("terminal.put_chunk");
+    let mut taken = Vec::new();
+    for piece in &pieces {
+        assert_eq!(piece["transfer"], transfer.as_str());
+        assert_eq!(
+            piece["offset"],
+            taken.len(),
+            "each piece at the offset received so far"
+        );
+        let data = piece["data"].as_str().expect("base64");
+        taken.extend(
+            base64::engine::general_purpose::STANDARD
+                .decode(data)
+                .expect("decodes"),
+        );
+    }
+    assert_eq!(pieces.len(), 2, "a 1 MiB piece, then the rest");
+    assert_eq!(taken, bytes);
     assert_eq!(
-        params,
-        json!({"terminal": "t1", "name": "a.png", "data": data})
+        fake.calls("terminal.put_finish"),
+        [json!({"transfer": transfer})]
     );
-    let refused = core
-        .upload("t1", "big", vec![0; (8 << 20) + 1])
-        .await
-        .expect_err("too big");
-    assert_eq!(refused.kind, ErrorKind::Invalid);
+    assert!(fake.calls("terminal.put_abort").is_empty());
+
+    let refused = upload(&hub, T1, "big", &vec![0; (8 << 20) + 1]).await;
+    assert_eq!(refused.map_err(|error| error.kind), Err(ErrorKind::Invalid));
+    let request = UploadRequest {
+        name: "dropped.bin".to_owned(),
+        size: 10,
+    };
+    let mut dropped = hub.upload(T1, request).await.expect("begun");
+    dropped.write(b"12345").await.expect("written");
+    drop(dropped);
+    let aborted = fake.call("terminal.put_abort").await;
+    assert_eq!(
+        aborted["transfer"],
+        fake.calls("terminal.put_begin")[1]["transfer"]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

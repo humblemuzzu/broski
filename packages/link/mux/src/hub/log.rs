@@ -1,8 +1,8 @@
 //! The hub's recent events, encoded once for every subscriber. A subscriber reads at its own pace;
 //! one that falls further behind than the log reaches is told so and resynchronised with the whole
 //! state, so no subscriber ever holds an unbounded queue. Previews share the log but reach only the
-//! subscribers that asked for them, so the log counts its own positions apart from the state's
-//! `seq`.
+//! subscribers that asked for them, and a copy only the subscribers attached to its terminal, so
+//! the log counts its own positions apart from the state's `seq`.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -25,7 +25,17 @@ pub(super) struct Log {
 
 struct Logged {
     json: Arc<[u8]>,
-    preview: bool,
+    audience: Audience,
+}
+
+/// Who reads an event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Audience {
+    Everyone,
+    /// Subscribers that asked for previews.
+    Previews,
+    /// Subscribers attached to this terminal (its scoped id): a copy made in it.
+    Attached(Arc<str>),
 }
 
 /// What a subscriber reads next.
@@ -52,11 +62,11 @@ impl Log {
         self.first + self.events.len() as u64
     }
 
-    pub(super) fn push(&mut self, json: Vec<u8>, preview: bool) {
+    pub(super) fn push(&mut self, json: Vec<u8>, audience: Audience) {
         self.bytes += json.len();
         self.events.push_back(Logged {
             json: json.into(),
-            preview,
+            audience,
         });
         while self.events.len() > CAPACITY || (self.bytes > CAPACITY_BYTES && self.events.len() > 1)
         {
@@ -67,12 +77,14 @@ impl Log {
         self.wakers.drain(..).for_each(Waker::wake);
     }
 
-    /// The event at `next` or after it, moving `next` past what it hands out and past the previews
-    /// a subscriber without them skips.
+    /// The event at `next` or after it, moving `next` past what it hands out and past the events
+    /// that are not the subscriber's: previews it did not ask for, copies in terminals it is not
+    /// `attached` to.
     pub(super) fn poll(
         &mut self,
         next: &mut u64,
         previews: bool,
+        attached: &dyn Fn(&str) -> bool,
         cx: &mut Context<'_>,
     ) -> Poll<Next> {
         if *next < self.first {
@@ -81,7 +93,12 @@ impl Log {
         let start = usize::try_from(*next - self.first).unwrap_or(usize::MAX);
         for logged in self.events.iter().skip(start) {
             *next += 1;
-            if previews || !logged.preview {
+            let reads = match &logged.audience {
+                Audience::Everyone => true,
+                Audience::Previews => previews,
+                Audience::Attached(terminal) => attached(terminal),
+            };
+            if reads {
                 return Poll::Ready(Next::Event(Arc::clone(&logged.json)));
             }
         }

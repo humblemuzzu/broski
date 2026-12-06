@@ -1,7 +1,8 @@
 //! The events of a subscription. Each change carries the `seq` it brings the state to; one more than
 //! the last applied is the next, anything else is a gap the phone closes with `mux.subscribe`, and
 //! the machine itself sends `resync` with the whole state when the phone fell behind. `previews`
-//! change no state, carry no `seq`, and reach only a subscription that asked for them.
+//! change no state, carry no `seq`, and reach only a subscription that asked for them; `clipboard`
+//! neither, and reaches only a phone with a channel attached to its terminal.
 
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +19,7 @@ pub enum Event {
     TerminalStatus(TerminalStatus),
     Resync(FullState),
     Previews(Previews),
+    Clipboard(Clipboard),
 }
 
 /// Every provider, in the machine's order.
@@ -83,8 +85,18 @@ pub struct Preview {
     pub text: String,
 }
 
+/// Text a program in `terminal` copied (OSC 52, or the provider's own copy event): offered to the
+/// person on the phone, never put on the phone's pasteboard by itself. At most
+/// `MAX_CLIPBOARD_BYTES`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Clipboard {
+    pub terminal: String,
+    pub text: String,
+}
+
 impl Event {
-    /// The `seq` a change brings the state to; `None` for previews.
+    /// The `seq` a change brings the state to; `None` for previews and copies.
     pub fn seq(&self) -> Option<u64> {
         Some(match self {
             Event::ProvidersChanged(event) => event.seq,
@@ -93,7 +105,7 @@ impl Event {
             Event::TerminalRemoved(event) => event.seq,
             Event::TerminalStatus(event) => event.seq,
             Event::Resync(state) => state.seq,
-            Event::Previews(_) => return None,
+            Event::Previews(_) | Event::Clipboard(_) => return None,
         })
     }
 

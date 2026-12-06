@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use broski_link_session::{LinkState, SendFailure, CAP_MUX};
 use broski_mux_proto::limits::MAX_LABEL_CHARS;
-use broski_mux_proto::{Frame, FullState, HelloAnswer, HelloParams, Kind, Reply, SubscribeParams};
+use broski_mux_proto::{
+    Event, Frame, FullState, HelloAnswer, HelloParams, Kind, Reply, SubscribeParams,
+};
 use tokio::time::Instant;
 use tracing::debug;
 
@@ -120,6 +122,11 @@ impl Shared {
     pub(crate) fn on_mux(self: &Arc<Self>, state: &mut State, incoming: Incoming) {
         match incoming {
             Incoming::Reply(reply) => self.mux_answer(state, reply),
+            Incoming::Event(Event::Clipboard(copy)) => {
+                for view in state.mux.views.of_terminal(&copy.terminal) {
+                    view.copied(copy.text.clone());
+                }
+            }
             Incoming::Event(event) => match state.mux.model.apply(event) {
                 Applied::Terminals(ids) => describe(&mut state.mux, &ids),
                 Applied::Other => {}
@@ -143,9 +150,10 @@ impl Shared {
                 let _ = sender.send(outcome);
             }
             MuxWaiter::Hello => match outcome.and_then(typed::<HelloAnswer>) {
-                Ok(hello) => self.mux_hello(state, hello.instance_id),
+                Ok(hello) => self.mux_hello(state, hello),
                 Err(error) => debug!(%error, "mux.hello was refused"),
             },
+            MuxWaiter::Ignored => {}
             MuxWaiter::Subscribe => match outcome.and_then(typed::<FullState>) {
                 Ok(full) => {
                     if let Some(terminals) = state.mux.model.answered(id, full) {
@@ -174,7 +182,8 @@ impl Shared {
 
     /// A terminal hub other than the one this link session started with has every channel gone,
     /// as a link session that started over has.
-    fn mux_hello(self: &Arc<Self>, state: &mut State, instance: String) {
+    fn mux_hello(self: &Arc<Self>, state: &mut State, hello: HelloAnswer) {
+        let instance = hello.instance_id;
         let changed = state
             .mux
             .instance
@@ -184,6 +193,7 @@ impl Shared {
             mux_lost(&mut state.mux);
         }
         state.mux.instance = Some(instance);
+        state.mux.features = hello.features;
         if changed {
             self.mux_start(state);
         }
@@ -227,6 +237,7 @@ impl Shared {
 fn mux_lost(mux: &mut Mux) {
     mux.requests.fail(&ClientError::LinkReset);
     mux.instance = None;
+    mux.epoch += 1;
     mux.views.lost();
     let views = !mux.views.is_empty();
     mux.model.lost(views);

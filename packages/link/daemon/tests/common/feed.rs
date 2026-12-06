@@ -21,6 +21,8 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// The conversation the scripted bridge says each pid runs.
 type Locations = Arc<Mutex<HashMap<u32, (String, String)>>>;
+/// What the scripted bridge answers a `link_handoff` of each session with, beside its request.
+type Handoffs = Arc<Mutex<HashMap<String, Value>>>;
 
 struct FeedSlot {
     id: u64,
@@ -35,6 +37,7 @@ pub struct FakeFeed {
     received: Arc<Mutex<Vec<String>>>,
     feed: Arc<Mutex<Option<FeedSlot>>>,
     locations: Locations,
+    handoffs: Handoffs,
     task: JoinHandle<()>,
 }
 
@@ -45,12 +48,17 @@ impl FakeFeed {
         let received: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let feed: Arc<Mutex<Option<FeedSlot>>> = Arc::new(Mutex::new(None));
         let locations: Locations = Arc::default();
+        let handoffs: Handoffs = Arc::default();
+        let scripts = Scripts {
+            locations: Arc::clone(&locations),
+            handoffs: Arc::clone(&handoffs),
+        };
         let task = tokio::spawn(accept(
             listener,
             Arc::clone(&sessions),
             Arc::clone(&received),
             Arc::clone(&feed),
-            Arc::clone(&locations),
+            scripts,
         ));
         FakeFeed {
             socket,
@@ -58,6 +66,7 @@ impl FakeFeed {
             received,
             feed,
             locations,
+            handoffs,
             task,
         }
     }
@@ -68,6 +77,15 @@ impl FakeFeed {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .insert(pid, (backend.to_owned(), session.to_owned()));
+    }
+
+    /// From now on `link_handoff` of `session` is answered with `answer` (`{cwd, argv}` or
+    /// `{error}`); a session the test names none for is `not_found`.
+    pub fn handoff(&self, session: &str, answer: Value) {
+        self.handoffs
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(session.to_owned(), answer);
     }
 
     pub fn connections(&self) -> Vec<Headers> {
@@ -176,12 +194,19 @@ impl FakeFeed {
     }
 }
 
+/// What the scripted bridge answers with.
+#[derive(Clone)]
+struct Scripts {
+    locations: Locations,
+    handoffs: Handoffs,
+}
+
 async fn accept(
     listener: UnixListener,
     sessions: Arc<Mutex<Vec<Headers>>>,
     received: Arc<Mutex<Vec<String>>>,
     feed: Arc<Mutex<Option<FeedSlot>>>,
-    locations: Locations,
+    scripts: Scripts,
 ) {
     // Dropping the set when `stop` aborts this task closes every connection with it.
     let mut connections = tokio::task::JoinSet::new();
@@ -189,8 +214,8 @@ async fn accept(
         let sessions = Arc::clone(&sessions);
         let received = Arc::clone(&received);
         let feed = Arc::clone(&feed);
-        let locations = Arc::clone(&locations);
-        connections.spawn(async move { serve(stream, sessions, received, feed, locations).await });
+        let scripts = scripts.clone();
+        connections.spawn(async move { serve(stream, sessions, received, feed, scripts).await });
     }
 }
 
@@ -203,7 +228,7 @@ async fn serve(
     sessions: Arc<Mutex<Vec<Headers>>>,
     received: Arc<Mutex<Vec<String>>>,
     feed: Arc<Mutex<Option<FeedSlot>>>,
-    locations: Locations,
+    scripts: Scripts,
 ) {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let Some((captured, socket)) = upgrade(stream).await else {
@@ -237,7 +262,7 @@ async fn serve(
         }
     };
     tokio::select! {
-        () = drain(&mut source, &received, &tx, &locations) => {}
+        () = drain(&mut source, &received, &tx, &scripts) => {}
         () = writer => {}
     }
     if is_feed {
@@ -252,7 +277,7 @@ async fn drain(
     source: &mut SplitStream<WebSocketStream<UnixStream>>,
     received: &Mutex<Vec<String>>,
     replies: &mpsc::UnboundedSender<String>,
-    locations: &Locations,
+    scripts: &Scripts,
 ) {
     while let Some(message) = source.next().await {
         let Ok(message) = message else {
@@ -268,7 +293,7 @@ async fn drain(
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .push(text.clone());
-        if let Some(reply) = reply(&text, locations) {
+        if let Some(reply) = reply(&text, scripts) {
             if replies.send(reply.to_string()).is_err() {
                 break;
             }
@@ -305,7 +330,7 @@ async fn upgrade(stream: UnixStream) -> Option<(Arc<Mutex<Headers>>, WebSocketSt
     Some((captured, socket))
 }
 
-fn reply(text: &str, locations: &Locations) -> Option<Value> {
+fn reply(text: &str, scripts: &Scripts) -> Option<Value> {
     let value: Value = serde_json::from_str(text).ok()?;
     match value.get("type").and_then(Value::as_str)? {
         "link_feed_ping" => Some(json!({"type": "link_feed_pong"})),
@@ -317,7 +342,8 @@ fn reply(text: &str, locations: &Locations) -> Option<Value> {
         })),
         "link_locate" => {
             let pid = u32::try_from(value.get("pid")?.as_u64()?).ok()?;
-            let located = locations
+            let located = scripts
+                .locations
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .get(&pid)
@@ -327,6 +353,22 @@ fn reply(text: &str, locations: &Locations) -> Option<Value> {
             if let Some((backend, session)) = located {
                 answer["session"] = json!({"backend": backend, "sessionId": session});
             }
+            Some(answer)
+        }
+        "link_handoff" => {
+            let session = value.get("session")?.as_str()?;
+            let scripted = scripts
+                .handoffs
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(session)
+                .cloned()
+                .unwrap_or_else(|| json!({"error": "not_found"}));
+            let mut answer =
+                json!({"type": "link_handoff_result", "request": value.get("request")?});
+            answer
+                .as_object_mut()?
+                .extend(scripted.as_object()?.clone());
             Some(answer)
         }
         _ => None,

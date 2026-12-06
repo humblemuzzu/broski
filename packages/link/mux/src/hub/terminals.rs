@@ -44,7 +44,7 @@ impl TerminalWatch {
     /// The next changes to terminals, waiting for an event that makes one.
     pub async fn changes(&mut self) -> Vec<TerminalChange> {
         loop {
-            let changes = match poll_fn(|cx| self.subscription.poll_next(cx)).await {
+            let changes = match poll_fn(|cx| self.subscription.poll_next(cx, |_| false)).await {
                 Next::Event(json) => self.apply(decode(&json)),
                 Next::Lagged => {
                     let resync = self.subscription.resync();
@@ -76,7 +76,10 @@ impl TerminalWatch {
                 changed(Some(before), Some(known.clone()))
             }
             Event::Resync(state) => self.replace(state),
-            Event::ProvidersChanged(_) | Event::GroupsChanged(_) | Event::Previews(_) => Vec::new(),
+            Event::ProvidersChanged(_)
+            | Event::GroupsChanged(_)
+            | Event::Previews(_)
+            | Event::Clipboard(_) => Vec::new(),
         }
     }
 

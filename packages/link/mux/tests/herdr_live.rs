@@ -13,7 +13,10 @@ use broski_mux::{
     SendRequest, Upstream,
 };
 use broski_mux_proto::{AttachMode, FullState, ProviderState, SendGate, SizeControl};
-use common::{gather, grid, read_until, size_of, size_until, state_until, MemorySettings};
+use common::{
+    gather, grid, read_until, size_of, size_until, state_until, unused_uploads, upload,
+    MemorySettings,
+};
 use tokio::time::{sleep, Instant};
 
 const PROVIDER: &str = "herdr-core:default";
@@ -34,6 +37,7 @@ async fn the_macs_own_herdr_core() {
         .expect("the daemon's sources find herdr-core's default session");
     let hub = MuxHub::start(
         Box::new(MemorySettings::default()),
+        unused_uploads(),
         vec![Box::new(Always(core))],
     )
     .await;
@@ -206,6 +210,22 @@ async fn drive_own(hub: MuxHub, own: String) {
     eprintln!("read {} characters of screen", screen.chars().count());
     hub.interrupt(&own).await.expect("terminal.interrupt");
     eprintln!("interrupted");
+    upload_into(&hub, &own).await;
+}
+
+/// 1.5 MB in herdr-core's chunked put: it lands whole where herdr-core says, beside the terminal.
+async fn upload_into(hub: &MuxHub, own: &str) {
+    assert!(
+        hub.providers()[0].caps.native_upload,
+        "the core takes pieces"
+    );
+    let bytes: Vec<u8> = (0..1_500_000u32).map(|i| (i % 251) as u8).collect();
+    let uploaded = upload(hub, own, "broski-upload.bin", &bytes)
+        .await
+        .expect("put");
+    assert!(!uploaded.pasted);
+    assert_eq!(std::fs::read(&uploaded.path).expect("landed"), bytes);
+    eprintln!("uploaded 1.5 MB in pieces; it landed whole");
 }
 
 async fn attach(hub: &MuxHub, terminal: &str, mode: AttachMode, cols: u16, rows: u16) -> Attached {

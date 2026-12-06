@@ -100,6 +100,7 @@ impl TestDaemon {
             screen_port,
             watch_dialogs: false,
             mux_sources: home.mux_sources(),
+            pasteboard: None,
             durations: Durations::default(),
         })
         .await

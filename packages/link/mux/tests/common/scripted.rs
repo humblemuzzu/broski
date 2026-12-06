@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use broski_mux::{
     AttachRequest, Attached, BoxFuture, Connector, CreateRequest, Discovery, MuxHub, ProviderEvent,
-    ProviderSink, SendOutcome, SendRequest, Uploaded,
+    ProviderSink, SendOutcome, SendRequest,
 };
 use broski_mux_proto::{
     AttachMode, ErrorKind, ProviderCaps, ProviderKind, ProviderState, ReplyError, Resize, Terminal,
@@ -102,14 +102,6 @@ impl Connector for Scripted {
     fn undo_close<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), ReplyError>> {
         refused()
     }
-    fn upload<'a>(
-        &'a self,
-        _: &'a str,
-        _: &'a str,
-        _: Vec<u8>,
-    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>> {
-        refused()
-    }
 }
 
 /// A source that finds whatever the test put in it.
@@ -155,7 +147,12 @@ pub async fn hub_with(providers: &[Arc<Scripted>], settings: MemorySettings) -> 
         .lock()
         .expect("found")
         .extend(providers.iter().cloned());
-    let hub = MuxHub::start(Box::new(settings), vec![Box::new(found.clone())]).await;
+    let hub = MuxHub::start(
+        Box::new(settings),
+        super::unused_uploads(),
+        vec![Box::new(found.clone())],
+    )
+    .await;
     (hub, found)
 }
 

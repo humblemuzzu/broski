@@ -36,6 +36,9 @@ pub enum Kind {
     AutomaticInput = 6,
     SizeControl = 7,
     Reset = 8,
+    /// Phone → machine on `STREAM_MUX_DATA`: the next bytes of the file `mux.upload_begin`
+    /// reserved, its channel field naming the upload. Never a terminal's input.
+    UploadData = 9,
 }
 
 impl Kind {
@@ -49,6 +52,7 @@ impl Kind {
             6 => Kind::AutomaticInput,
             7 => Kind::SizeControl,
             8 => Kind::Reset,
+            9 => Kind::UploadData,
             _ => return None,
         })
     }
@@ -60,7 +64,9 @@ impl Kind {
     fn payload_len(self, channel: u32) -> PayloadLen {
         match self {
             Kind::Data if channel == CONTROL_CHANNEL => PayloadLen::Any,
-            Kind::Data | Kind::AutomaticInput => PayloadLen::AtMost(MAX_DATA_BYTES),
+            Kind::Data | Kind::AutomaticInput | Kind::UploadData => {
+                PayloadLen::AtMost(MAX_DATA_BYTES)
+            }
             Kind::Close | Kind::Facts => PayloadLen::AtMost(MAX_CONTROL_BYTES),
             Kind::Resize => PayloadLen::Exactly(RESIZE_LEN),
             Kind::Focus => PayloadLen::Exactly(FOCUS_LEN),

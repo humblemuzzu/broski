@@ -7,7 +7,7 @@ use std::time::Duration;
 use broski_link_daemon::{Always, Discovery};
 use broski_mux::{
     AttachRequest, Attached, BoxFuture, Connector, CreateRequest, ProviderEvent, ProviderSink,
-    SendOutcome, SendRequest, Uploaded,
+    SendOutcome, SendRequest,
 };
 use broski_mux_proto::{
     ErrorKind, Foreground, ProviderCaps, ProviderKind, ProviderState, ReplyError, Status,
@@ -141,14 +141,6 @@ impl Connector for ScriptedProvider {
         refused()
     }
     fn undo_close<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), ReplyError>> {
-        refused()
-    }
-    fn upload<'a>(
-        &'a self,
-        _: &'a str,
-        _: &'a str,
-        _: Vec<u8>,
-    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>> {
         refused()
     }
 }

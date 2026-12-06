@@ -16,6 +16,7 @@ import { AgyCatalogs } from "./catalog/catalogs";
 import { listedModels } from "./catalog/models";
 import { catalogProbes } from "./catalog/probe";
 import { type ConversationCleaner, conversationCleaner } from "./cli-ops";
+import { handoff } from "./handoff";
 import type { AgyInstall } from "./install";
 import { ShortJobs } from "./jobs";
 import { DEFAULT_MAX_SESSIONS } from "./live/cap";
@@ -91,6 +92,7 @@ export function antigravityBackendOf(options: AntigravityBackendOptions, host: B
 			const sessionId = await parts.holders.locate(pid);
 			return sessionId === undefined ? undefined : { backend: "antigravity", sessionId };
 		},
+		handoff: (ref) => handoff(parts, ref),
 		dispose: async () => {
 			await hosts.dispose();
 			await jobs.dispose();

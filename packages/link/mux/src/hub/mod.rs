@@ -10,6 +10,7 @@ mod records;
 mod routing;
 mod state;
 mod terminals;
+mod uploads;
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -26,6 +27,7 @@ use crate::connector::{
     AttachRequest, Attached, Connector, CreateRequest, Discovery, ProviderEvent, SendOutcome,
     SendRequest,
 };
+use crate::uploads::UploadDir;
 pub use log::Next;
 use routing::Switch;
 pub use state::ProviderStatus;
@@ -58,6 +60,8 @@ struct Inner {
     channels: Arc<AtomicUsize>,
     /// Wakes the preview reader when a subscription asks for previews.
     preview_watchers: Notify,
+    /// Where a file goes for a terminal whose provider takes no uploads itself.
+    uploads: UploadDir,
 }
 
 /// How a connector reports. It holds the hub weakly: a connector the hub dropped reports nowhere.
@@ -84,8 +88,17 @@ pub struct Subscription {
 }
 
 impl Subscription {
-    pub fn poll_next(&mut self, cx: &mut Context<'_>) -> Poll<Next> {
-        self.hub.lock().log.poll(&mut self.next, self.previews, cx)
+    /// The next event of this subscriber's: a copy only when it is `attached` to the copy's
+    /// terminal (a scoped id).
+    pub fn poll_next(
+        &mut self,
+        cx: &mut Context<'_>,
+        attached: impl Fn(&str) -> bool,
+    ) -> Poll<Next> {
+        self.hub
+            .lock()
+            .log
+            .poll(&mut self.next, self.previews, &attached, cx)
     }
 
     /// The `resync` event for a subscription that lagged, encoded; it reads on from there. The
@@ -132,7 +145,11 @@ pub struct HubStatus {
 
 impl MuxHub {
     /// Scans every source once before it returns, so the first phone already sees what is there.
-    pub async fn start(settings: Box<dyn Settings>, sources: Vec<Box<dyn Discovery>>) -> MuxHub {
+    pub async fn start(
+        settings: Box<dyn Settings>,
+        uploads: UploadDir,
+        sources: Vec<Box<dyn Discovery>>,
+    ) -> MuxHub {
         let state = State::new(settings.load());
         let hub = MuxHub {
             inner: Arc::new(Inner {
@@ -143,19 +160,21 @@ impl MuxHub {
                 saving: Mutex::new(()),
                 channels: Arc::new(AtomicUsize::new(0)),
                 preview_watchers: Notify::new(),
+                uploads,
             }),
         };
         hub.rescan().await;
         hub
     }
 
-    /// Asks the sources again every `DISCOVERY_INTERVAL` and reads the previews subscriptions ask
-    /// for until shutdown, then shuts every provider down.
+    /// Asks the sources again every `DISCOVERY_INTERVAL`, reads the previews subscriptions ask for
+    /// and clears out old uploads until shutdown, then shuts every provider down.
     pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
         tokio::select! {
             _ = shutdown.wait_for(|stopped| *stopped) => {}
             () = self.rescan_forever() => {}
             () = self.read_previews_forever() => {}
+            () = self.sweep_uploads_forever() => {}
         }
         self.shutdown().await;
     }

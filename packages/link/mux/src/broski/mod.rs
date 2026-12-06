@@ -20,7 +20,7 @@ use tokio::task::JoinSet;
 
 use crate::connector::{
     AttachRequest, Attached, BoxFuture, Connector, CreateRequest, ProviderEvent, SendOutcome,
-    SendRequest, Uploaded,
+    SendRequest,
 };
 use crate::hub::ProviderSink;
 use crate::report::Reporter;
@@ -43,6 +43,7 @@ const CAPS: ProviderCaps = ProviderCaps {
     groups: false,
     create: true,
     read_screen: false,
+    clipboard: true,
 };
 
 pub struct BroskiTerminals {
@@ -251,15 +252,6 @@ impl Connector for BroskiTerminals {
 
     fn undo_close<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), ReplyError>> {
         Box::pin(async { Err(unsupported("undo a close")) })
-    }
-
-    fn upload<'a>(
-        &'a self,
-        _: &'a str,
-        _: &'a str,
-        _: Vec<u8>,
-    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>> {
-        Box::pin(async { Err(unsupported("take uploads")) })
     }
 }
 

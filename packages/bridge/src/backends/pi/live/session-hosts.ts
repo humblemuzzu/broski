@@ -57,6 +57,8 @@ export interface SessionHostsDeps {
 	readonly images?: LiveImageCache;
 }
 
+/** What needs the session idle (deleting its file, a terminal taking it over), with `release` to end its host. */
+export type IdleWork<T> = (release: () => Promise<void>) => Promise<T | Rejected>;
 /** A hosted session's write, or the store's when nobody hosts it; both under the session lock. */
 export type StoredWrite = (name: string) => Promise<ActionResult>;
 
@@ -128,14 +130,14 @@ export class SessionHosts implements LiveOverlay {
 		});
 	}
 
-	/** `busy` while the session has work in flight; the store ends an idle host once the file may be deleted. */
-	remove(sessionId: SessionId, stored: (release: () => Promise<void>) => Promise<ActionResult>): Promise<ActionResult> {
+	/** `busy` while the session has work in flight; else `work` under the lock, its `release` ending an idle host. */
+	whenIdle<T>(sessionId: SessionId, work: IdleWork<T>): Promise<T | Rejected> {
 		return this.locks.run(sessionId, async () => {
 			if (this.reattaching.has(sessionId)) return RECONNECTING;
 			const host = this.hosts.get(sessionId);
 			if (host?.ended) return CLOSED;
 			if (host && !host.idle()) return rejected("busy", "the session has work under way");
-			return stored(async () => {
+			return work(async () => {
 				await host?.finish();
 			});
 		});

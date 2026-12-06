@@ -13,7 +13,7 @@ use broski_mux::{
 };
 use broski_mux_proto::{AttachMode, ProviderState, SendGate};
 use common::rex_client::RawRex;
-use common::{grid, next_previews, state_until, MemorySettings, WAIT};
+use common::{grid, next_previews, state_until, unused_uploads, MemorySettings, WAIT};
 use futures_util::FutureExt;
 use serde_json::json;
 use tokio::sync::watch;
@@ -94,6 +94,7 @@ async fn herdr_core_previews_follow_a_terminal_that_prints() {
         .expect("herdr-core's default session");
     let hub = MuxHub::start(
         Box::new(MemorySettings::default()),
+        unused_uploads(),
         vec![Box::new(Always(core))],
     )
     .await;
@@ -131,7 +132,12 @@ async fn rex_previews_follow_a_terminal_that_prints() {
         return;
     }
     let rex = RexDiscovery::from_env();
-    let hub = MuxHub::start(Box::new(MemorySettings::default()), vec![Box::new(rex)]).await;
+    let hub = MuxHub::start(
+        Box::new(MemorySettings::default()),
+        unused_uploads(),
+        vec![Box::new(rex)],
+    )
+    .await;
     state_until(&hub, "Rex connected", |state| {
         state
             .providers

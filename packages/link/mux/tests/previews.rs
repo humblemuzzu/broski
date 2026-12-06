@@ -49,7 +49,7 @@ async fn running(providers: &[Arc<Scripted>], screen: &str) -> (MuxHub, watch::S
 fn drained(subscription: &mut Subscription) -> Vec<Event> {
     let mut cx = Context::from_waker(Waker::noop());
     let mut events = Vec::new();
-    while let Poll::Ready(next) = subscription.poll_next(&mut cx) {
+    while let Poll::Ready(next) = subscription.poll_next(&mut cx, |_| true) {
         match next {
             Next::Event(json) => events.push(decode(&json)),
             Next::Lagged => panic!("the subscription lagged"),
@@ -180,7 +180,10 @@ async fn a_subscriber_resynchronised_after_lagging_gets_every_preview_again() {
         ))));
     }
     assert!(
-        matches!(poll_fn(|cx| watching.poll_next(cx)).await, Next::Lagged),
+        matches!(
+            poll_fn(|cx| watching.poll_next(cx, |_| true)).await,
+            Next::Lagged
+        ),
         "the previews of %1 went out of the log unread"
     );
     assert!(matches!(decode(&watching.resync()), Event::Resync(_)));

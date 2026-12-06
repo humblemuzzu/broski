@@ -3,16 +3,16 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use broski_mux_proto::limits::{MAX_LABEL_CHARS, MAX_PROVIDERS};
+use broski_mux_proto::limits::{MAX_CLIPBOARD_BYTES, MAX_LABEL_CHARS, MAX_PROVIDERS};
 use broski_mux_proto::{
-    Event, FullState, Group, GroupsChanged, LinkedSession, Provider, ProviderCaps, ProviderKind,
-    ProviderState, ProvidersChanged, Status, Terminal, TerminalRemoved, TerminalStatus,
-    TerminalUpserted,
+    Clipboard, Event, FullState, Group, GroupsChanged, LinkedSession, Provider, ProviderCaps,
+    ProviderKind, ProviderState, ProvidersChanged, Status, Terminal, TerminalRemoved,
+    TerminalStatus, TerminalUpserted,
 };
 use serde::Serialize;
 use tracing::warn;
 
-use super::log::Log;
+use super::log::{Audience, Log};
 use super::normalize;
 use super::previews::Tracker;
 use super::records::Records;
@@ -201,7 +201,28 @@ impl State {
                     }
                 }
             }
+            ProviderEvent::Clipboard { terminal, text } => self.copied(provider, &terminal, text),
         }
+    }
+
+    /// A copy in a terminal the state holds, for the subscribers attached to it; changes no state.
+    fn copied(&mut self, provider: &str, native: &str, text: String) {
+        let Some(terminal) = normalize::scoped(provider, native) else {
+            return;
+        };
+        if text.is_empty()
+            || text.len() > MAX_CLIPBOARD_BYTES
+            || !self.records.has_terminal(&terminal)
+        {
+            return;
+        }
+        let audience = Audience::Attached(terminal.as_str().into());
+        let event = Event::Clipboard(Clipboard { terminal, text });
+        self.log.push(event.encode(), audience);
+    }
+
+    pub(super) fn has_terminal(&self, id: &str) -> bool {
+        self.records.has_terminal(id)
     }
 
     pub(super) fn entry(&self, id: &str) -> Option<&Entry> {
@@ -339,7 +360,7 @@ impl State {
     fn emit(&mut self, event: impl FnOnce(u64) -> Event) {
         self.seq += 1;
         let json = event(self.seq).encode();
-        self.log.push(json, false);
+        self.log.push(json, Audience::Everyone);
     }
 }
 

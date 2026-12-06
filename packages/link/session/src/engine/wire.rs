@@ -140,6 +140,7 @@ impl Engine {
             for tag in rejected {
                 self.emit_failure(tag, SendFailure::Rejected);
             }
+            self.shared.outbound_moved.notify_waiters();
         }
         self.transmit();
     }

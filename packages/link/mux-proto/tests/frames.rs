@@ -24,6 +24,7 @@ fn every_kind_round_trips() {
         (7, Kind::AutomaticInput, b"\x1b[?62c"),
         (7, Kind::SizeControl, &[0; 5]),
         (7, Kind::Reset, &[0; 4]),
+        (7, Kind::UploadData, b"%PDF-1.7".as_slice()),
     ];
     for (channel, kind, payload) in kinds {
         let bytes = frame(channel, kind, payload);
@@ -71,7 +72,7 @@ fn a_frame_shorter_than_its_header_is_refused() {
 
 #[test]
 fn reserved_and_unknown_kinds_are_refused() {
-    for kind in [1, 9, 0xff] {
+    for kind in [1, 10, 0xff] {
         let bytes = [7, 0, 0, 0, kind];
         assert_eq!(Frame::decode(&bytes), Err(FrameError::Kind(kind)));
     }
@@ -93,6 +94,7 @@ fn payloads_past_their_bound_are_refused() {
         (3, Kind::Close, MAX_CONTROL_BYTES),
         (3, Kind::Facts, MAX_CONTROL_BYTES),
         (3, Kind::AutomaticInput, MAX_DATA_BYTES),
+        (3, Kind::UploadData, MAX_DATA_BYTES),
     ];
     for (channel, kind, max) in cases {
         assert!(Frame::decode(&frame(channel, kind, &vec![0; max])).is_ok());

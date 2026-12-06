@@ -80,6 +80,8 @@ pub(crate) struct Shared {
     caps: AtomicU32,
     pub(crate) outbound: Mutex<OutboundQueue>,
     pub(crate) outbound_ready: Notify,
+    /// Wakes whoever waits for the bulk tier to drain: messages left it, or it closed.
+    pub(crate) outbound_moved: Notify,
 }
 
 pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -96,6 +98,7 @@ impl Shared {
             caps: AtomicU32::new(0),
             outbound: Mutex::new(OutboundQueue::default()),
             outbound_ready: Notify::new(),
+            outbound_moved: Notify::new(),
         }
     }
 

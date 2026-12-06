@@ -9,6 +9,7 @@ mod model;
 mod model_tests;
 mod queue;
 mod requests;
+mod upload;
 mod view;
 mod views;
 #[cfg(test)]
@@ -24,6 +25,7 @@ pub(crate) use self::incoming::{read, Incoming};
 pub(crate) use self::model::InboxTerminal;
 use self::model::Model;
 use self::requests::MuxRequests;
+pub use self::upload::quoted_path;
 pub use self::view::{MuxTerminalUpdate, MuxTerminalView};
 use self::views::Views;
 pub use self::workspace::{MuxSnapshot, MuxWorkspace};
@@ -36,6 +38,11 @@ pub(crate) struct Mux {
     requests: MuxRequests,
     /// The terminal hub this link session talks to, as its `mux.hello` answered.
     instance: Option<String>,
+    /// What the hub serves beside terminals (`FEATURE_*`), as its `mux.hello` answered.
+    features: Vec<String>,
+    /// The times the machine let go of everything this phone set up (a link session started
+    /// over, a new hub): what was begun before it is gone there.
+    epoch: u64,
     /// `mux.hello` went out since the link last connected.
     greeted: bool,
     /// A link session connected before: one that starts over after it loses what was out.

@@ -192,13 +192,18 @@ impl Inner {
         if let Some(client) = live(state.clients.get(&session)) {
             return Ok(client);
         }
-        let client =
-            Client::start(&self.server, session, Arc::clone(&self.nudge)).map_err(|error| {
-                ReplyError::new(
-                    ErrorKind::ProviderOffline,
-                    format!("tmux did not start: {error}"),
-                )
-            })?;
+        let client = Client::start(
+            &self.server,
+            session,
+            Arc::clone(&self.nudge),
+            self.report.clone(),
+        )
+        .map_err(|error| {
+            ReplyError::new(
+                ErrorKind::ProviderOffline,
+                format!("tmux did not start: {error}"),
+            )
+        })?;
         let client = Arc::new(client);
         state.clients.insert(session, Arc::downgrade(&client));
         Ok(client)

@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use broski_mux::{Attached, Discovery, Downstream, LoginShell, MuxHub, TmuxDiscovery, TmuxServer};
+use broski_mux::{
+    Attached, Discovery, Downstream, LoginShell, MuxHub, TmuxDiscovery, TmuxServer, UploadDir,
+};
 use broski_mux_proto::{FullState, ProviderState, SizeControl};
 use tempfile::TempDir;
 use tokio::time::{timeout, Instant};
@@ -115,7 +117,12 @@ impl Tmux {
         };
         let tmux = TmuxDiscovery::new(shell, TmuxServer::Socket(self.socket()));
         let sources: Vec<Box<dyn Discovery>> = vec![Box::new(tmux)];
-        let hub = MuxHub::start(Box::new(MemorySettings::default()), sources).await;
+        let hub = MuxHub::start(
+            Box::new(MemorySettings::default()),
+            UploadDir::new(self.dir.path().join("uploads")),
+            sources,
+        )
+        .await;
         let deadline = Instant::now() + WAIT;
         loop {
             let connected = hub.providers().iter().any(|provider| {
