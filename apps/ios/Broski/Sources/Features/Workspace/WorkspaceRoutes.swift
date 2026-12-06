@@ -9,8 +9,13 @@ enum WorkspacePlace: Hashable {
     case git(cwd: String)
     case diff(cwd: String, path: String, staged: Bool)
     case branches(cwd: String)
+    /// A terminal on the Mac's terminal hub.
+    case muxTerminal(id: String)
+    /// A terminal the hub opens in `cwd` when the screen appears, by `provider` or the one it picks.
+    case newMuxTerminal(cwd: String, provider: String?)
+    /// A bridge terminal (contract `term.*`), which nothing opens since the hub's terminals took
+    /// over; Phase 8 removes it with the bridge's terminals.
     case terminal(id: String)
-    /// A terminal opened in `cwd` when the screen appears.
     case newTerminal(cwd: String)
 }
 
@@ -29,7 +34,7 @@ struct WorkspaceDestination: View {
 
     var body: some View {
         if let machine = model.machine(id: machineId) {
-            screen(machine.machine)
+            screen(machine)
                 .safeAreaBar(edge: .top) {
                     if !machine.summary.isReady {
                         MachineStatusStrip(summary: machine.summary)
@@ -44,11 +49,12 @@ struct WorkspaceDestination: View {
     }
 
     @ViewBuilder
-    private func screen(_ machine: Machine) -> some View {
+    private func screen(_ paired: MachineModel) -> some View {
+        let machine = paired.machine
         let requests = WorkspaceRequests(machine: machine)
         switch place {
         case .folder(let path):
-            FolderScreen(machineId: machineId, path: path, requests: requests)
+            FolderScreen(machineId: machineId, path: path, requests: requests, terminals: model.terminals.terminals(of: paired))
         case .file(let path, let line):
             FileScreen(path: path, line: line, requests: requests)
         case .git(let cwd):
@@ -57,10 +63,20 @@ struct WorkspaceDestination: View {
             DiffScreen(cwd: cwd, path: path, staged: staged, requests: requests)
         case .branches(let cwd):
             BranchesScreen(cwd: cwd, requests: requests)
+        case .muxTerminal(let id):
+            let terminals = model.terminals.terminals(of: paired)
+            TerminalScreen(machine: machine, machineId: machineId, id: id, source: .mux(terminals), terminals: terminals)
+        case .newMuxTerminal(let cwd, let provider):
+            let terminals = model.terminals.terminals(of: paired)
+            TerminalScreen(
+                machine: machine, machineId: machineId, id: nil,
+                source: .mux(terminals, opening: (cwd: cwd, provider: provider)), terminals: terminals)
         case .terminal(let id):
-            TerminalScreen(machine: machine, machineId: machineId, start: .attach(id), requests: requests)
+            TerminalScreen(
+                machine: machine, machineId: machineId, id: id, source: .bridge(machine: machine, requests: requests, cwd: nil))
         case .newTerminal(let cwd):
-            TerminalScreen(machine: machine, machineId: machineId, start: .open(cwd: cwd), requests: requests)
+            TerminalScreen(
+                machine: machine, machineId: machineId, id: nil, source: .bridge(machine: machine, requests: requests, cwd: cwd))
         }
     }
 }

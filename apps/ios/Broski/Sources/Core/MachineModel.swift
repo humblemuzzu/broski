@@ -12,6 +12,8 @@ final class MachineModel: Identifiable {
     let name: String
     let pairedAt: Date
     private(set) var status: MachineStatus
+    /// The link capabilities the machine and this phone agreed on; 0 until the first handshake.
+    private(set) var caps: UInt32
     private(set) var backends: [BackendDescriptor] = []
     private(set) var backendStatuses: [String: BackendStatus] = [:]
     private(set) var macDialogs: [MacDialog] = []
@@ -32,6 +34,7 @@ final class MachineModel: Identifiable {
         name = MachineName.display(record.name())
         pairedAt = Date(timeIntervalSince1970: TimeInterval(record.pairedAtMs()) / 1000)
         status = machine.status()
+        caps = machine.caps()
         macDialogs = machine.macDialogs()
         self.records = records
     }
@@ -50,6 +53,11 @@ final class MachineModel: Identifiable {
     /// The agents the bridge describes, by backend id.
     var brands: [String: AgentBrand] {
         Dictionary(backends.map { ($0.id, AgentBrand($0)) }) { first, _ in first }
+    }
+
+    /// Connected, and its daemon has no terminal hub: it runs an older Broski.
+    var lacksTerminals: Bool {
+        if case .connected = status.link.state { caps & capMux() == 0 } else { false }
     }
 
     var bridgeVersion: String? {
@@ -124,6 +132,7 @@ final class MachineModel: Identifiable {
         switch event {
         case .statusChanged(let status):
             self.status = status
+            caps = machine.caps()
         case .recordChanged:
             persistRecord()
         case .backendsChanged(let backends):

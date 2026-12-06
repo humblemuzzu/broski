@@ -4,6 +4,9 @@ import SwiftUI
 import UIKit
 
 extension TerminalSettings {
+    /// The emulator's padding inside its frame on each side, in points.
+    nonisolated static let padding = CGSize(width: 10, height: 6)
+
     /// The emulator's configuration for these settings, over the package's defaults.
     var configuration: TerminalConfiguration {
         TerminalConfiguration { builder in
@@ -12,8 +15,8 @@ extension TerminalSettings {
             builder.withCursorStyle(cursor.ghostty)
             builder.withCursorStyleBlink(cursorBlinks)
             builder.withMinimumContrast(improvesContrast ? 1.6 : 1)
-            builder.withWindowPaddingX(10)
-            builder.withWindowPaddingY(6)
+            builder.withWindowPaddingX(Int(Self.padding.width))
+            builder.withWindowPaddingY(Int(Self.padding.height))
         }
     }
 

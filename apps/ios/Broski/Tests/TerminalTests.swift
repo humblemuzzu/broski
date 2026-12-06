@@ -4,8 +4,8 @@ import Testing
 
 @testable import Broski
 
-/// The terminal's byte pump and outbox over a scripted channel standing in for the core's
-/// `TerminalView`.
+/// The terminal's byte pump and outbox over a scripted channel standing in for the bridge's
+/// `TerminalView` (contract `term.*`, until Phase 8 removes it).
 @Suite
 struct TerminalTests {
     @Test func outputIsWrittenInOrderAndAResetStartsTheScreenOver() async {
@@ -18,18 +18,20 @@ struct TerminalTests {
         ])
         let screen = RecordingScreen()
 
-        let end = await TerminalPump.run(channel, into: screen)
+        let end = await TerminalPump.run(channel, into: screen, answering: { true }) { _ in }
 
         #expect(end == .exited(code: 0, signal: nil))
         #expect(screen.text == "newest!", "a reset drops what was shown before it")
-        #expect(screen.writes == [.reset("first"), .write(" more"), .reset("newest"), .write("!")])
+        #expect(
+            screen.writes == [.replay("first", reset: true), .live(" more"), .replay("newest", reset: true), .live("!")],
+            "a repaint's every byte is history, so its queries go unanswered")
         #expect(!channel.detached)
     }
 
     @Test func cancellingThePumpDetachesTheViewWhichEndsThePull() async {
         let channel = ScriptedTerminal(updates: [.output(data: Data("$ ".utf8), reset: true)], holdsAtEnd: true)
         let screen = RecordingScreen()
-        let pump = Task { await TerminalPump.run(channel, into: screen) }
+        let pump = Task { await TerminalPump.run(channel, into: screen, answering: { true }) { _ in } }
         while screen.writes.isEmpty { await Task.yield() }
 
         pump.cancel()
@@ -41,7 +43,9 @@ struct TerminalTests {
 
     @Test func aFailedViewSaysWhy() async {
         let channel = ScriptedTerminal(updates: [.failed(message: "the terminal could not be attached")])
-        #expect(await TerminalPump.run(channel, into: RecordingScreen()) == .failed("the terminal could not be attached"))
+        #expect(
+            await TerminalPump.run(channel, into: RecordingScreen(), answering: { true }) { _ in }
+                == .failed("the terminal could not be attached"))
     }
 
     @Test func keystrokesGoInOrderOneRequestAtATimeJoinedWhileOneIsOut() async {
@@ -80,7 +84,7 @@ struct TerminalTests {
 
 /// A terminal view that hands over `updates`, then ends (or waits for `detach`), and records what
 /// it was sent.
-nonisolated final class ScriptedTerminal: TerminalChannel, @unchecked Sendable {
+nonisolated final class ScriptedTerminal: BridgeTerminal, @unchecked Sendable {
     private let lock = NSLock()
     private var updates: [TerminalUpdate]
     private let holdsAtEnd: Bool
@@ -157,16 +161,17 @@ nonisolated final class ScriptedTerminal: TerminalChannel, @unchecked Sendable {
 /// An emulator that keeps what it was told to show.
 final class RecordingScreen: TerminalDisplay {
     enum Write: Equatable {
-        case reset(String)
-        case write(String)
+        /// Parsed without answering its queries, after clearing the screen with `reset`.
+        case replay(String, reset: Bool)
+        case live(String)
     }
 
     private(set) var writes: [Write] = []
     private(set) var text = ""
 
-    func show(_ data: Data, reset: Bool) {
+    func show(_ data: Data, replay: Bool, reset: Bool) {
         let chunk = String(decoding: data, as: UTF8.self)
-        writes.append(reset ? .reset(chunk) : .write(chunk))
+        writes.append(replay ? .replay(chunk, reset: reset) : .live(chunk))
         text = reset ? chunk : text + chunk
     }
 }

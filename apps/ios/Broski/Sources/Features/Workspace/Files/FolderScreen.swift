@@ -2,24 +2,24 @@ import BroskiCore
 import SwiftUI
 import UIKit
 
-/// One folder: the repository it is in and the terminals opened in it, then its entries a page at
-/// a time, search by name under it, and a terminal opened here. Loading, a problem, the entries and
+/// One folder: the repository it is in and the Mac's terminals running in it, then its entries a
+/// page at a time, search by name under it, and a terminal opened here. Loading, a problem, the entries and
 /// the matches all show in one list under a search field that stays put: swapping the scroll view
 /// beneath a search field is what makes it show, then fold away.
 struct FolderScreen: View {
     let machineId: String
     @State private var model: FolderModel
     @State private var repository: RepositoryModel
-    @State private var terminals: FolderTerminals
-    @State private var closing: TerminalSummary?
+    let terminals: MachineTerminals
+    @State private var closing: MuxTerminal?
     @State private var query = ""
     @Environment(\.workspaceReachable) private var reachable
 
-    init(machineId: String, path: String, requests: WorkspaceRequests) {
+    init(machineId: String, path: String, requests: WorkspaceRequests, terminals: MachineTerminals) {
         self.machineId = machineId
+        self.terminals = terminals
         _model = State(initialValue: FolderModel(path: path, requests: requests))
         _repository = State(initialValue: RepositoryModel(cwd: path, requests: requests))
-        _terminals = State(initialValue: FolderTerminals(folder: path, requests: requests))
     }
 
     var body: some View {
@@ -36,21 +36,8 @@ struct FolderScreen: View {
                 async let checked: Void = repository.check()
                 _ = await (listed, checked)
             }
-            // Each time the folder shows again: the person may come back from a terminal opened here.
-            .task(id: TerminalsKey(reachable: reachable, canonical: model.canonicalPath)) {
-                guard reachable else { return }
-                terminals.canonicalFolder = model.canonicalPath
-                await terminals.load()
-            }
-            .confirmationDialog(
-                "Close this terminal?", isPresented: Binding { closing != nil } set: { if !$0 { closing = nil } },
-                titleVisibility: .visible, presenting: closing
-            ) { terminal in
-                Button("Close Terminal", role: .destructive) { Task { await terminals.close(terminal) } }
-            } message: { _ in
-                Text("What runs in it ends.")
-            }
-            .haptic(.destructive, trigger: terminals.terminals.count) { $1 < $0 }
+            .task { await terminals.hold(previews: false) }
+            .terminalClosing(terminals, confirming: $closing)
             .task(id: query) {
                 guard reachable else { return }
                 try? await Task.sleep(for: .milliseconds(250))
@@ -77,8 +64,7 @@ struct FolderScreen: View {
         .pullToRefresh {
             async let listed: Void = model.load()
             async let checked: Void = repository.check()
-            async let opened: Void = terminals.load()
-            _ = await (listed, checked, opened)
+            _ = await (listed, checked)
         }
     }
 
@@ -109,7 +95,7 @@ struct FolderScreen: View {
                 }
             }
         }
-        FolderTerminalsSection(machineId: machineId, model: terminals, closing: $closing)
+        FolderTerminalsSection(machineId: machineId, terminals: terminals, listed: folderTerminals, closing: $closing)
         Section {
             if model.entries.isEmpty, !model.hasMore, !isBare {
                 Text("Nothing in this folder")
@@ -130,18 +116,18 @@ struct FolderScreen: View {
     }
 
     /// Nothing above the entries either, so an empty folder can say so over the whole screen.
-    private var isBare: Bool { repository.status == nil && terminals.terminals.isEmpty }
+    private var isBare: Bool { repository.status == nil && folderTerminals.isEmpty }
 
-    private struct TerminalsKey: Equatable {
-        let reachable: Bool
-        let canonical: String?
+    /// The terminals running here or below, by the folder as written and with its links resolved.
+    private var folderTerminals: [MuxTerminal] {
+        terminals.snapshot?.terminals(within: [model.path, model.canonicalPath].compactMap(\.self)) ?? []
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Menu {
-                NavigationLink(value: Route.workspace(machineId: machineId, place: .newTerminal(cwd: model.path))) {
+                NavigationLink(value: Route.workspace(machineId: machineId, place: .newMuxTerminal(cwd: model.path, provider: nil))) {
                     Label("Open Terminal Here", systemImage: "apple.terminal")
                 }
                 .disabled(!reachable)
