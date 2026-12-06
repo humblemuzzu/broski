@@ -24,10 +24,9 @@ async fn a_file_uploads_in_paced_frames_and_its_quoted_path_works_in_the_shell()
     let terminal = create(&workspace, &mac.root()).await;
     snapshot_until(&workspace, "live", |snapshot| snapshot.live).await;
     let features = workspace.features();
-    assert!(
-        features.iter().any(|f| f == FEATURE_UPLOAD)
-            && features.iter().any(|f| f == FEATURE_HANDOFF)
-    );
+    assert!([FEATURE_UPLOAD, FEATURE_HANDOFF]
+        .iter()
+        .all(|f| features.contains(&f.to_string())));
 
     let bytes: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();
     let landed = workspace
@@ -58,13 +57,8 @@ async fn a_file_uploads_in_paced_frames_and_its_quoted_path_works_in_the_shell()
     term.view.send_input(line.into_bytes()).expect("typed");
     term.until("the file's text", "uploaded-and-read").await;
 
-    let refused = workspace
-        .upload(
-            terminal.clone(),
-            "huge".to_owned(),
-            vec![0; MAX_UPLOAD_BYTES as usize + 1],
-        )
-        .await;
+    let huge = vec![0; MAX_UPLOAD_BYTES as usize + 1];
+    let refused = workspace.upload(terminal, "huge".to_owned(), huge).await;
     assert!(
         matches!(refused, Err(ClientError::InvalidRequest { .. })),
         "{refused:?}"

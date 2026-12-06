@@ -17,6 +17,7 @@ use common::broski::machine;
 use common::fake_rex::FakeRex;
 use common::scripted::{hub_with, terminal};
 use common::{decode, next_event, next_item, read_until, MemorySettings, WAIT};
+use serde_json::json;
 use tokio::time::{timeout, Instant};
 
 /// The next copy the subscription reads as a phone attached to `attached` would, skipping other
@@ -141,11 +142,8 @@ async fn rex_copy_events_become_copies_read_whole_when_too_large_for_the_event()
     let block = "rex:default/block:b1";
     let quiet = Duration::from_millis(500);
 
-    fake.block_event(
-        "block:b1",
-        "clipboard_written",
-        serde_json::json!({"text": "small", "id": 1, "bytes": 5}),
-    );
+    let small = json!({"text": "small", "id": 1, "bytes": 5});
+    fake.block_event("block:b1", "clipboard_written", small);
     assert_eq!(
         next_copy(&mut events, block, WAIT).await,
         Some((block.into(), "small".into()))
@@ -153,11 +151,8 @@ async fn rex_copy_events_become_copies_read_whole_when_too_large_for_the_event()
 
     let large = "y".repeat(MAX_CLIPBOARD_BYTES);
     fake.world().copies.insert(7, large.clone());
-    fake.block_event(
-        "block:b1",
-        "selection_copied",
-        serde_json::json!({"id": 7, "bytes": large.len()}),
-    );
+    let selected = json!({"id": 7, "bytes": large.len()});
+    fake.block_event("block:b1", "selection_copied", selected);
     assert_eq!(
         next_copy(&mut events, block, WAIT).await,
         Some((block.into(), large))
@@ -170,11 +165,8 @@ async fn rex_copy_events_become_copies_read_whole_when_too_large_for_the_event()
     fake.world()
         .copies
         .insert(8, "z".repeat(MAX_CLIPBOARD_BYTES + 1));
-    fake.block_event(
-        "block:b1",
-        "clipboard_written",
-        serde_json::json!({"id": 8, "bytes": MAX_CLIPBOARD_BYTES + 1}),
-    );
+    let oversized = json!({"id": 8, "bytes": MAX_CLIPBOARD_BYTES + 1});
+    fake.block_event("block:b1", "clipboard_written", oversized);
     assert_eq!(
         next_copy(&mut events, block, quiet).await,
         None,

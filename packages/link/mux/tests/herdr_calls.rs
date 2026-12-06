@@ -155,29 +155,19 @@ async fn uploads_in_pieces_herdr_core_takes_as_they_arrive() {
         (json!("t1"), json!("a.png"), json!(bytes.len()))
     );
     let pieces = fake.calls("terminal.put_chunk");
-    let mut taken = Vec::new();
-    for piece in &pieces {
-        assert_eq!(piece["transfer"], transfer.as_str());
-        assert_eq!(
-            piece["offset"],
-            taken.len(),
-            "each piece at the offset received so far"
-        );
-        let data = piece["data"].as_str().expect("base64");
-        taken.extend(
-            base64::engine::general_purpose::STANDARD
-                .decode(data)
-                .expect("decodes"),
-        );
-    }
     assert_eq!(pieces.len(), 2, "a 1 MiB piece, then the rest");
-    assert_eq!(taken, bytes);
+    assert_eq!(taken(&pieces, &transfer), bytes);
     assert_eq!(
         fake.calls("terminal.put_finish"),
         [json!({"transfer": transfer})]
     );
     assert!(fake.calls("terminal.put_abort").is_empty());
+}
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_upload_past_herdr_cores_cap_is_refused_and_a_dropped_one_given_up() {
+    let (fake, hub) = connected(&FEATURES).await;
+    fake.answer("terminal.put_begin", json!({"transfer": "x"}));
     let refused = upload(&hub, T1, "big", &vec![0; (8 << 20) + 1]).await;
     assert_eq!(refused.map_err(|error| error.kind), Err(ErrorKind::Invalid));
     let request = UploadRequest {
@@ -190,8 +180,25 @@ async fn uploads_in_pieces_herdr_core_takes_as_they_arrive() {
     let aborted = fake.call("terminal.put_abort").await;
     assert_eq!(
         aborted["transfer"],
-        fake.calls("terminal.put_begin")[1]["transfer"]
+        fake.calls("terminal.put_begin")[0]["transfer"]
     );
+}
+
+/// The bytes of herdr-core's pieces of `transfer`, each checked to start where the last ended.
+fn taken(pieces: &[serde_json::Value], transfer: &str) -> Vec<u8> {
+    let mut taken = Vec::new();
+    for piece in pieces {
+        assert_eq!(piece["transfer"], transfer);
+        assert_eq!(
+            piece["offset"],
+            taken.len(),
+            "each piece at the offset received so far"
+        );
+        let data = piece["data"].as_str().expect("base64");
+        let engine = base64::engine::general_purpose::STANDARD;
+        taken.extend(engine.decode(data).expect("decodes"));
+    }
+    taken
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -81,6 +81,33 @@ fn parts_in(folder: &Path) -> usize {
     })
 }
 
+/// An aborted upload, one with bytes past its size and one past the cap: each refused, none left.
+/// Answers the number of the last one begun.
+async fn refuse_uploads(phone: &mut Phone, terminal: &str, uploads: &Path) -> u32 {
+    let given_up = begin(phone, 10, terminal, "b.bin", 10).await;
+    send_bytes(phone, given_up, b"12345").await;
+    let _: Value = result(ask(phone, 11, "mux.upload_abort", json!({"upload": given_up})).await);
+    assert_eq!(
+        refusal(&finish(phone, 12, given_up).await),
+        ErrorKind::NotFound
+    );
+    let past = begin(phone, 13, terminal, "c.bin", 4).await;
+    send_bytes(phone, past, b"123456").await;
+    assert_eq!(
+        refusal(&finish(phone, 14, past).await),
+        ErrorKind::Invalid,
+        "bytes past the size"
+    );
+    let params = json!({"terminal": terminal, "name": "d.bin", "size": MAX_UPLOAD_BYTES + 1});
+    assert_eq!(
+        refusal(&ask(phone, 15, "mux.upload_begin", params).await),
+        ErrorKind::Invalid
+    );
+    idle(phone, std::time::Duration::from_millis(200)).await;
+    assert_eq!(parts_in(uploads), 0, "nothing given up stays");
+    past
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn files_upload_over_the_link_one_at_a_time_counted_as_they_arrive() {
     let daemon = TestDaemon::start(Options::default()).await;
@@ -114,35 +141,7 @@ async fn files_upload_over_the_link_one_at_a_time_counted_as_they_arrive() {
         "replaced"
     );
 
-    let given_up = begin(&mut phone, 10, &terminal, "b.bin", 10).await;
-    send_bytes(&mut phone, given_up, b"12345").await;
-    let _: Value = result(
-        ask(
-            &mut phone,
-            11,
-            "mux.upload_abort",
-            json!({"upload": given_up}),
-        )
-        .await,
-    );
-    assert_eq!(
-        refusal(&finish(&mut phone, 12, given_up).await),
-        ErrorKind::NotFound
-    );
-    let past = begin(&mut phone, 13, &terminal, "c.bin", 4).await;
-    send_bytes(&mut phone, past, b"123456").await;
-    assert_eq!(
-        refusal(&finish(&mut phone, 14, past).await),
-        ErrorKind::Invalid,
-        "bytes past the size"
-    );
-    let params = json!({"terminal": terminal, "name": "d.bin", "size": MAX_UPLOAD_BYTES + 1});
-    assert_eq!(
-        refusal(&ask(&mut phone, 15, "mux.upload_begin", params).await),
-        ErrorKind::Invalid
-    );
-    idle(&mut phone, std::time::Duration::from_millis(200)).await;
-    assert_eq!(parts_in(&uploads), 0, "nothing given up stays");
+    let past = refuse_uploads(&mut phone, &terminal, &uploads).await;
 
     let channel = attach(&mut phone, 16, &terminal, "active").await;
     assert!(channel > past, "an upload's number is never a channel's");
