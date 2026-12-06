@@ -83,8 +83,10 @@ conversation:
 - **A terminal's push** carries `terminal` (the terminal's id, which may hold `/`; Android reads its tags from both
   ends for that). One about a linked terminal names its conversation and opens its chat as any other; a tap on one
   about a terminal with no conversation (`backend` `terminal`, the terminal's id as `session`) opens that terminal's
-  screen (iOS `PushTarget.route`, Android `OpenTerminal`), and while that terminal is on screen its notifications neither
-  banner nor stay ([the plan](shared-terminals-architecture-plan.md) §8).
+  screen (iOS `PushTarget.route`, Android `OpenTerminal`). While a terminal is on screen, every notification its agent
+  raised, linked to a conversation or not, neither banners nor stays: both apps match the sealed `terminal`, not the
+  session a push names (iOS `PushNotifications.visible` and `clearDelivered(for:)`, Android `VisibleTerminal` and
+  `Notifier.cancelTerminal`; [the plan](shared-terminals-architecture-plan.md) §8).
 
 ## Pi's own extensions
 
