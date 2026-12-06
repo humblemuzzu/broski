@@ -1,13 +1,14 @@
 //! The Rex connector against a fake Rex server, through the hub: the picture and its events, the
 //! snapshot skipped and repainted, a passive attach that never takes the block, typing one write
-//! at a time in order, taking and giving back the size, and a stream resumed or started over.
+//! at a time in order, taking and giving back the size, and a stream resumed, started over, or
+//! one Rex cannot serve.
 
 mod common;
 
 use std::time::Duration;
 
 use broski_mux::{AttachRequest, Attachment, Downstream, MuxHub, Upstream};
-use broski_mux_proto::{AttachMode, Owner, Resize, StatusState};
+use broski_mux_proto::{AttachMode, Owner, Resize, StatusState, CLOSE_UNSUPPORTED};
 use common::fake_rex::world::NONCE;
 use common::fake_rex::FakeRex;
 use common::next_item;
@@ -355,4 +356,25 @@ async fn a_dropped_stream_resumes_and_one_rex_starts_over_is_repainted() {
         }
     };
     assert_eq!(closed.reason, "closed");
+}
+
+#[tokio::test]
+async fn a_block_rex_cannot_stream_ends_the_channel_unsupported() {
+    let fake = FakeRex::start().await;
+    let (hub, _) = fake.hub().await;
+    let mut watching = hub
+        .attach(T1, request(AttachMode::Passive, 80, 24))
+        .await
+        .expect("attached");
+    painted(&mut watching).await;
+    fake.close_stream("block:b1", 1008);
+    let closed = loop {
+        if let Downstream::Closed(closed) = next_item(&mut watching.attached.feed).await {
+            break closed;
+        }
+    };
+    assert_eq!(
+        closed.reason, CLOSE_UNSUPPORTED,
+        "1008: the block has no terminal stream"
+    );
 }

@@ -11,6 +11,8 @@ mod queue;
 mod requests;
 mod view;
 mod views;
+#[cfg(test)]
+mod views_tests;
 mod workspace;
 
 use std::sync::Arc;

@@ -3,16 +3,24 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use broski_mux_proto::limits::MAX_CHANNELS;
 use broski_mux_proto::{
-    AttachAnswer, AttachMode, AttachParams, Closed, Resize, Status, Terminal, CLOSE_UNSUPPORTED,
+    AttachAnswer, AttachMode, AttachParams, Closed, ErrorKind, Resize, Status, Terminal,
+    CLOSE_PROVIDER_GONE,
 };
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
 use super::queue::{Item, Taken, ViewQueue};
 use super::view::MuxTerminalUpdate;
+use crate::attach::AttachRetry;
 use crate::error::ClientError;
+
+/// A channel open this long had its provider back: a later `provider_gone` starts a new run of
+/// attaches, with the whole retry window.
+const STABLE: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -21,6 +29,8 @@ enum Phase {
     /// The attach `request` is out.
     Attaching(u64),
     Attached(u32),
+    /// Its provider went away under it: it attaches again after a pause.
+    Waiting,
     /// The UI left more output untaken than the view holds: the stream was dropped and the
     /// channel let go. It attaches again, from a repaint, when the UI pulls next.
     Stalled,
@@ -37,6 +47,11 @@ pub(crate) struct ViewState {
     title: Option<String>,
     status: Option<Status>,
     queue: ViewQueue,
+    /// The attaches made since its provider went away, and the pause before the next.
+    retry: AttachRetry,
+    /// Its provider went away under it and it has not attached since.
+    rejoining: bool,
+    attached_at: Option<Instant>,
 }
 
 /// What a frame or an answer asks of the machine beside the view itself.
@@ -45,8 +60,8 @@ pub(crate) enum Effect {
     Nothing,
     /// Let go of the channel on the machine (a CLOSE from the phone).
     Release(u32),
-    /// The view is detached: attach it.
-    Attach,
+    /// Attach view `key` again after the pause.
+    AttachAfter(u64, Duration),
 }
 
 /// One channel item, decoded before the machine's lock is taken.
@@ -110,8 +125,74 @@ impl ViewState {
     }
 
     pub(crate) fn fail(&mut self, message: String) {
+        self.end(MuxTerminalUpdate::Failed { message });
+    }
+
+    fn end(&mut self, update: MuxTerminalUpdate) {
         self.phase = Phase::Done;
-        self.queue.end(MuxTerminalUpdate::Failed { message });
+        self.queue.end(update);
+    }
+
+    /// `provider_gone` passes once the provider is back (a core or server restarting, a source
+    /// finding it again), so the view attaches again. Any other reason ends it: the terminal
+    /// ended (`exited`, `closed`), or the machine cannot stream it on a channel (`unsupported`),
+    /// which another attach would only meet again.
+    fn closed(&mut self, key: u64, closed: Closed, now: Instant) -> Effect {
+        let rejoins = closed.reason == CLOSE_PROVIDER_GONE;
+        let end = MuxTerminalUpdate::Closed {
+            reason: closed.reason,
+            exit_code: closed.exit_code,
+            signal: closed.signal,
+        };
+        if !rejoins {
+            self.end(end);
+            return Effect::Nothing;
+        }
+        if self
+            .attached_at
+            .take()
+            .is_some_and(|at| now.duration_since(at) >= STABLE)
+        {
+            self.retry.succeeded();
+        }
+        self.rejoin(key, end, now)
+    }
+
+    /// While its provider is away, an attach refused `provider_offline`, or `not_found` while the
+    /// hub does not run the provider (its source has not found it again yet), is tried again.
+    /// Any other refusal ends the view.
+    fn refused(&mut self, key: u64, error: ClientError, provider_up: bool, now: Instant) -> Effect {
+        let away = match &error {
+            ClientError::Mux { kind, .. } => {
+                *kind == ErrorKind::ProviderOffline
+                    || (*kind == ErrorKind::NotFound && !provider_up)
+            }
+            _ => false,
+        };
+        let end = MuxTerminalUpdate::Failed {
+            message: error.to_string(),
+        };
+        if self.rejoining && away {
+            return self.rejoin(key, end, now);
+        }
+        self.end(end);
+        Effect::Nothing
+    }
+
+    /// Waits for the next attach, pausing longer each time; `end` once that has gone on for the
+    /// whole retry window.
+    fn rejoin(&mut self, key: u64, end: MuxTerminalUpdate, now: Instant) -> Effect {
+        match self.retry.failed(now) {
+            Some(pause) => {
+                self.phase = Phase::Waiting;
+                self.rejoining = true;
+                Effect::AttachAfter(key, pause)
+            }
+            None => {
+                self.end(end);
+                Effect::Nothing
+            }
+        }
     }
 }
 
@@ -144,6 +225,9 @@ impl Views {
             title: None,
             status: None,
             queue: ViewQueue::new(),
+            retry: AttachRetry::default(),
+            rejoining: false,
+            attached_at: None,
         };
         self.views.insert(self.next, view);
         Ok(self.next)
@@ -190,13 +274,26 @@ impl Views {
         }
     }
 
-    /// The answer to the attach `request` of view `key`. A channel nobody waits for any more is
-    /// let go.
+    /// The pause before attaching view `key` again is over: false when it went meanwhile.
+    pub(crate) fn wake(&mut self, key: u64) -> bool {
+        match self.views.get_mut(&key) {
+            Some(view) if view.phase == Phase::Waiting => {
+                view.phase = Phase::Detached;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The answer to the attach `request` of view `key`; `provider_up` says the hub runs the
+    /// terminal's provider, as last heard. A channel nobody waits for any more is let go.
     pub(crate) fn attached(
         &mut self,
         key: u64,
         request: u64,
         answer: Result<AttachAnswer, ClientError>,
+        provider_up: bool,
+        now: Instant,
     ) -> Effect {
         let view = self
             .views
@@ -205,6 +302,8 @@ impl Views {
         match (view, answer) {
             (Some(view), Ok(answer)) => {
                 view.phase = Phase::Attached(answer.channel);
+                view.rejoining = false;
+                view.attached_at = Some(now);
                 view.queue.clear();
                 view.queue.push(Item::Size {
                     cols: answer.cols,
@@ -214,21 +313,18 @@ impl Views {
                 self.channels.insert(answer.channel, key);
                 Effect::Nothing
             }
-            (Some(view), Err(error)) => {
-                view.fail(error.to_string());
-                Effect::Nothing
-            }
+            (Some(view), Err(error)) => view.refused(key, error, provider_up, now),
             (None, Ok(answer)) => Effect::Release(answer.channel),
             (None, Err(_)) => Effect::Nothing,
         }
     }
 
     /// One item of a channel. A frame for a channel no view holds any more is late, and dropped.
-    pub(crate) fn on_channel(&mut self, channel: u32, item: ChannelItem) -> Effect {
-        let Some(view) = self
+    pub(crate) fn on_channel(&mut self, channel: u32, item: ChannelItem, now: Instant) -> Effect {
+        let Some((&key, view)) = self
             .channels
             .get(&channel)
-            .and_then(|key| self.views.get_mut(key))
+            .and_then(|key| Some((key, self.views.get_mut(key)?)))
         else {
             return Effect::Nothing;
         };
@@ -241,20 +337,10 @@ impl Views {
                 self.channels.remove(&channel);
                 Effect::Release(channel)
             }
-            ChannelItem::Closed(closed) if closed.reason == CLOSE_UNSUPPORTED => {
-                view.phase = Phase::Detached;
-                self.channels.remove(&channel);
-                Effect::Attach
-            }
             ChannelItem::Closed(closed) => {
-                view.phase = Phase::Done;
-                view.queue.end(MuxTerminalUpdate::Closed {
-                    reason: closed.reason,
-                    exit_code: closed.exit_code,
-                    signal: closed.signal,
-                });
+                let effect = view.closed(key, closed, now);
                 self.channels.remove(&channel);
-                Effect::Nothing
+                effect
             }
         }
     }

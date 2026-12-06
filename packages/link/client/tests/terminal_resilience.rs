@@ -91,11 +91,8 @@ async fn a_machine_that_restarts_ends_its_broski_terminals_and_the_workspace_fol
 
     let end = term.end("the terminal's end").await;
     assert!(
-        matches!(
-            end,
-            MuxTerminalUpdate::Closed { .. } | MuxTerminalUpdate::Failed { .. }
-        ),
-        "a Broski terminal ends with its daemon: {end:?}"
+        matches!(end, MuxTerminalUpdate::Failed { .. }),
+        "a Broski terminal ends with its daemon, and the new one has no such terminal: {end:?}"
     );
     let fresh = create(&workspace, &mac.root()).await;
     let snapshot = workspace.snapshot();

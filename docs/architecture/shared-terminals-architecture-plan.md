@@ -548,8 +548,10 @@ Settled in Phase 4 ([mobile-core.md](mobile-core.md#terminals-over-the-link),
 - A view re-attaches on `Connected{resumed: false}` and on a hub `instance_id` other than the one its link
   session started with (`mux.hello` on every connect); a resumed link changes nothing, and a
   `session_reset` on a resumed link (the bridge's 4002/4005) leaves the terminals alone, since the daemon
-  tears its mux state down only on a fresh session. A Broski terminal dies with its daemon: its view
-  ends `Failed` (not found on the new daemon) or `Closed`.
+  tears its mux state down only on a fresh session. A CLOSE `provider_gone` re-attaches it too, once the
+  provider is back, after pauses that grow (1 s to 30 s, at most 5 minutes); `exited`, `closed` and
+  `unsupported` (a terminal the machine cannot stream, such as Rex's close 1008) end it. A Broski
+  terminal dies with its daemon: its view ends `Failed` (not found on the new daemon).
 - A view holds at most 1 MiB of untaken output; past it the stream is dropped whole and the channel let
   go, and the next pull re-attaches from a fresh `Reset` (never bytes lost mid-stream).
 - Frames that name a channel go out under the machine's lock, so a channel number never reaches a link
@@ -582,9 +584,12 @@ Settled in Phase 4 ([mobile-core.md](mobile-core.md#terminals-over-the-link),
 - Previews: Broski terminals cannot read their screen as text; the connectors that can (herdr-core `terminal.read`,
   Rex `format text`, tmux `capture-pane`) implement `read_screen` in Phase 3, and Phase 4 adds the hub's preview
   poller (dirty terminals only, ≤ 1/s each, only while a subscriber asked) and the client side. Such a connector says
-  `read_screen: true` in its caps and reports `ProviderEvent::Printed(terminal)` when a terminal prints, which is
-  what marks it to be read again (an upsert or a status does too). A terminal without a preview shows its title,
-  folder and status.
+  `read_screen: true` in its caps and reports `ProviderEvent::Printed(terminal)` when a terminal prints, which is what
+  marks it to be read again (an upsert or a status does too), at most once a second each. A server tells of output
+  only on a stream Broski holds, so a terminal nobody holds is marked by the signs each server gives without one
+  (herdr-core: the fact events it publishes, such as a title, a status or a size; Rex: the block events its programs'
+  writes raise, such as a bell or a title; [terminals.md §4, §5](terminals.md#4-herdr-core)). A terminal without a
+  preview shows its title, folder and status.
 - Files → "Open Terminal Here" and folder terminals open Plane 2 terminals (filtered by cwd); the e2e tests that
   assert the old folder list (`WorkspaceEndToEndTests`, `WorkspaceFlows`) move with them.
 - A terminal title or status message is a program's text, not markdown: drawn as one plain line with an allowlist

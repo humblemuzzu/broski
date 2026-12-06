@@ -29,7 +29,8 @@ pub enum MuxTerminalUpdate {
     /// The agent status the terminal reports (OSC 7501), or none any more.
     Status { status: Option<Status> },
     /// The channel closed; nothing follows. `reason` is `exited` (with `exit_code` or `signal`),
-    /// `closed` (on purpose) or `provider_gone`.
+    /// `closed` (on purpose), `unsupported` (the machine cannot stream the terminal) or
+    /// `provider_gone` (its provider went away and did not come back while the view tried again).
     Closed {
         reason: String,
         exit_code: Option<i32>,
@@ -41,8 +42,9 @@ pub enum MuxTerminalUpdate {
 
 /// One screen's live terminal: its bytes for the emulator, and keystrokes, sizes and prompts back.
 /// It attaches again by itself, in the mode it was opened with and starting from a `Reset`, when the
-/// link session starts over, when the machine's terminal hub is a new one, and when the UI pulls
-/// again after leaving more output than the view holds (`MAX_VIEW_BYTES`).
+/// link session starts over, when the machine's terminal hub is a new one, when the UI pulls again
+/// after leaving more output than the view holds (`MAX_VIEW_BYTES`), and once the terminal's provider
+/// is back after it went away.
 pub struct MuxTerminalView {
     machine: Arc<Machine>,
     key: u64,

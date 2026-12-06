@@ -200,3 +200,37 @@ async fn an_exit_ends_the_view_and_a_view_dropped_while_attaching_lets_its_chann
         "{refused:?}"
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_view_whose_provider_is_switched_off_and_on_attaches_again_by_itself() {
+    let mac = Mac::on_lan().await;
+    let phone = phone();
+    let machine = paired(&phone, &mac).await;
+    let workspace = Arc::clone(&machine).watch_terminals().expect("a workspace");
+    let terminal = create(&workspace, &mac.root()).await;
+    let mut term = attach(&machine, &terminal, AttachMode::Active);
+    term.until("the prompt", "$ ").await;
+    term.view
+        .send_input(b"echo before-$((2*2))\n".to_vec())
+        .expect("typed");
+    term.until("the echo", "before-4").await;
+
+    let switch = |on: bool| workspace.set_provider_enabled("broski".to_owned(), on);
+    switch(false).await.expect("switched off");
+    snapshot_until(&workspace, "the provider off", |snapshot| {
+        snapshot.terminals.is_empty()
+    })
+    .await;
+    switch(true).await.expect("switched on");
+
+    term.until_mark("the repaint once the provider is back", |update| {
+        matches!(update, MuxTerminalUpdate::Reset { .. })
+    })
+    .await;
+    term.until("the replay of what the shell printed", "before-4")
+        .await;
+    term.view
+        .send_input(b"echo after-$((3*3))\n".to_vec())
+        .expect("typed into the view attached again");
+    term.until("the echo", "after-9").await;
+}

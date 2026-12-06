@@ -366,7 +366,19 @@ re-exported as `broski_client::broski_mux_proto`.
   answer, then the channel's own `Reset{history_bytes}`, `SizeControl` and `Output` in byte order, and
   last `Closed{reason, exit_code?, signal?}` (a CLOSE) or `Failed{message}` (the attach refused, the
   machine ended). Adjacent output is joined into one update; a reset or a size is never moved across
-  output. A CLOSE `unsupported` (the machine no longer has the channel) attaches the view again.
+  output.
+- **A CLOSE's reason** decides what follows. `exited` and `closed` end the view: the terminal ended.
+  `unsupported` ends it too: the machine cannot stream the terminal on a channel (one it never opened,
+  or a terminal its provider cannot stream, as Rex's close 1008 says), and attaching again would only
+  meet that again. `provider_gone` passes once the provider is back (herdr-core or Rex restarting, a
+  provider switched off and on, a source finding it again): the view tells the UI nothing and attaches
+  again after a pause, then from a fresh `Reset`. While the provider is away an attach refused
+  `ProviderOffline`, or `NotFound` while the workspace's state does not show the provider connected, is
+  tried again the same way; `NotFound` from a provider that is connected means the terminal is gone and
+  ends the view `Failed`. The pauses are the bridge views' (`attach.rs`: 1 s, doubling to 30 s, for at
+  most 5 minutes from the first), so a provider that closes every channel at once is attached again some
+  14 times before the view ends `Closed{provider_gone}`; a channel that stayed open 10 s starts the next
+  run over.
 - **Taking the size.** A view opened `Passive` watches at the size another screen sets. To lead, the
   screen sends `resize` (the daemon keeps a passive channel's size), then `claim(true)` or the first
   keystroke, which sends the kept size upstream and claims; every `SizeControl` after it says who
@@ -381,12 +393,12 @@ re-exported as `broski_client::broski_mux_proto`.
   attaches again and the UI gets a fresh `Reset` and repaint. The title and status are kept.
 - **Attaching again by itself**, in the mode it was opened with and at the last `resize`: when the link
   session starts over (`Connected{resumed: false}`), when `mux.hello` (said on every connect while a
-  workspace or view is open) names a hub
-  other than the one this link session started with, and after a stall as above. A resumed link session
-  changes nothing: the daemon kept the channels and the subscription. `session_reset` on a resumed link is
-  the bridge's (4002/4005) and leaves the terminals alone. A Broski terminal ends with its daemon, so after
-  a machine restart its view ends `Failed` (the new daemon has no such terminal) or `Closed` (when the old
-  one's CLOSE crossed before it stopped).
+  workspace or view is open) names a hub other than the one this link session started with, after a
+  stall as above, and after `provider_gone` as above. A resumed link session changes nothing: the daemon
+  kept the channels and the subscription. `session_reset` on a resumed link is the bridge's (4002/4005)
+  and leaves the terminals alone. A Broski terminal ends with its daemon, so after a machine restart its
+  view ends `Failed`: the new daemon runs Broski terminals but has no such terminal, whether the old
+  daemon's `provider_gone` reached the view before it stopped or not.
 - **Detach.** `detach` (or dropping the view) lets the channel go with a CLOSE; a view detached while
   its attach is out lets the channel go when the answer arrives.
 
@@ -436,20 +448,23 @@ however long it goes unread.
 
 ## Tests
 
-`cargo test -p broski-client`. The unit tests: the update protocol against the reducer trace, coalescing,
-pacing and the fall-behind snapshot (`view/tests.rs`); attach, resume, gaps, repeats, replacements and
-merges (`view/stream_tests.rs`); refusals tried again, the pauses, the window, `Live` (`view/retry_tests.rs`,
-`attach.rs`); terminal offsets, reattach, gaps, the newest kept past the bound, exit, refusals tried again (`terminal/state_tests.rs`);
-request ids, held order, lost sockets and the bound (`requests.rs`); a request's deadline, the bound on
-waiting requests, the client's own requests refused, a closed machine refusing everything, a refused
-hello said again after a pause that grows (`machine/tests.rs`, on a machine whose link never comes
-up); list paging, row matching and bounds
+`cargo test -p broski-client`. The unit tests: the update protocol against the reducer trace,
+coalescing, pacing and the fall-behind snapshot (`view/tests.rs`); attach, resume, gaps, repeats,
+replacements and merges (`view/stream_tests.rs`); refusals tried again, the pauses, the window, `Live`
+(`view/retry_tests.rs`, `attach.rs`); terminal offsets, reattach, gaps, the newest kept past the bound,
+exit, refusals tried again (`terminal/state_tests.rs`); request ids, held order, lost sockets and the
+bound (`requests.rs`); a request's deadline, the bound on waiting requests, the client's own requests
+refused, a closed machine refusing everything, a refused hello said again after a pause that grows
+(`machine/tests.rs`, on a machine whose link never comes up); list paging, row matching and bounds
 (`catalog/lists.rs`); invalidation (`catalog/state.rs`); waiting from a thread with no runtime
 (`wait.rs`); `Send`/`Sync` (`exported.rs`); the terminal workspace's `seq` order, gaps, resyncs and
-previews (`mux/model_tests.rs`); a view's queue joining output only between resets and sizes and dropping
-its whole stream past its budget (`mux/queue.rs`). The stream and terminal tests ask for an attach as the machine
-does, which sends one only for a view that `needs_attach()`, so every `Next::Attach` must leave its view
-detached.
+previews (`mux/model_tests.rs`); a view's queue joining output only between resets and sizes and
+dropping its whole stream past its budget (`mux/queue.rs`); a view ended by `unsupported` without
+attaching again, attached again after `provider_gone` through refusals while the provider is away, ended
+when the terminal did not come back with it, given up ever more slowly on a provider that keeps closing,
+and started over after a channel that stayed open (`mux/views_tests.rs`). The stream and terminal tests
+ask for an attach as the machine does, which sends one only for a view that `needs_attach()`, so every
+`Next::Attach` must leave its view detached.
 
 The integration tests run the real daemon and relay in-process and the real bridge (Bun,
 `packages/bridge/scripts/dev-fake-bridge.ts`, its core serving the contract's fake backend) on the
@@ -514,11 +529,13 @@ keep older rows and search lists (`catalog/lists_tests.rs`), search words (`cata
   the typing gate and `Unsupported` for `RequireIdle`, then sent; Ctrl+C stops a `sleep 30`; a close ends
   the view `Closed` and the workspace lists it no more; an exit ends it `Closed` with its code; a view
   dropped while it attaches lets its channel go (the daemon's status counts it gone; the test fails when
-  the release is removed).
+  the release is removed); a view whose provider is switched off and on attaches again by itself, from a
+  `Reset` replaying what the shell printed, and types (the test fails when `provider_gone` ends the
+  view).
 - `terminal_resilience.rs` — a view the UI stops pulling while the terminal prints 3 MiB keeps no update
   and no repaint past 1 MiB and, pulled again, starts from `SizeControl` and `Reset` with the newest
   512 KiB, while a view that pulls gets every byte; over the relay, a machine restarted under a view ends
-  the view (`Failed`/`Closed`), fails a request the restart caught with `LinkReset`, and the workspace
+  the view `Failed`, fails a request the restart caught with `LinkReset`, and the workspace
   subscribes again by itself to a daemon whose new terminal attaches and echoes.
 - `workspace.rs` — `workspace.info`, `fs.list`, `fs.read` and `git.status` on a temp repository; a terminal
   echoes input and takes a resize; across a machine restart a terminal's view gets exactly the bytes it

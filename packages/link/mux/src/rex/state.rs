@@ -14,13 +14,14 @@ use super::mirror::Mirror;
 use super::rpc::{BlockAt, Rpc};
 use super::tap::Tap;
 use crate::connector::ProviderEvent;
-use crate::report::Reporter;
+use crate::report::{Printed, Reporter};
 
 pub(super) struct Shared {
     pub socket: PathBuf,
     pub rpc: Arc<Rpc>,
     pub holds: Arc<Holds>,
     pub report: Reporter,
+    pub printed: Printed,
     mirror: Mutex<Mirror>,
     lanes: Mutex<HashMap<String, Arc<Lane>>>,
     taps: Mutex<HashMap<String, Weak<Tap>>>,
@@ -41,11 +42,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Shared {
     pub(super) fn new(socket: PathBuf) -> Arc<Shared> {
         let rpc = Arc::new(Rpc::default());
+        let report = Reporter::default();
         Arc::new(Shared {
             socket,
             holds: Holds::new(Arc::clone(&rpc)),
             rpc,
-            report: Reporter::default(),
+            printed: Printed::new(report.clone()),
+            report,
             mirror: Mutex::default(),
             lanes: Mutex::default(),
             taps: Mutex::default(),

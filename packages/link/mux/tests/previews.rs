@@ -1,18 +1,20 @@
 //! The hub's preview reader against a provider that counts its screen reads: never while nobody
 //! asked, only after a change, at most once a second each, only from providers that can read a
-//! screen, never to a subscription that did not ask, and no more once the last one that asked left.
+//! screen, never to a subscription that did not ask, no more once the last one that asked left, and
+//! every one again to a subscription resynchronised after it lagged.
 
 mod common;
 
+use std::future::poll_fn;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use broski_mux::{MuxHub, Next, ProviderEvent, Subscription};
-use broski_mux_proto::{Event, Preview, ProviderCaps, ProviderState};
+use broski_mux_proto::{Event, ProviderCaps, ProviderState};
 use common::scripted::{hub_with, terminal, Scripted};
-use common::{decode, next_event, MemorySettings};
+use common::{decode, next_previews, MemorySettings};
 use tokio::sync::watch;
 use tokio::time::sleep;
 
@@ -54,14 +56,6 @@ fn drained(subscription: &mut Subscription) -> Vec<Event> {
         }
     }
     events
-}
-
-async fn next_previews(subscription: &mut Subscription) -> Vec<Preview> {
-    loop {
-        if let Event::Previews(previews) = next_event(subscription).await {
-            return previews.previews;
-        }
-    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -164,5 +158,42 @@ async fn a_new_subscriber_gets_every_preview_again() {
         next_previews(&mut second).await[0].text,
         "idle",
         "a screen that did not change still reaches a subscriber that never saw it"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_subscriber_resynchronised_after_lagging_gets_every_preview_again() {
+    let tmux = Scripted::new("tmux:default");
+    let (hub, _stop) = running(&[Arc::clone(&tmux)], "idle").await;
+    tmux.emit(ProviderEvent::Upserted(Box::new(terminal("%2", "zsh"))));
+    report_caps(&tmux, true);
+    let (_, mut watching) = hub.subscribe_previews();
+    assert_eq!(next_previews(&mut watching).await.len(), 2);
+
+    *tmux.screen.lock().expect("screen") = "built".into();
+    tmux.emit(ProviderEvent::Printed("%1".into()));
+    sleep(Duration::from_secs(2)).await;
+    for index in 0..1_100 {
+        tmux.emit(ProviderEvent::Upserted(Box::new(terminal(
+            "%1",
+            &format!("make {index}"),
+        ))));
+    }
+    assert!(
+        matches!(poll_fn(|cx| watching.poll_next(cx)).await, Next::Lagged),
+        "the previews of %1 went out of the log unread"
+    );
+    assert!(matches!(decode(&watching.resync()), Event::Resync(_)));
+
+    let mut previews = next_previews(&mut watching).await;
+    previews.sort_by(|a, b| a.terminal.cmp(&b.terminal));
+    let seen: Vec<(&str, &str)> = previews
+        .iter()
+        .map(|preview| (preview.terminal.as_str(), preview.text.as_str()))
+        .collect();
+    assert_eq!(
+        seen,
+        [("tmux:default/%1", "built"), ("tmux:default/%2", "built")],
+        "a preview the subscriber skipped, and one it already had, are both sent again"
     );
 }

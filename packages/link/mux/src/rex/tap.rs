@@ -137,9 +137,13 @@ impl Core {
 
     pub(super) fn apply(&self, pieces: Vec<Piece>) {
         let mut state = self.lock();
+        let mut printed = false;
         for piece in pieces {
             match piece {
-                Piece::Output(bytes) => state.ring.append(&bytes),
+                Piece::Output(bytes) => {
+                    state.ring.append(&bytes);
+                    printed = true;
+                }
                 Piece::Resize { cols, rows, owner } => {
                     (state.cols, state.rows) = grid(cols, rows);
                     state.owner = owner;
@@ -156,6 +160,10 @@ impl Core {
             }
         }
         state.wake_all();
+        drop(state);
+        if printed {
+            self.shared.printed.mark(&self.at.block);
+        }
     }
 
     /// Rex named a new owner for the block: an owner change alone sends no size record.

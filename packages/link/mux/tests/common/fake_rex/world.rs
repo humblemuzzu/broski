@@ -20,6 +20,8 @@ pub struct Block {
     pub rows: u16,
     pub owner: Option<String>,
     pub status: Value,
+    /// What `format {format: "text"}` reads.
+    pub screen: String,
 }
 
 pub struct ControlConn {
@@ -82,6 +84,7 @@ impl World {
                 owner: Some("client:mac".to_owned()),
                 status: json!([{"state": "working", "app": "claude",
                     "updated_at": "2026-12-06T10:00:00Z"}]),
+                screen: "one\ntwo\nthree\nfour".to_owned(),
             },
         );
         World {
@@ -241,6 +244,7 @@ impl World {
             rows: 24,
             owner: None,
             status: json!([]),
+            screen: String::new(),
         };
         self.blocks.insert(block.clone(), made);
         self.view_changed(session);

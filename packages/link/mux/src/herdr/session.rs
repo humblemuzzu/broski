@@ -24,6 +24,7 @@ use super::wire::{self, CREDIT};
 use super::{Live, Shared};
 use crate::connector::ProviderEvent;
 use crate::hub::ProviderSink;
+use crate::report::{Printed, Reporter};
 use crate::socket::check_owned;
 
 const FIRST_RETRY: Duration = Duration::from_millis(250);
@@ -58,9 +59,10 @@ impl Down {
 
 /// Runs until aborted.
 pub(super) async fn run(shared: Arc<Shared>, socket: &Path, sink: ProviderSink) {
+    let printed = Printed::new(Reporter::from(sink.clone()));
     let mut retry = FIRST_RETRY;
     loop {
-        let (down, was_up) = match serve(&shared, socket, &sink).await {
+        let (down, was_up) = match serve(&shared, socket, &sink, &printed).await {
             Ok(down) => (down, true),
             Err(down) => (down, false),
         };
@@ -80,10 +82,15 @@ pub(super) async fn run(shared: Arc<Shared>, socket: &Path, sink: ProviderSink) 
 }
 
 /// `Err` when it never got as far as reporting the provider connected.
-async fn serve(shared: &Shared, socket: &Path, sink: &ProviderSink) -> Result<Down, Down> {
+async fn serve(
+    shared: &Shared,
+    socket: &Path,
+    sink: &ProviderSink,
+    printed: &Printed,
+) -> Result<Down, Down> {
     let (reader, writer, hello) = dial(socket).await?;
     let caps = wire::check(&hello).map_err(Down::error)?;
-    let conn = Conn::start(reader, writer);
+    let conn = Conn::start(reader, writer, printed.clone());
     let _connected = Connected(Arc::clone(&conn));
     let (lines, mut events) = mpsc::unbounded_channel();
     let route = Some(Route::Events(lines));

@@ -164,7 +164,7 @@ fn terminal_method(world: &mut World, method: &str, block: &str, args: &Value) -
         ),
         "program_status" => Ok(json!({"records": found.status})),
         "format" if args["format"] == "vt" => Ok(json!({"content": format!("<paint of {block}>")})),
-        "format" => Ok(json!({"content": "one\ntwo\nthree\nfour"})),
+        "format" => Ok(json!({"content": found.screen})),
         "write" => {
             let data = args["data"].as_str().unwrap_or_default().to_owned();
             world.in_flight -= 1;

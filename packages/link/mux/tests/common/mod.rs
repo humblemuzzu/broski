@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use broski_mux::{Downstream, Feed, MuxHub, Next, Settings, Subscription};
-use broski_mux_proto::{Event, FullState, Resize, ServerEvent, SizeControl};
+use broski_mux_proto::{Event, FullState, Preview, Resize, ServerEvent, SizeControl};
 use tokio::time::{sleep, timeout, Instant};
 
 pub const WAIT: Duration = Duration::from_secs(10);
@@ -124,6 +124,15 @@ pub async fn next_event(subscription: &mut Subscription) -> Event {
     match next {
         Next::Event(json) => decode(&json),
         Next::Lagged => panic!("the subscription lagged"),
+    }
+}
+
+/// The next `previews` event's previews, skipping the events before it.
+pub async fn next_previews(subscription: &mut Subscription) -> Vec<Preview> {
+    loop {
+        if let Event::Previews(previews) = next_event(subscription).await {
+            return previews.previews;
+        }
     }
 }
 

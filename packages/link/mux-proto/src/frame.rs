@@ -10,13 +10,15 @@ const RESIZE_LEN: usize = 8;
 const FOCUS_LEN: usize = 1;
 const SIZE_CONTROL_LEN: usize = 5;
 const RESET_LEN: usize = 4;
-/// The reason a CLOSE carries for a channel this machine never opened.
+/// Nothing streams on the channel: this machine never opened it, or the terminal's provider has no
+/// stream for it. Attaching again would meet the same.
 pub const CLOSE_UNSUPPORTED: &str = "unsupported";
 /// The terminal's process ended; `exit_code` or `signal` says how.
 pub const CLOSE_EXITED: &str = "exited";
 /// The terminal was closed on purpose (`mux.close`, or a new terminal needing its place).
 pub const CLOSE_CLOSED: &str = "closed";
-/// The provider was switched off, went away, or stopped answering.
+/// The provider was switched off, went away, or stopped answering; the terminal may still be there
+/// once it is back.
 pub const CLOSE_PROVIDER_GONE: &str = "provider_gone";
 
 const PHONE_LEADS: u8 = 0b01;

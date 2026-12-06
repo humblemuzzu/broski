@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use broski_mux_proto::{Event, FullState, Group, Preview, Provider, Terminal};
+use broski_mux_proto::{Event, FullState, Group, Preview, Provider, ProviderState, Terminal};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
@@ -154,6 +154,16 @@ impl Model {
 
     pub(crate) fn terminal(&self, id: &str) -> Option<&Terminal> {
         self.terminals.iter().find(|terminal| terminal.id == id)
+    }
+
+    /// The hub, as last heard in this link session, runs the provider `terminal` belongs to.
+    pub(crate) fn runs_provider_of(&self, terminal: &str) -> bool {
+        let provider = terminal.split_once('/').map_or(terminal, |(id, _)| id);
+        self.live
+            && self
+                .providers
+                .iter()
+                .any(|known| known.id == provider && known.state == ProviderState::Connected)
     }
 
     pub(crate) fn apply(&mut self, event: Event) -> Applied {

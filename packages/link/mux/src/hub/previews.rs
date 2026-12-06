@@ -1,8 +1,8 @@
 //! Previews: the last lines of terminals' screens as text, for the subscriptions that asked. They
 //! are read only while one has, only from providers whose caps say they can read a screen, only
 //! for terminals that changed since their last read (an upsert, a status, or output their provider
-//! reported), at most once a second each, and outside the hub's lock. A text the same as the last
-//! one sent is not sent again.
+//! reported) or whose last read failed, at most once a second each, and outside the hub's lock. A
+//! text the same as the last one sent is not sent again.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::BTreeMap;
@@ -23,7 +23,7 @@ use crate::connector::Connector;
 
 /// How often the changed terminals are read, and so how often one terminal can be.
 const INTERVAL: Duration = Duration::from_secs(1);
-/// A read that takes longer is given up; the terminal is read again once it changes again.
+/// A read that takes longer is given up, and tried again on a later round.
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
 /// Lines asked of a screen: more than a preview shows, since a screen's last rows may be blank.
 const READ_LINES: u32 = 64;
@@ -57,9 +57,14 @@ impl Tracker {
         self.watchers > 0
     }
 
-    /// A new subscriber has seen no preview: every terminal is read and sent again.
     pub(super) fn watch(&mut self) {
         self.watchers += 1;
+        self.refresh();
+    }
+
+    /// A subscriber has seen no preview yet, or lagged past some: every terminal is read and sent
+    /// again.
+    pub(super) fn refresh(&mut self) {
         for tracked in self.terminals.values_mut() {
             tracked.dirty = true;
             tracked.sent = None;
@@ -85,6 +90,13 @@ impl Tracker {
 
     pub(super) fn forget(&mut self, terminal: &str) {
         self.terminals.remove(terminal);
+    }
+
+    /// A read that failed: the terminal is read again on a later round, unless it is gone.
+    fn retry(&mut self, terminal: &str) {
+        if let Some(tracked) = self.terminals.get_mut(terminal) {
+            tracked.dirty = true;
+        }
     }
 
     /// The changed terminals `readable` lets through, read longest ago first, no more than one
@@ -190,6 +202,7 @@ impl MuxHub {
             });
         }
         let mut previews = Vec::new();
+        let mut failed = Vec::new();
         while let Some(joined) = reads.join_next().await {
             match joined {
                 Ok((terminal, Ok(Ok(screen)))) => previews.push(Preview {
@@ -198,11 +211,19 @@ impl MuxHub {
                 }),
                 Ok((terminal, Ok(Err(error)))) => {
                     debug!(%terminal, kind = ?error.kind, "a preview was not read");
+                    failed.push(terminal);
                 }
-                Ok((terminal, Err(_))) => debug!(%terminal, "a preview read timed out"),
+                Ok((terminal, Err(_))) => {
+                    debug!(%terminal, "a preview read timed out");
+                    failed.push(terminal);
+                }
                 Err(error) => debug!(%error, "a preview read failed"),
             }
         }
-        self.inner.lock().emit_previews(previews);
+        let mut state = self.inner.lock();
+        failed
+            .iter()
+            .for_each(|terminal| state.previews.retry(terminal));
+        state.emit_previews(previews);
     }
 }

@@ -12,6 +12,20 @@ use super::sync::{read_facts, refresh};
 use super::wire::Tagged;
 use super::Shared;
 
+/// The terminal block's events that come from what its programs write (BEL, OSC 0/2, 7, 9, 9;4,
+/// 52, 777, 7501, and a status a new prompt cleared). Rex streams a block's output only to a client
+/// holding its stream, so for every other block these are the only signs that it printed.
+const PRINTED_BY: [&str; 8] = [
+    "bell",
+    "clipboard_written",
+    "desktop_notification",
+    "program_status_changed",
+    "program_status_removed",
+    "progress_report",
+    "pwd_changed",
+    "title_changed",
+];
+
 #[derive(serde::Deserialize)]
 struct Listed {
     sessions: Option<Vec<SessionRef>>,
@@ -69,6 +83,9 @@ fn session_event(shared: &Arc<Shared>, generation: u64, payload: &Value, seq: u6
                 .block_event(block, name, fields["payload"].clone(), seq);
             if changed {
                 shared.report_terminal(block);
+            }
+            if PRINTED_BY.contains(&name) && shared.mirror().at(block).is_some() {
+                shared.printed.mark(block);
             }
         }
         "block_owner_changed" => {

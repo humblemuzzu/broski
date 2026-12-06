@@ -38,18 +38,20 @@ then shuts every provider down (Broski terminals end with the daemon).
   `resync` with the whole state, so no subscriber ever holds an unbounded queue. `previews` events
   share the log but change no state and carry no `seq`, so the log counts its own positions and a
   subscription that did not ask for previews skips them.
-- **Previews** (`hub/previews.rs`): the last lines of terminals' screens as text, for the Terminals
-  tab. `subscribe_previews()` (`mux.subscribe {previews: true}`) counts a subscription that asked, and
-  only while one lives does the hub read anything. Once a second it reads the terminals that changed
-  since their last read (an upsert, a status, or `ProviderEvent::Printed` from their connector) of
-  providers that are running and whose caps say `read_screen`, at most `MAX_PREVIEWS_PER_EVENT` (32)
-  a round, read longest ago first, each through `Connector::read_screen` outside the hub's lock and
-  given up after 2 s. A text is the screen's last `PREVIEW_LINES` (10) lines down to its last one with
-  text, at most `MAX_PREVIEW_BYTES` (2 KiB) from the end, tabs as spaces and no control characters but
-  the newlines; a text the same as the last one sent is not sent again. One `previews` event per round
-  carries what changed, and fits one message by a compile-time check of those bounds. A new subscriber
-  that asks has every terminal read and sent again. Broski terminals cannot read their screen, so they
-  have no previews; the apps show a terminal's title, folder and status instead.
+- **Previews** (`hub/previews.rs`): the last lines of terminals' screens as text, for the Terminals tab.
+  `subscribe_previews()` (`mux.subscribe {previews: true}`) counts a subscription that asked, and only
+  while one lives does the hub read anything. Once a second it reads the terminals that changed since
+  their last read (an upsert, a status, or `ProviderEvent::Printed` from their connector) of providers
+  that are running and whose caps say `read_screen`, at most `MAX_PREVIEWS_PER_EVENT` (32) a round, read
+  longest ago first, each through `Connector::read_screen` outside the hub's lock and given up after 2
+  s; a read that failed or was given up is tried again the next round. A text is the screen's last
+  `PREVIEW_LINES` (10) lines down to its last one with text, at most `MAX_PREVIEW_BYTES` (2 KiB) from
+  the end, tabs as spaces and no control characters but the newlines; a text the same as the last one
+  sent is not sent again. One `previews` event per round carries what changed, and fits one message by a
+  compile-time check of those bounds. A new subscriber that asks has every terminal read and sent again,
+  and so has one resynchronised after it lagged (the previews it skipped are in no state, and the hub
+  would hold back a text it already sent). Broski terminals cannot read their screen, so they have no
+  previews; the apps show a terminal's title, folder and status instead.
 - **One message.** A full state answers `mux.subscribe` and is the data of `resync`, so it must fit one
   message from the Mac: `MAX_MACHINE_CONTROL_BYTES` (1 MiB; a request from the phone keeps
   `MAX_CONTROL_BYTES`, 64 KiB). The hub keeps 64 KiB for the providers (at most 16, every string of
@@ -93,8 +95,10 @@ Caps come only with a state: `ProviderEvent::State {state, detail, caps}`. A pro
 until its first report, and a connector that finds a method missing reports its state again without
 the capability (herdr-core learns its features from `hello`, Rex from its method list).
 `ProviderEvent::Printed(terminal)` says a terminal printed since it last said so: it is what marks a
-terminal's preview to be read again, so a connector that can read screens reports it (once a second
-is as often as it is read); one that cannot never needs to.
+terminal's preview to be read again, so a connector that can read screens reports it; one that cannot
+never needs to. Connectors report it through `report::Printed`, at most once a second per terminal
+(as often as it is read): the first mark after a quiet second goes at once, what is marked during that
+second when it ends, so the last output of a burst is told too.
 
 `Downstream` is `Output(bytes)` (at most `DATA_CHUNK_BYTES`), `SizeControl`, `Reset(Reset
 {history_bytes})` and `Closed`, in byte order, `Closed` last. The first `history_bytes` of output after
@@ -253,6 +257,12 @@ daemon, every phone and herdr-core's own restarts; Broski only lets go of them.
   labels that make the app show it in that space or tab; `close` is `terminal.kill` then
   `terminal.rm`; `upload` is `terminal.put` (8 MiB at most), which answers where the file landed
   and types nothing.
+- **Previews**: `terminal.read` reads the screen; DATA on an attach is reported as `Printed`.
+  herdr-core tells of output only on an attach (its events, as 0.1.23's `hc schema` lists them, are
+  `created`, `lost`, `restarted`, `keep`, `finished`, `removed`, `status`, `turn`, `title`, `labels`,
+  `size` and `doc`), so a terminal nobody holds is read again only when one of them changes it: a new
+  title or status, a resize. Watching every terminal for output would mean an attach to each, which
+  streams all their output and repaints 1,000 lines of history per terminal.
 - **What herdr-core cannot do**: undo a close (`undo_close` answers `unsupported`, as does
   `close` with `undo_secs`); give the size back (there is no release: `mux.claim {take: false}`
   does nothing, and the size stays until the Mac types, resizes or focuses there, or the channel
@@ -304,7 +314,8 @@ lacks (`block_creator.list`) turns its capability off.
   Records: `resize` becomes SIZE_CONTROL, `child_exited` ends the channels as `exited` once read,
   `theme` and unknown types are skipped; an APC with another nonce is the program's output. A drop is
   resumed with the exact count of bytes used; a refused resume or close 1013 opens a new stream with a
-  new ticket and repaints every channel; 4000 or 1000 ends them as `closed`, 1008 as `unsupported`;
+  new ticket and repaints every channel; 4000 or 1000 ends them as `closed`, 1008 (the block has no
+  terminal stream) as `unsupported`, which ends the phone's view rather than attaching it again;
   three quick failures in a row as `provider_gone`. The last channel to detach ends the stream with
   1000 (any other close leaves Rex holding it a minute).
 - **Repaint** (`viewer.rs`, `paint.rs`): each attach starts with RESET, the size in effect, then the
@@ -349,6 +360,13 @@ lacks (`block_creator.list`) turns its capability off.
   `upload_begin {ref: "upload:<uuid v4>", name, size}`, the bytes on a `rex.data.bytes.v1` stream and
   an empty message to half-close it; Rex types the file's path (shell-escaped, a space after it) and
   ends the stream with 1000.
+- **Previews**: `mux.read` above reads the screen. Rex streams a block's output only to a client
+  holding its stream, so output marks a block `Printed` only while a phone watches it; for every other
+  block the signs are the terminal creator's events that come from what its programs write: `bell`,
+  `title_changed`, `pwd_changed`, `program_status_changed`, `program_status_removed` (a new prompt
+  clears a status), `progress_report`, `desktop_notification` and `clipboard_written` (as
+  `block_creator.list` describes them on the live server), each marking the block whether or not it
+  changed what Broski reports. A program that only prints text raises none of them.
 - **Approximate or impossible**: output between the snapshot point and the render can show twice;
   no human-typing gate; no automatic-input path; a paint past 2 MiB loses the oldest scrollback and
   the modes set before it; Rex answers no upload path, so the one reported is the file's name;
@@ -412,8 +430,15 @@ terminals broski connected (2)  1 attached
   and reports from inside each: nothing read while no subscription asks, a first read and its text
   once one does, an unchanged terminal not read again, at most one read a second under constant
   output, the same screen not sent again, previews never reaching a subscription that did not ask,
-  nothing read once the last that asked left, a provider without `read_screen` never read, and a new
-  subscriber that asks getting every preview again.
+  nothing read once the last that asked left, a provider without `read_screen` never read, a new
+  subscriber that asks getting every preview again, and so does one resynchronised after lagging past
+  the log.
+- `mux/tests/connector_previews.rs`: previews through the real connectors with the hub reading — the
+  scripted herdr-core reading a terminal again after a failed read with nothing changed, then after a
+  title event, then after output on an attach; the fake Rex after a bell on a block nobody holds and
+  after output on the stream of one held. `mux/tests/previews_live.rs` does the same on this Mac's
+  herdr-core (`BROSKI_TEST_HERDR_CORE=1`: a title) and Rex (`BROSKI_TEST_REX=1`: a bell), each in a
+  terminal of its own it removes after, printing nothing a preview shows.
 - `mux/tests/hub_locks.rs`: a connector whose caps sit behind its own mutex, reporting while holding it
   from another thread and from inside every call, against every hub call that reaches a provider; a
   deadlock fails it after 10 s instead of hanging.
@@ -435,14 +460,14 @@ terminals broski connected (2)  1 attached
 - `mux/tests/rex.rs`, `mux/tests/rex_calls.rs`: the Rex connector through the hub against a fake Rex
   server (`tests/common/fake_rex/`: a private socket speaking the control and data protocols, every
   request kept) — groups and terminals with their facts and events; a passive attach whose snapshot
-  (with another stream's record inside it, cut across messages) never reaches the phone, whose
-  repaint RESET counts the paint, whose program look-alike APC stays output, and which sends no
-  `own_block`, `disown_block` or `resize`; 40 keystrokes reaching Rex in order with never two writes
-  in flight; claim and release; a dropped stream resumed from the exact byte, a start-over repainted
-  and a closed block ending the channel; gated sends, Ctrl+C and screen reads; create in the group
-  named or in Broski's own session; only the newest undoable close undone and handed back; an
-  upload half-closed; a dropped control connection resumed with its token, and a new client ending
-  the channels.
+  (with another stream's record inside it, cut across messages) never reaches the phone, whose repaint
+  RESET counts the paint, whose program look-alike APC stays output, and which sends no `own_block`,
+  `disown_block` or `resize`; 40 keystrokes reaching Rex in order with never two writes in flight; claim
+  and release; a dropped stream resumed from the exact byte, a start-over repainted, a closed block
+  ending the channel and a block with no terminal stream ending it `unsupported`; gated sends, Ctrl+C
+  and screen reads; create in the group named or in Broski's own session; only the newest undoable close
+  undone and handed back; an upload half-closed; a dropped control connection resumed with its token,
+  and a new client ending the channels.
 - `mux/tests/rex_live.rs`, opt in with `BROSKI_TEST_REX=1`: the Mac's real Rex — the snapshot's
   shapes; a passive attach to one of the person's terminals that repaints while their size, owner and
   requested sizes stay unchanged and no ownership change happens; then, in a session the test makes

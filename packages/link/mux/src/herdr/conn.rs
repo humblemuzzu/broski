@@ -1,7 +1,8 @@
 //! One framed connection to herdr-core: a writer task fed by a queue, a reader task that routes
 //! every frame, and JSON-RPC calls on channel 0 matched to their answers by id. Replies come in
 //! any order; a channel an answer opens (an attach, the event stream) is routed before the next
-//! frame is read, so none of its frames can arrive unrouted.
+//! frame is read, so none of its frames can arrive unrouted. A terminal's output on an attach is
+//! the only sign herdr-core gives that it printed, so it is told to the hub as `Printed`.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -19,6 +20,7 @@ use tracing::debug;
 use super::rpc::{answer_of, cancel, channel_of, request, Answer, CallError};
 use super::stream::Stream;
 use super::wire::{self, Frame};
+use crate::report::Printed;
 
 /// How long a call waits for its answer: under the daemon's 15 s for the phone's request.
 pub(super) const CALL_DEADLINE: Duration = Duration::from_secs(10);
@@ -74,7 +76,11 @@ pub(super) struct Asked {
 
 impl Conn {
     /// Takes over a connection already in framed mode.
-    pub(super) fn start(reader: BufReader<OwnedReadHalf>, writer: OwnedWriteHalf) -> Arc<Conn> {
+    pub(super) fn start(
+        reader: BufReader<OwnedReadHalf>,
+        writer: OwnedWriteHalf,
+        printed: Printed,
+    ) -> Arc<Conn> {
         let (frames, queue) = mpsc::unbounded_channel();
         let outbox = Outbox {
             frames,
@@ -82,7 +88,7 @@ impl Conn {
         };
         let routes = Arc::new(Mutex::new(Routes::default()));
         let writing = tokio::spawn(write(writer, queue, Arc::clone(&outbox.queued)));
-        let reading = tokio::spawn(read(reader, Arc::clone(&routes), outbox.clone()));
+        let reading = tokio::spawn(read(reader, Arc::clone(&routes), outbox.clone(), printed));
         Arc::new(Conn {
             outbox,
             routes,
@@ -273,7 +279,7 @@ impl Routes {
         }
     }
 
-    fn route(&mut self, frame: Frame) {
+    fn route(&mut self, frame: Frame, printed: &Printed) {
         let Some(route) = self.channels.get(&frame.channel) else {
             return;
         };
@@ -282,7 +288,12 @@ impl Routes {
                 frame.kind == wire::CLOSE
                     || (frame.kind == wire::DATA && lines.send(frame.payload).is_err())
             }
-            Route::Stream(stream) => stream.receive(frame.kind, &frame.payload),
+            Route::Stream(stream) => {
+                if frame.kind == wire::DATA {
+                    printed.mark(stream.terminal());
+                }
+                stream.receive(frame.kind, &frame.payload)
+            }
             Route::Leaving => frame.kind == wire::CLOSE,
         };
         if ends {
@@ -330,7 +341,12 @@ async fn write(
     }
 }
 
-async fn read(mut reader: BufReader<OwnedReadHalf>, routes: Arc<Mutex<Routes>>, outbox: Outbox) {
+async fn read(
+    mut reader: BufReader<OwnedReadHalf>,
+    routes: Arc<Mutex<Routes>>,
+    outbox: Outbox,
+    printed: Printed,
+) {
     loop {
         match wire::read_frame(&mut reader).await {
             Ok(Some(frame)) if frame.channel == 0 => {
@@ -338,7 +354,7 @@ async fn read(mut reader: BufReader<OwnedReadHalf>, routes: Arc<Mutex<Routes>>, 
                     lock(&routes).answer(&frame.payload, &outbox);
                 }
             }
-            Ok(Some(frame)) => lock(&routes).route(frame),
+            Ok(Some(frame)) => lock(&routes).route(frame, &printed),
             Ok(None) => break,
             Err(error) => {
                 debug!(%error, "herdr-core's connection broke");

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use broski_link_session::{LinkState, SendFailure, CAP_MUX};
 use broski_mux_proto::limits::MAX_LABEL_CHARS;
 use broski_mux_proto::{Frame, FullState, HelloAnswer, HelloParams, Kind, Reply, SubscribeParams};
+use tokio::time::Instant;
 use tracing::debug;
 
 use super::model::Applied;
@@ -122,8 +123,8 @@ impl Shared {
                 Applied::Gap => self.mux_start(state),
             },
             Incoming::Channel(channel, item) => {
-                let effect = state.mux.views.on_channel(channel, item);
-                self.mux_effect(state, effect);
+                let effect = state.mux.views.on_channel(channel, item, Instant::now());
+                self.mux_effect(effect);
             }
         }
     }
@@ -154,8 +155,16 @@ impl Shared {
                 }
             },
             MuxWaiter::Attach(key) => {
-                let effect = state.mux.views.attached(key, id, outcome.and_then(typed));
-                self.mux_effect(state, effect);
+                let mux = &mut state.mux;
+                let provider_up = mux
+                    .views
+                    .get_mut(key)
+                    .is_some_and(|view| mux.model.runs_provider_of(view.terminal()));
+                let answer = outcome.and_then(typed);
+                let effect = mux
+                    .views
+                    .attached(key, id, answer, provider_up, Instant::now());
+                self.mux_effect(effect);
             }
         }
     }
@@ -177,11 +186,15 @@ impl Shared {
         }
     }
 
-    pub(crate) fn mux_effect(self: &Arc<Self>, state: &mut State, effect: Effect) {
+    pub(crate) fn mux_effect(self: &Arc<Self>, effect: Effect) {
         match effect {
             Effect::Nothing => {}
             Effect::Release(channel) => self.mux_release(channel),
-            Effect::Attach => self.mux_start(state),
+            Effect::AttachAfter(key, pause) => self.later(pause, move |shared, state| {
+                if state.mux.views.wake(key) {
+                    shared.mux_start(state);
+                }
+            }),
         }
     }
 

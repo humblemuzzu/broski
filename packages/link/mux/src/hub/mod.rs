@@ -86,10 +86,15 @@ impl Subscription {
         self.hub.lock().log.poll(&mut self.next, self.previews, cx)
     }
 
-    /// The `resync` event for a subscription that lagged, encoded; it reads on from there.
+    /// The `resync` event for a subscription that lagged, encoded; it reads on from there. The
+    /// previews it skipped are not in the state, so with previews every terminal is read and sent
+    /// again.
     pub fn resync(&mut self) -> Vec<u8> {
-        let state = self.hub.lock();
+        let mut state = self.hub.lock();
         self.next = state.log.end();
+        if self.previews {
+            state.previews.refresh();
+        }
         Event::Resync(state.full()).encode()
     }
 }
