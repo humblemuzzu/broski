@@ -1,5 +1,5 @@
 import type { Rejected } from "../contract";
-import type { WorkspaceFactory, WorkspaceHost } from "../core/ports";
+import type { WorkspaceHost } from "../core/ports";
 import { findBinary } from "../platform";
 import { readImageFile } from "./files/image";
 import { listDirectory } from "./files/list";
@@ -10,7 +10,6 @@ import { gitBranches, gitDiff, gitStatus } from "./git/read";
 import { repositoryRoot } from "./git/repository";
 import { gitCheckout, gitCommit, gitStage, gitUnstage } from "./git/write";
 import { type AllowedPath, allowedDirectory, allowedPath, type PathPolicy } from "./paths";
-import { Terminals } from "./pty/terminals";
 
 export interface WorkspaceOptions {
 	/** Every path a request names goes through it: `resolveSecurePath` in production. */
@@ -19,12 +18,8 @@ export interface WorkspaceOptions {
 	readonly bases: readonly string[];
 }
 
-/** The bridge's own files, git and terminals behind the core's `WorkspaceHost` port. */
-export function workspaceFactory(options: WorkspaceOptions): WorkspaceFactory {
-	return (sink) => workspaceHost(options, new Terminals(sink));
-}
-
-function workspaceHost({ policy, bases }: WorkspaceOptions, terminals: Terminals): WorkspaceHost {
+/** The bridge's own files and git behind the core's `WorkspaceHost` port. */
+export function workspaceHost({ policy, bases }: WorkspaceOptions): WorkspaceHost {
 	const at = async <R>(allowed: Promise<AllowedPath>, run: (path: string) => Promise<R>): Promise<R | Rejected> => {
 		const path = await allowed;
 		return path.status === "rejected" ? path : run(path.path);
@@ -35,7 +30,6 @@ function workspaceHost({ policy, bases }: WorkspaceOptions, terminals: Terminals
 			status: "accepted",
 			roots: await canonicalRoots(policy, bases),
 			git: findBinary("git") !== null,
-			terminal: terminals.available,
 		}),
 		files: {
 			list: (query, limit) => at(allowedPath(policy, query.path), (path) => listDirectory(path, query, limit)),
@@ -55,15 +49,6 @@ function workspaceHost({ policy, bases }: WorkspaceOptions, terminals: Terminals
 			checkout: (query) => inRepository(query.cwd, (root) => gitCheckout(root, query.branch)),
 			log: (query, limit) => inRepository(query.cwd, (root) => gitLog(root, query.cursor, limit)),
 		},
-		terminals: {
-			list: () => terminals.list(),
-			open: (query) => at(allowedDirectory(policy, query.cwd), (cwd) => terminals.open(cwd, query)),
-			attach: (query) => terminals.attach(query.id, query.since),
-			input: (query) => terminals.input(query.id, Buffer.from(query.data, "base64")),
-			resize: (query) => terminals.resize(query.id, query),
-			close: (query) => terminals.close(query.id),
-		},
-		dispose: () => terminals.dispose(),
 	};
 }
 

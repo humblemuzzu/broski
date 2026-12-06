@@ -21,7 +21,7 @@ import { FIT_MUTANTS, SEAM_MUTANTS } from "./mutate-core/seam-mutants";
 import { WORKSPACE_MUTANTS } from "./mutate-core/workspace-mutants";
 
 const BRIDGE = resolve(import.meta.dir, "..");
-const COPIED = ["src", "scripts", "native", "package.json", "tsconfig.json", "bunfig.toml", "biome.json"];
+const COPIED = ["src", "scripts", "package.json", "tsconfig.json", "bunfig.toml", "biome.json"];
 const TESTS = [
 	"src/__tests__/core_",
 	"src/__tests__/contract_layers",

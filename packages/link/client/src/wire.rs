@@ -46,28 +46,17 @@ pub(crate) fn stamped(mut message: ClientMessage, id: &str) -> ClientMessage {
         ClientMessage::GitBranches(request) => &mut request.request_id,
         ClientMessage::GitCheckout(request) => &mut request.request_id,
         ClientMessage::GitLog(request) => &mut request.request_id,
-        ClientMessage::TermList(request) => &mut request.request_id,
-        ClientMessage::TermOpen(request) => &mut request.request_id,
-        ClientMessage::TermAttach(request) => &mut request.request_id,
-        ClientMessage::TermDetach(request) => &mut request.request_id,
-        ClientMessage::TermInput(request) => &mut request.request_id,
-        ClientMessage::TermResize(request) => &mut request.request_id,
-        ClientMessage::TermClose(request) => &mut request.request_id,
     };
     id.clone_into(slot);
     message
 }
 
 /// The requests whose effects the client keeps track of itself (the version agreed on, which
-/// sessions and terminals this phone views), so they go through `Machine` and its views only.
+/// sessions this phone views), so they go through `Machine` and its views only.
 pub(crate) fn managed(message: &ClientMessage) -> bool {
     matches!(
         message,
-        ClientMessage::Hello(_)
-            | ClientMessage::SessionAttach(_)
-            | ClientMessage::SessionDetach(_)
-            | ClientMessage::TermAttach(_)
-            | ClientMessage::TermDetach(_)
+        ClientMessage::Hello(_) | ClientMessage::SessionAttach(_) | ClientMessage::SessionDetach(_)
     )
 }
 
@@ -97,15 +86,13 @@ pub(crate) fn repeatable(message: &ClientMessage) -> bool {
         | ClientMessage::GitDiff(_)
         | ClientMessage::GitBranches(_)
         | ClientMessage::GitLog(_)
-        | ClientMessage::TermList(_)
         | ClientMessage::Prompt(_)
         | ClientMessage::SessionRename(_)
         | ClientMessage::ModelSet(_)
         | ClientMessage::ThinkingSet(_)
         | ClientMessage::ModeSet(_)
         | ClientMessage::GitStage(_)
-        | ClientMessage::GitUnstage(_)
-        | ClientMessage::TermResize(_) => true,
+        | ClientMessage::GitUnstage(_) => true,
         ClientMessage::Hello(_)
         | ClientMessage::SessionAttach(_)
         | ClientMessage::SessionDetach(_)
@@ -118,12 +105,7 @@ pub(crate) fn repeatable(message: &ClientMessage) -> bool {
         | ClientMessage::TaskStop(_)
         | ClientMessage::Compact(_)
         | ClientMessage::GitCommit(_)
-        | ClientMessage::GitCheckout(_)
-        | ClientMessage::TermOpen(_)
-        | ClientMessage::TermAttach(_)
-        | ClientMessage::TermDetach(_)
-        | ClientMessage::TermInput(_)
-        | ClientMessage::TermClose(_) => false,
+        | ClientMessage::GitCheckout(_) => false,
     }
 }
 
@@ -177,21 +159,11 @@ pub(crate) fn classify(message: ServerMessage) -> Incoming {
         ServerMessage::GitBranchesResult(answer) => &answer.request_id,
         ServerMessage::GitCheckoutResult(answer) => &answer.request_id,
         ServerMessage::GitLogResult(answer) => &answer.request_id,
-        ServerMessage::TermListResult(answer) => &answer.request_id,
-        ServerMessage::TermOpenResult(answer) => &answer.request_id,
-        ServerMessage::TermAttachResult(answer) => &answer.request_id,
-        ServerMessage::TermDetachResult(answer) => &answer.request_id,
-        ServerMessage::TermInputResult(answer) => &answer.request_id,
-        ServerMessage::TermResizeResult(answer) => &answer.request_id,
-        ServerMessage::TermCloseResult(answer) => &answer.request_id,
         ServerMessage::Error(error) => match &error.request_id {
             Some(id) => id,
             None => return Incoming::Unattributed(message),
         },
-        ServerMessage::Event(_)
-        | ServerMessage::Catalog(_)
-        | ServerMessage::TermOutput(_)
-        | ServerMessage::TermExited(_) => return Incoming::Pushed(message),
+        ServerMessage::Event(_) | ServerMessage::Catalog(_) => return Incoming::Pushed(message),
     };
     Incoming::Answer(id.clone(), message)
 }

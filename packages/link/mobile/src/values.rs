@@ -4,8 +4,8 @@
 use broski_client::{
     ClientError, ContractState, InboxRow, InboxState, InboxUpdate, KeptSession, LinkFailure,
     MacDialog, MachineEvent, MachineHistory, MachineStatus, PendingAsk, PhoneConfig, SeenMarker,
-    SeenState, SessionChange, SessionListUpdate, SessionUpdate, TerminalRow, TerminalUpdate,
-    UnreadSession, ViewEnd,
+    SeenState, SessionChange, SessionListUpdate, SessionUpdate, TerminalRow, UnreadSession,
+    ViewEnd,
 };
 use broski_contract::{
     ActiveRun, ActivityItem, BackendDescriptor, BackendExtension, BackendId, BackendStatus,
@@ -173,21 +173,6 @@ pub enum ViewEnd {
     Refused { message: String },
     Closed,
     Revoked,
-}
-
-#[uniffi::remote(Enum)]
-pub enum TerminalUpdate {
-    Output {
-        data: Vec<u8>,
-        reset: bool,
-    },
-    Exited {
-        exit_code: Option<i64>,
-        signal: Option<String>,
-    },
-    Failed {
-        message: String,
-    },
 }
 
 #[uniffi::remote(Record)]

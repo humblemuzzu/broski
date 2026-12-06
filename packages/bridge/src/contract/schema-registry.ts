@@ -34,7 +34,6 @@ import * as transcript from "./transcript";
 import * as usage from "./usage";
 import * as workspaceFiles from "./workspace-files";
 import * as workspaceGit from "./workspace-git";
-import * as workspaceTerminal from "./workspace-terminal";
 
 /** Every wire-visible schema module. Each exported schema is a named type, its export name the type's id. */
 const SCHEMA_MODULES = {
@@ -71,7 +70,6 @@ const SCHEMA_MODULES = {
 	"read-results": readResults,
 	"workspace-files": workspaceFiles,
 	"workspace-git": workspaceGit,
-	"workspace-terminal": workspaceTerminal,
 	"protocol-workspace": protocolWorkspace,
 	protocol,
 };

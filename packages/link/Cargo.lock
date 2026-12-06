@@ -381,7 +381,6 @@ dependencies = [
 name = "broski-client"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
  "broski-contract",
  "broski-link-session",
  "broski-link-testkit",

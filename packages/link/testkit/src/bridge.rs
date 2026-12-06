@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::OnceLock;
 
 use broski_contract::SessionRef;
 use serde_json::{json, Value};
@@ -21,20 +20,6 @@ fn bridge_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../bridge")
 }
 
-/// The bridge's terminals load its native PTY helper, which a checkout builds on first use.
-fn ensure_pty_helper() {
-    static BUILT: OnceLock<()> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        let script = "import { ensureNativePtyLibrary } from \"./src/__tests__/helpers/native-pty-library\"; ensureNativePtyLibrary();";
-        let status = std::process::Command::new("bun")
-            .args(["-e", script])
-            .current_dir(bridge_dir())
-            .status()
-            .expect("bun runs");
-        assert!(status.success(), "the PTY helper builds");
-    });
-}
-
 pub struct FakeBridge {
     _child: Child,
     stdin: ChildStdin,
@@ -45,7 +30,6 @@ pub struct FakeBridge {
 impl FakeBridge {
     /// Serves `home`'s bridge socket with `root` as its home and the one directory it may touch.
     pub async fn start(home: &Home, root: &Path) -> FakeBridge {
-        ensure_pty_helper();
         let mut child = Command::new("bun")
             .arg("scripts/dev-fake-bridge.ts")
             .arg("--link-socket")
@@ -57,7 +41,6 @@ impl FakeBridge {
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("TMPDIR", std::env::temp_dir())
             .env("HOME", root)
-            .env("SHELL", "/bin/sh")
             .env("BROSKI_ALLOWED_BASE_PATHS", root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

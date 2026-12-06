@@ -16,8 +16,6 @@ broski-mux-proto = { path = "../mux-proto" }
 broski-screen = { path = "../screen" }
 # tokio 1.54.1 — the session crate's pin: channels, Notify and timers on its LinkRuntime.
 tokio = { version = "1.54.1", features = ["rt", "time", "sync", "macros"] }
-# base64 0.22.1 — the session crate's pin; terminal input and output travel as base64.
-base64 = "0.22.1"
 # serde 1.0.229 — the contract crate's pin; derives the inbox cache's stored form.
 serde = { version = "1.0.229", features = ["derive"] }
 # serde_json 1.0.154 — the contract crate's pin; names an unexpected answer by its wire type and

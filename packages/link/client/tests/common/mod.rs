@@ -13,9 +13,9 @@ use broski_client::{
     PhoneConfig, Platform, SessionList, SessionUpdate, SessionView, Timings,
 };
 use broski_contract::{
-    ChoiceReply, ClientMessage, InteractionAnswer, InteractionAnswerRequest, InteractionReply,
-    NewSessionOptions, NewSessionResult, PromptInput, PromptMode, PromptRequest, PromptResult,
-    ServerMessage, SessionCreateRequest, SessionRef, TermListRequest, TranscriptItem,
+    BackendsListRequest, ChoiceReply, ClientMessage, InteractionAnswer, InteractionAnswerRequest,
+    InteractionReply, NewSessionOptions, NewSessionResult, PromptInput, PromptMode, PromptRequest,
+    PromptResult, ServerMessage, SessionCreateRequest, SessionRef, TranscriptItem,
 };
 pub use broski_link_testkit::mac::Mac;
 use broski_link_testkit::WAIT;
@@ -142,11 +142,11 @@ pub async fn prompt(
 /// attaches included, and the bridge answers with it, so the difference between two of these is
 /// the number of requests sent between them, counted on the wire.
 pub async fn requests_sent(machine: &Machine) -> u64 {
-    let list = ClientMessage::TermList(TermListRequest {
+    let list = ClientMessage::BackendsList(BackendsListRequest {
         request_id: String::new(),
     });
     answer(machine, list, |answer| match answer {
-        ServerMessage::TermListResult(answer) => answer.request_id.parse().ok(),
+        ServerMessage::BackendsListResult(answer) => answer.request_id.parse().ok(),
         _ => None,
     })
     .await

@@ -199,9 +199,6 @@ impl Shared {
         for stream in state.streams.ids() {
             self.attach_stream(state, stream);
         }
-        for terminal in state.terminals.keys() {
-            self.attach_terminal(state, terminal);
-        }
         for (id, frame) in state.requests.release_held() {
             if let Err(failure) = self.send(id, frame) {
                 if let Some(waiter) = state.requests.remove(id) {
@@ -223,7 +220,6 @@ impl Shared {
             self.fail(state, waiter, ClientError::LinkReset);
         }
         state.streams.each(|stream| stream.detached());
-        state.terminals.each(|terminal| terminal.detached());
     }
 
     pub(crate) fn on_send_failed(
@@ -254,9 +250,6 @@ impl Shared {
                 self.hello_refused(state, conn, refused, error.to_string(), Duration::ZERO);
             }
             (Waiter::Attach(stream), _) => self.stream_not_sent(state, stream, error.to_string()),
-            (Waiter::TermAttach(terminal), _) => {
-                self.terminal_not_sent(state, terminal, error.to_string());
-            }
             (waiter, _) => self.fail(state, waiter, error),
         }
     }
@@ -270,11 +263,6 @@ impl Shared {
             Waiter::Attach(stream) => {
                 if let Some(stream) = state.streams.get_mut(stream) {
                     stream.detached();
-                }
-            }
-            Waiter::TermAttach(terminal) => {
-                if let Some(terminal) = state.terminals.get_mut(terminal) {
-                    terminal.detached();
                 }
             }
         }
@@ -295,9 +283,6 @@ impl Shared {
             _ => ViewEnd::Closed,
         };
         state.streams.each(|stream| stream.end(reason.clone()));
-        state
-            .terminals
-            .each(|terminal| terminal.fail(error.to_string()));
         state
             .screen
             .fail_all(broski_screen::ScreenCloseReason::Normal, error.to_string());

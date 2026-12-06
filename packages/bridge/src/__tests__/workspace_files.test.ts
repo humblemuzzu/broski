@@ -9,7 +9,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_FILE_READ_BYTES } from "../contract";
 import type { CoreRig, TestClient } from "./helpers/core-rig";
-import { ensureNativePtyLibrary } from "./helpers/native-pty-library";
 import { accepted, rejectionCode, startWorkspaceRig, tempDirectory } from "./helpers/workspace-rig";
 
 const root = tempDirectory("broski-files-");
@@ -33,7 +32,6 @@ beforeAll(async () => {
 		writeFileSync(join(root, "many", `f${String(index).padStart(3, "0")}`), "");
 	symlinkSync("/etc", join(root, "escape"));
 	symlinkSync("src", join(root, "inside"));
-	ensureNativePtyLibrary();
 	rig = await startWorkspaceRig();
 	phone = await rig.client("phone");
 });
@@ -170,10 +168,10 @@ describe("searching", () => {
 });
 
 describe("what the workspace offers", () => {
-	test("names the served folders canonical, each once, and says git and terminals are there", async () => {
+	test("names the served folders canonical, each once, and says git is there", async () => {
 		const info = accepted((await phone.ok("workspace.info", {})).result);
 		expect(info.roots).toContain(realpathSync(tmpdir()));
 		expect(new Set(info.roots).size).toBe(info.roots.length);
-		expect(info).toMatchObject({ git: true, terminal: true });
+		expect(info.git).toBe(true);
 	});
 });

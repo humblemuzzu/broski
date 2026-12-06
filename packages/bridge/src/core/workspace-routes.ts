@@ -1,7 +1,6 @@
 import type { ClientMessage, ServerMessage } from "../contract";
 import type { CoreClient } from "./client";
 import type { CoreContext } from "./context";
-import { termAttach, termClose, termDetach, termInput, termList, termOpen, termResize } from "./requests-terminal";
 import {
 	fsImage,
 	fsList,
@@ -19,10 +18,7 @@ import {
 } from "./requests-workspace";
 
 /** The workspace requests (contract README §20); with `routeRequest`'s, every request type has a handler. */
-export type WorkspaceMessage = Extract<
-	ClientMessage,
-	{ type: "workspace.info" | `fs.${string}` | `git.${string}` | `term.${string}` }
->;
+export type WorkspaceMessage = Extract<ClientMessage, { type: "workspace.info" | `fs.${string}` | `git.${string}` }>;
 
 /** Every workspace request to its handler; one without a handler does not compile. */
 export function routeWorkspaceRequest(
@@ -58,19 +54,5 @@ export function routeWorkspaceRequest(
 			return gitCheckout(ctx, client, request, respond);
 		case "git.log":
 			return gitLog(ctx, client, request, respond);
-		case "term.list":
-			return termList(ctx, client, request, respond);
-		case "term.open":
-			return termOpen(ctx, client, request, respond);
-		case "term.attach":
-			return termAttach(ctx, client, request, respond);
-		case "term.detach":
-			return termDetach(ctx, client, request, respond);
-		case "term.input":
-			return termInput(ctx, client, request, respond);
-		case "term.resize":
-			return termResize(ctx, client, request, respond);
-		case "term.close":
-			return termClose(ctx, client, request, respond);
 	}
 }

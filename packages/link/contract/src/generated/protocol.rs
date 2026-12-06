@@ -268,20 +268,6 @@ pub enum ClientMessage {
     GitCheckout(GitCheckoutRequest),
     #[serde(rename = "git.log")]
     GitLog(GitLogRequest),
-    #[serde(rename = "term.list")]
-    TermList(TermListRequest),
-    #[serde(rename = "term.open")]
-    TermOpen(TermOpenRequest),
-    #[serde(rename = "term.attach")]
-    TermAttach(TermAttachRequest),
-    #[serde(rename = "term.detach")]
-    TermDetach(TermDetachRequest),
-    #[serde(rename = "term.input")]
-    TermInput(TermInputRequest),
-    #[serde(rename = "term.resize")]
-    TermResize(TermResizeRequest),
-    #[serde(rename = "term.close")]
-    TermClose(TermCloseRequest),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -771,30 +757,12 @@ pub enum ServerMessage {
     GitCheckoutResult(GitCheckoutResponse),
     #[serde(rename = "git.log.result")]
     GitLogResult(GitLogResponse),
-    #[serde(rename = "term.list.result")]
-    TermListResult(TermListResponse),
-    #[serde(rename = "term.open.result")]
-    TermOpenResult(TermOpenResponse),
-    #[serde(rename = "term.attach.result")]
-    TermAttachResult(TermAttachResponse),
-    #[serde(rename = "term.detach.result")]
-    TermDetachResult(TermDetachResponse),
-    #[serde(rename = "term.input.result")]
-    TermInputResult(TermInputResponse),
-    #[serde(rename = "term.resize.result")]
-    TermResizeResult(TermResizeResponse),
-    #[serde(rename = "term.close.result")]
-    TermCloseResult(TermCloseResponse),
     #[serde(rename = "error")]
     Error(ErrorResponse),
     #[serde(rename = "event")]
     Event(EventMessage),
     #[serde(rename = "catalog")]
     Catalog(CatalogMessage),
-    #[serde(rename = "term_output")]
-    TermOutput(TermOutputMessage),
-    #[serde(rename = "term_exited")]
-    TermExited(TermExitedMessage),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

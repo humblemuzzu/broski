@@ -36,20 +36,6 @@ import {
 	GitStatusResponse,
 	GitUnstageRequest,
 	GitUnstageResponse,
-	TermAttachRequest,
-	TermAttachResponse,
-	TermCloseRequest,
-	TermCloseResponse,
-	TermDetachRequest,
-	TermDetachResponse,
-	TermInputRequest,
-	TermInputResponse,
-	TermListRequest,
-	TermListResponse,
-	TermOpenRequest,
-	TermOpenResponse,
-	TermResizeRequest,
-	TermResizeResponse,
 	WorkspaceInfoRequest,
 	WorkspaceInfoResponse,
 } from "./protocol-workspace";
@@ -66,7 +52,6 @@ import { ForkPoint, NewSessionOptions, NewSessionResult, SessionQuery, WorkingDi
 import { SessionSnapshot } from "./snapshot";
 import { StatsHarness, StatsRange, StatsSummaryResult } from "./stats";
 import { BackendStatus } from "./status";
-import { TermExitedMessage, TermOutputMessage } from "./workspace-terminal";
 
 export { RequestId };
 
@@ -259,13 +244,6 @@ export const ClientMessage = z.discriminatedUnion("type", [
 	GitBranchesRequest,
 	GitCheckoutRequest,
 	GitLogRequest,
-	TermListRequest,
-	TermOpenRequest,
-	TermAttachRequest,
-	TermDetachRequest,
-	TermInputRequest,
-	TermResizeRequest,
-	TermCloseRequest,
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
@@ -381,18 +359,9 @@ export const ServerMessage = z.discriminatedUnion("type", [
 	GitBranchesResponse,
 	GitCheckoutResponse,
 	GitLogResponse,
-	TermListResponse,
-	TermOpenResponse,
-	TermAttachResponse,
-	TermDetachResponse,
-	TermInputResponse,
-	TermResizeResponse,
-	TermCloseResponse,
 	ErrorResponse,
 	EventMessage,
 	CatalogMessage,
-	TermOutputMessage,
-	TermExitedMessage,
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;
 

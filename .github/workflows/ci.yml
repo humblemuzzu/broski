@@ -42,7 +42,7 @@ jobs:
         run: |
           for i in 1 2 3; do
             bun bench/run.ts --out=/tmp/broski-bench-$i.json \
-              --filter=startup-version,module-load,server-idle,pty-main-thread-stall
+              --filter=startup-version,module-load,server-idle
           done
           bun bench/check-budget.ts /tmp/broski-bench-1.json /tmp/broski-bench-2.json /tmp/broski-bench-3.json
 

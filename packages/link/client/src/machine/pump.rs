@@ -118,15 +118,6 @@ impl Shared {
                     self.after_stream(state, stream, next);
                 }
             }
-            Waiter::TermAttach(terminal) => {
-                if let Some(next) = state
-                    .terminals
-                    .get_mut(terminal)
-                    .map(|view| view.on_attach_answer(answer, Instant::now()))
-                {
-                    self.after_terminal(state, terminal, next);
-                }
-            }
         }
     }
 
@@ -140,17 +131,6 @@ impl Shared {
                 }
             }
             ServerMessage::Catalog(catalog) => self.on_catalog(state, catalog),
-            ServerMessage::TermOutput(output) => {
-                if let Some((terminal, view)) = state.terminals.of_terminal(&output.id) {
-                    let next = view.on_output(output);
-                    self.after_terminal(state, terminal, next);
-                }
-            }
-            ServerMessage::TermExited(exited) => {
-                if let Some((_, view)) = state.terminals.of_terminal(&exited.id) {
-                    view.on_exited(exited);
-                }
-            }
             other => tracing::debug!(?other, "an answer in the place of news"),
         }
     }

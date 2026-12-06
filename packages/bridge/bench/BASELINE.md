@@ -41,16 +41,12 @@ the ones in `bench/lib/scenarios.ts`; the bounds CI holds them to are in [`BUDGE
 | `startup-version` | ok | 138 | 9.1 MiB | 13 | `bun src/index.ts version` → exit 0; spawn→exit 29 ms; `/usr/bin/time -l`: real 20 ms, maxRSS 33.2 MiB |
 | `module-load` | ok | 140 | 32.7 MiB | 67 | `import ../src/server.ts` 22 ms, RSS 6.5 → 32.6 MiB (+26.2 MiB), no server started, no agent SDK loaded |
 | `server-idle` | ok | 61115 | 64.0 MiB | 382 | 60 s idle: CPU 0.43 %, RSS 40.7 → 30.3 MiB, **0 child processes**, 1 client, no agent SDK loaded after the server or the client |
-| `pty-main-thread-stall` | ok | 802 | 24.6 MiB | 48 | 3 idle native PTY sessions: JS-thread yield p99 0.01 ms (60 samples); echo round trip p50 0.22 ms, max 1.27 ms (15 samples) |
 
 ## Reading it
 
 * **Idle is cheap.** `server-idle` burns under half a percent of a core over 60 s with zero child processes.
 * **Startup is not a bottleneck.** 29 ms for `version`, and 22 ms to import `src/server.ts`, which loads no agent SDK:
   Claude Code and Pi are imported when a backend starts.
-* **A PTY reader no longer blocks the JS thread.** The yield p99 with three idle sessions is 0.01 ms; the reader that
-  waited in `poll(fd, 120)` on that thread held every await in the process for 121 ms per idle session
-  (`BUDGETS.md`).
 
 Treat RSS as ±40 % and wall time as ±10–20 %. Only compare a scenario against the same scenario, with the same caps.
 

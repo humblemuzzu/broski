@@ -11,15 +11,6 @@ export const MAX_FILE_READ_BYTES = 3 * 1_048_576;
 export const MAX_SEARCH_QUERY_CHARS = 256;
 /** Lines of one `git.diff` answer; their text together is at most `MAX_TEXT_CHARS`. */
 export const MAX_DIFF_LINES = 20_000;
-/** Running or exited, until closed. */
-export const MAX_TERMINALS = 20;
-/** Columns, rows, and a cell's width and height in pixels. */
-export const MAX_TERMINAL_DIMENSION = 500;
-/** The output a terminal keeps for a client that attaches; every `term_output` carries less. */
-export const MAX_TERMINAL_OUTPUT_BYTES = 524_288;
-export const MAX_TERMINAL_OUTPUT_CHARS = 4 * Math.ceil(MAX_TERMINAL_OUTPUT_BYTES / 3);
-export const MAX_TERMINAL_INPUT_BYTES = 65_536;
-export const MAX_TERMINAL_INPUT_CHARS = 4 * Math.ceil(MAX_TERMINAL_INPUT_BYTES / 3);
 export const MAX_LIST_ITEMS = 1_000;
 /** Items an active run keeps; older ones are counted in `droppedItems` and return with the transcript. */
 export const MAX_RUN_ITEMS = 2_000;

@@ -29,12 +29,6 @@ pub const CONSTANTS: &[(&str, usize)] = &[
     ("MAX_STATS_SOURCES", MAX_STATS_SOURCES),
     ("MAX_STATS_SUBAGENTS", MAX_STATS_SUBAGENTS),
     ("MAX_STATS_UNPRICED_MODELS", MAX_STATS_UNPRICED_MODELS),
-    ("MAX_TERMINALS", MAX_TERMINALS),
-    ("MAX_TERMINAL_DIMENSION", MAX_TERMINAL_DIMENSION),
-    ("MAX_TERMINAL_INPUT_BYTES", MAX_TERMINAL_INPUT_BYTES),
-    ("MAX_TERMINAL_INPUT_CHARS", MAX_TERMINAL_INPUT_CHARS),
-    ("MAX_TERMINAL_OUTPUT_BYTES", MAX_TERMINAL_OUTPUT_BYTES),
-    ("MAX_TERMINAL_OUTPUT_CHARS", MAX_TERMINAL_OUTPUT_CHARS),
     ("MAX_TEXT_CHARS", MAX_TEXT_CHARS),
     ("MAX_USAGE_POINTS", MAX_USAGE_POINTS),
     ("MAX_USAGE_WINDOWS", MAX_USAGE_WINDOWS),
@@ -403,35 +397,6 @@ pub fn visit_types(visitor: &mut impl TypeVisitor) {
     visitor.plain::<TaskId>("TaskId");
     visitor.tagged::<TaskStopRequest>("TaskStopRequest");
     visitor.tagged::<TaskStopResponse>("TaskStopResponse");
-    visitor.tagged::<TermAttachRequest>("TermAttachRequest");
-    visitor.tagged::<TermAttachResponse>("TermAttachResponse");
-    visitor.plain::<TermAttachResult>("TermAttachResult");
-    visitor.tagged::<TermCloseRequest>("TermCloseRequest");
-    visitor.tagged::<TermCloseResponse>("TermCloseResponse");
-    visitor.tagged::<TermDetachRequest>("TermDetachRequest");
-    visitor.tagged::<TermDetachResponse>("TermDetachResponse");
-    visitor.tagged::<TermExitedMessage>("TermExitedMessage");
-    visitor.tagged::<TermInputRequest>("TermInputRequest");
-    visitor.tagged::<TermInputResponse>("TermInputResponse");
-    visitor.tagged::<TermListRequest>("TermListRequest");
-    visitor.tagged::<TermListResponse>("TermListResponse");
-    visitor.plain::<TermListResult>("TermListResult");
-    visitor.tagged::<TermOpenRequest>("TermOpenRequest");
-    visitor.tagged::<TermOpenResponse>("TermOpenResponse");
-    visitor.plain::<TermOpenResult>("TermOpenResult");
-    visitor.tagged::<TermOutputMessage>("TermOutputMessage");
-    visitor.tagged::<TermResizeRequest>("TermResizeRequest");
-    visitor.tagged::<TermResizeResponse>("TermResizeResponse");
-    visitor.tagged::<TerminalAttached>("TerminalAttached");
-    visitor.plain::<TerminalDimension>("TerminalDimension");
-    visitor.plain::<TerminalEvent>("TerminalEvent");
-    visitor.plain::<TerminalId>("TerminalId");
-    visitor.tagged::<TerminalOpened>("TerminalOpened");
-    visitor.plain::<TerminalOutput>("TerminalOutput");
-    visitor.plain::<TerminalSeq>("TerminalSeq");
-    visitor.plain::<TerminalStatus>("TerminalStatus");
-    visitor.plain::<TerminalSummary>("TerminalSummary");
-    visitor.tagged::<TerminalsListed>("TerminalsListed");
     visitor.tagged::<TextContent>("TextContent");
     visitor.tagged::<TextReply>("TextReply");
     visitor.tagged::<TextRequest>("TextRequest");

@@ -25,7 +25,7 @@ import type { SampledStats } from "../stats/service";
 import { frameBytes } from "../transport/send-limits";
 import type { SendQueue } from "../transport/send-queue";
 import type { SampledUsage } from "../usage/usage-reader";
-import { workspaceFactory } from "../workspace/workspace-host";
+import { workspaceHost } from "../workspace/workspace-host";
 import { openPromptJournal } from "./contract-prompt-journal";
 import { openReplacementJournal } from "./contract-replacement-journal";
 import type { BridgeLimits } from "./limits";
@@ -174,7 +174,7 @@ function coreOptions(
 		observer,
 		directories: resolveSecurePath,
 		fallbacks: { queue: true, steer: true, portableFork: true },
-		workspace: workspaceFactory({ policy: resolveSecurePath, bases: allowedBasePaths() }),
+		workspace: workspaceHost({ policy: resolveSecurePath, bases: allowedBasePaths() }),
 		...(journals !== undefined && {
 			journal: openPromptJournal(join(journals, "prompts.jsonl"), log),
 			replacementJournal: openReplacementJournal(join(journals, "replacements.jsonl"), log),

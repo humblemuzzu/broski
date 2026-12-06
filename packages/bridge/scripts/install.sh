@@ -263,7 +263,7 @@ prepare_staging() {
 # Also clears what earlier installers and in-binary updaters left next to the binaries.
 remove_leftovers() {
   rm -rf "$STAGING"
-  rm -f "$INSTALL_DIR"/*.part "$INSTALL_DIR"/*.new "$INSTALL_DIR/SHA256SUMS" \
+  rm -f "$INSTALL_DIR"/*.part "$INSTALL_DIR"/*.new "$INSTALL_DIR/SHA256SUMS" "$INSTALL_DIR/libbroski_pty.dylib" \
     "$INSTALL_DIR"/.broski-part-* "$INSTALL_DIR"/.broski-new-* "$INSTALL_DIR"/.broski-backup-* \
     "$INSTALL_DIR"/.broski-update-* 2> /dev/null || true
 }
@@ -276,7 +276,6 @@ install_release() {
     die "could not download SHA256SUMS from ${BASE_URL}. Check your connection, then run the same command again."
   stage "broski-${TARGET}" broski || die "this release has no Broski for ${TARGET}."
   stage "broski-link-${TARGET}" broski-link || say "⚠ This release has no broski-link for ${TARGET}."
-  stage libbroski_pty.dylib libbroski_pty.dylib || true
   smoke_test_one broski "broski v"
   smoke_test_one broski-link "broski-link "
   for dest in $STAGED; do

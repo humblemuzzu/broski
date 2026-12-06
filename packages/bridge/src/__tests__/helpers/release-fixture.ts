@@ -93,7 +93,6 @@ export function buildRelease(options: ReleaseOptions): Map<string, Uint8Array> {
 		add(`broski-${target}`, bridge, packed);
 		add(`broski-link-${target}`, encode(linkScript(options.version)));
 	}
-	files.set("libbroski_pty.dylib", encode(`pty ${options.version}`));
 	const sums = [...files.entries()].map(([name, bytes]) => `${sha256(bytes)}  ${name}\n`).join("");
 	files.set("SHA256SUMS", encode(sums));
 	return files;

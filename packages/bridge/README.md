@@ -6,7 +6,7 @@ Bridge server connecting your phone, through [Broski](https://github.com/humblem
 
 ## Installation
 
-Install the prebuilt macOS binaries (`broski`, `broski-link`, and `libbroski_pty.dylib`) from GitHub Releases (verifies `SHA256SUMS`):
+Install the prebuilt macOS binaries (`broski` and `broski-link`) from GitHub Releases (verifies `SHA256SUMS`):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/humblemuzzu/broski/main/packages/bridge/scripts/install.sh | sh

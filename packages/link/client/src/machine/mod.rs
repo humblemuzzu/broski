@@ -15,9 +15,7 @@ mod views;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use broski_contract::{
-    ClientInfo, ClientMessage, ServerMessage, SessionRef, SessionSummary, TerminalId,
-};
+use broski_contract::{ClientInfo, ClientMessage, ServerMessage, SessionRef, SessionSummary};
 use broski_link_session::{
     LinkRuntime, MacDialog, MachineRecord, NotifyPrefs, PushPlatform, Session,
 };
@@ -29,7 +27,6 @@ pub use self::events::{ContractState, MachineEvent, MachineStatus};
 pub(crate) use self::state::Shared;
 use crate::error::ClientError;
 use crate::screen::ScreenView;
-use crate::terminal::TerminalView;
 use crate::view::stream::LiveInfo;
 use crate::view::SessionView;
 use crate::wait;
@@ -100,7 +97,7 @@ impl Machine {
 
     /// Sends one contract request and returns its answer, a `….result` message: the bridge's
     /// `error{…}` comes back as `ClientError::Refused`. Any `requestId` in `message` is replaced.
-    /// Hello, attaches and detaches are the client's own (`attach`, `terminal`, the views).
+    /// Hello, attaches and detaches are the client's own (`attach`, the views).
     pub async fn request(&self, message: ClientMessage) -> Result<ServerMessage, ClientError> {
         self.shared.request(message).await
     }
@@ -118,21 +115,6 @@ impl Machine {
             subscriber
         };
         Ok(Arc::new(SessionView::new(self, subscriber)))
-    }
-
-    /// A view of the terminal `id` (from `term.open` or `term.list`), attached from its first byte
-    /// the bridge still holds.
-    pub fn terminal(self: Arc<Self>, id: TerminalId) -> Result<Arc<TerminalView>, ClientError> {
-        let key = {
-            let mut state = self.shared.lock();
-            if let Some(error) = &state.ended {
-                return Err(error.clone());
-            }
-            let key = state.terminals.open(id.clone())?;
-            self.shared.attach_terminal(&mut state, key);
-            key
-        };
-        Ok(Arc::new(TerminalView::new(self, key, id)))
     }
 
     /// Opens a live remote screen view over `STREAM_SCREEN` (replaces any prior screen view).
@@ -169,13 +151,6 @@ impl Machine {
         }
         drop(state);
         self.shared.poke_inbox();
-    }
-
-    pub(crate) fn leave_terminal(&self, key: u64) {
-        let mut state = self.shared.lock();
-        if let Some(detach) = state.terminals.close(key) {
-            self.shared.detach(&mut state, detach);
-        }
     }
 
     /// Has the machine seal its alerts for this push token, on every connect until replaced.

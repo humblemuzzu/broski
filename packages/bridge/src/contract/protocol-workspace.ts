@@ -1,14 +1,7 @@
 import { z } from "zod";
 import { ImageVariant } from "./content";
 import { ActionResult } from "./input";
-import {
-	MAX_FILE_READ_BYTES,
-	MAX_LIST_ITEMS,
-	MAX_NAME_CHARS,
-	MAX_SEARCH_QUERY_CHARS,
-	MAX_TERMINAL_INPUT_CHARS,
-	MAX_TEXT_CHARS,
-} from "./limits";
+import { MAX_FILE_READ_BYTES, MAX_LIST_ITEMS, MAX_NAME_CHARS, MAX_SEARCH_QUERY_CHARS, MAX_TEXT_CHARS } from "./limits";
 import { MAX_PAGE_LIMIT, PageCursor } from "./paging";
 import { request, response } from "./protocol-request";
 import { WorkingDirectory } from "./sessions";
@@ -28,18 +21,9 @@ import {
 	GitLogResult,
 	GitStatusResult,
 } from "./workspace-git";
-import {
-	TermAttachResult,
-	TerminalDimension,
-	TerminalId,
-	TerminalSeq,
-	TermListResult,
-	TermOpenResult,
-} from "./workspace-terminal";
 
 const pageLimit = () => z.int().min(1).max(MAX_PAGE_LIMIT).optional();
 const repositoryPaths = () => z.array(FilePath).min(1).max(MAX_LIST_ITEMS);
-const cellSize = { cellWidth: TerminalDimension.optional(), cellHeight: TerminalDimension.optional() };
 
 export const WorkspaceInfoRequest = request("workspace.info", {});
 export const FsListRequest = request("fs.list", {
@@ -87,28 +71,6 @@ export const GitLogRequest = request("git.log", {
 	cursor: PageCursor.optional(),
 	limit: pageLimit(),
 });
-export const TermListRequest = request("term.list", {});
-export const TermOpenRequest = request("term.open", {
-	cwd: WorkingDirectory,
-	cols: TerminalDimension,
-	rows: TerminalDimension,
-	...cellSize,
-});
-/** `since`: the offset up to which the client has the terminal's output, to be sent only what it missed. */
-export const TermAttachRequest = request("term.attach", { id: TerminalId, since: TerminalSeq.optional() });
-export const TermDetachRequest = request("term.detach", { id: TerminalId });
-/** Bytes for the terminal's input, base64, as the client's terminal encoded the keys. */
-export const TermInputRequest = request("term.input", {
-	id: TerminalId,
-	data: z.base64().min(1).max(MAX_TERMINAL_INPUT_CHARS),
-});
-export const TermResizeRequest = request("term.resize", {
-	id: TerminalId,
-	cols: TerminalDimension,
-	rows: TerminalDimension,
-	...cellSize,
-});
-export const TermCloseRequest = request("term.close", { id: TerminalId });
 
 export const WorkspaceInfoResponse = response("workspace.info", { result: WorkspaceInfoResult });
 export const FsListResponse = response("fs.list", { result: FsListResult });
@@ -123,10 +85,3 @@ export const GitCommitResponse = response("git.commit", { result: GitCommitResul
 export const GitBranchesResponse = response("git.branches", { result: GitBranchesResult });
 export const GitCheckoutResponse = response("git.checkout", { result: GitCheckoutResult });
 export const GitLogResponse = response("git.log", { result: GitLogResult });
-export const TermListResponse = response("term.list", { result: TermListResult });
-export const TermOpenResponse = response("term.open", { result: TermOpenResult });
-export const TermAttachResponse = response("term.attach", { result: TermAttachResult });
-export const TermDetachResponse = response("term.detach", {});
-export const TermInputResponse = response("term.input", { result: ActionResult });
-export const TermResizeResponse = response("term.resize", { result: ActionResult });
-export const TermCloseResponse = response("term.close", { result: ActionResult });

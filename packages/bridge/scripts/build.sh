@@ -8,7 +8,7 @@ set -e
 #   sh scripts/build.sh              # build all platforms
 #   sh scripts/build.sh --target darwin-arm64   # build one platform
 
-ENTRY="./src/bootstrap.ts"
+ENTRY="./src/index.ts"
 DIST="./dist"
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 LINK_DIR="${SCRIPT_DIR}/../../link"
@@ -72,89 +72,16 @@ detect_host_platform() {
 
 HOST_PLATFORM=$(detect_host_platform)
 
-build_pty_helper() {
-  PLATFORM="$1"
-  PTY_SRC="native/pty/pty_helper.c"
-
-  if [ ! -f "$PTY_SRC" ]; then
-    echo "  Native PTY helper source not found; skipping"
-    return 0
-  fi
-
-  if [ "$PLATFORM" != "$HOST_PLATFORM" ]; then
-    echo "  Skipping native PTY helper for ${PLATFORM} (host=${HOST_PLATFORM})"
-    return 0
-  fi
-
-  echo "  Building native PTY helper (${PLATFORM})..."
-
-  case "$PLATFORM" in
-    darwin-*)
-      OUTPUT="${DIST}/libbroski_pty.dylib"
-      if [ -f "$OUTPUT" ]; then
-        return 0
-      fi
-      if cc -dynamiclib -arch arm64 -arch x86_64 -o "$OUTPUT" "$PTY_SRC" 2>/dev/null; then
-        echo "    ✓ Built universal libbroski_pty.dylib (arm64 + x86_64)"
-      elif cc -dynamiclib -o "$OUTPUT" "$PTY_SRC" 2>/dev/null; then
-        echo "    ✓ Built libbroski_pty.dylib (${HOST_PLATFORM})"
-      else
-        echo "    ⚠ Failed to build libbroski_pty.dylib"
-      fi
-      ;;
-    *)
-      echo "  Native PTY helper not supported on ${PLATFORM}"
-      ;;
-  esac
-}
-
-COMPILED_ENTRY="./src/_bootstrap_embedded.ts"
-
-# Define targets: bun-target → output-name
 build_target() {
   BUN_TARGET="$1"
   OUTPUT_NAME="$2"
-  PLATFORM="$3"
 
-  # ── Step 1: Build native PTY FIRST (so we can embed it) ──
-  build_pty_helper "$PLATFORM"
-
-  # ── Step 2: Generate the compiled entry: bootstrap.ts with, when built, the PTY dylib inlined ──
-  # On first run the binary extracts the dylib next to itself. No extra files needed.
-  PTY_HASH_DEFINE=""
-  PTY_B64="%%EMBEDDED_PTY_LIB_BASE64_PLACEHOLDER%%"
-  case "$PLATFORM" in
-    darwin-*) PTY_EMBED_LIB="${DIST}/libbroski_pty.dylib" ;;
-    *)        PTY_EMBED_LIB="" ;;
-  esac
-
-  if [ -n "$PTY_EMBED_LIB" ] && [ -f "$PTY_EMBED_LIB" ]; then
-    PTY_B64=$(base64 < "$PTY_EMBED_LIB" | tr -d '\n')
-    PTY_SHA=$(shasum -a 256 "$PTY_EMBED_LIB" | awk '{print $1}')
-    PTY_HASH_DEFINE="BROSKI_PTY_LIB_HASH=\"${PTY_SHA}\""
-    echo "    ✓ PTY library embedded ($(wc -c < "$PTY_EMBED_LIB" | tr -d ' ') bytes), sha256 ${PTY_SHA}"
-  else
-    echo "    - No PTY library to embed"
-  fi
-  # Keep the generated files in src/ so relative imports (./index) resolve correctly
-  sed -e "s|%%EMBEDDED_PTY_LIB_BASE64_PLACEHOLDER%%|${PTY_B64}|" "$ENTRY" > "$COMPILED_ENTRY"
-
-  # ── Step 3: Compile the binary ──
   # --bytecode caches the whole module graph as bytecode (~3x faster startup,
-  # +25MB); it flips the default output format to cjs, so --format=esm is
-  # required for the entry's top-level await.
-  # --define bakes the PTY sidecar's sha256 into native-pty.ts, which then
-  # refuses to dlopen a library whose bytes do not match.
+  # +25MB); it flips the default output format to cjs, so --format=esm keeps
+  # import.meta, which the bridge reads, working.
   echo "  Building ${OUTPUT_NAME} (${BUN_TARGET})..."
-  if [ -n "$PTY_HASH_DEFINE" ]; then
-    bun build --compile --bytecode --format=esm --target="$BUN_TARGET" --define "$PTY_HASH_DEFINE" "$COMPILED_ENTRY" --outfile "${DIST}/${OUTPUT_NAME}"
-  else
-    bun build --compile --bytecode --format=esm --target="$BUN_TARGET" "$COMPILED_ENTRY" --outfile "${DIST}/${OUTPUT_NAME}"
-  fi
+  bun build --compile --bytecode --format=esm --target="$BUN_TARGET" "$ENTRY" --outfile "${DIST}/${OUTPUT_NAME}"
   echo "    Done."
-
-  # Clean up the generated entry
-  rm -f "$COMPILED_ENTRY" 2>/dev/null
 }
 
 TARGETS="
@@ -174,7 +101,7 @@ for pair in $TARGETS; do
     continue
   fi
 
-  build_target "$BUN_TARGET" "$OUTPUT" "$PLATFORM"
+  build_target "$BUN_TARGET" "$OUTPUT"
   BUILT=$((BUILT + 1))
 done
 
@@ -251,18 +178,6 @@ else
 fi
 
 # ──────────────────────────────────────────────
-# PTY library hashes (informational)
-# ──────────────────────────────────────────────
-
-echo ""
-echo "  PTY sidecar hashes (embedded in binary):"
-for lib in "$DIST"/libbroski_pty.*; do
-  [ -f "$lib" ] || continue
-  PTY_HASH=$(shasum -a 256 "$lib" | awk '{print $1}')
-  echo "    ✓ $(basename "$lib"): ${PTY_HASH}"
-done
-
-# ──────────────────────────────────────────────
 # macOS ad-hoc codesign
 # ──────────────────────────────────────────────
 # Ad-hoc signing (codesign -s -) doesn't require an Apple Developer
@@ -272,7 +187,6 @@ echo ""
 echo "  Signing macOS binaries..."
 for binary in "$DIST"/broski-*darwin*; do
   [ -f "$binary" ] || continue
-  case "$binary" in *.dylib) continue ;; esac
 
   if command -v codesign >/dev/null 2>&1; then
     codesign -f -s - "$binary" 2>/dev/null
@@ -292,7 +206,7 @@ echo ""
 echo "  Compressing macOS binaries (.tar.xz, .gz)..."
 for binary in "$DIST"/broski-*darwin*; do
   [ -f "$binary" ] || continue
-  case "$binary" in *.dylib|*.gz|*.xz) continue ;; esac
+  case "$binary" in *.gz|*.xz) continue ;; esac
   name=$(basename "$binary")
   ( cd "$DIST" && tar --no-mac-metadata --no-xattrs --options xz:compression-level=9 -cJf "${name}.tar.xz" "$name" )
   gzip -6 -n -c "$binary" > "${binary}.gz"
@@ -318,7 +232,7 @@ if ! command -v shasum >/dev/null 2>&1; then
   echo "  ⚠ shasum not found; skipping SHA256SUMS"
 else
   : > "${DIST}/SHA256SUMS"
-  for artifact in "$DIST"/broski-* "$DIST"/libbroski_pty.*; do
+  for artifact in "$DIST"/broski-*; do
     [ -f "$artifact" ] || continue
     ( cd "$DIST" && $HASH_TOOL "$(basename "$artifact")" ) >> "${DIST}/SHA256SUMS"
   done

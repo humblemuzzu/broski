@@ -10,7 +10,6 @@ import type { Replacements } from "./replacements";
 import { protocolError } from "./results";
 import type { RunClock } from "./run-clock";
 import type { SessionHub } from "./session-hub";
-import type { TerminalViewers } from "./terminal-viewers";
 
 /** Everything a request handler reaches. */
 export interface CoreContext {
@@ -29,7 +28,6 @@ export interface CoreContext {
 	readonly usage: UsageReader | undefined;
 	/** Absent when the bridge tracks no local agent stats: `stats.summary` is then `unsupported`. */
 	readonly stats: StatsReader | undefined;
-	readonly terminals: TerminalViewers;
 	readonly bridgeVersion: string;
 	readonly maxFrameBytes: number;
 	readonly clock: CoreClock;

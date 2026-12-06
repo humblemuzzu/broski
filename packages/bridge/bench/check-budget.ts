@@ -7,8 +7,7 @@
  *
  * With several runs, a check carrying `gate: "median"` — every time-derived bound — is judged on the
  * median of the samples, so one shared-runner latency spike does not fail the job. Every other check
- * is judged on the worst sample: a leak, a dropped message, an extra frame or a count regression in
- * any single run still fails.
+ * is judged on the worst sample: a leak or an extra child process in any single run still fails.
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -55,17 +54,11 @@ export type BudgetVerdict = {
 
 type Sample = { run: number; value: MetricValue };
 
-function requiredDirection(check: BudgetCheck): "min" | "max" {
-	return check.max !== undefined ? "max" : "min";
-}
-
-/** The sample a `worst` gate is judged on: the largest for a max bound, the smallest for a min bound. */
-function worstSample(samples: Sample[], check: BudgetCheck): Sample {
-	const direction = requiredDirection(check);
+/** The sample a `worst` gate is judged on: the largest. */
+function worstSample(samples: Sample[]): Sample {
 	return samples.reduce((worst, sample) => {
 		if (typeof worst.value !== "number" || typeof sample.value !== "number") return worst;
-		if (direction === "max" ? sample.value > worst.value : sample.value < worst.value) return sample;
-		return worst;
+		return sample.value > worst.value ? sample : worst;
 	});
 }
 
@@ -149,18 +142,12 @@ export function checkBudget(input: BenchRun | BenchRun[]): BudgetVerdict {
 			value = median(numbers);
 			suffix = `, median of ${numbers.length}`;
 		} else {
-			const worst = worstSample(samples, check);
+			const worst = worstSample(samples);
 			value = worst.value as number;
 			suffix = aggregationOf(check, samples.length, worst.run);
 		}
-		const boundLabel =
-			check.max !== undefined ? `max ${fmt(check.max)}` : check.min !== undefined ? `min ${fmt(check.min)}` : "";
+		const boundLabel = check.max !== undefined ? `max ${fmt(check.max)}` : "";
 
-		if (check.min !== undefined && value < check.min) {
-			failures.push(`${label}: ${fmt(value)} < min ${fmt(check.min)}`);
-			lines.push(`FAIL  ${label} = ${fmt(value)} (min ${fmt(check.min)}${suffix})`);
-			continue;
-		}
 		if (check.max !== undefined && value > check.max) {
 			failures.push(`${label}: ${fmt(value)} > max ${fmt(check.max)}`);
 			lines.push(`FAIL  ${label} = ${fmt(value)} (max ${fmt(check.max)}${suffix})`);

@@ -5,7 +5,7 @@
  * HOME), so what the user exports in `~/.zshrc` — provider API keys, `~/.local/bin`, version manager
  * shims — is missing from the bridge and every agent it runs, while the same agents work in the user's
  * terminal. This asks the login shell for its environment and replaces `process.env` before any
- * connector or PTY exists. The shell starts from the login session's variables alone, as a new terminal's
+ * connector exists. The shell starts from the login session's variables alone, as a new terminal's
  * does, and the result keeps nothing else of the environment the bridge was started with: a daemon started
  * by hand inherits whatever its starter carried, which is no setting of the user's.
  *

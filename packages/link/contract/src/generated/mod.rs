@@ -37,7 +37,6 @@ mod transcript;
 mod usage;
 mod workspace_files;
 mod workspace_git;
-mod workspace_terminal;
 
 pub use activity::*;
 pub use capabilities::*;
@@ -75,4 +74,3 @@ pub use transcript::*;
 pub use usage::*;
 pub use workspace_files::*;
 pub use workspace_git::*;
-pub use workspace_terminal::*;

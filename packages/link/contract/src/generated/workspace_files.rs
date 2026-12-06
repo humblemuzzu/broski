@@ -165,7 +165,6 @@ pub enum FsSearchResult {
 pub struct WorkspaceInfo {
     pub roots: Vec<WorkingDirectory>,
     pub git: bool,
-    pub terminal: bool,
 }
 
 impl crate::Tagged for WorkspaceInfo {

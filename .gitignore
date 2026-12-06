@@ -17,7 +17,6 @@ xcuserdata/
 # Bun and TypeScript (packages/bridge)
 node_modules/
 dist/
-packages/bridge/src/_bootstrap_embedded.ts
 packages/bridge/bench/results/
 # Only the bridge's lockfile is committed: CI installs from it.
 bun.lock

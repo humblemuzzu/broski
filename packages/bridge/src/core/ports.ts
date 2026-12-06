@@ -19,10 +19,6 @@ import type {
 	StatsRange,
 	StatsSummaryResult,
 	StreamEpoch,
-	TermAttachResult,
-	TerminalEvent,
-	TermListResult,
-	TermOpenResult,
 	WorkspaceInfoResult,
 } from "../contract";
 import type { SecurePath } from "./secure-path";
@@ -76,7 +72,7 @@ export type WorkspaceQuery<T extends ClientMessage["type"]> = Omit<
 >;
 
 /**
- * The machine's files, git and terminals, which the bridge serves itself, not an agent backend. Every method
+ * The machine's files and git, which the bridge serves itself, not an agent backend. Every method
  * answers a value (`Rejected` for what it could not do) and checks every path against the bridge's path policy.
  * A `limit` or `budget` argument is the size the answer may take, which the core lowers from the request's own
  * when an answer does not fit the link.
@@ -100,17 +96,6 @@ export interface WorkspaceHost {
 		checkout(query: WorkspaceQuery<"git.checkout">): Promise<GitCheckoutResult>;
 		log(query: WorkspaceQuery<"git.log">, limit: number): Promise<GitLogResult>;
 	};
-	readonly terminals: {
-		list(): Promise<TermListResult>;
-		open(query: WorkspaceQuery<"term.open">): Promise<TermOpenResult>;
-		/** Synchronous, like `input` and `resize`: nothing the terminal prints falls between the replay and the core's next output. */
-		attach(query: WorkspaceQuery<"term.attach">): TermAttachResult;
-		input(query: WorkspaceQuery<"term.input">): ActionResult;
-		resize(query: WorkspaceQuery<"term.resize">): ActionResult;
-		close(query: WorkspaceQuery<"term.close">): Promise<ActionResult>;
-	};
-	/** Bridge shutdown: every terminal ends. */
-	dispose(): Promise<void>;
 }
 
 /**
@@ -135,11 +120,6 @@ export interface StatsQuery {
 export interface StatsReader {
 	summary(query: StatsQuery): Promise<StatsSummaryResult>;
 }
-
-/** Where the workspace's terminals send their output and exits; it never throws. */
-export type TerminalSink = (event: TerminalEvent) => void;
-
-export type WorkspaceFactory = (sink: TerminalSink) => WorkspaceHost;
 
 /** Durable memory of replaced streams, like the prompt journal: both methods handle their own I/O failures. */
 export interface ReplacementJournal {

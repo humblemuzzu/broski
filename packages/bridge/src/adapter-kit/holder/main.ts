@@ -1,6 +1,6 @@
 /**
  * A holder process (`holder.ts`): `<bridge> <subcommand> <dir>`, its spec read whole from stdin. Run as the bridge
- * binary itself (`src/index.ts`, `src/bootstrap.ts`) or, from source, as a backend's own holder entry.
+ * binary itself (`src/index.ts`) or, from source, as a backend's own holder entry.
  */
 
 import type { Holder } from "./holder";

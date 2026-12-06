@@ -1,6 +1,6 @@
 /**
  * Claude Code's holder process: `<bridge> __cc-holder <dir>` (`adapter-kit/holder/main.ts`). Run as the bridge binary
- * itself (`src/index.ts`, `src/bootstrap.ts`) or, from source, as this file.
+ * itself (`src/index.ts`) or, from source, as this file.
  */
 
 import { runHolder as runKitHolder } from "../../../adapter-kit/holder/main";

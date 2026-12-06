@@ -51,7 +51,6 @@ jobs:
             packages/bridge/dist/broski-link-darwin-x64
             packages/bridge/dist/broski-link-darwin-x64.gz
             packages/bridge/dist/broski-link-darwin-x64.tar.xz
-            packages/bridge/dist/libbroski_pty.dylib
           if-no-files-found: error
 
   android-apk:

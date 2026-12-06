@@ -8,7 +8,7 @@ three runs to the checker, because a single wall-clock sample on a GitHub runner
 export BENCH_SERVER_IDLE_MS=8000
 for i in 1 2 3; do
   bun bench/run.ts --out=/tmp/broski-bench-$i.json \
-    --filter=startup-version,module-load,server-idle,pty-main-thread-stall
+    --filter=startup-version,module-load,server-idle
 done
 bun bench/check-budget.ts /tmp/broski-bench-1.json /tmp/broski-bench-2.json /tmp/broski-bench-3.json
 ```
@@ -33,16 +33,6 @@ Why the median and not a looser single-sample bound: a CI run once failed on a 3
 passed on the re-run — the same code, the same gate. A median over three runs absorbs exactly that, while the
 deterministic gates keep the regression coverage. Tightening or loosening a single-sample bound cannot do either.
 
-## What catches which regression
-
-Measured under the same `--cpus=2` container with a `yes > /dev/null` stressor, with the regression
-applied temporarily to `src/` and reverted afterwards:
-
-| reintroduced regression | gate that fires | measured → bound | latency gates |
-| --- | --- | --- | --- |
-| native PTY reader waits in `poll(fd, 120)` on the JS thread (the pre-fix reader) | `pty-main-thread-stall.idleStallP99Ms` 366.75 → 10, `pty-main-thread-stall.echoP50Ms` 122.36 → 30 | 2 checks fail | 3 idle PTYs, JS-thread yield p99: 366 ms → 0.02 ms |
-
-
 ## Measured values and the bounds
 
 macOS column: Apple M4 Pro, 48 GiB RAM, macOS 27.0.1, bun 1.4.2, shortened CI knobs. Linux idle
@@ -59,31 +49,6 @@ same container plus one `yes > /dev/null`, 3 runs; `[a, b, c]` is the three samp
 | `server-idle.peakSelfRssBytes` | 126.4 MiB | 114.7 MiB | 113.9 MiB | ≤ 256 MiB |
 | `server-idle.rssDeltaBytes` | +0.5 MiB | +0.0 MiB | −5.0 MiB | ≤ 32 MiB |
 | `server-idle.cpuPercent` | 0.36 % | 0.53 % | 0.20 % | ≤ 5 % *(median)* |
-| `pty-main-thread-stall.idleStallP99Ms` | [0.02, 0.01, 0.03] | [0.02, 0.02, 0.01] | [0.01, 0.02, 0.01] | ≤ 10 ms *(median)* |
-| `pty-main-thread-stall.idleStallMaxMs` | [0.02, 0.01, 0.03] | [0.02, 0.02, 0.01] | [0.01, 0.02, 0.01] | *(reported only)* |
-| `pty-main-thread-stall.echoP50Ms` | [0.07, 0.09, 0.20] | [0.26, 0.29, 0.29] | [0.16, 0.15, 0.13] | ≤ 30 ms *(median)* |
-| `pty-main-thread-stall.peakRssBytes` | 27.7–28.1 MiB | 33.4–33.7 MiB | 33.1–33.6 MiB | ≤ 256 MiB |
-| `pty-main-thread-stall.idleSessionsRunning` | 3 | 3 | 3 | ≥ 3 |
-| `pty-main-thread-stall.echoSamples` | 15 | 15 | 15 | ≥ 5 |
-| `pty-main-thread-stall.yieldSamples` | 60 | 60 | 60 | ≥ 25 |
-
-`pty-main-thread-stall` opens three idle native PTY sessions (a `sleep 60` child each) and times
-`await Bun.sleep(0)` on the JS thread, then the echo round trip of a fourth live session. Before the
-fix each reader waited in `poll(fd, 120)` on that thread, so one idle session resolved every await in
-the process 121 ms late, three of them 363 ms late, and the same scenario read `idleStallP99Ms` 366.75
-/ `echoP50Ms` 122.36 over 39 s. The reader now leaves the wait to the event loop (0.01-0.03 ms p99 on
-both platforms, contended or not), so the bound on it sits between the two rather than under both: the
-old reader fails it 36x over, the new one passes it with room to spare.
-
-The three counters around it are the deterministic half of the gate: a scenario that never created a
-session, or whose reader silently returned nothing, would otherwise report a perfectly quiet thread.
-`idleSessionsRunning` and `echoSamples` fail that case, and the two timing bounds above it are the
-only things here measured on a shared runner's clock.
-
-The gate needs the native helper, which is not built on a bare runner: the scenario compiles
-`native/pty/pty_helper.c` into `dist/` when it is missing and fails the job if `cc` cannot, rather
-than passing on metrics it never took. Its Linux columns come from the same `oven/bun:1.4.2` proxy
-(idle and with one `yes > /dev/null`), 3 samples per column.
 
 The `rssDeltaBytes` bound is a leak gate rather than 2x-of-measured: the 8 s window's own
 sampling noise already reaches ±8 MiB, and the 60 s run in `BASELINE.md` drifts by about 1 MiB. A real

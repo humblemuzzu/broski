@@ -41,4 +41,3 @@ export * from "./transcript";
 export * from "./usage";
 export * from "./workspace-files";
 export * from "./workspace-git";
-export * from "./workspace-terminal";

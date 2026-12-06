@@ -57,7 +57,7 @@ pub use terminals::{
     MuxTerminalView, MuxUpload, MuxWorkspace,
 };
 pub use version::{core_version, CoreVersion};
-pub use views::{SessionList, SessionView, TerminalView};
+pub use views::{SessionList, SessionView};
 pub use voice::{
     dictation_error_retryable, dictation_insert, dictation_key_check, dictation_languages,
     dictation_request, dictation_result, dictation_terms, HttpRequest,

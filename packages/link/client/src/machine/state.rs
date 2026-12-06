@@ -19,7 +19,6 @@ use crate::error::ClientError;
 use crate::mux::Mux;
 use crate::requests::{self, Answer, Requests, Waiter, MAX_PENDING_REQUESTS};
 use crate::screen::state::ScreenSlot;
-use crate::terminal::state::Terminals;
 use crate::view::stream::Streams;
 use crate::{wait, wire};
 
@@ -74,8 +73,7 @@ pub(crate) struct State {
     pub(crate) ended: Option<ClientError>,
     pub(crate) requests: Requests,
     pub(crate) streams: Streams,
-    pub(crate) terminals: Terminals,
-    /// The terminals over streams 3 and 4, apart from the bridge's.
+    /// The terminals over streams 3 and 4.
     pub(crate) mux: Mux,
     pub(crate) screen: ScreenSlot,
     pub(crate) mac_dialogs: Vec<MacDialog>,
@@ -132,7 +130,6 @@ impl Shared {
             ended: None,
             requests: Requests::default(),
             streams: Streams::default(),
-            terminals: Terminals::default(),
             mux: Mux::default(),
             screen: ScreenSlot::default(),
             mac_dialogs: Vec::new(),
@@ -190,6 +187,7 @@ impl Shared {
     }
 
     /// A caller's request, its answer still to be awaited.
+    #[cfg(test)]
     pub(crate) fn call(&self, message: ClientMessage) -> Result<Call<'_>, ClientError> {
         self.call_until(message, requests::deadline())
     }

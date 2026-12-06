@@ -4,7 +4,7 @@ use broski_client as client;
 use broski_client::{ClientError, MacDialog, MachineEvent, MachineStatus};
 use broski_contract::{
     BackendDescriptor, BackendId, BackendStatus, ClientMessage, CommandsListResult,
-    ModelsListResult, ModesListResult, ServerMessage, SessionQuery, SessionRef, TerminalId,
+    ModelsListResult, ModesListResult, ServerMessage, SessionQuery, SessionRef,
 };
 use broski_link_session::{NotifyPrefs, PushPlatform};
 use broski_mux_proto::AttachMode;
@@ -12,7 +12,7 @@ use broski_mux_proto::AttachMode;
 use crate::record::MachineRecord;
 use crate::screen::{ScreenCredentials, ScreenView};
 use crate::terminals::{MuxTerminalView, MuxWorkspace};
-use crate::views::{SessionList, SessionView, TerminalView};
+use crate::views::{SessionList, SessionView};
 
 /// One paired machine: the contract over its link, its catalog, and the views opened on it.
 #[derive(uniffi::Object)]
@@ -56,13 +56,6 @@ impl Machine {
         Arc::clone(&self.0)
             .attach(session)
             .map(|view| Arc::new(SessionView(view)))
-    }
-
-    /// A view of the terminal `id`, from `term.open` or `term.list`.
-    pub fn terminal(&self, id: TerminalId) -> Result<Arc<TerminalView>, ClientError> {
-        Arc::clone(&self.0)
-            .terminal(id)
-            .map(|view| Arc::new(TerminalView(view)))
     }
 
     /// The capabilities the machine and this phone agreed on (`capMux()` and the other `CAP_*`

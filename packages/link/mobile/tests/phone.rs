@@ -1,6 +1,6 @@
 //! The exported API driven as an app drives it, against the real daemon and the real bridge
 //! (`broski-link-testkit`): pairing from a scanned offer, a chat whose UI copy equals the view's
-//! snapshot, the inbox with its seen markers and its cache, a session list, a terminal, and an app
+//! snapshot, the inbox with its seen markers and its cache, a session list, and an app
 //! that starts again from what it stored and shows its last inbox before the machine answers.
 
 #[path = "../../client/tests/common/replica.rs"]
@@ -10,16 +10,15 @@ use std::sync::Arc;
 
 use broski_client::{
     ClientError, ContractState, InboxRow, InboxState, MachineStatus, PhoneConfig, SeenState,
-    TerminalUpdate,
 };
 use broski_contract::{
-    ActionResult, BackendsListRequest, ClientMessage, NewSessionOptions, NewSessionResult,
-    PromptInput, PromptMode, PromptRequest, PromptResult, RunOutcome, ServerMessage,
-    SessionCreateRequest, SessionQuery, SessionRef, TermOpenRequest, TermOpenResult,
+    BackendsListRequest, ClientMessage, NewSessionOptions, NewSessionResult, PromptInput,
+    PromptMode, PromptRequest, PromptResult, RunOutcome, ServerMessage, SessionCreateRequest,
+    SessionQuery, SessionRef,
 };
 use broski_core::{
     new_identity_secret, parse_pairing_offer, Inbox, Machine, MachineRecord, Phone, SessionList,
-    SessionView, TerminalView,
+    SessionView,
 };
 use broski_link_session::Platform;
 use broski_link_testkit::mac::Mac;
@@ -230,49 +229,6 @@ async fn listed(list: &SessionList, session: &SessionRef) {
     );
 }
 
-async fn open_terminal(machine: &Arc<Machine>, cwd: String) -> Arc<TerminalView> {
-    let open = ClientMessage::TermOpen(TermOpenRequest {
-        request_id: String::new(),
-        cwd,
-        cols: 80,
-        rows: 24,
-        cell_width: None,
-        cell_height: None,
-    });
-    let id = answer(machine, open, |answer| match answer {
-        ServerMessage::TermOpenResult(answer) => match answer.result {
-            TermOpenResult::Accepted(opened) => Some(opened.terminal.id),
-            TermOpenResult::Rejected(_) => None,
-        },
-        _ => None,
-    })
-    .await;
-    machine.terminal(id).expect("a terminal view")
-}
-
-/// A shell echoes what the emulator types and takes a resize.
-async fn terminal(machine: &Arc<Machine>, cwd: String) {
-    let view = open_terminal(machine, cwd).await;
-    let typed = view.input(b"echo broski-$((6*7))\n".to_vec()).await;
-    assert!(matches!(typed, Ok(ActionResult::Accepted(_))), "{typed:?}");
-    let deadline = Instant::now() + WAIT;
-    let mut screen = Vec::new();
-    while !String::from_utf8_lossy(&screen).contains("broski-42\r\n") {
-        match timeout_at(deadline, view.next_update()).await {
-            Ok(Some(TerminalUpdate::Output { data, .. })) => screen.extend(data),
-            other => panic!("waiting for the echo: {other:?}"),
-        }
-    }
-    let resized = view.resize(100, 30, Some(8), Some(16)).await;
-    assert!(matches!(resized, Ok(ActionResult::Accepted(_))));
-    view.detach();
-    assert_eq!(
-        view.next_update().await,
-        None,
-        "a detached terminal ends its pull"
-    );
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_app_pairs_chats_and_finds_it_all_again_after_a_restart() {
     let mut mac = Mac::on_lan().await;
@@ -298,7 +254,6 @@ async fn an_app_pairs_chats_and_finds_it_all_again_after_a_restart() {
         .session_list("pi".to_owned(), query)
         .expect("a list");
     listed(&list, &session).await;
-    terminal(&machine, mac.root_text()).await;
     // The cache is the app's opaque bytes; JSON inside, which is how the test knows it is current.
     let current = |cache: &Option<Vec<u8>>| {
         let text = String::from_utf8_lossy(cache.as_deref().unwrap_or_default()).into_owned();

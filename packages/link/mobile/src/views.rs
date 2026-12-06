@@ -5,10 +5,8 @@
 use std::sync::Arc;
 
 use broski_client as client;
-use broski_client::{ClientError, SessionListUpdate, SessionUpdate, TerminalUpdate};
-use broski_contract::{
-    ActionResult, SessionCapabilities, SessionRef, SessionSnapshot, TerminalId, TerminalSummary,
-};
+use broski_client::{ClientError, SessionListUpdate, SessionUpdate};
+use broski_contract::{SessionCapabilities, SessionRef, SessionSnapshot};
 
 /// A chat screen's session: the snapshot first, then change records to apply in order.
 #[derive(uniffi::Object)]
@@ -36,48 +34,6 @@ impl SessionView {
     }
 
     /// Stops the view; the last view of a session detaches it on the bridge.
-    pub fn detach(&self) {
-        self.0.close();
-    }
-}
-
-/// A terminal screen's bytes for its emulator, and its input and size back.
-#[derive(uniffi::Object)]
-pub struct TerminalView(pub(crate) Arc<client::TerminalView>);
-
-#[uniffi::export]
-impl TerminalView {
-    pub fn id(&self) -> TerminalId {
-        self.0.id()
-    }
-
-    /// The next update; `None` after `Exited` or `Failed`, or once detached.
-    pub async fn next_update(&self) -> Option<TerminalUpdate> {
-        self.0.next_update().await
-    }
-
-    /// The terminal as the bridge last described it.
-    pub fn summary(&self) -> Option<TerminalSummary> {
-        self.0.summary()
-    }
-
-    /// Key bytes as the emulator encoded them, delivered in the order sent.
-    pub async fn input(&self, data: Vec<u8>) -> Result<ActionResult, ClientError> {
-        self.0.input(data).await
-    }
-
-    /// The size in cells, and in pixels when the cell size is known.
-    pub async fn resize(
-        &self,
-        cols: i64,
-        rows: i64,
-        cell_width: Option<i64>,
-        cell_height: Option<i64>,
-    ) -> Result<ActionResult, ClientError> {
-        self.0.resize(cols, rows, cell_width, cell_height).await
-    }
-
-    /// Stops the view; the terminal goes on running on the machine.
     pub fn detach(&self) {
         self.0.close();
     }

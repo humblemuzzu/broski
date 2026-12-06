@@ -39,7 +39,6 @@ import type {
 	ReplacementJournal,
 	StatsReader,
 	UsageReader,
-	WorkspaceFactory,
 	WorkspaceHost,
 } from "./ports";
 import { PromptLedger } from "./prompt-ledger";
@@ -48,7 +47,6 @@ import { Replacements } from "./replacements";
 import { rejected } from "./results";
 import { RunClock } from "./run-clock";
 import { SessionHub } from "./session-hub";
-import { TerminalViewers } from "./terminal-viewers";
 
 export interface CoreOptions {
 	readonly bridgeVersion: string;
@@ -69,8 +67,8 @@ export interface CoreOptions {
 	readonly usage?: UsageReader;
 	/** Aggregated token/cost stats from local coding-agent logs; without it `stats.summary` is `unsupported`. */
 	readonly stats?: StatsReader;
-	/** The machine's files, git and terminals; without it every workspace request is `unsupported`. */
-	readonly workspace?: WorkspaceFactory;
+	/** The machine's files and git; without it every workspace request is `unsupported`. */
+	readonly workspace?: WorkspaceHost;
 	/** What the core does itself for a backend that cannot; each is off unless asked for. */
 	readonly fallbacks?: FallbackOptions;
 }
@@ -97,8 +95,6 @@ export class BridgeCore {
 	private readonly desk = new InteractionDesk();
 	private readonly externals: ExternalInteractions;
 	private readonly clients = new Set<CoreClient>();
-	private readonly terminals: TerminalViewers;
-	private readonly workspace: WorkspaceHost | undefined;
 
 	constructor(private readonly options: CoreOptions) {
 		const { desk } = this;
@@ -140,8 +136,6 @@ export class BridgeCore {
 			options.log,
 		);
 		this.feed = new CatalogFeed(this.clients, this.hub, runClock, observation, options.maxFrameBytes, options.log);
-		this.terminals = new TerminalViewers(options.maxFrameBytes, options.log);
-		this.workspace = options.workspace?.(this.terminals.publish);
 		this.registry = new BackendRegistry({
 			onCatalog: (backend, event) => this.feed.publish(backend, event),
 			onArrival: (backend) => void this.announce(backend),
@@ -169,7 +163,6 @@ export class BridgeCore {
 			close: () => {
 				this.clients.delete(client);
 				for (const live of client.disconnect()) this.hub.leave(live, client);
-				this.terminals.leave(client);
 			},
 		};
 	}
@@ -231,21 +224,10 @@ export class BridgeCore {
 		return this.externals.notify(session, notice);
 	}
 
-	/**
-	 * Bridge shutdown: every backend is disposed, which closes their sessions; pending asks expire with them.
-	 * Every terminal ends.
-	 */
+	/** Bridge shutdown: every backend is disposed, which closes their sessions; pending asks expire with them. */
 	async dispose(): Promise<void> {
 		this.hub.dispose();
-		await Promise.all([this.registry.dispose(), this.disposeWorkspace()]);
-	}
-
-	private async disposeWorkspace(): Promise<void> {
-		try {
-			await this.workspace?.dispose();
-		} catch (error) {
-			this.options.log.error(`[core] the workspace failed to dispose: ${String(error)}`);
-		}
+		await this.registry.dispose();
 	}
 
 	private context(runClock: RunClock, replacements: Replacements, fallbacks: CoreFallbacks): CoreContext {
@@ -260,10 +242,9 @@ export class BridgeCore {
 			ledger: new PromptLedger(options.journal),
 			replacements,
 			directories: options.directories,
-			workspace: this.workspace,
+			workspace: options.workspace,
 			usage: options.usage,
 			stats: options.stats,
-			terminals: this.terminals,
 			bridgeVersion: options.bridgeVersion,
 			maxFrameBytes: options.maxFrameBytes,
 			clock: options.clock,

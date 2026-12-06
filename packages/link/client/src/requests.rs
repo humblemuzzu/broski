@@ -30,7 +30,6 @@ pub(crate) enum Waiter {
     Caller(oneshot::Sender<Answer>),
     Hello,
     Attach(u64),
-    TermAttach(u64),
 }
 
 struct Pending {

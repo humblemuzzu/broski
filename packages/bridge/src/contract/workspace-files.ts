@@ -11,13 +11,12 @@ export type FilePath = z.infer<typeof FilePath>;
 
 /**
  * What the machine offers the phone besides its agents: the folders every workspace path must lie in, home
- * first, each canonical; whether git is installed; whether the bridge can open terminals.
+ * first, each canonical; whether git is installed.
  */
 export const WorkspaceInfo = z.strictObject({
 	status: z.literal("accepted"),
 	roots: z.array(WorkingDirectory).max(MAX_LIST_ITEMS),
 	git: z.boolean(),
-	terminal: z.boolean(),
 });
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfo>;
 

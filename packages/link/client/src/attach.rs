@@ -3,7 +3,7 @@ use std::time::Duration;
 use broski_contract::ProtocolErrorCode;
 use tokio::time::Instant;
 
-/// What the machine does after a session or terminal view took an answer or a pushed message.
+/// What the machine does after a session view took an answer or a pushed message.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Next {
     Nothing,

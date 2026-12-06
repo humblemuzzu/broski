@@ -23,7 +23,6 @@ mod phone;
 mod requests;
 mod screen;
 mod stats;
-mod terminal;
 mod view;
 mod wait;
 mod wire;
@@ -50,5 +49,4 @@ pub use crate::mux::{
 pub use crate::phone::{new_identity_secret, Phone, PhoneConfig};
 pub use crate::screen::{ScreenUpdate, ScreenView};
 pub use crate::stats::merge_stats_summaries;
-pub use crate::terminal::{TerminalUpdate, TerminalView};
 pub use crate::view::{SessionChange, SessionUpdate, SessionView, ViewEnd};

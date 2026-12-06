@@ -6,7 +6,6 @@ use broski_mux_proto::SendGate;
 
 use crate::{
     Inbox, Machine, MuxTerminalView, MuxUpload, MuxWorkspace, Phone, SessionList, SessionView,
-    TerminalView,
 };
 
 fn shared<T: Send + Sync>() {}
@@ -18,7 +17,6 @@ fn every_object_can_cross_threads() {
     shared::<Phone>();
     shared::<Machine>();
     shared::<SessionView>();
-    shared::<TerminalView>();
     shared::<SessionList>();
     shared::<Inbox>();
     shared::<MuxWorkspace>();
@@ -30,10 +28,10 @@ fn every_object_can_cross_threads() {
 fn every_future_is_send(
     phone: &Phone,
     machine: &Machine,
-    views: (&SessionView, &TerminalView, &SessionList, &Inbox),
+    views: (&SessionView, &SessionList, &Inbox),
     terminals: (&MuxWorkspace, &MuxTerminalView, &MuxUpload),
 ) {
-    let (view, terminal, list, inbox) = views;
+    let (view, list, inbox) = views;
     let (workspace, mux, upload) = terminals;
     let session = session_ref();
     let info = ClientMessage::WorkspaceInfo(WorkspaceInfoRequest {
@@ -48,9 +46,6 @@ fn every_future_is_send(
     sent(machine.commands("pi".to_owned(), None, Some(session)));
     sent(machine.modes("pi".to_owned(), None));
     sent(view.next_update());
-    sent(terminal.next_update());
-    sent(terminal.input(Vec::new()));
-    sent(terminal.resize(80, 24, None, None));
     sent(list.load_more());
     sent(list.refresh());
     sent(list.next_change());

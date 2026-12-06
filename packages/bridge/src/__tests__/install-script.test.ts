@@ -101,8 +101,7 @@ describe("install.sh", () => {
 		expect(code).toBe(0);
 		expect(read(bin(home, "broski"))).toBe(bridgeScript("1.0.0"));
 		expect(read(bin(home, "broski-link"))).toBe(linkScript("1.0.0"));
-		expect(read(bin(home, "libbroski_pty.dylib"))).toBe("pty 1.0.0");
-		expect(assetRequests()).toEqual([`broski-${TARGET}.tar.xz`, `broski-link-${TARGET}.tar.xz`, "libbroski_pty.dylib"]);
+		expect(assetRequests()).toEqual([`broski-${TARGET}.tar.xz`, `broski-link-${TARGET}.tar.xz`]);
 		expect(read(join(home, ".zshrc"))).toContain(`export PATH="${join(home, ".broski", "bin")}:$PATH"`);
 		expect(out).toContain("Broski v1.0.0 is installed");
 		expect(out).toContain("broski-link pair");
@@ -289,13 +288,20 @@ describe("install.sh", () => {
 	});
 
 	test("files earlier installers and updaters left next to the binaries are cleared", async () => {
+		const leftovers = [
+			".broski-backup-1-ab",
+			".broski-part-1-cd",
+			"broski.0123456789ab.gz.part",
+			"SHA256SUMS",
+			"libbroski_pty.dylib",
+		];
 		const home = newHome();
 		mkdirSync(bin(home, ""), { recursive: true });
-		for (const name of [".broski-backup-1-ab", ".broski-part-1-cd", "broski.0123456789ab.gz.part", "SHA256SUMS"]) {
+		for (const name of leftovers) {
 			writeFileSync(bin(home, name), "old");
 		}
 		expect((await install(home)).code).toBe(0);
-		for (const name of [".broski-backup-1-ab", ".broski-part-1-cd", "broski.0123456789ab.gz.part", "SHA256SUMS"]) {
+		for (const name of leftovers) {
 			expect(existsSync(bin(home, name))).toBe(false);
 		}
 	});

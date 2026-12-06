@@ -41,7 +41,7 @@ function passingMetrics(scenario: string): Record<string, number | string | bool
 	for (const check of BUDGETS) {
 		if (check.scenario !== scenario || check.metric === "wallMs" || check.metric === "peakRssBytes") continue;
 		// Bounds are inclusive, so the bound value itself must pass.
-		metrics[check.metric] = check.equals ?? check.max ?? check.min ?? 0;
+		metrics[check.metric] = check.equals ?? check.max ?? 0;
 	}
 	return metrics;
 }
@@ -66,13 +66,6 @@ describe("checkBudget", () => {
 		expect(verdict.failures.some((line) => line.includes("server-idle.rssDeltaBytes"))).toBe(true);
 	});
 
-	test("a metric under its min fails", () => {
-		const results = passingResults();
-		withMetric(results, "pty-main-thread-stall", "idleSessions", 1);
-		const verdict = checkBudget(runWith(results));
-		expect(verdict.failures.some((line) => line.includes("pty-main-thread-stall.idleSessions"))).toBe(true);
-	});
-
 	test("an equals check fails on any other value", () => {
 		const results = passingResults();
 		const target = results.find((entry) => entry.name === "module-load");
@@ -83,9 +76,9 @@ describe("checkBudget", () => {
 
 	test("a missing metric fails", () => {
 		const results = passingResults();
-		delete scenarioIn(results, "pty-main-thread-stall").metrics.yieldSamples;
+		delete scenarioIn(results, "server-idle").metrics.maxChildProcesses;
 		const verdict = checkBudget(runWith(results));
-		expect(verdict.failures.some((line) => line.includes("pty-main-thread-stall.yieldSamples"))).toBe(true);
+		expect(verdict.failures.some((line) => line.includes("server-idle.maxChildProcesses"))).toBe(true);
 	});
 
 	test("a skipped scenario is not a failure", () => {
@@ -124,25 +117,25 @@ function passingRuns(count: number): BenchRun[] {
 }
 
 describe("checkBudget across runs", () => {
-	// pty-main-thread-stall.idleStallP99Ms is a `median` gate; server-idle.maxChildProcesses is a `worst` gate.
-	const noisyP99 = 5000;
+	// server-idle.cpuPercent is a `median` gate; server-idle.maxChildProcesses is a `worst` gate.
+	const noisyCpu = 500;
 	const leakedChildren = 3;
 
 	test("a median gate ignores one noisy run", () => {
 		const runs = passingRuns(3);
-		withMetric(runs[1]!.results, "pty-main-thread-stall", "idleStallP99Ms", noisyP99);
+		withMetric(runs[1]!.results, "server-idle", "cpuPercent", noisyCpu);
 		const verdict = checkBudget(runs);
 		expect(verdict.failures).toEqual([]);
-		const line = verdict.lines.find((entry) => entry.includes("idleStallP99Ms"));
+		const line = verdict.lines.find((entry) => entry.includes("cpuPercent"));
 		expect(line).toContain("median of 3");
 	});
 
 	test("a median gate fails when the middle sample breaks the bound", () => {
 		const runs = passingRuns(3);
-		withMetric(runs[0]!.results, "pty-main-thread-stall", "idleStallP99Ms", noisyP99);
-		withMetric(runs[1]!.results, "pty-main-thread-stall", "idleStallP99Ms", noisyP99);
+		withMetric(runs[0]!.results, "server-idle", "cpuPercent", noisyCpu);
+		withMetric(runs[1]!.results, "server-idle", "cpuPercent", noisyCpu);
 		const verdict = checkBudget(runs);
-		expect(verdict.failures.some((line) => line.includes("pty-main-thread-stall.idleStallP99Ms"))).toBe(true);
+		expect(verdict.failures.some((line) => line.includes("server-idle.cpuPercent"))).toBe(true);
 	});
 
 	test("a capacity gate fails on a single bad run", () => {

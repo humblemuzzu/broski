@@ -14,7 +14,7 @@
 | `pi/` | The Pi adapter on Pi's faux provider, `conformance.test.ts` and the live matrix. |
 | `link*.test.ts`, `link/`, `send_queue.test.ts`, `e2e_transport.test.ts` | The link socket, its key and handshake, the daemon's feed, the send queue and its windows. |
 | `service_*`, `lifecycle_*`, `cli`, `config`, `platform`, `wizard-steps`, `onboarding-logic`, `integration`, `troubleshooter`, `doctor*`, `logging*`, `shell_env*`, `tls_*` | The CLI and the service around the bridge: install, start and stop, config, the setup wizard, diagnostics, logs, the login-shell environment, loopback TLS. |
-| `workspace_*`, `pty_*`, `native_pty` | The workspace code Phase 3 will serve over the contract: files, git, the PTY. |
+| `workspace_*` | The workspace the bridge serves over the contract: files and git. |
 | `bench_budget`, `compiled-binary`, `sdk_lazy_imports`, `bounded_state`, `security_temp_roots` | The perf budget checker, the compiled binary, lazy SDK loading, bounded collections, temp roots. |
 | `helpers/`, `fixtures/`, `setup/`, `safety/` | Shared kits: scripted Anthropic- and OpenAI-compatible endpoints, the core rig, broken adapters, probes, the real-home guard. |
 
