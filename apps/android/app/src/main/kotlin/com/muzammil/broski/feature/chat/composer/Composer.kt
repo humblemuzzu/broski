@@ -93,7 +93,8 @@ class ComposerActions(
  * `+`, the model pill, the mic and the send button, which comes in with the first character. Above the
  * field the waiting images and the picked command. While dictating the recording takes the field's line
  * and ✕ the place of `+`. It rides the keyboard through the screen's insets; while a run is live a beam
- * rides its rim, and while recording a glow rises from its bottom edge with the voice.
+ * rides its rim, and while recording a glow rises from its bottom edge with the voice. A composer that
+ * takes no images may put its own [attach] in the place of `+`.
  */
 @Composable
 fun Composer(
@@ -105,6 +106,7 @@ fun Composer(
     modifier: Modifier = Modifier,
     focus: FocusRequester? = null,
     dictation: DictationHook? = null,
+    attach: (@Composable () -> Unit)? = null,
 ) {
     val dictationState = dictation?.let { it.dictation.state.collectAsStateWithLifecycle().value }
     val phase = dictation?.let { dictationState?.phaseFor(it.target.id) } ?: DictationPhase.Idle
@@ -155,6 +157,7 @@ fun Composer(
                     when {
                         dictating && !failed -> CancelDictation { dictation?.dictation?.cancel() }
                         look.images -> AttachMenu(actions.onImage, actions.onNoImage)
+                        attach != null -> attach()
                     }
                 },
                 field = {

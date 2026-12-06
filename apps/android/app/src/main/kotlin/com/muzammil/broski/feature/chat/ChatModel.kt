@@ -1,10 +1,13 @@
 package com.muzammil.broski.feature.chat
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import com.muzammil.broski.app.MuxTerminalRoute
 import com.muzammil.broski.core.Agent
 import com.muzammil.broski.core.MachineHealth
 import com.muzammil.broski.core.isOnline
 import com.muzammil.broski.feature.chat.composer.Outgoing
+import com.muzammil.broski.feature.workspace.WorkspaceFailure
 import uniffi.broski_contract.NoticeLevel
 import uniffi.broski_contract.RejectionCode
 import uniffi.broski_contract.SessionRef
@@ -57,6 +60,15 @@ sealed interface ChatEvent {
     data object LeftUnread : ChatEvent
 
     data class OpenSession(val session: SessionRef) : ChatEvent
+
+    /** A Mac terminal to show: the conversation's live one, or one the conversation just moved to. */
+    data class OpenTerminal(val route: MuxTerminalRoute) : ChatEvent
+
+    /** The Mac did not continue the conversation in a terminal, for the reason [words] gives. */
+    data class TerminalRefused(@param:StringRes val words: Int) : ChatEvent
+
+    /** A request about the Mac's terminals that did not go through. */
+    data class TerminalFailed(val failure: WorkspaceFailure) : ChatEvent
 }
 
 /**

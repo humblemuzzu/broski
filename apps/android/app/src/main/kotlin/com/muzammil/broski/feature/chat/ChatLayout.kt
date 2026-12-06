@@ -164,7 +164,7 @@ fun ChatLayout(model: ChatViewModel, context: FeatureContext, snackbar: Snackbar
             Loading(connection, Modifier.align(Alignment.Center).padding(horizontal = 32.dp))
         }
         Header(model, context, dialogs, snackbar, Modifier.align(Alignment.TopCenter).onSizeChanged { topHeight = it.height })
-        ChatBottom(model, dialogs.openDiff, openVoiceSettings, Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomHeight = it.height })
+        ChatBottom(model, dialogs.openDiff, openVoiceSettings, context.navigate, Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomHeight = it.height })
         val bottom = with(density) { bottomHeight.toDp() }
         JumpToLatest(transcript, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 12.dp))
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))

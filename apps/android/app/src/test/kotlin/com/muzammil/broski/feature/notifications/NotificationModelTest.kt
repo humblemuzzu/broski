@@ -85,6 +85,33 @@ class NotificationModelTest {
         assertNull(DecisionInput.read(data.keyValueMap.mapValues { it.value as String }.minus("request")::get))
     }
 
+    private fun terminalPush(backend: String, session: String, kind: String = "attention") = PushNotification(
+        kind = kind,
+        title = "Claude Code",
+        body = "Waiting for you in the terminal",
+        machine = "studio",
+        backend = backend,
+        session = session,
+        request = "t-00112233445566778899aabbccddeeff".takeIf { kind == "attention" },
+        atMs = 1u,
+        terminal = TERMINAL,
+    )
+
+    @Test
+    fun aTerminalsPushOpensTheTerminalUnlessItRunsAConversationBroskiKnows() {
+        val alone = Alert.of(machine, PushKind.Attention, terminalPush(Alert.TERMINAL_BACKEND, TERMINAL))
+        assertEquals(TERMINAL, alone.opensTerminal)
+        assertNull("Allow and Deny answer a session's request, never a terminal's episode", alone.request)
+        assertEquals("$machine/terminal/$TERMINAL/t-00112233445566778899aabbccddeeff", alone.tag)
+        assertEquals("a terminal id with / in it is read from both ends", SessionTarget(machine, Alert.TERMINAL_BACKEND, TERMINAL), SessionTarget.ofTag(alone.tag))
+
+        val linked = Alert.of(machine, PushKind.Done, terminalPush(BackendIds.CLAUDE_CODE, "s-1", kind = "done"))
+        assertEquals(TERMINAL, linked.terminal)
+        assertNull("a linked terminal's push opens its conversation", linked.opensTerminal)
+        assertEquals(SessionTarget(machine, BackendIds.CLAUDE_CODE, "s-1"), linked.session)
+        assertTrue("muting the conversation mutes its terminal", linked.mutedBy(setOf(SessionKey(machine, BackendIds.CLAUDE_CODE, "s-1"))))
+    }
+
     private fun row(
         session: String,
         state: InboxState,
@@ -183,5 +210,9 @@ class NotificationModelTest {
         assertTrue(dedup.record("d"))
         assertTrue("oldest key 'a' was evicted", dedup.record("a"))
         assertFalse("recent key 'd' is still suppressed", dedup.record("d"))
+    }
+
+    private companion object {
+        const val TERMINAL = "herdr-core:default/t1"
     }
 }

@@ -8,6 +8,8 @@
 //! - `{"run":<session>,"scenario":"<name>"}` → `{"running":<session>}`: another client (a
 //!   terminal) starts a run of the session that plays the scenario, with no phone prompting it
 //! - `{"release":<session>}` → `{"released":<session>}`: ends the hold the run waits in
+//! - `{"locate":<group>,"session":<session>}` → `{"located":<group>}`: from now on the bridge
+//!   recognises a terminal whose foreground process group is `<group>` as running the session
 //! - `{"restart":true}` → `{"restarted":true}`: the bridge restarts in place, every run ended
 //! - `{"refuse":"<method>","refusal":"<name>"}` → `{"refused":"<method>"}`: the next `open` (an
 //!   attach or a new session), `list` or `prompt` is answered with the named refusal (names in
@@ -56,6 +58,12 @@ async fn run(mac: &mut Mac, command: &Value) -> Option<Value> {
     {
         mac.bridge.run(&session, scenario).await;
         return Some(json!({ "running": session }));
+    }
+    if let (Some(group), Some(session)) = (command["locate"].as_u64(), session(&command["session"]))
+    {
+        let group = u32::try_from(group).ok()?;
+        mac.bridge.terminal(group, &session).await;
+        return Some(json!({ "located": group }));
     }
     if let Some(session) = session(&command["release"]) {
         mac.bridge.release(&session).await;

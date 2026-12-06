@@ -34,4 +34,5 @@
     <string name="inbox_no_results_body">Check the spelling or try a new search.</string>
     <string name="inbox_pinned">Pinned</string>
     <string name="inbox_muted">Muted</string>
+    <string name="live_terminal_place">In a terminal on your Mac</string>
 </resources>

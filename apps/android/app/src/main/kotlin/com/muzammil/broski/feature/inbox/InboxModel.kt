@@ -10,15 +10,45 @@ import com.muzammil.broski.core.agent
 import com.muzammil.broski.core.isOnline
 import com.muzammil.broski.core.needsMention
 import com.muzammil.broski.core.sessionKey
+import com.muzammil.broski.core.terminalAgent
 import com.muzammil.broski.design.settling
 import uniffi.broski_core.InboxRow
 import uniffi.broski_core.InboxState
+import uniffi.broski_core.TerminalRow
 
 /** The inbox's sections, in the order they are listed. */
 enum class InboxGroup { NEEDS_YOU, PINNED, WORKING, DONE, IDLE }
 
+/**
+ * One row of the inbox: a session, or a terminal on a Mac whose agent reports its status (OSC 7501)
+ * and runs no conversation the bridge knows. A terminal row is never pinned, muted, marked or cached.
+ */
 @Immutable
-data class InboxSection(val group: InboxGroup, val rows: List<InboxRow>)
+sealed interface InboxItem {
+    val key: String
+    val machineId: String
+    val state: InboxState
+
+    /** When it last changed, which orders a section newest first. */
+    val at: Long
+
+    data class Session(val row: InboxRow) : InboxItem {
+        override val key: String get() = row.key
+        override val machineId: String get() = row.machineId
+        override val state: InboxState get() = row.state
+        override val at: Long get() = row.updatedAt
+    }
+
+    data class Terminal(val row: TerminalRow) : InboxItem {
+        override val key: String get() = "terminal:${row.machineId}/${row.terminal}"
+        override val machineId: String get() = row.machineId
+        override val state: InboxState get() = row.state
+        override val at: Long get() = row.at
+    }
+}
+
+@Immutable
+data class InboxSection(val group: InboxGroup, val items: List<InboxItem>)
 
 /** A machine the inbox has to say something about, with its sessions' status. */
 @Immutable
@@ -36,6 +66,7 @@ data class InboxUiState(
     val mentions: List<MachineMention> = emptyList(),
     /** Every row, before the filter and the search: the filter menu's agents and folders come from them. */
     val rows: List<InboxRow> = emptyList(),
+    val terminals: List<TerminalRow> = emptyList(),
     val filter: InboxFilter = InboxFilter(),
     val query: String = "",
     val refreshing: Boolean = false,
@@ -61,6 +92,7 @@ data class InboxUiState(
 
 fun inboxUiState(
     rows: List<InboxRow>,
+    terminals: List<TerminalRow>,
     machines: List<MachineState>,
     filter: InboxFilter,
     query: String,
@@ -69,11 +101,12 @@ fun inboxUiState(
     marks: SessionMarks = SessionMarks(),
     hasMore: Boolean = false,
 ): InboxUiState = InboxUiState(
-    sections = sections(rows, marks.pinned, filter, query),
+    sections = sections(rows, terminals, marks.pinned, filter, query),
     health = machines.associate { it.id to it.health },
     machines = machines,
     mentions = machines.filter { it.health.needsMention }.map { MachineMention(it.id, it.name, it.health) },
     rows = rows,
+    terminals = terminals,
     filter = filter,
     query = query,
     refreshing = refreshing,
@@ -86,14 +119,21 @@ fun inboxUiState(
 
 /**
  * The rows the filter and the search admit: needs you, then the pinned rows that do not need the
- * person, then working, done, idle, each in the core's newest-first order; empty sections left out.
- * A filter on a state shows that state alone, pinned rows in it.
+ * person, then working, done, idle, each newest first with the terminals merged into the core's order
+ * of the sessions; empty sections left out. A filter on a state shows that state alone, pinned rows in it.
  */
-fun sections(rows: List<InboxRow>, pinned: Set<SessionKey>, filter: InboxFilter, query: String): List<InboxSection> {
+fun sections(
+    rows: List<InboxRow>,
+    terminals: List<TerminalRow>,
+    pinned: Set<SessionKey>,
+    filter: InboxFilter,
+    query: String,
+): List<InboxSection> {
     val words = query.lowercase().split(' ').filter { it.isNotEmpty() }
     val shown = rows.filter { filter.admits(it) && it.matches(words) }
+    val shownTerminals = terminals.filter { filter.admits(it) && it.matches(words) }
     filter.state?.let { state ->
-        val only = shown.filter { it.state == state }
+        val only = merged(shown.filter { it.state == state }, shownTerminals.filter { it.state == state })
         return if (only.isEmpty()) emptyList() else listOf(InboxSection(state.group, only))
     }
     val byGroup = shown.groupBy { row ->
@@ -103,13 +143,33 @@ fun sections(rows: List<InboxRow>, pinned: Set<SessionKey>, filter: InboxFilter,
             else -> row.state.group
         }
     }
-    return InboxGroup.entries.mapNotNull { group -> byGroup[group]?.let { InboxSection(group, it) } }
+    val terminalsByGroup = shownTerminals.groupBy { it.state.group }
+    return InboxGroup.entries.mapNotNull { group ->
+        merged(byGroup[group].orEmpty(), terminalsByGroup[group].orEmpty()).takeIf { it.isNotEmpty() }?.let { InboxSection(group, it) }
+    }
+}
+
+/** Both lists in one, newest first, each keeping its own order. */
+private fun merged(rows: List<InboxRow>, terminals: List<TerminalRow>): List<InboxItem> {
+    val items = ArrayList<InboxItem>(rows.size + terminals.size)
+    var session = 0
+    var terminal = 0
+    while (session < rows.size || terminal < terminals.size) {
+        val takeSession = terminal == terminals.size || (session < rows.size && rows[session].updatedAt >= terminals[terminal].at)
+        items += if (takeSession) InboxItem.Session(rows[session++]) else InboxItem.Terminal(terminals[terminal++])
+    }
+    return items
 }
 
 /** Whether its title or folder holds every word searched for. */
-private fun InboxRow.matches(words: List<String>): Boolean {
+private fun InboxRow.matches(words: List<String>): Boolean = listOfNotNull(title, folderName).holdsAll(words)
+
+/** Whether its title or its agent holds every word searched for. */
+private fun TerminalRow.matches(words: List<String>): Boolean = listOfNotNull(title, terminalAgent(this)?.name).holdsAll(words)
+
+private fun List<String>.holdsAll(words: List<String>): Boolean {
     if (words.isEmpty()) return true
-    val haystack = listOfNotNull(title, folderName).joinToString(" ").lowercase()
+    val haystack = joinToString(" ").lowercase()
     return words.all(haystack::contains)
 }
 

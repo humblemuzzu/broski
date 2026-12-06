@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -28,42 +30,57 @@ import java.io.File
 private const val MAX_PICKED = 4
 
 /**
- * `+`: photos from the system picker (no storage permission), a photo from the camera app (no
- * camera permission: the camera app takes it), or an image on the clipboard, read only on the tap.
+ * `+`: photos from the system picker (no storage permission), a photo from the camera app, or an
+ * image on the clipboard, read only on the tap.
  */
 @Composable
 fun AttachMenu(onImage: (Uri) -> Unit, onNoImage: () -> Unit) {
     val context = LocalContext.current
-    var open by remember { mutableStateOf(false) }
-    var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED)) { uris -> uris.forEach(onImage) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) photo?.let(onImage) }
-    Box {
-        ComposerCircle(R.drawable.ic_add, stringResource(R.string.composer_attach), onClick = { open = true })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Item(R.string.composer_attach_photos, R.drawable.ic_photo_library) {
-                open = false
+    val camera = rememberCamera(onImage)
+    AttachButton(
+        choices = listOf(
+            AttachChoice(R.string.composer_attach_photos, R.drawable.ic_photo_library) {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
-            Item(R.string.composer_attach_camera, R.drawable.ic_photo_camera) {
-                open = false
-                photo = cameraTarget(context).also(camera::launch)
-            }
-            Item(R.string.composer_attach_paste, R.drawable.ic_content_paste) {
-                open = false
-                clipboardImage(context)?.let(onImage) ?: onNoImage()
+            },
+            AttachChoice(R.string.composer_attach_camera, R.drawable.ic_photo_camera, camera),
+            AttachChoice(R.string.composer_attach_paste, R.drawable.ic_content_paste) { clipboardImage(context)?.let(onImage) ?: onNoImage() },
+        ),
+        description = stringResource(R.string.composer_attach),
+    )
+}
+
+/** One line of a `+` menu. */
+class AttachChoice(@param:StringRes val label: Int, @param:DrawableRes val icon: Int, val pick: () -> Unit)
+
+/** `+` and its menu, read to TalkBack as [description]; a choice closes the menu, then picks. */
+@Composable
+fun AttachButton(choices: List<AttachChoice>, description: String, enabled: Boolean = true) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ComposerCircle(R.drawable.ic_add, description, onClick = { open = true }, enabled = enabled)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            choices.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(choice.label)) },
+                    leadingIcon = { Icon(painterResource(choice.icon), contentDescription = null) },
+                    onClick = {
+                        open = false
+                        choice.pick()
+                    },
+                )
             }
         }
     }
 }
 
+/** A photo from the camera app (no camera permission: the camera app takes it), kept in the app's cache. */
 @Composable
-private fun Item(label: Int, icon: Int, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(stringResource(label)) },
-        leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
-        onClick = onClick,
-    )
+fun rememberCamera(onPhoto: (Uri) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) photo?.let(onPhoto) }
+    return { photo = cameraTarget(context).also(camera::launch) }
 }
 
 /** A file in the app's cache, shared with the camera app through the app's FileProvider. */

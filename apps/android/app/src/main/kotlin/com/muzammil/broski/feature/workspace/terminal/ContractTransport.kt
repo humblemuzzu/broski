@@ -1,11 +1,16 @@
 package com.muzammil.broski.feature.workspace.terminal
 
 import android.util.Log
+import com.muzammil.broski.feature.workspace.Answer
 import com.muzammil.broski.feature.workspace.WorkspaceFailure
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import uniffi.broski_contract.ActionResult
 import uniffi.broski_core.ClientException
 import uniffi.broski_core.TerminalUpdate
 import uniffi.broski_core.TerminalView
+import uniffi.broski_mux_proto.MuxUploaded
 
 /**
  * A terminal the bridge runs, over the contract's `term.*` (until Phase 8 removes them): the phone
@@ -67,6 +72,12 @@ class ContractTransport(private val view: TerminalView) : TerminalTransport {
 
     override suspend fun interrupt() = false
 
+    override val facts: StateFlow<TerminalFacts> = MutableStateFlow(TerminalFacts()).asStateFlow()
+
+    override suspend fun upload(name: String, bytes: ByteArray): Answer<MuxUploaded> = Answer.Failed(UNSUPPORTED)
+
+    override suspend fun copyToMac(text: String): WorkspaceFailure? = UNSUPPORTED
+
     override fun close() {
         view.detach()
         view.close()
@@ -83,5 +94,8 @@ class ContractTransport(private val view: TerminalView) : TerminalTransport {
 
         /** The contract's `MAX_TERMINAL_INPUT_BYTES`. */
         const val MAX_INPUT_BYTES = 65_536
+
+        /** The bridge's terminals take no files and write no pasteboard. */
+        val UNSUPPORTED = WorkspaceFailure(WorkspaceFailure.Reason.Unsupported, null)
     }
 }

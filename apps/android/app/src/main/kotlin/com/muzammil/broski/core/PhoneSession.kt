@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -27,10 +28,12 @@ import uniffi.broski_contract.SessionRef
 import uniffi.broski_core.AnswerOutcome
 import uniffi.broski_core.ClientException
 import uniffi.broski_core.InboxRow
+import uniffi.broski_core.InboxState
 import uniffi.broski_core.KeptSession
 import uniffi.broski_core.Machine
 import uniffi.broski_core.MachineEvent
 import uniffi.broski_core.Phone
+import uniffi.broski_core.TerminalRow
 
 /**
  * The running phone: one [Phone] for the process, its machines and its inbox, each read by one
@@ -50,6 +53,7 @@ class PhoneSession internal constructor(
     private val lanRoutes = ConcurrentHashMap<String, List<String>>()
 
     private val rows = MutableStateFlow(inbox.rows())
+    private val terminalRows = MutableStateFlow<List<TerminalRow>>(emptyList())
     private val more = MutableStateFlow(false)
     private val machineStates = MutableStateFlow<List<MachineState>>(emptyList())
     private val unreadable = MutableStateFlow(unreadableRecords)
@@ -57,6 +61,17 @@ class PhoneSession internal constructor(
 
     /** Needs you, working, done, idle; newest first within each, as the core orders them. */
     val inboxRows: StateFlow<List<InboxRow>> = rows.asStateFlow()
+
+    /**
+     * The Macs' terminals whose agent reports a status and runs no conversation the bridge knows, in
+     * the rows' order; never cached, so empty until each Mac's terminals answer.
+     */
+    val inboxTerminals: StateFlow<List<TerminalRow>> = terminalRows.asStateFlow()
+
+    /** The state of every inbox row, sessions and terminals alike: what the tab bar counts. */
+    val inboxStates: StateFlow<List<InboxState>> = combine(rows, terminalRows) { sessions, terminals ->
+        sessions.map { it.state } + terminals.map { it.state }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** Older sessions are still to load: [loadMore] reads the next page as the person nears the end. */
     val inboxHasMore: StateFlow<Boolean> = more.asStateFlow()
@@ -248,6 +263,7 @@ class PhoneSession internal constructor(
         while (true) {
             val update = inbox.nextChange()
             rows.value = update.rows
+            terminalRows.value = update.terminals
             more.value = update.hasMore
             try {
                 update.seen?.let { vault.saveSeen(it) }

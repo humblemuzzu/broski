@@ -1,6 +1,10 @@
 package com.muzammil.broski.feature.workspace.terminal
 
+import com.muzammil.broski.feature.workspace.Answer
 import com.muzammil.broski.feature.workspace.WorkspaceFailure
+import kotlinx.coroutines.flow.StateFlow
+import uniffi.broski_contract.SessionRef
+import uniffi.broski_mux_proto.MuxUploaded
 
 /**
  * What a terminal screen talks to, whoever carries its bytes: the bridge's terminals over the
@@ -36,8 +40,27 @@ interface TerminalTransport {
     /** `false` when the transport has no stop of its own and Ctrl+C is the way. */
     suspend fun interrupt(): Boolean
 
+    /** What the Mac says of the terminal beside its bytes, kept current. */
+    val facts: StateFlow<TerminalFacts>
+
+    /** A file into the terminal; where it landed. Called only while [facts] say `upload`. */
+    suspend fun upload(name: String, bytes: ByteArray): Answer<MuxUploaded>
+
+    /** Text onto the Mac's pasteboard; why not, when it was not. Called only while [facts] say `clipboard`. */
+    suspend fun copyToMac(text: String): WorkspaceFailure?
+
     fun close()
 }
+
+/** What the Mac says of a terminal beside its bytes: what it takes from the phone, and the conversation its program runs. */
+data class TerminalFacts(
+    /** Files go into the terminal from the phone. */
+    val upload: Boolean = false,
+    /** The phone may write the Mac's pasteboard. */
+    val clipboard: Boolean = false,
+    /** The conversation Broski knows that the terminal's program runs, for Reader. */
+    val linked: SessionRef? = null,
+)
 
 sealed interface TerminalEvent {
     class Output(val data: ByteArray) : TerminalEvent
@@ -51,6 +74,9 @@ sealed interface TerminalEvent {
     data object Reattaching : TerminalEvent
 
     data class Title(val title: String) : TerminalEvent
+
+    /** A program in the terminal copied [text] on the Mac; only the person's tap puts it on the phone's clipboard. */
+    data class Copied(val text: String) : TerminalEvent
 
     data class Ended(val state: TerminalState) : TerminalEvent
 }

@@ -53,3 +53,18 @@ object OpenScreen {
 
     fun from(intent: Intent?): String? = intent?.getStringExtra(SCREEN_MACHINE)?.takeIf { it.isNotBlank() }
 }
+
+/** The Mac terminal to open when tapping the push of a terminal that runs no conversation Broski knows. */
+object OpenTerminal {
+    private const val MACHINE = "broski.open.terminal.machine"
+    private const val TERMINAL = "broski.open.terminal"
+
+    fun put(intent: Intent, machineId: String, terminal: String): Intent = intent.putExtra(MACHINE, machineId).putExtra(TERMINAL, terminal)
+
+    /** The machine and the terminal, or `null` for an intent that names none. */
+    fun from(intent: Intent?): Pair<String, String>? {
+        val machine = intent?.getStringExtra(MACHINE)?.takeIf { it.isNotBlank() } ?: return null
+        val terminal = intent.getStringExtra(TERMINAL)?.takeIf { it.isNotBlank() } ?: return null
+        return machine to terminal
+    }
+}

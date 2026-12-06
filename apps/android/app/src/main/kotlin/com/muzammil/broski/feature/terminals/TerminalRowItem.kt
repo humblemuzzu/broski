@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muzammil.broski.R
+import com.muzammil.broski.core.terminalAgent
 import com.muzammil.broski.design.AgentMark
 import com.muzammil.broski.design.BroskiTheme
 import com.muzammil.broski.design.Dot

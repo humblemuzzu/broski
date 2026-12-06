@@ -1,6 +1,7 @@
 package com.muzammil.broski.feature.workspace.terminal
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -34,12 +35,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muzammil.broski.app.FeatureContext
 import com.muzammil.broski.app.MuxTerminalRoute
+import com.muzammil.broski.app.SessionRoute
 import com.muzammil.broski.app.TerminalRoute
 import com.muzammil.broski.app.TerminalSettingsRoute
+import com.muzammil.broski.app.WaitingMessage
 import com.muzammil.broski.core.MachineState
 import com.muzammil.broski.core.isOnline
 import com.muzammil.broski.design.Haptic
 import com.muzammil.broski.design.perform
+import com.muzammil.broski.feature.notifications.Alert
+import com.muzammil.broski.feature.notifications.SessionTarget
+import com.muzammil.broski.feature.notifications.VisibleSession
 import com.muzammil.broski.feature.promptbar.PromptBar
 import com.muzammil.broski.feature.promptbar.PromptFolder
 import com.muzammil.broski.feature.promptbar.rememberPromptState
@@ -70,20 +76,24 @@ fun TerminalScreen(context: FeatureContext, route: TerminalRoute) {
  */
 @Composable
 fun MuxTerminalScreen(context: FeatureContext, route: MuxTerminalRoute) {
+    VisibleSession(SessionTarget(route.machineId, Alert.TERMINAL_BACKEND, route.terminalId))
     MachineGate(context.phone, route.machineId, ready = MachineState::terminalsReachable) { machine, machineState ->
         val terminal = viewModel(key = "mux-terminal:${route.machineId}:${route.terminalId}") {
             TerminalViewModel { MuxTransport.open(machine, route.terminalId, route.lead) }
         }
         val folder = route.cwd?.let { PromptFolder(machine, route.machineId, it) }
-        val place = TerminalPlace(route.machineId, route.cwd, folder, raiseKeyboard = route.lead)
+        val place = TerminalPlace(route.machineId, route.cwd, folder, raiseKeyboard = route.lead, waiting = route.waiting)
         TerminalContent(context, terminal, machineState, machineState.terminalsReachable, place) {
             machine.onTerminals { it.close(route.terminalId, 0u) }
         }
     }
 }
 
-/** Where a terminal runs, and whether the keyboard comes up as it opens (one the person just made). */
-class TerminalPlace(val machineId: String, val cwd: String?, val folder: PromptFolder?, val raiseKeyboard: Boolean)
+/**
+ * Where a terminal runs, whether the keyboard comes up as it opens (one the person just made), and
+ * what its prompt bar starts with (a chat's message the terminal did not take, and why).
+ */
+class TerminalPlace(val machineId: String, val cwd: String?, val folder: PromptFolder?, val raiseKeyboard: Boolean, val waiting: WaitingMessage? = null)
 
 /**
  * One terminal of a Mac, full size, under its title. While the keyboard is up for the terminal the
@@ -101,6 +111,7 @@ private fun TerminalContent(
     close: suspend () -> Answer<Unit>,
 ) {
     val state by terminal.state.collectAsStateWithLifecycle()
+    val facts by terminal.facts.collectAsStateWithLifecycle()
     val refusal by terminal.refusal.collectAsStateWithLifecycle()
     val sizeReturns by terminal.sizeReturns.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
@@ -113,7 +124,8 @@ private fun TerminalContent(
     val haptics = LocalHapticFeedback.current
     var closing by rememberSaveable { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
-    val prompt = rememberPromptState()
+    val prompt = rememberPromptState(place.waiting?.text.orEmpty())
+    var waiting by rememberSaveable { mutableStateOf(place.waiting?.why) }
     val typing = WindowInsets.isImeVisible && !writing
     val background = Color(preferences.settings.theme.current().background)
     val commands = TerminalCommands(
@@ -127,16 +139,21 @@ private fun TerminalContent(
         close = { closing = true },
     )
     LaunchedEffect(refusal) { if (refusal != null) haptics.perform(Haptic.Warning) }
+    terminal.exchange?.let { UploadEnds(it, prompt, snackbar) }
     LaunchedEffect(sizeReturns) { if (sizeReturns > 0 && !writing) focusManager.clearFocus() }
     Scaffold(
         containerColor = background,
-        topBar = { TerminalTopBar(terminal, place.cwd, state == TerminalState.Live, context.back) },
+        topBar = {
+            val reader = facts.linked?.let { session -> { context.navigate(SessionRoute.of(place.machineId, session)) } }
+            TerminalTopBar(terminal, place.cwd, state == TerminalState.Live, context.back, reader)
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
             MachineBanner(machineState, reachable = reachable)
             TerminalNote(state)
             RefusalNote(refusal)
+            waiting?.let { WaitingNote(it) }
             TerminalBody(terminal, keyboard, clipboard, state, preferences, place.raiseKeyboard, Modifier.weight(1f))
             if (typing) {
                 TerminalKeyBar(
@@ -152,8 +169,9 @@ private fun TerminalContent(
                     state = prompt,
                     enabled = state == TerminalState.Live,
                     folder = place.folder,
-                    onSend = terminal::send,
-                    modifier = Modifier.onFocusChanged { writing = it.hasFocus },
+                    onSend = { text -> terminal.send(text).also { taken -> if (taken) waiting = null } },
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp).onFocusChanged { writing = it.hasFocus },
+                    attach = sendToMac(terminal, facts, clipboard),
                 )
             }
         }
@@ -202,18 +220,20 @@ private fun TerminalBody(
             callbacks = TerminalCanvasCallbacks(onFontSize = preferences.store::setFontSize, onSelected = { selecting = true }),
             modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
         )
-        SelectionBar(
-            visible = selecting,
-            onCopy = {
-                selecting = false
-                clipboard.copySelection()
-            },
-            onCancel = {
-                selecting = false
-                terminal.clearSelection()
-            },
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
-        )
+        Column(Modifier.align(Alignment.TopCenter).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            SelectionBar(
+                visible = selecting,
+                onCopy = {
+                    selecting = false
+                    clipboard.copySelection()
+                },
+                onCancel = {
+                    selecting = false
+                    terminal.clearSelection()
+                },
+            )
+            terminal.exchange?.let { exchange -> Exchanges(exchange, clipboard) }
+        }
         if (!screen.scrollback.atBottom) {
             JumpToBottom(terminal::scrollToBottom, Modifier.align(Alignment.BottomEnd).padding(16.dp))
         }

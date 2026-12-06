@@ -2,7 +2,6 @@ package com.muzammil.broski.feature.chat
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,8 +26,9 @@ import com.muzammil.broski.feature.chat.header.RenameDialog
 import com.muzammil.broski.feature.chat.work.DiffSheet
 import com.muzammil.broski.feature.chat.work.TextPage
 import com.muzammil.broski.feature.chat.work.TextSheet
-import com.muzammil.broski.feature.notifications.Notifications
 import com.muzammil.broski.feature.notifications.SessionTarget
+import com.muzammil.broski.feature.notifications.VisibleSession
+import com.muzammil.broski.feature.workspace.sentence
 import uniffi.broski_contract.FileChange
 import uniffi.broski_core.ClientException
 import uniffi.broski_core.ViewEnd
@@ -42,17 +42,7 @@ fun ChatScreen(context: FeatureContext, route: SessionRoute) {
         return
     }
     val resolver = LocalContext.current.applicationContext.contentResolver
-    val visibleTarget = remember(route.machineId, route.backend, route.sessionId) {
-        SessionTarget(route.machineId, route.backend, route.sessionId)
-    }
-    DisposableEffect(visibleTarget) {
-        Notifications.setVisibleSession(visibleTarget)
-        onDispose {
-            if (Notifications.visibleForegroundSession() == visibleTarget) {
-                Notifications.setVisibleSession(null)
-            }
-        }
-    }
+    VisibleSession(SessionTarget(route.machineId, route.backend, route.sessionId))
     val model = viewModel(key = "chat:${route.machineId}:${route.backend}:${route.sessionId}") {
         ChatViewModel(context.phone, route.machineId, route.session, machine, ImageAttachments(resolver))
     }
@@ -106,6 +96,13 @@ private fun Events(model: ChatViewModel, context: FeatureContext, snackbar: Snac
                     context.navigate(SessionRoute.of(model.machineId, event.session))
                     null
                 }
+                is ChatEvent.OpenTerminal -> {
+                    haptics.perform(if (event.route.waiting != null) Haptic.Warning else Haptic.Success)
+                    context.navigate(event.route)
+                    null
+                }
+                is ChatEvent.TerminalRefused -> resources.getString(event.words)
+                is ChatEvent.TerminalFailed -> event.failure.sentence(resources)
                 ChatEvent.AnsweredElsewhere -> resources.getString(R.string.card_answered_elsewhere)
                 ChatEvent.ImageTooLarge -> resources.getString(R.string.composer_image_too_large)
                 ChatEvent.NoImageToPaste -> resources.getString(R.string.composer_no_image_to_paste)

@@ -97,9 +97,19 @@ projects from every agent's sessions and what it starts with before and after th
   provider whose caps take them, a keystroke, claim or stop the view cannot carry refused rather than
   dropped, `size_release` read from the caps, each refusal, and the one-step send through the
   human-typing gate; the
-  Terminals tab's providers and groups in their own order (`TerminalsModelTest`). Notifications: the facade's pinned push opened into an approval with
-  its decision target, done and question pushes, a muted session's push silenced while another session on
-  the machine still alerts, the relay's offline alert, a decision crossing from the
+  Terminals tab's providers and groups in their own order (`TerminalsModelTest`); what crosses to and
+  from the Mac beside typing (`TerminalExchangeTest`, the core's own quoting): a landed file's path
+  into the draft as one shell word, nothing inserted where the terminal's app typed it, a file too
+  large or unreadable never leaving the phone, one upload at a time and Cancel giving it up unsaid, a
+  Mac copy offered until taken or let go (the newest replacing the older), only text the pasteboard
+  takes sent to it; a copy the screen offers and the emulator never shows (`TerminalViewModelTest`);
+  every refusal of Continue in a Terminal in its own words and which refusals hold a chat's message in
+  the terminal (`ChatTerminalWordsTest`); terminal rows in the inbox's sections newest first beside the
+  sessions, never pinned, through the agent, Mac, state and search filters and no folder's, and Open
+  Live Terminal first on a row a Mac terminal runs (`InboxModelTest`). Notifications: the facade's pinned push opened into an approval with
+  its decision target, done and question pushes, a terminal's push opening its terminal unless it
+  names the conversation the terminal runs (its tag read from both ends, no Allow or Deny), a muted
+  session's push silenced while another session on the machine still alerts, the relay's offline alert, a decision crossing from the
   receiver to the worker, which run the Live Update follows. The chat, over real contract values and the
   host core's diffs: a batch that starts and ends a run is still seen to end (`LiveSessionTest`);
   the transcript's rows (one fold per stretch of work with its lead, duration, verbs and failures, keys that
@@ -118,7 +128,8 @@ projects from every agent's sessions and what it starts with before and after th
   `PushHandler` with its record in a Keystore-sealed vault posts an approval with Deny and Allow (Allow
   needing an unlocked phone), a kind turned off and an unknown machine post nothing, a letter reaches a
   `MockWebServer` relay on the device byte for byte as the core sealed it, and `DecisionWorker` sends a
-  decision and says Denied, or says plainly that it could not; `DiffSheetTest`, a file change's diff as
+  decision and says Denied, or says plainly that it could not, and a tap on a terminal's push starts
+  the app on that terminal, or on the chat of the conversation it runs; `DiffSheetTest`, a file change's diff as
   the chat opens it; `RealMachineTest`, against a real machine (below).
 
 `scripts/test-android-real-machine.sh` starts `packages/link/testkit`'s `test-machine` (the real daemon and
@@ -159,7 +170,15 @@ touch on their link opens the browser over the app; (x) the Terminals tab lists 
 New Terminal opens one in the Mac's home (the hub finds it) that runs typed `echo broski $((6*7))`, a prompt sent
 right after another screen on the terminal (a view through the app's core, as the Mac's window) typed is refused
 with its draft kept and the size left with that screen, and sent once the typing gate passes, the tab in dark, a swipe closes
-the newest after asking, and Settings › Machines lists the Mac's terminal apps. Screenshots of each screen (the inbox's row actions, light, dark, font scale 2.0, the
+the newest after asking, and Settings › Machines lists the Mac's terminal apps; (y) once the bridge
+recognises a Broski terminal's process group as a seeded session's (test-machine's `locate`), the
+session's row offers Open Live Terminal in its menu and opens the terminal with Reader, a file picked
+through the prompt bar's `+` › Choose File (the documents picker answered by an `ActivityMonitor` with a
+file of the app's own) lands and its path waits in the draft after `cat `, which prints the file, a
+program's OSC 52 copy is offered and reaches the phone's clipboard only on Copy Here, Reader opens the
+chat, whose message goes back into the terminal's prompt bar with why (a Broski terminal cannot say
+its program is idle) and runs from there, and Continue in a Terminal on the fake backend is refused in
+words. Screenshots of each screen (the inbox's row actions, light, dark, font scale 2.0, the
 shade) land in `app/build/outputs/real-machine-shots`.
 Without the arguments these tests are skipped.
 
@@ -277,7 +296,8 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
   Give Size Back sends `claim(false)`, offered only where the caps say `size_release` (not herdr-core);
   leaving detaches. A terminal this phone just opened attaches active and raises the keyboard.
 - **Prompts** go through `mux.send` behind the provider's human-typing gate (`RespectHuman`); the prompt
-  bar keeps the draft until the Mac takes it, a refusal (someone typing, the program busy or waiting on
+  bar keeps the draft until the Mac takes it (and empties then even when the key bar took the bar's place
+  as the keyboard went: the send runs on the draft's own scope, `ComposerState.handOver`), a refusal (someone typing, the program busy or waiting on
   the Mac) shows under the bar in plain words, and only a prompt the Mac took takes the size. A provider
   with no one-step send, or no such gate (`Unsupported`), gets the prompt typed as paste and Enter, as the
   keyboard would (typing takes the size). Stop is the provider's own, else Ctrl+C typed.
@@ -291,6 +311,32 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
   Broski on …". The hub needs the link alone (`MachineState.terminalsReachable`: connected with
   `CAP_MUX`), never the bridge: the tab, New Terminal, the terminal screen (`MachineGate` with that
   readiness) and the apps' switches go on while the bridge is down.
+- **Agents across both planes** (plan §7.2, §7.3). The inbox lists, beside its sessions, each Mac
+  terminal whose agent reports a status and runs no conversation the bridge knows (`InboxUpdate.terminals`,
+  `PhoneSession.inboxTerminals`): an `InboxItem.Terminal` in the section its `state` names, merged newest
+  first into the sessions' order, drawn in the same row anatomy (`InboxRowParts.kt`) with a terminal mark,
+  never pinned, muted, marked or cached; a tap opens it. The agent, Mac, state and search filters take
+  terminals too (a terminal names no folder), and the tab bar counts them. A session a Mac terminal runs
+  (`InboxRow.liveTerminal`) wears the same mark and offers Open Live Terminal first in its menu and to
+  TalkBack.
+- **The chat of a conversation a terminal runs** (`ChatTerminal`, following the machine's terminals while
+  the chat is open and asking `Machine.liveTerminal`): Open Live Terminal over a prompt bar on the chat's
+  own draft, whose message goes into that terminal through `mux.send` with `RequireIdle` (an observing
+  view, let go at once: the facade sends only through a view); someone typing, a busy or asking agent, or
+  a provider with no idle gate opens the terminal with the message waiting in its prompt bar and why
+  (`MuxTerminalRoute.waiting`), never answering anything. A conversation the bridge hosts on a Mac whose hub
+  lists `handoff` offers Continue in a Terminal in the overflow: "Moving to a terminal on <Mac>…"
+  while it goes, the new terminal opened sized for this phone, each refusal in its own words.
+- **What crosses beside typing** (`TerminalExchange`, over the transport's `TerminalFacts`): the prompt
+  bar's `+` sends a photo or video (the photo picker), a photo (the camera app) or any file (the documents
+  picker) into the terminal where the Mac lists `upload`, one at a time under a floating "Sending …" with
+  Cancel (leaving the screen gives it up too, and the Mac keeps nothing of it), and puts
+  `muxQuotedPath(path)` into the draft unless the terminal's app typed it (`pasted`); and, where the Mac
+  lists `clipboard`, Send Clipboard to Mac with the phone's clipboard. A program's copy on
+  the Mac (`MuxTerminalUpdate.Clipboard`) floats as "Copied on your Mac · Copy Here" and reaches the
+  phone's clipboard only on that tap (`TerminalClipboard.takeMacCopy`). Reader in the top bar opens the
+  conversation the terminal's program runs (`Terminal.linked`); opening the screen right under the one
+  shown goes back to it (`Navigator.open`), so a chat and its live terminal never pile up.
 - **Files** open terminals on the link when the Mac serves them (`rememberTerminalOpener`,
   `LinkFolderTerminals`), and the bridge's on an older Mac; iOS keeps the same rule. **Settings ›
   Machines** lists each Mac's terminal apps with a switch (`mux.provider_set`) and Look for Terminal
@@ -381,7 +427,10 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
   machine's record from the vault, `openNotification(record, e)` (or, for `offline`, the relay's own alert),
   the person's switches in Settings (`NotificationKind`), then `Notifier` posts on the kind's channel (Needs
   you, high; Done; Mac offline), tagged by the request or session so a newer push replaces the older, and
-  grouped by session under a summary. A notification shows when it reached the phone, not the Mac's `at`:
+  grouped by session under a summary. A terminal's push carries `terminal`: one that runs no conversation
+  Broski knows (backend `terminal`) opens that terminal (`OpenTerminal`, `MuxTerminalRoute`), a linked one
+  names its conversation and opens the chat; a terminal's screen, like a chat, takes its notifications
+  down while it shows (`VisibleSession`). A notification shows when it reached the phone, not the Mac's `at`:
   the clocks differ, and Android drops a notification dated more than two weeks back.
 - **Allow / Deny** on an approval (Allow needs the phone unlocked, `setAuthenticationRequired`) reach
   `DecisionReceiver`, which shows "Allowing…" at once and enqueues expedited `DecisionWorker`:

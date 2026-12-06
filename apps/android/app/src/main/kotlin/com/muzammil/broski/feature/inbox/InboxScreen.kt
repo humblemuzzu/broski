@@ -54,7 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import uniffi.broski_core.InboxRow
 import com.muzammil.broski.R
+import com.muzammil.broski.app.MuxTerminalRoute
 import com.muzammil.broski.app.SessionRoute
 import com.muzammil.broski.core.InboxFilter
 import com.muzammil.broski.core.InboxFilters
@@ -87,6 +89,7 @@ fun InboxScreen(
     phone: PhoneSession,
     filters: InboxFilters,
     onOpenSession: ((SessionRoute) -> Unit)?,
+    onOpenTerminal: (MuxTerminalRoute) -> Unit,
     onNewSession: (() -> Unit)?,
     onOpenScreen: ((String) -> Unit)? = null,
 ) {
@@ -125,7 +128,7 @@ fun InboxScreen(
                 )
             },
         ) {
-            InboxList(state, viewModel, idleShown, { idleOpen = !idleShown }, onOpenSession, onOpenScreen, PaddingValues(top = top, bottom = TabBarClearance))
+            InboxList(state, viewModel, idleShown, { idleOpen = !idleShown }, InboxOpeners(onOpenSession, onOpenTerminal, onOpenScreen), PaddingValues(top = top, bottom = TabBarClearance))
             if (state.isEmpty) {
                 InboxEmptyState(
                     state = state,
@@ -196,10 +199,10 @@ private fun InboxList(
     viewModel: InboxViewModel,
     idleShown: Boolean,
     onToggleIdle: () -> Unit,
-    onOpenSession: ((SessionRoute) -> Unit)?,
-    onOpenScreen: ((String) -> Unit)?,
+    open: InboxOpeners,
     padding: PaddingValues,
 ) {
+    val onOpenScreen = open.screen
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = padding) {
         if (state.mentions.isNotEmpty()) {
             item(key = "chips", contentType = "chips") {
@@ -230,7 +233,7 @@ private fun InboxList(
                 }
             }
         }
-        state.sections.forEach { section -> section(section, state, viewModel, idleShown, onToggleIdle, onOpenSession) }
+        state.sections.forEach { section -> section(section, state, viewModel, idleShown, onToggleIdle, open) }
         // Older sessions are almost all idle: while Idle is folded they would load out of sight.
         val idleListed = state.sections.any { it.group == InboxGroup.IDLE }
         if (state.hasMore && (idleShown || !idleListed)) {
@@ -255,50 +258,74 @@ private fun LoadingMore(rows: Int, loadMore: () -> Unit) {
 
 private const val LOAD_MORE_PAUSE_MS = 300L
 
+/** Where the inbox's rows lead: a chat once that screen is there, a terminal, the Mac's screen when it is on. */
+private class InboxOpeners(
+    val session: ((SessionRoute) -> Unit)?,
+    val terminal: (MuxTerminalRoute) -> Unit,
+    val screen: ((String) -> Unit)?,
+)
+
 private fun LazyListScope.section(
     section: InboxSection,
     state: InboxUiState,
     viewModel: InboxViewModel,
     idleShown: Boolean,
     onToggleIdle: () -> Unit,
-    onOpenSession: ((SessionRoute) -> Unit)?,
+    open: InboxOpeners,
 ) {
     val idle = section.group == InboxGroup.IDLE
     item(key = "section:${section.group}", contentType = "header") {
         if (idle) {
-            IdleHeader(section.rows.size, idleShown, onToggleIdle, Modifier.animateItem())
+            IdleHeader(section.items.size, idleShown, onToggleIdle, Modifier.animateItem())
         } else {
             InboxSectionHeader(
                 title = stringResource(section.group.label),
-                count = section.rows.size,
+                count = section.items.size,
                 modifier = Modifier.animateItem(),
                 onMarkAllRead = if (section.group == InboxGroup.DONE) viewModel::markAllSeen else null,
             )
         }
     }
     if (idle && !idleShown) return
-    itemsIndexed(items = section.rows, key = { _, row -> row.key }, contentType = { _, _ -> "row" }) { index, row ->
+    itemsIndexed(items = section.items, key = { _, item -> item.key }, contentType = { _, item -> item::class.simpleName }) { index, item ->
         val motion = MaterialTheme.motionScheme
-        InboxRowItem(
-            row = row,
-            agent = state.agent(row),
-            health = state.health[row.machineId],
-            showsMachine = state.machines.size > 1,
-            index = index,
-            count = section.rows.size,
-            onOpen = onOpenSession?.let { open -> { open(SessionRoute.of(row.machineId, row.session)) } },
-            busy = row.key in state.answering,
-            pinned = state.pinned(row),
-            muted = state.muted(row),
-            onAnswer = { decision -> viewModel.answer(row, decision) },
-            onAction = { action -> viewModel.act(row, action) },
-            modifier = Modifier.animateItem(
-                fadeInSpec = motion.defaultEffectsSpec(),
-                placementSpec = motion.defaultSpatialSpec(),
-                fadeOutSpec = motion.fastEffectsSpec(),
-            ),
+        val placement = Modifier.animateItem(
+            fadeInSpec = motion.defaultEffectsSpec(),
+            placementSpec = motion.defaultSpatialSpec(),
+            fadeOutSpec = motion.fastEffectsSpec(),
         )
+        when (item) {
+            is InboxItem.Session -> SessionItem(item.row, state, viewModel, index, section.items.size, open, placement)
+            is InboxItem.Terminal -> TerminalInboxRow(
+                row = item.row,
+                health = state.health[item.machineId],
+                showsMachine = state.machines.size > 1,
+                index = index,
+                count = section.items.size,
+                onOpen = { open.terminal(MuxTerminalRoute(item.machineId, item.row.terminal)) },
+                modifier = placement,
+            )
+        }
     }
+}
+
+@Composable
+private fun SessionItem(row: InboxRow, state: InboxUiState, viewModel: InboxViewModel, index: Int, count: Int, open: InboxOpeners, modifier: Modifier) {
+    InboxRowItem(
+        row = row,
+        agent = state.agent(row),
+        health = state.health[row.machineId],
+        showsMachine = state.machines.size > 1,
+        index = index,
+        count = count,
+        onOpen = open.session?.let { session -> { session(SessionRoute.of(row.machineId, row.session)) } },
+        busy = row.key in state.answering,
+        pinned = state.pinned(row),
+        muted = state.muted(row),
+        onAnswer = { decision -> viewModel.answer(row, decision) },
+        onAction = { action -> viewModel.act(row, action, open.terminal) },
+        modifier = modifier,
+    )
 }
 
 /** Each answer from a row: its haptic, and a word when it did not go through. */

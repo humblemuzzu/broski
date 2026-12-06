@@ -65,9 +65,9 @@ fun Shell(core: AppCore, phone: PhoneSession, features: Features, openRequests: 
     val remoteScreen = settings?.remoteScreen == true
     OpenRequested(openRequests, phone, features, settings?.remoteScreen, navigator)
     val machines by phone.machines.collectAsStateWithLifecycle()
-    val rows by phone.inboxRows.collectAsStateWithLifecycle(initialValue = emptyList())
-    val needsYou = rows.count { it.state == InboxState.NEEDS_YOU }
-    val working = rows.count { it.state == InboxState.WORKING }
+    val states by phone.inboxStates.collectAsStateWithLifecycle()
+    val needsYou = states.count { it == InboxState.NEEDS_YOU }
+    val working = states.count { it == InboxState.WORKING }
     val onlineCount = machines.count { it.health.isOnline }
     LaunchedEffect(phone, onlineCount) {
         if (onlineCount > 0) core.usage.refresh(phone)
@@ -141,7 +141,7 @@ private val Route.hidesTabBar: Boolean
 
 /**
  * What a notification or a widget asked for: a session's chat once it exists and the machine is
- * still paired, else the inbox it is listed in; the Usage tab.
+ * still paired, else the inbox it is listed in; a Mac terminal over the inbox; the Usage tab.
  */
 @Composable
 private fun OpenRequested(
@@ -163,6 +163,10 @@ private fun OpenRequested(
             is SessionRoute -> {
                 if (navigator.tab != TopLevel.Inbox) navigator.select(TopLevel.Inbox)
                 if (features.session != null && phone.machine(route.machineId) != null) navigator.open(route)
+            }
+            is MuxTerminalRoute -> {
+                if (navigator.tab != TopLevel.Inbox) navigator.select(TopLevel.Inbox)
+                if (phone.machine(route.machineId) != null) navigator.open(route)
             }
             is ScreenRoute -> {
                 if (remoteScreen == true && phone.machine(route.machineId) != null) navigator.open(route)
@@ -188,6 +192,7 @@ private fun EntryProviderScope<Route>.shellEntries(
             phone = phone,
             filters = core.inboxFilters,
             onOpenSession = features.session?.let { { route -> navigator.open(route) } },
+            onOpenTerminal = navigator::open,
             onNewSession = features.newSession?.let { { navigator.open(NewSessionRoute) } },
             onOpenScreen = openScreen,
         )

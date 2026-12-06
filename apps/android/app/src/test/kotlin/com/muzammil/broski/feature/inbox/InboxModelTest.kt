@@ -10,9 +10,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.broski_contract.SessionRef
+import uniffi.broski_mux_proto.MuxStatus
+import uniffi.broski_mux_proto.MuxStatusState
 import uniffi.broski_core.InboxRow
 import uniffi.broski_core.InboxState
 import uniffi.broski_core.LinkRoute
+import uniffi.broski_core.TerminalRow
 import uniffi.broski_core.WaitReason
 
 class InboxModelTest {
@@ -55,7 +58,17 @@ class InboxModelTest {
         filter: InboxFilter = InboxFilter(),
         query: String = "",
         marks: SessionMarks = SessionMarks(),
-    ) = inboxUiState(rows, machines, filter, query, refreshing = false, marks = marks)
+        terminals: List<TerminalRow> = emptyList(),
+    ) = inboxUiState(rows, terminals, machines, filter, query, refreshing = false, marks = marks)
+
+    private fun InboxSection.ids(): List<String> = items.map { item ->
+        when (item) {
+            is InboxItem.Session -> item.row.session.sessionId
+            is InboxItem.Terminal -> item.row.terminal
+        }
+    }
+
+    private fun InboxUiState.ids(): List<String> = sections.flatMap { it.ids() }
 
     @Test
     fun rowsFallIntoSectionsInStateOrderKeepingTheCoresOrderWithinEach() {
@@ -64,9 +77,9 @@ class InboxModelTest {
             listOf(InboxGroup.NEEDS_YOU, InboxGroup.WORKING, InboxGroup.DONE, InboxGroup.IDLE),
             state.sections.map { it.group },
         )
-        assertEquals(listOf("pi-run", "cc-run"), state.sections[1].rows.map { it.session.sessionId })
-        assertEquals(listOf("cc-old", "pi-older"), state.sections[3].rows.map { it.session.sessionId })
-        assertEquals(rows, state.sections.flatMap { it.rows })
+        assertEquals(listOf("pi-run", "cc-run"), state.sections[1].ids())
+        assertEquals(listOf("cc-old", "pi-older"), state.sections[3].ids())
+        assertEquals(rows.map(InboxItem::Session), state.sections.flatMap { it.items })
         assertFalse(state.onlyIdle)
     }
 
@@ -87,8 +100,8 @@ class InboxModelTest {
 
     @Test
     fun theAgentMacAndFolderFiltersNarrowEverySection() {
-        assertEquals(listOf("cc-ask", "cc-run", "cc-old"), state(filter = InboxFilter(backend = BackendIds.CLAUDE_CODE)).sections.flatMap { s -> s.rows.map { it.session.sessionId } })
-        assertEquals(listOf("pi-run", "pi-older"), state(filter = InboxFilter(machineId = "m-2")).sections.flatMap { s -> s.rows.map { it.session.sessionId } })
+        assertEquals(listOf("cc-ask", "cc-run", "cc-old"), state(filter = InboxFilter(backend = BackendIds.CLAUDE_CODE)).ids())
+        assertEquals(listOf("pi-run", "pi-older"), state(filter = InboxFilter(machineId = "m-2")).ids())
         assertTrue("a folder nothing ran in lists nothing", state(filter = InboxFilter(folder = "/elsewhere")).isEmpty)
         assertTrue(InboxFilter(folder = "/x").isActive)
         assertFalse(InboxFilter().isActive)
@@ -96,8 +109,8 @@ class InboxModelTest {
 
     @Test
     fun theSearchMatchesEveryWordInTheTitleOrTheFolderIgnoringCase() {
-        assertEquals(listOf("pi-older"), state(query = "SESSION older").sections.flatMap { s -> s.rows.map { it.session.sessionId } })
-        assertEquals(rows.size, state(query = "broski").sections.sumOf { it.rows.size })
+        assertEquals(listOf("pi-older"), state(query = "SESSION older").ids())
+        assertEquals(rows.size, state(query = "broski").sections.sumOf { it.items.size })
         assertTrue(state(query = "nothing like this").isEmpty)
     }
 
@@ -121,12 +134,12 @@ class InboxModelTest {
             listOf(InboxGroup.NEEDS_YOU, InboxGroup.PINNED, InboxGroup.WORKING, InboxGroup.DONE, InboxGroup.IDLE),
             state.sections.map { it.group },
         )
-        val ids = state.sections.associate { section -> section.group to section.rows.map { it.session.sessionId } }
+        val ids = state.sections.associate { section -> section.group to section.ids() }
         assertEquals(listOf("cc-ask"), ids[InboxGroup.NEEDS_YOU])
         assertEquals("in the core's order, whatever their state", listOf("cc-run", "pi-older"), ids[InboxGroup.PINNED])
         assertEquals(listOf("pi-run"), ids[InboxGroup.WORKING])
         assertEquals(listOf("cc-old"), ids[InboxGroup.IDLE])
-        assertEquals("no row is listed twice", rows.size, state.sections.sumOf { it.rows.size })
+        assertEquals("no row is listed twice", rows.size, state.sections.sumOf { it.items.size })
         assertTrue(state.pinned(rows[2]))
     }
 
@@ -134,7 +147,7 @@ class InboxModelTest {
     fun theWorkingFilterListsEveryWorkingRowPinnedOrNot() {
         val state = state(filter = InboxFilter(state = InboxState.WORKING), marks = pin("cc-run"))
         assertEquals(listOf(InboxGroup.WORKING), state.sections.map { it.group })
-        assertEquals(listOf("pi-run", "cc-run"), state.sections.single().rows.map { it.session.sessionId })
+        assertEquals(listOf("pi-run", "cc-run"), state.sections.single().ids())
     }
 
     @Test
@@ -144,5 +157,68 @@ class InboxModelTest {
         assertEquals(listOf(RowAction.Unpin, RowAction.MarkRead, RowAction.Unmute), done.actions(pinned = true, muted = true))
         assertEquals(listOf(RowAction.Pin, RowAction.Mute), ask.actions(pinned = false, muted = false))
         assertEquals(listOf(RowAction.Unpin, RowAction.Mute), working.actions(pinned = true, muted = false))
+    }
+
+    private fun terminal(id: String, state: InboxState, at: Long, agent: String, machine: String = "m-1") = TerminalRow(
+        machineId = machine,
+        machineName = "MacBook",
+        terminal = "herdr-core:default/$id",
+        title = "Terminal $id",
+        agent = agent,
+        provider = "herdr-core:default",
+        state = state,
+        status = MuxStatus(
+            state = when (state) {
+                InboxState.NEEDS_YOU -> MuxStatusState.BLOCKED
+                InboxState.WORKING -> MuxStatusState.WORKING
+                InboxState.DONE -> MuxStatusState.DONE
+                InboxState.IDLE -> MuxStatusState.IDLE
+            },
+            kind = null,
+            progress = null,
+            app = null,
+            title = null,
+            msg = null,
+            atMs = at.toULong(),
+        ),
+        at = at,
+    )
+
+    private val terminals = listOf(
+        terminal("t-ask", InboxState.NEEDS_YOU, 950, agent = "claude"),
+        terminal("t-run", InboxState.WORKING, 750, agent = "pi", machine = "m-2"),
+        terminal("t-done", InboxState.DONE, 100, agent = "codex"),
+    )
+
+    @Test
+    fun terminalRowsJoinTheSectionTheirStatusMeansNewestFirstKeepingTheSessionsOrder() {
+        val state = state(terminals = terminals, marks = pin("cc-old"))
+        val ids = state.sections.associate { section -> section.group to section.ids() }
+        assertEquals(listOf("herdr-core:default/t-ask", "cc-ask"), ids[InboxGroup.NEEDS_YOU])
+        assertEquals("a terminal is never pinned", listOf("cc-old"), ids[InboxGroup.PINNED])
+        assertEquals(listOf("pi-run", "herdr-core:default/t-run", "cc-run"), ids[InboxGroup.WORKING])
+        assertEquals(listOf("pi-new", "herdr-core:default/t-done"), ids[InboxGroup.DONE])
+        assertEquals("no row is lost or doubled", rows.size + terminals.size, state.sections.sumOf { it.items.size })
+        assertTrue("a terminal waiting alone is not an empty inbox", !state(emptyList(), terminals = terminals.take(1)).isEmpty)
+    }
+
+    @Test
+    fun filtersAndTheSearchNarrowTerminalsByTheirAgentMacAndTitleAndNoFolderHoldsOne() {
+        assertEquals(
+            "Claude Code's filter takes the terminal running claude",
+            listOf("herdr-core:default/t-ask", "cc-ask", "cc-run", "cc-old"),
+            state(terminals = terminals, filter = InboxFilter(backend = BackendIds.CLAUDE_CODE)).ids(),
+        )
+        assertEquals(listOf("pi-run", "herdr-core:default/t-run", "pi-older"), state(terminals = terminals, filter = InboxFilter(machineId = "m-2")).ids())
+        assertEquals(listOf("cc-run"), state(terminals = terminals, filter = InboxFilter(folder = "/Users/me/src/broski", state = InboxState.WORKING, backend = BackendIds.CLAUDE_CODE)).ids())
+        assertEquals(listOf("pi-run", "herdr-core:default/t-run", "cc-run"), state(terminals = terminals, filter = InboxFilter(state = InboxState.WORKING)).ids())
+        assertEquals(listOf("herdr-core:default/t-done"), state(terminals = terminals, query = "codex done").ids())
+    }
+
+    @Test
+    fun aSessionAMacTerminalRunsOffersItsLiveTerminalFirst() {
+        val linked = rows[4].copy(liveTerminal = "tmux:default/%3")
+        assertEquals(listOf(RowAction.OpenLiveTerminal, RowAction.Pin, RowAction.MarkUnread, RowAction.Mute), linked.actions(pinned = false, muted = false))
+        assertEquals(listOf(RowAction.Pin, RowAction.MarkUnread, RowAction.Mute), rows[4].actions(pinned = false, muted = false))
     }
 }
