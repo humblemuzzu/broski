@@ -218,9 +218,12 @@ any socket the hub checks it is owned by the daemon's uid and its directory is n
 
 ### 4.1 Negotiation
 
-`CAP_MUX: u32 = 1 << 0` in `Hello.caps` and `Welcome.caps`, negotiated on every handshake (fresh and resume) as
-`hello.caps & welcome.caps`, stored on `Link` (`negotiated_caps()`), visible to the daemon session and to the phone
-(`LinkState`/a machine property). Without it neither side sends on streams 3/4, and the phone shows "Update Broski on
+`CAP_MUX: u32 = 1 << 0` (in `broski-link-core`) in `Hello.caps` and `Welcome.caps`. Each side sends its own bits from
+`proto::Config.caps` (`core::CONFIG` carries `CAP_MUX`; `Config::default()` keeps 0) and computes `own & peer` on every
+handshake: fresh, resume and LAN migration (`Link::migrate` must send its caps too, or a migration silently downgrades
+a live session). The result is stored on `Link` (`negotiated_caps()`), set before `LinkEvent::Connected` is queued, and
+read by the daemon session and by the phone (`Session::caps()`, `Machine::caps()`; not a `Status` field, which would
+change the UniFFI restatement). Without it neither side sends on streams 3/4, and the phone shows "Update Broski on
 this Mac" instead of the Terminals content.
 
 ### 4.2 Streams and priority
@@ -229,16 +232,20 @@ this Mac" instead of the Terminals content.
 `STREAM_MUX_DATA = 4` (terminal output Mac → phone, upload chunks phone → Mac).
 
 - Phone (`session/src/outbound.rs`): three tiers — control (stream 0), interactive (stream 3), bulk (1, 4, 2) — each
-  FIFO; `pump` takes the highest non-empty tier whose head the link accepts and **does not stall a higher tier behind
-  a blocked lower one**; a reserved share of the 8 MiB cap (256 KiB) is kept for the interactive tier so a bulk upload
-  can never make a keystroke `QueueFull`; `reset` still returns every tag. `push_front` for control folds into the
-  control tier. Order within a stream never changes.
-- Daemon: `retry_pending` drains `pending_control` → `pending_mux_ctrl` → `pending_device` (bridge) →
-  `pending_mux_data` → `pending_screen`. The mux data gate uses the unacked bytes of stream 4 alone (new per-stream
-  accounting in `proto::Session`, maintained on send and on ack) with `MUX_DATA_READ_HIGH = 512 KiB`,
-  `MUX_DATA_READ_LOW = 256 KiB`, and also stays closed while the whole window is above `BRIDGE_READ_HIGH`. Each mux
-  data message carries at most 16 KiB of payload, and the pump round-robins attached channels so one busy terminal
-  cannot starve another.
+  FIFO; `pump` tries control, then interactive, then bulk, skipping a tier whose head the link refuses for now, and
+  stops only when none can move. What starves a keystroke is the link window (`Backpressure`, 16 MiB unacked), not the
+  queue, so the reserve lives at the window: bulk never sends a message that would take the link's unacked bytes past
+  `max_unacked_bytes − 256 KiB`; it stays queued (not refused) until acks open the window. `reset` still returns every
+  tag in a defined order (control, interactive, bulk); `push_front` keeps `ready_outbound`'s order inside the control
+  tier. Order within a stream never changes. A resume retransmits the unacked window in seq order, so priority is a
+  first-send ordering only (documented limit).
+- Daemon, Phase 1: `retry_pending` drains `pending_control` → `pending_mux_ctrl` (a backlog of up to 64 answers) →
+  `pending_device` (bridge) → `pending_screen`.
+- Daemon, Phase 2 (with the hub, the first producer of output): `pending_mux_data` after the bridge; a mux data gate on
+  the unacked bytes of stream 4 alone (per-stream accounting added to `proto::Session`, maintained on send, ack and
+  resume) with `MUX_DATA_READ_HIGH = 512 KiB`, `MUX_DATA_READ_LOW = 256 KiB`, also closed while the whole window is
+  above `BRIDGE_READ_HIGH`. Each mux data message carries at most 16 KiB of payload, and the pump round-robins attached
+  channels so one busy terminal cannot starve another. These pieces do not ship before they have a producer.
 - Phone backlog accounting (`session/src/events.rs`) counts mux events like bridge and screen events.
 
 ### 4.3 Mux frames
@@ -413,8 +420,8 @@ Each phase leaves the branch building and green, and is verified on the real ser
 
 | Phase | Ships |
 |---|---|
-| **1 — Link + mux-proto** | `CAP_MUX` negotiation end to end; streams 3/4 routed on both sides with backlog accounting; per-stream unacked accounting; the tiered phone queue; daemon priority drain and mux data gate; the `broski-mux-proto` crate (frames, control messages, model, limits, tests). Daemon test: 50 mux control messages stay fast while stream 4 floods. |
-| **2 — Hub, Broski terminals, herdr-core, daemon wiring** | `broski-mux` with `MuxHub`, `Connector`, discovery; Broski terminals; the herdr-core connector (fake-server tests + an opt-in live test that attaches passively/observe and never types or resizes); `MuxPump` in the daemon session, `mux_status` on `control.sock`. |
+| **1 — Link + mux-proto** | `CAP_MUX` negotiation end to end (fresh, resume, migration); streams 3/4 routed on both sides with phone backlog accounting; the tiered, window-aware phone queue; daemon `pending_mux_ctrl` ahead of the bridge; the `broski-mux-proto` crate (frames, control messages, model, limits, tests); a daemon `MuxPump` that answers `mux.hello`/`mux.subscribe` from an empty model with a per-process `instance_id`, answers other methods `unsupported`, and closes unknown channels. Tests: caps in every handshake case, tiers with a fake link, daemon answers interleaving with a bridge flood, a caps-0 phone getting no mux traffic, and session-level priority through a real daemon. |
+| **2 — Hub, Broski terminals, herdr-core, daemon wiring** | `broski-mux` with `MuxHub`, `Connector`, discovery; Broski terminals; the herdr-core connector (fake-server tests + an opt-in live test that attaches passively/observe and never types or resizes); `MuxPump` fed by the hub (channels, `pending_mux_data`, per-stream unacked accounting and the mux data gate, fresh-session teardown), `mux_status` on `control.sock`. |
 | **3 — Rex and tmux** | The Rex connector (from the live server's own schemas; fake-server tests + opt-in live passive test); the tmux connector (tests against a throwaway tmux server on a private socket). |
 | **4 — BroskiCore** | `broski-client` mux workspace and terminal view, `broski-mobile` facade, client tests on the in-process daemon with the herdr-core fake; both mobile builds. |
 | **5 — Apps** | Terminals tab, terminal screen on `MuxTerminalView`, passive/active size, atomic prompt send, Files entry, provider switches, on iOS and Android; unit tests and e2e screenshots. |
