@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::limits::{MAX_CONTROL_BYTES, MAX_DATA_BYTES};
+use crate::limits::{MAX_CONTROL_BYTES, MAX_DATA_BYTES, MAX_MACHINE_CONTROL_BYTES};
 
 /// `[channel u32][kind u8]`; the link already delimits messages, so there is no length field.
 pub const HEADER_LEN: usize = 5;
@@ -12,6 +12,12 @@ const SIZE_CONTROL_LEN: usize = 5;
 const RESET_LEN: usize = 0;
 /// The reason a CLOSE carries for a channel this machine never opened.
 pub const CLOSE_UNSUPPORTED: &str = "unsupported";
+/// The terminal's process ended; `exit_code` or `signal` says how.
+pub const CLOSE_EXITED: &str = "exited";
+/// The terminal was closed on purpose (`mux.close`, or a new terminal needing its place).
+pub const CLOSE_CLOSED: &str = "closed";
+/// The provider was switched off, went away, or stopped answering.
+pub const CLOSE_PROVIDER_GONE: &str = "provider_gone";
 
 const PHONE_LEADS: u8 = 0b01;
 const REPAINT_FOLLOWS: u8 = 0b10;
@@ -46,10 +52,13 @@ impl Kind {
     }
 
     /// CLOSE is bounded, not fixed: one decoder reads both directions, and only the machine's
-    /// carries a reason.
+    /// carries a reason. Channel 0 takes the machine's larger bound for the same reason; a request
+    /// past its own bound is refused when it is read (`Request::decode`).
     fn payload_len(self, channel: u32) -> PayloadLen {
         match self {
-            Kind::Data if channel == CONTROL_CHANNEL => PayloadLen::AtMost(MAX_CONTROL_BYTES),
+            Kind::Data if channel == CONTROL_CHANNEL => {
+                PayloadLen::AtMost(MAX_MACHINE_CONTROL_BYTES)
+            }
             Kind::Data | Kind::AutomaticInput => PayloadLen::AtMost(MAX_DATA_BYTES),
             Kind::Close | Kind::Facts => PayloadLen::AtMost(MAX_CONTROL_BYTES),
             Kind::Resize => PayloadLen::Exactly(RESIZE_LEN),

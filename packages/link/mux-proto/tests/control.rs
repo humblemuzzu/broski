@@ -1,4 +1,4 @@
-use broski_mux_proto::limits::{MAX_CONTROL_BYTES, MAX_JSON_DEPTH};
+use broski_mux_proto::limits::{MAX_CONTROL_BYTES, MAX_JSON_DEPTH, MAX_MACHINE_CONTROL_BYTES};
 use broski_mux_proto::{
     control_frame, ControlError, ErrorKind, Frame, FromMachine, Kind, Outcome, Reply, Request,
     ServerEvent,
@@ -111,6 +111,24 @@ fn a_malformed_request_still_names_its_id_when_it_has_one() {
         Request::decode(b"not json"),
         Err(ControlError::Malformed { id: None, .. })
     ));
+}
+
+#[test]
+fn an_answer_may_be_larger_than_a_request_up_to_its_own_bound() {
+    let padding = "x".repeat(MAX_CONTROL_BYTES);
+    let answer = Reply::result(1, json!({ "state": padding })).encode();
+    assert!(matches!(
+        FromMachine::decode(&answer),
+        Ok(FromMachine::Reply(_))
+    ));
+    let past = Reply::result(1, json!({ "state": "x".repeat(MAX_MACHINE_CONTROL_BYTES) })).encode();
+    assert_eq!(
+        FromMachine::decode(&past),
+        Err(ControlError::TooLarge {
+            len: past.len(),
+            max: MAX_MACHINE_CONTROL_BYTES
+        })
+    );
 }
 
 #[test]

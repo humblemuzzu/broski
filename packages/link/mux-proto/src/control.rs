@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 
 use crate::frame::{Frame, Kind, CONTROL_CHANNEL};
-use crate::limits::{MAX_CONTROL_BYTES, MAX_JSON_DEPTH};
+use crate::limits::{MAX_CONTROL_BYTES, MAX_JSON_DEPTH, MAX_MACHINE_CONTROL_BYTES};
 
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +59,15 @@ pub enum Outcome {
 pub struct ReplyError {
     pub kind: ErrorKind,
     pub message: String,
+}
+
+impl ReplyError {
+    pub fn new(kind: ErrorKind, message: impl Into<String>) -> ReplyError {
+        ReplyError {
+            kind,
+            message: message.into(),
+        }
+    }
 }
 
 /// A message the machine sends unasked, such as a change to the terminals it reports.
@@ -118,7 +127,7 @@ impl From<Reply> for WireReply {
 
 impl Request {
     pub fn decode(bytes: &[u8]) -> Result<Request, ControlError> {
-        typed(parse(bytes)?, || named_id(bytes))
+        typed(parse(bytes, MAX_CONTROL_BYTES)?, || named_id(bytes))
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -135,10 +144,9 @@ impl Reply {
     }
 
     pub fn error(id: u64, kind: ErrorKind, message: impl Into<String>) -> Reply {
-        let message = message.into();
         Reply {
             id,
-            outcome: Outcome::Error(ReplyError { kind, message }),
+            outcome: Outcome::Error(ReplyError::new(kind, message)),
         }
     }
 
@@ -155,7 +163,7 @@ impl ServerEvent {
 
 impl FromMachine {
     pub fn decode(bytes: &[u8]) -> Result<FromMachine, ControlError> {
-        let value = parse(bytes)?;
+        let value = parse(bytes, MAX_MACHINE_CONTROL_BYTES)?;
         if value.get("event").is_some() {
             return typed(value, || None).map(FromMachine::Event);
         }
@@ -173,11 +181,11 @@ pub fn control_frame(json: &[u8]) -> Vec<u8> {
     .encode()
 }
 
-fn parse(bytes: &[u8]) -> Result<Value, ControlError> {
-    if bytes.len() > MAX_CONTROL_BYTES {
+fn parse(bytes: &[u8], max: usize) -> Result<Value, ControlError> {
+    if bytes.len() > max {
         return Err(ControlError::TooLarge {
             len: bytes.len(),
-            max: MAX_CONTROL_BYTES,
+            max,
         });
     }
     if nests_deeper_than(bytes, MAX_JSON_DEPTH) {

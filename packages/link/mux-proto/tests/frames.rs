@@ -1,4 +1,4 @@
-use broski_mux_proto::limits::{MAX_CONTROL_BYTES, MAX_DATA_BYTES};
+use broski_mux_proto::limits::{MAX_CONTROL_BYTES, MAX_DATA_BYTES, MAX_MACHINE_CONTROL_BYTES};
 use broski_mux_proto::{Closed, Focus, Frame, FrameError, Kind, Resize, SizeControl, HEADER_LEN};
 
 fn frame(channel: u32, kind: Kind, payload: &[u8]) -> Vec<u8> {
@@ -83,7 +83,7 @@ fn the_control_channel_carries_data_only() {
 #[test]
 fn payloads_past_their_bound_are_refused() {
     let cases = [
-        (0, Kind::Data, MAX_CONTROL_BYTES),
+        (0, Kind::Data, MAX_MACHINE_CONTROL_BYTES),
         (3, Kind::Data, MAX_DATA_BYTES),
         (3, Kind::Close, MAX_CONTROL_BYTES),
         (3, Kind::Facts, MAX_CONTROL_BYTES),
