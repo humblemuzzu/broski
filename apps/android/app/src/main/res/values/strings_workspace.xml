@@ -20,13 +20,13 @@
     <string name="workspace_failure_not_found">It isn\'t there anymore.</string>
     <string name="workspace_failure_refused">Your Mac refused this.</string>
     <string name="workspace_failure_closed">This terminal has ended.</string>
-    <string name="workspace_failure_busy">Twenty terminals are open on your Mac. Close one to open another.</string>
     <string name="workspace_failure_too_many">Too much at once. Try again in a moment.</string>
     <string name="workspace_failure_unsupported">Your Mac can\'t do this.</string>
     <string name="workspace_failure_machine">Something went wrong on your Mac. Try again.</string>
     <string name="workspace_failure_timeout">Your Mac didn\'t answer in time. Try again.</string>
     <string name="workspace_failure_offline">The connection to your Mac dropped. Try again once it\'s back.</string>
     <string name="workspace_failure_provider_offline">The app that runs this terminal isn\'t running on your Mac.</string>
+    <string name="workspace_failure_turned_away">Your Mac\'s bridge turned this request away.</string>
     <string name="workspace_failure_incompatible">Your Mac\'s bridge answered something this app doesn\'t understand. Update Broski on both.</string>
 
     <!-- Files -->

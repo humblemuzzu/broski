@@ -99,8 +99,7 @@ final class WorkspaceEndToEndTests: XCTestCase {
     }
 
     /// The chat's Terminal opens one of the Mac's own terminals in the session's folder, as Files
-    /// does: the size is the hub's to share, and the folder lists it, which a bridge terminal never
-    /// is.
+    /// does: the size is the hub's to share, and the folder lists it.
     @MainActor
     func test4OpensTheChatsTerminalOnTheMacsHub() throws {
         let output = URL(fileURLWithPath: try root).appending(path: "from-the-chat.txt")

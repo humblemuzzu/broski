@@ -35,9 +35,6 @@ data class MachineState(
     /** Its terminal hub can be reached now: the link is up and serves it. The bridge plays no part. */
     val terminalsReachable: Boolean get() = linkConnected && servesTerminals
 
-    /** A new terminal opens on the hub where the Mac serves one, else by its bridge; whether it can now. */
-    val opensTerminals: Boolean get() = if (servesTerminals) terminalsReachable else health.isOnline
-
     fun with(status: MachineStatus) = copy(
         linkConnected = status.link.state is LinkState.Connected,
         health = status.health(),

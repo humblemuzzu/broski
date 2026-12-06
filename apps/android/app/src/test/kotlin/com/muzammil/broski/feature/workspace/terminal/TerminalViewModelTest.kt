@@ -41,7 +41,7 @@ class TerminalViewModelTest {
 
     @Test
     fun aQueryInTheHistoryAResetAnnouncesIsNeverAnsweredAndOneAfterItIs() = runBlocking {
-        val transport = ScriptedTransport(sharesSize = true)
+        val transport = ScriptedTransport()
         TerminalViewModel { transport }
         val history = "printed long ago $DA1".toByteArray()
         transport.events.send(TerminalEvent.Reset(historyBytes = history.size))
@@ -57,7 +57,7 @@ class TerminalViewModelTest {
 
     @Test
     fun theMacsGridHoldsWhileItLeadsAndThePhonesOnceItLeads() = runBlocking {
-        val transport = ScriptedTransport(sharesSize = true)
+        val transport = ScriptedTransport()
         val terminal = TerminalViewModel { transport }
         terminal.resize(TerminalSize(50, 20, 9, 18))
         transport.events.send(TerminalEvent.Size(120, 40, leads = false))
@@ -76,7 +76,7 @@ class TerminalViewModelTest {
 
     @Test
     fun onceTheMacTakesTheSizeBackAPhoneResizeStaysOnThePhoneUntilItTypes() = runBlocking {
-        val transport = ScriptedTransport(sharesSize = true)
+        val transport = ScriptedTransport()
         val terminal = TerminalViewModel { transport }
         terminal.resize(TerminalSize(60, 30, 9, 18))
         transport.events.send(TerminalEvent.Size(60, 30, leads = true))
@@ -98,7 +98,7 @@ class TerminalViewModelTest {
 
     @Test
     fun aRefusedPromptKeepsTheDraftSaysWhyAndLeavesTheMacsSizeAlone() = runBlocking {
-        val transport = ScriptedTransport(sharesSize = true, outcome = SendOutcome.Refused(SendRefusal.HumanTyping))
+        val transport = ScriptedTransport(outcome = SendOutcome.Refused(SendRefusal.HumanTyping))
         val terminal = TerminalViewModel { transport }
         transport.events.send(TerminalEvent.Size(120, 40, leads = false))
         withTimeout(TIMEOUT_MS) { terminal.sizing.first { it is Sizing.Watching } }
@@ -113,7 +113,7 @@ class TerminalViewModelTest {
     @Test
     fun aPromptTheMacTookTakesTheSizeAfterAndARefusedClaimIsSaid() = runBlocking {
         val failure = WorkspaceFailure(WorkspaceFailure.Reason.Offline, null)
-        val transport = ScriptedTransport(sharesSize = true, claimFailure = failure)
+        val transport = ScriptedTransport(claimFailure = failure)
         val terminal = TerminalViewModel { transport }
         transport.events.send(TerminalEvent.Size(120, 40, leads = false))
         withTimeout(TIMEOUT_MS) { terminal.sizing.first { it is Sizing.Watching } }
@@ -127,7 +127,7 @@ class TerminalViewModelTest {
 
     @Test
     fun typingWhileTheTerminalAttachesAgainIsRefusedVisibly() = runBlocking {
-        val transport = ScriptedTransport(sharesSize = true)
+        val transport = ScriptedTransport()
         val terminal = TerminalViewModel { transport }
         transport.events.send(TerminalEvent.Size(80, 24, leads = true))
         transport.events.send(TerminalEvent.Reattaching)
@@ -146,7 +146,7 @@ class TerminalViewModelTest {
 
     @Test
     fun aStopTheProviderDoesNotMakeIsTypedAsCtrlC() = runBlocking {
-        val transport = ScriptedTransport(sharesSize = false)
+        val transport = ScriptedTransport()
         val terminal = TerminalViewModel { transport }
         terminal.interrupt()
         val typed = withTimeout(TIMEOUT_MS) {
@@ -158,13 +158,13 @@ class TerminalViewModelTest {
 
     @Test
     fun theSizeIsOfferedBackOnlyWhereTheProviderReleasesIt() {
-        assertTrue(TerminalViewModel { ScriptedTransport(sharesSize = true, givesSizeBack = true) }.givesSizeBack)
-        assertFalse(TerminalViewModel { ScriptedTransport(sharesSize = true, givesSizeBack = false) }.givesSizeBack)
+        assertTrue(TerminalViewModel { ScriptedTransport(givesSizeBack = true) }.givesSizeBack)
+        assertFalse(TerminalViewModel { ScriptedTransport(givesSizeBack = false) }.givesSizeBack)
     }
 
     @Test
     fun aPromptNoOneStepSendCarriesIsTypedAsAPasteAndEnter() = runBlocking {
-        val transport = ScriptedTransport(sharesSize = false, outcome = SendOutcome.TypeIt)
+        val transport = ScriptedTransport(outcome = SendOutcome.TypeIt)
         val terminal = TerminalViewModel { transport }
 
         assertTrue(terminal.send("ls"))
@@ -174,12 +174,12 @@ class TerminalViewModelTest {
             transport.typed.reduce(ByteArray::plus).decodeToString()
         }
         assertEquals("ls\r", typed)
-        assertTrue("a terminal the phone always sizes is never claimed", transport.claims.isEmpty())
+        assertTrue("a terminal the phone sizes is not claimed by typing", transport.claims.isEmpty())
     }
 
     @Test
     fun aCopyOnTheMacIsOfferedAndNeverReachesTheEmulator() = runBlocking {
-        val transport = ScriptedTransport(sharesSize = true)
+        val transport = ScriptedTransport()
         val terminal = TerminalViewModel { transport }
         transport.events.send(TerminalEvent.Copied("secret"))
         assertEquals("secret", withTimeout(TIMEOUT_MS) { requireNotNull(terminal.exchange).offer.first { it != null } })

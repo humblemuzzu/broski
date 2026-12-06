@@ -29,7 +29,7 @@ class TerminalExchangeTest {
 
     @Test
     fun aLandedFilesPathGoesIntoTheDraftAsOneShellWord() = runBlocking {
-        val exchange = TerminalExchange(ScriptedTransport(sharesSize = true, uploaded = landed("/Users/me/up loads/it's.png")), scope)
+        val exchange = TerminalExchange(ScriptedTransport(uploaded = landed("/Users/me/up loads/it's.png")), scope)
         exchange.upload(file("it's.png"))
         val end = withTimeout(TIMEOUT_MS) { exchange.uploadEnds.first() } as UploadEnd.Landed
         assertEquals("""'/Users/me/up loads/it'\''s.png'""", end.word)
@@ -41,14 +41,14 @@ class TerminalExchangeTest {
 
     @Test
     fun aPathTheTerminalsAppTypedItselfIsNotInsertedAgain() = runBlocking {
-        val exchange = TerminalExchange(ScriptedTransport(sharesSize = true, uploaded = Answer.Done(MuxUploaded("a.txt", pasted = true))), scope)
+        val exchange = TerminalExchange(ScriptedTransport(uploaded = Answer.Done(MuxUploaded("a.txt", pasted = true))), scope)
         exchange.upload(file("a.txt"))
         assertEquals(UploadEnd.Typed("a.txt"), withTimeout(TIMEOUT_MS) { exchange.uploadEnds.first() })
     }
 
     @Test
     fun aFileTooLargeOrUnreadableNeverLeavesThePhoneAndARefusalIsSaid() = runBlocking {
-        val transport = ScriptedTransport(sharesSize = true, uploaded = Answer.Failed(WorkspaceFailure(WorkspaceFailure.Reason.ProviderOffline, null)))
+        val transport = ScriptedTransport(uploaded = Answer.Failed(WorkspaceFailure(WorkspaceFailure.Reason.ProviderOffline, null)))
         val exchange = TerminalExchange(transport, scope)
         exchange.upload { PickedFile("big.mov", null) }
         assertEquals(UploadEnd.TooLarge("big.mov"), withTimeout(TIMEOUT_MS) { exchange.uploadEnds.first() })
@@ -64,7 +64,7 @@ class TerminalExchangeTest {
     @Test
     fun oneFileGoesAtATimeShowingHowMuchWentAndCancelGivesItUpOnTheMacSayingCancelled() = runBlocking {
         val gate = CompletableDeferred<Unit>()
-        val transport = ScriptedTransport(sharesSize = true, uploadGate = gate)
+        val transport = ScriptedTransport(uploadGate = gate)
         val exchange = TerminalExchange(transport, scope)
         exchange.upload(file("first.txt"))
         val going = withTimeout(TIMEOUT_MS) { exchange.uploading.first { it?.sent == 1f / 3 } }
@@ -84,7 +84,7 @@ class TerminalExchangeTest {
 
     @Test
     fun aMacCopyIsOfferedUntilTakenOrLetGoTheNewestReplacingTheOlder() {
-        val exchange = TerminalExchange(ScriptedTransport(sharesSize = true), scope)
+        val exchange = TerminalExchange(ScriptedTransport(), scope)
         exchange.copied("first")
         exchange.copied("second")
         assertEquals("second", exchange.offer.value)
@@ -98,7 +98,7 @@ class TerminalExchangeTest {
 
     @Test
     fun onlyTextThePasteboardTakesIsSentToTheMac() = runBlocking {
-        val transport = ScriptedTransport(sharesSize = true)
+        val transport = ScriptedTransport()
         val exchange = TerminalExchange(transport, scope)
         assertEquals(MacCopy.Empty, exchange.copyToMac(""))
         assertEquals(MacCopy.TooLong, exchange.copyToMac("é".repeat(TerminalExchange.MAX_COPY_BYTES / 2 + 1)))
@@ -107,7 +107,7 @@ class TerminalExchangeTest {
         assertEquals(listOf("hello"), transport.copies)
 
         val refused = WorkspaceFailure(WorkspaceFailure.Reason.Unsupported, null)
-        assertEquals(MacCopy.Failed(refused), TerminalExchange(ScriptedTransport(sharesSize = true, copyFailure = refused), scope).copyToMac("hi"))
+        assertEquals(MacCopy.Failed(refused), TerminalExchange(ScriptedTransport(copyFailure = refused), scope).copyToMac("hi"))
     }
 
     private fun file(name: String) = UploadSource { PickedFile(name, "abc".toByteArray()) }

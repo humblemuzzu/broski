@@ -1,6 +1,6 @@
 package com.muzammil.broski.feature.workspace
 
-import com.muzammil.broski.app.TerminalRoute
+import com.muzammil.broski.app.MuxTerminalRoute
 import com.muzammil.broski.feature.workspace.files.FileContent
 import com.muzammil.broski.feature.workspace.files.FolderTerminal
 import com.muzammil.broski.feature.workspace.files.terminalsWithin
@@ -46,10 +46,10 @@ class WorkspaceShapesTest {
             RejectionCode.FORBIDDEN to WorkspaceFailure.Reason.Forbidden,
             RejectionCode.NOT_FOUND to WorkspaceFailure.Reason.NotFound,
             RejectionCode.INVALID_INPUT to WorkspaceFailure.Reason.Refused,
-            RejectionCode.CLOSED to WorkspaceFailure.Reason.Closed,
-            RejectionCode.BUSY to WorkspaceFailure.Reason.Busy,
             RejectionCode.UNSUPPORTED to WorkspaceFailure.Reason.Unsupported,
             RejectionCode.BACKEND_ERROR to WorkspaceFailure.Reason.MachineError,
+            RejectionCode.CLOSED to WorkspaceFailure.Reason.MachineError,
+            RejectionCode.BUSY to WorkspaceFailure.Reason.MachineError,
         )
         expected.forEach { (code, reason) -> assertEquals(code.name, reason, WorkspaceFailure.of(Rejection(code, "words")).reason) }
         val refused = WorkspaceFailure.of(Rejection(RejectionCode.INVALID_INPUT, "nothing to commit, working tree clean"))
@@ -64,12 +64,15 @@ class WorkspaceShapesTest {
         assertEquals(WorkspaceFailure.Reason.Offline, WorkspaceFailure.of(ClientException.NotSent(SendFailure.CLOSED)).reason)
         assertEquals(WorkspaceFailure.Reason.TooMany, WorkspaceFailure.of(ClientException.Refused(ProtocolErrorCode.RATE_LIMITED, "slow down")).reason)
         assertEquals(WorkspaceFailure.Reason.MachineError, WorkspaceFailure.of(ClientException.Refused(ProtocolErrorCode.INTERNAL, "x")).reason)
+        val pastABound = WorkspaceFailure.of(ClientException.InvalidRequest("a file is at most 25 MiB"))
+        assertEquals("a refusal on the phone is no update to make", WorkspaceFailure.Reason.TurnedAway, pastABound.reason)
+        assertEquals("a file is at most 25 MiB", pastABound.detail)
     }
 
     @Test
-    fun aFolderListsTheTerminalsOpenedInItOrBelowNewestFirst() {
-        fun terminal(id: String, cwd: String, at: Long) = FolderTerminal(id, cwd, ended = null, cols = 80, rows = 24, createdAt = at, route = TerminalRoute("m", id, cwd))
-        val all = listOf(terminal("here", "/w", 1), terminal("below", "/w/src", 3), terminal("beside", "/work", 2), terminal("top", "/", 4))
+    fun aFolderListsTheTerminalsOpenedInItOrBelowInTheOrderGiven() {
+        fun terminal(id: String, cwd: String) = FolderTerminal(id, cwd, ended = null, cols = 80, rows = 24, route = MuxTerminalRoute("m", id, cwd))
+        val all = listOf(terminal("top", "/"), terminal("below", "/w/src"), terminal("beside", "/work"), terminal("here", "/w"))
         assertEquals(listOf("below", "here"), terminalsWithin(listOf("/w"), all).map { it.id })
         assertEquals(listOf("top", "below", "beside", "here"), terminalsWithin(listOf("/"), all).map { it.id })
         assertEquals("a folder reached through a link finds them by its real path", listOf("beside"), terminalsWithin(listOf("/link", "/work"), all).map { it.id })

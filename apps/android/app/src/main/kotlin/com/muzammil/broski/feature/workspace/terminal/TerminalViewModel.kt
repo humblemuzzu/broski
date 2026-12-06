@@ -26,8 +26,8 @@ import uniffi.broski_core.ClientException
 
 /**
  * One terminal of a Mac on the phone: its bytes pumped into libghostty-vt, frames out of it at most
- * [FRAME_MS] apart, and keys, pastes and sizes back in the order they were made, through whichever
- * [TerminalTransport] carries it. The emulator lives on one thread; the transport lives exactly as
+ * [FRAME_MS] apart, and keys, pastes and sizes back in the order they were made, through its
+ * [TerminalTransport]. The emulator lives on one thread; the transport lives exactly as
  * long as this model (mobile-packaging.md §1).
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -72,9 +72,6 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
         mutableState.value = TerminalState.Failed(error.message)
         null
     }
-
-    /** Whether another screen may set the size, so the screen says who does. */
-    val sharesSize: Boolean = transport?.sharesSize == true
 
     /** Whether this phone can hand the size back, as the terminal's provider says now. */
     val givesSizeBack: Boolean get() = transport?.givesSizeBack == true

@@ -136,8 +136,7 @@ private fun backWithHaptic(navigator: Navigator): () -> Unit {
 /** The chat and what it opens draw their own bottom edge (a composer, a key row): no tab bar there. */
 private val Route.hidesTabBar: Boolean
     get() = this is SessionRoute || this == NewSessionRoute || this is ScreenRoute || this is FilesRoute ||
-        this is FileRoute || this is GitRoute || this is DiffRoute || this is TerminalRoute ||
-        this is MuxTerminalRoute
+        this is FileRoute || this is GitRoute || this is DiffRoute || this is MuxTerminalRoute
 
 /**
  * What a notification or a widget asked for: a session's chat once it exists and the machine is

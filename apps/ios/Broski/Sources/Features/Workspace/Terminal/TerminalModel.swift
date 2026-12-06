@@ -98,7 +98,6 @@ final class TerminalModel {
     /// The terminal's id, once a screen that opens one has made it.
     var terminalId: String? { id }
 
-    var throughBridge: Bool { source.throughBridge }
 
     /// The host's grid while the Mac sets the size: the screen draws the terminal at it, fitted.
     var fittedGrid: TerminalHostGrid? {
@@ -382,11 +381,11 @@ final class GhosttyScreen: TerminalDisplay {
 }
 
 extension TerminalGrid {
-    /// The emulator's grid in the contract's bounds (1–500 each); a cell size it has not measured
-    /// yet is left out.
+    /// The emulator's grid within the terminal hub's 1–500 columns and rows (`MAX_GRID`); a cell size
+    /// it has not measured yet is left out.
     nonisolated init(_ viewport: InMemoryTerminalViewport) {
         func bounded(_ value: some BinaryInteger) -> Int64 { min(max(Int64(value), 1), 500) }
-        func measured(_ value: UInt32) -> Int64? { value == 0 ? nil : bounded(value) }
+        func measured(_ value: UInt32) -> Int64? { value == 0 ? nil : Int64(value) }
         self.init(
             cols: bounded(viewport.columns), rows: bounded(viewport.rows),
             cellWidth: measured(viewport.cellWidthPixels), cellHeight: measured(viewport.cellHeightPixels))

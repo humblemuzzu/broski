@@ -22,15 +22,11 @@ struct WorkspaceProblem: Error, Hashable {
             message = "That's outside the folders this Mac shares with Broski."
         case .notFound:
             message = "That isn't on your Mac anymore."
-        case .closed:
-            message = "This terminal has ended."
-        case .busy:
-            message = "Twenty terminals are running on your Mac. Close one first."
         case .unsupported:
             message = "Your Mac can't do this."
         case .backendError:
             message = "Something went wrong on your Mac."
-        case .invalidInput, .stale, .auth, .noModel, .notSteerable:
+        case .invalidInput, .stale, .auth, .noModel, .notSteerable, .closed, .busy:
             message = "Your Mac didn't do that."
         }
         self.init(message: message, detail: detail, code: rejection.code)

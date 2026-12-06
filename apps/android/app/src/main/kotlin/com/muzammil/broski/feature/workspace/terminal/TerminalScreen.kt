@@ -36,11 +36,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muzammil.broski.app.FeatureContext
 import com.muzammil.broski.app.MuxTerminalRoute
 import com.muzammil.broski.app.SessionRoute
-import com.muzammil.broski.app.TerminalRoute
 import com.muzammil.broski.app.TerminalSettingsRoute
 import com.muzammil.broski.app.WaitingMessage
 import com.muzammil.broski.core.MachineState
-import com.muzammil.broski.core.isOnline
 import com.muzammil.broski.design.Haptic
 import com.muzammil.broski.design.perform
 import com.muzammil.broski.feature.notifications.TerminalTarget
@@ -51,23 +49,8 @@ import com.muzammil.broski.feature.promptbar.rememberPromptState
 import com.muzammil.broski.feature.workspace.Answer
 import com.muzammil.broski.feature.workspace.MachineBanner
 import com.muzammil.broski.feature.workspace.MachineGate
-import com.muzammil.broski.feature.workspace.WorkspaceClient
 import com.muzammil.broski.feature.workspace.sentence
 import kotlinx.coroutines.launch
-
-/** A terminal the Mac's bridge runs (the contract's `term.*`, until Phase 8 removes them). */
-@Composable
-fun TerminalScreen(context: FeatureContext, route: TerminalRoute) {
-    MachineGate(context.phone, route.machineId) { machine, machineState ->
-        val terminal = viewModel(key = "terminal:${route.machineId}:${route.terminalId}") {
-            TerminalViewModel { ContractTransport(machine.terminal(route.terminalId)) }
-        }
-        val place = TerminalPlace(route.machineId, route.cwd, PromptFolder(machine, route.machineId, route.cwd), raiseKeyboard = true)
-        TerminalContent(context, terminal, machineState, machineState.health.isOnline, place) {
-            WorkspaceClient(machine::request).closeTerminal(route.terminalId)
-        }
-    }
-}
 
 /**
  * One of the Mac's own terminals over the link: watched at its size until this phone takes it. It

@@ -11,7 +11,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -33,13 +33,16 @@ class WorkspaceUiDriver(
 
     fun string(id: Int, vararg args: Any): String = context.getString(id, *args)
 
-    /** A wait that times out leaves the screen behind: a `waited-for-…` shot and the semantics tree in logcat. */
+    /**
+     * A wait that times out leaves the screen behind: a `waited-for-…` shot and the semantics tree of
+     * every window in logcat (a sheet or a menu is a second root).
+     */
     fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = TIMEOUT_MS) {
         try {
             compose.waitUntilAtLeastOneExists(matcher, timeoutMs)
         } catch (timeout: ComposeTimeoutException) {
             Shots.save("waited-for-${System.currentTimeMillis()}")
-            Log.e(TAG, "waited for ${matcher.description}; the screen:\n${compose.onRoot(useUnmergedTree = true).printToString()}")
+            Log.e(TAG, "waited for ${matcher.description}; the screen:\n${compose.onAllNodes(isRoot(), useUnmergedTree = true).printToString()}")
             throw timeout
         }
     }

@@ -1,7 +1,7 @@
 import BroskiCore
 import Foundation
 
-/// One machine's files, git and terminals (contract §20), each request answered with its accepted
+/// One machine's files and git (contract §20), each request answered with its accepted
 /// value or a `WorkspaceProblem`. The core mints the request ids, so every request goes out with
 /// an empty one.
 struct WorkspaceRequests {
@@ -118,27 +118,6 @@ struct WorkspaceRequests {
         }
     }
 
-    func terminals() async throws(WorkspaceProblem) -> [TerminalSummary] {
-        try await ask(.termList(TermListRequest(requestId: ""))) { (answer) -> TermListResult? in
-            if case .termListResult(let answer) = answer { answer.result } else { nil }
-        }.terminals
-    }
-
-    func openTerminal(cwd: String, size: TerminalGrid) async throws(WorkspaceProblem) -> TerminalSummary {
-        let request = TermOpenRequest(
-            requestId: "", cwd: cwd, cols: size.cols, rows: size.rows, cellWidth: size.cellWidth,
-            cellHeight: size.cellHeight)
-        return try await ask(.termOpen(request)) { (answer) -> TermOpenResult? in
-            if case .termOpenResult(let answer) = answer { answer.result } else { nil }
-        }.terminal
-    }
-
-    func closeTerminal(id: String) async throws(WorkspaceProblem) {
-        _ = try await ask(.termClose(TermCloseRequest(requestId: "", id: id))) { (answer) -> ActionResult? in
-            if case .termCloseResult(let answer) = answer { answer.result } else { nil }
-        }
-    }
-
     private func ask<Answer: WorkspaceResult>(
         _ message: ClientMessage, _ result: (ServerMessage) -> Answer?
     ) async throws(WorkspaceProblem) -> Answer.Accepted {
@@ -153,16 +132,6 @@ struct WorkspaceRequests {
         }
         return try result.accepted
     }
-}
-
-/// A terminal's size in cells and, once the emulator knows them, its cell's pixels.
-nonisolated struct TerminalGrid: Equatable, Sendable {
-    var cols: Int64
-    var rows: Int64
-    var cellWidth: Int64?
-    var cellHeight: Int64?
-
-    static let standard = TerminalGrid(cols: 80, rows: 24)
 }
 
 /// A workspace result union: its accepted value, or the rejection every union shares.
@@ -283,28 +252,6 @@ extension GitCheckoutResult: WorkspaceResult {
 
 extension GitLogResult: WorkspaceResult {
     var accepted: GitLogRead {
-        get throws(WorkspaceProblem) {
-            switch self {
-            case .accepted(let value): value
-            case .rejected(let rejected): throw WorkspaceProblem(rejected.rejection)
-            }
-        }
-    }
-}
-
-extension TermListResult: WorkspaceResult {
-    var accepted: TerminalsListed {
-        get throws(WorkspaceProblem) {
-            switch self {
-            case .accepted(let value): value
-            case .rejected(let rejected): throw WorkspaceProblem(rejected.rejection)
-            }
-        }
-    }
-}
-
-extension TermOpenResult: WorkspaceResult {
-    var accepted: TerminalOpened {
         get throws(WorkspaceProblem) {
             switch self {
             case .accepted(let value): value

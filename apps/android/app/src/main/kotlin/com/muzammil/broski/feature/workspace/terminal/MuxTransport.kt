@@ -43,8 +43,6 @@ class MuxTransport(
 
     private val mutableFacts = MutableStateFlow(factsIn(workspace.snapshot()))
 
-    override val sharesSize = true
-
     override val givesSizeBack: Boolean get() = caps?.sizeRelease == true
 
     override val facts: StateFlow<TerminalFacts> = mutableFacts.asStateFlow()

@@ -129,7 +129,7 @@ struct FolderScreen: View {
         ToolbarItem(placement: .primaryAction) {
             Menu {
                 if let machine = app.machine(id: machineId) {
-                    let terminal = WorkspacePlace.terminal(in: model.path, on: machine)
+                    let terminal = WorkspacePlace.newMuxTerminal(cwd: model.path, provider: nil)
                     NavigationLink(value: Route.workspace(machineId: machineId, place: terminal)) {
                         Label("Open Terminal Here", systemImage: "apple.terminal")
                     }

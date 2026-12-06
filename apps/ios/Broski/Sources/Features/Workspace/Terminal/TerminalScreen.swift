@@ -33,7 +33,6 @@ struct TerminalScreen: View {
     @AppStorage(Preference.terminalFontSize) private var fontSize: Double = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.workspaceReachable) private var reachable
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
 
@@ -207,9 +206,8 @@ struct TerminalScreen: View {
         copiesTaken += 1
     }
 
-    /// Attached only while on screen and in front, a backgrounded app keeps no pull; a bridge
-    /// terminal only while the bridge is ready.
-    private var active: Bool { scenePhase == .active && (reachable || !model.throughBridge) }
+    /// Attached only while on screen and in front: a backgrounded app keeps no pull.
+    private var active: Bool { scenePhase == .active }
 
     @ViewBuilder
     private var statusStrip: some View {

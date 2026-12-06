@@ -91,7 +91,8 @@ struct ChatBottomBar: View {
             attachments: terminalPrompt == nil && capabilities?.attachments.contains(.image) == true ? .images : .none,
             isEnabled: isReady && (chat.canControl || terminalPrompt != nil),
             catalog: terminalPrompt == nil ? catalog : Self.noCatalog,
-            choices: ComposerChoices(chat.snapshot, pending: chat.pendingChoice), choose: choose, perform: perform,
+            choices: terminalPrompt == nil ? ComposerChoices(chat.snapshot, pending: chat.pendingChoice) : ComposerChoices(),
+            choose: choose, perform: perform,
             refuse: { chat.report(ChatProblem(message: $0)) }, focus: $composing, dictation: dictation,
             fileSearch: fileSearch, cache: chat.snapshot.usage?.cache)
     }

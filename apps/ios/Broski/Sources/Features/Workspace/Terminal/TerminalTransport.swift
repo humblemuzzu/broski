@@ -15,9 +15,7 @@ struct TerminalTraits: Equatable {
     var interrupts: Bool
 }
 
-/// The screen's side of one attached terminal. One terminal screen runs on either transport
-/// (`BridgeTerminalTransport`, `MuxTerminalTransport`), so the emulator, key bar and prompt bar
-/// exist once.
+/// The screen's side of one attached terminal (`MuxTerminalTransport` on the Mac's terminal hub).
 protocol TerminalTransport: AnyObject {
     var channel: any TerminalChannel { get }
     var traits: TerminalTraits { get }
@@ -31,13 +29,9 @@ protocol TerminalTransport: AnyObject {
     func interrupt() async throws(WorkspaceProblem)
 }
 
-/// Where a terminal screen's terminal comes from: the bridge's terminals (until Phase 8 removes
-/// them) or the Mac's terminal hub.
+/// Where a terminal screen's terminal comes from. It stays attached through the link's drops, which
+/// the core rides out and attaches again after.
 struct TerminalSource {
-    /// The terminal lives on the bridge, so it is attached only while the bridge is ready; the
-    /// Mac's own stay attached through the link's drops, which the core rides out and attaches
-    /// again after.
-    var throughBridge: Bool
     /// For a screen that opens a new terminal: makes it and answers its id.
     var open: ((TerminalGrid?) async throws(WorkspaceProblem) -> String)?
     /// `made` when this screen opened the terminal, which no other screen sizes yet.
@@ -45,4 +39,14 @@ struct TerminalSource {
         throws(WorkspaceProblem) -> any TerminalTransport
     var close: (String) async throws(WorkspaceProblem) -> Void
     var folder: (String) async -> String?
+}
+
+/// A terminal's size in cells and, once the emulator knows them, its cell's pixels.
+nonisolated struct TerminalGrid: Equatable, Sendable {
+    var cols: Int64
+    var rows: Int64
+    var cellWidth: Int64?
+    var cellHeight: Int64?
+
+    static let standard = TerminalGrid(cols: 80, rows: 24)
 }

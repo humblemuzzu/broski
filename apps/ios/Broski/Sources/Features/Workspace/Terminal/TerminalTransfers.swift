@@ -14,8 +14,8 @@ struct PickedFile {
 
 /// What a terminal screen sends to the Mac besides keystrokes: files, one after another, each one's
 /// path put into the prompt for a terminal that does not type it itself; and this phone's clipboard
-/// text, onto the Mac's pasteboard. Only the person's pick or tap starts either; Cancel gives the file
-/// on its way up on the Mac and drops those behind it.
+/// text, onto the Mac's pasteboard. Only the person's pick or tap starts either; Cancel, or the screen
+/// going away, gives the file on its way up on the Mac and drops those behind it.
 @Observable
 final class TerminalTransfers {
     /// The file on its way: its name and size once read here, the share of it sent once it goes, how
@@ -38,10 +38,17 @@ final class TerminalTransfers {
     @ObservationIgnored private var run = 0
     @ObservationIgnored private var noteRun = 0
     @ObservationIgnored private var going: (any MuxUploadProtocol)?
+    /// The files' run, which holds this object only between its steps, so the screen leaving ends it.
+    @ObservationIgnored private var uploading: Task<Void, Never>?
 
     static let noteSeconds = 4
     /// How long a cancelled file's card says so before it goes.
     static let cancelledSeconds = 1.5
+
+    isolated deinit {
+        uploading?.cancel()
+        going?.cancel()
+    }
 
     /// Sends `files` in order, each landed file to `insert`; a refusal stops the rest.
     func upload(_ files: [PickedFile], with upload: @escaping Upload, insert: @escaping (MuxUploaded) -> Void) {
@@ -49,39 +56,57 @@ final class TerminalTransfers {
         problem = nil
         run += 1
         let current = run
-        Task {
+        uploading = Task { [weak self] in
             for (index, file) in files.enumerated() {
-                guard current == run else { return }
-                sending = Sending(waiting: files.count - index - 1)
+                guard self?.run == current else { return }
+                self?.sending = Sending(waiting: files.count - index - 1)
                 do throws(WorkspaceProblem) {
                     let contents = try await file.read()
-                    guard current == run else { return }
-                    sending?.name = contents.name
-                    sending?.bytes = contents.data.count
-                    sending?.sent = 0
+                    guard self?.run == current else { return }
+                    self?.reading(contents)
                     let handle = try await upload(contents.name, contents.data)
-                    guard let uploaded = try await follow(handle, run: current), current == run else { return }
-                    if uploaded.pasted { say("Sent \(contents.name). The terminal typed its name.") }
+                    guard self?.follow(handle, run: current) == true else {
+                        handle.cancel()
+                        return
+                    }
+                    defer { self?.landed(handle) }
+                    guard let uploaded = try await Self.landing(handle), self?.run == current else { return }
+                    if uploaded.pasted { self?.say("Sent \(contents.name). The terminal typed its name.") }
                     insert(uploaded)
                 } catch {
-                    guard current == run else { return }
-                    problem = .upload(error)
+                    guard self?.run == current else { return }
+                    self?.problem = .upload(error)
                     break
                 }
             }
-            if current == run { sending = nil }
+            if self?.run == current { self?.sending = nil }
         }
     }
 
-    /// Where `handle`'s file landed, its progress shown until then; `nil` once cancelled.
-    private func follow(_ handle: any MuxUploadProtocol, run current: Int) async throws(WorkspaceProblem) -> MuxUploaded? {
+    private func reading(_ contents: PickedFile.Contents) {
+        sending?.name = contents.name
+        sending?.bytes = contents.data.count
+        sending?.sent = 0
+    }
+
+    /// Shows `handle`'s progress until it ends; false when the run it belongs to was given up meanwhile.
+    private func follow(_ handle: any MuxUploadProtocol, run current: Int) -> Bool {
+        guard current == run else { return false }
         going = handle
-        defer { if going === handle { going = nil } }
-        Task {
-            while let progress = await handle.nextProgress(), current == run {
-                sending?.sent = progress.total == 0 ? 1 : Double(progress.sent) / Double(progress.total)
+        Task { [weak self] in
+            while let progress = await handle.nextProgress(), self?.run == current {
+                self?.sending?.sent = progress.total == 0 ? 1 : Double(progress.sent) / Double(progress.total)
             }
         }
+        return true
+    }
+
+    private func landed(_ handle: any MuxUploadProtocol) {
+        if going === handle { going = nil }
+    }
+
+    /// Where `handle`'s file landed; `nil` once cancelled.
+    private static func landing(_ handle: any MuxUploadProtocol) async throws(WorkspaceProblem) -> MuxUploaded? {
         do { return try await handle.finish() } catch { throw WorkspaceProblem(error) }
     }
 

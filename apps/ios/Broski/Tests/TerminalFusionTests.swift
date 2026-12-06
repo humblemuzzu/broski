@@ -146,6 +146,20 @@ struct TerminalFusionTests {
         #expect(inserted.isEmpty, "a cancelled file is never put into the prompt, nor does b.txt go")
     }
 
+    @Test func aScreenThatGoesAwayGivesTheFileOnItsWayUp() async {
+        let held = ScriptedUpload(landing: MuxUploaded(path: "/u/a.txt", pasted: false), held: true)
+        var inserted: [String] = []
+        var transfers: TerminalTransfers? = TerminalTransfers()
+        weak let gone = transfers
+        transfers?.upload(Self.files("a.txt"), with: { _, _ throws(WorkspaceProblem) in held }, insert: { inserted.append($0.path) })
+        await until { transfers?.sending?.sent == 0.5 }
+        transfers = nil
+        #expect(gone == nil, "the run holds the screen's transfers only between its steps")
+        #expect(held.cancelled, "the core's upload is given up on the Mac")
+        await Task.yield()
+        #expect(inserted.isEmpty)
+    }
+
     @Test func aRefusalBeforeSendingIsWordedForWhatWasSent() {
         let past = WorkspaceProblem(ClientError.InvalidRequest(detail: "a file is at most 25 MiB"))
         #expect(past.message == "Your Mac's bridge turned this request away.", "past a bound, worded only where the bound is known")

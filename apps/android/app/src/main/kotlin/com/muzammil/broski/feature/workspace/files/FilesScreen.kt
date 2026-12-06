@@ -92,16 +92,15 @@ class FolderActions(
     val onOpenTerminal: (FolderTerminal) -> Unit,
 )
 
-/** The Mac's own terminals where it serves them over the link, else its bridge's. */
-private fun folderTerminals(machine: Machine, machineId: String): FolderTerminals {
-    if (machine.servesTerminals()) {
-        try {
-            return LinkFolderTerminals.of(machine, machineId)
-        } catch (error: ClientException) {
-            Log.i("Files", "the Mac's terminals cannot be watched", error)
-        }
+/** The Mac's terminals where it serves them over the link. */
+private fun folderTerminals(machine: Machine, machineId: String): FolderTerminals? {
+    if (!machine.servesTerminals()) return null
+    return try {
+        FolderTerminals.of(machine, machineId)
+    } catch (error: ClientException) {
+        Log.i("Files", "the Mac's terminals cannot be watched", error)
+        null
     }
-    return BridgeFolderTerminals(WorkspaceClient(machine::request), machineId)
 }
 
 @Composable
@@ -127,7 +126,7 @@ private fun FilesScaffold(
             PathTopBar(lastComponent(route.path), route.path, actions.onBack, scrollBehavior, containerColor = Grouped.screen) {
                 FolderMenu(
                     showHidden = state.showHidden,
-                    opensTerminal = machineState.opensTerminals,
+                    opensTerminal = machineState.terminalsReachable,
                     onShowHidden = viewModel::showHidden,
                     onCopyPath = { copy(route.path) },
                     onTerminal = actions.onTerminal,

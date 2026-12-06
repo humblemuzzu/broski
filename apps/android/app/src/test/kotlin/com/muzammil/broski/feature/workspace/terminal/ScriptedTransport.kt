@@ -18,7 +18,6 @@ import uniffi.broski_mux_proto.MuxUploaded
  * write, and everything the screen sent it.
  */
 internal class ScriptedTransport(
-    override val sharesSize: Boolean,
     private val outcome: SendOutcome = SendOutcome.Sent,
     private val claimFailure: WorkspaceFailure? = null,
     override val givesSizeBack: Boolean = true,

@@ -110,7 +110,6 @@ extension TerminalSource {
     /// A source whose every attach is `view` under `caps`.
     static func scripted(_ view: ScriptedMuxView, caps: MuxProviderCaps) -> TerminalSource {
         TerminalSource(
-            throughBridge: false,
             open: nil,
             attach: { _, _, _, refused in MuxTerminalTransport(view: view, caps: { caps }, refused: refused) },
             close: { _ in },

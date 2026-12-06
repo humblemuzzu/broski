@@ -105,10 +105,6 @@ data class GitRoute(val machineId: String, val cwd: String) : Route
 @Serializable
 data class DiffRoute(val machineId: String, val cwd: String, val path: String, val staged: Boolean) : Route
 
-/** One of a machine's terminals; `cwd` names it until the bridge's summary arrives. */
-@Serializable
-data class TerminalRoute(val machineId: String, val terminalId: String, val cwd: String) : Route
-
 /**
  * One of a Mac's own terminals over the link (herdr-core, Rex, tmux, Broski's). It opens watching at
  * the size another screen sets, unless [lead]: one this phone just opened sizes it from the start.

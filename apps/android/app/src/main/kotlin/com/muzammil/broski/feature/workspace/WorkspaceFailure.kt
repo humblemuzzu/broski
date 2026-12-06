@@ -17,13 +17,15 @@ data class WorkspaceFailure(val reason: Reason, val detail: String?) {
         /** Git or the file system said no; [detail] holds git's own words, which are the sentence. */
         Refused(R.string.workspace_failure_refused),
         Closed(R.string.workspace_failure_closed),
-        Busy(R.string.workspace_failure_busy),
         TooMany(R.string.workspace_failure_too_many),
         Unsupported(R.string.workspace_failure_unsupported),
         MachineError(R.string.workspace_failure_machine),
         Timeout(R.string.workspace_failure_timeout),
         Offline(R.string.workspace_failure_offline),
         Incompatible(R.string.workspace_failure_incompatible),
+
+        /** The request was turned away before anything was done: past a bound the phone or the bridge checks. */
+        TurnedAway(R.string.workspace_failure_turned_away),
         ProviderOffline(R.string.workspace_failure_provider_offline),
     }
 
@@ -33,11 +35,9 @@ data class WorkspaceFailure(val reason: Reason, val detail: String?) {
                 RejectionCode.FORBIDDEN -> Reason.Forbidden
                 RejectionCode.NOT_FOUND -> Reason.NotFound
                 RejectionCode.INVALID_INPUT -> Reason.Refused
-                RejectionCode.CLOSED -> Reason.Closed
-                RejectionCode.BUSY -> Reason.Busy
                 RejectionCode.UNSUPPORTED -> Reason.Unsupported
                 RejectionCode.BACKEND_ERROR, RejectionCode.AUTH, RejectionCode.NO_MODEL,
-                RejectionCode.NOT_STEERABLE, RejectionCode.STALE -> Reason.MachineError
+                RejectionCode.NOT_STEERABLE, RejectionCode.STALE, RejectionCode.CLOSED, RejectionCode.BUSY -> Reason.MachineError
             },
             detail = rejection.message,
         )
@@ -56,8 +56,8 @@ data class WorkspaceFailure(val reason: Reason, val detail: String?) {
             is ClientException.Rejected -> WorkspaceFailure(Reason.MachineError, error.detail)
             is ClientException.Mux -> WorkspaceFailure(error.kind.reason, error.detail)
             is ClientException.Incompatible -> WorkspaceFailure(Reason.Incompatible, error.detail)
-            is ClientException.InvalidRequest, is ClientException.UnexpectedAnswer ->
-                WorkspaceFailure(Reason.Incompatible, error.message)
+            is ClientException.InvalidRequest -> WorkspaceFailure(Reason.TurnedAway, error.detail)
+            is ClientException.UnexpectedAnswer -> WorkspaceFailure(Reason.Incompatible, error.message)
         }
 
         /** The terminal hub's error kinds; the provider's own words stay in [detail]. */

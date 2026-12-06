@@ -36,12 +36,6 @@ import uniffi.broski_contract.GitStatusRequest
 import uniffi.broski_contract.GitStatusResult
 import uniffi.broski_contract.GitUnstageRequest
 import uniffi.broski_contract.ServerMessage
-import uniffi.broski_contract.TermCloseRequest
-import uniffi.broski_contract.TermListRequest
-import uniffi.broski_contract.TermListResult
-import uniffi.broski_contract.TermOpenRequest
-import uniffi.broski_contract.TermOpenResult
-import uniffi.broski_contract.TerminalSummary
 import uniffi.broski_contract.WorkspaceInfo
 import uniffi.broski_contract.WorkspaceInfoRequest
 import uniffi.broski_contract.WorkspaceInfoResult
@@ -178,26 +172,6 @@ class WorkspaceClient(private val requester: Requester) {
             null -> null
         }
     }
-
-    suspend fun terminals(): Answer<List<TerminalSummary>> = ask(ClientMessage.TermList(TermListRequest(""))) {
-        when (val result = (it as? ServerMessage.TermListResult)?.v1?.result) {
-            is TermListResult.Accepted -> Answer.Done(result.v1.terminals)
-            is TermListResult.Rejected -> failed(result.v1)
-            null -> null
-        }
-    }
-
-    suspend fun openTerminal(cwd: String, cols: Long, rows: Long): Answer<TerminalSummary> =
-        ask(ClientMessage.TermOpen(TermOpenRequest("", cwd, cols, rows, cellWidth = null, cellHeight = null))) {
-            when (val result = (it as? ServerMessage.TermOpenResult)?.v1?.result) {
-                is TermOpenResult.Accepted -> Answer.Done(result.v1.terminal)
-                is TermOpenResult.Rejected -> failed(result.v1)
-                null -> null
-            }
-        }
-
-    suspend fun closeTerminal(id: String): Answer<Unit> =
-        ask(ClientMessage.TermClose(TermCloseRequest("", id))) { action((it as? ServerMessage.TermCloseResult)?.v1?.result) }
 
     private fun failed(rejected: uniffi.broski_contract.Rejected) = Answer.Failed(WorkspaceFailure.of(rejected.rejection))
 

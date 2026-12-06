@@ -19,8 +19,8 @@ import com.muzammil.broski.feature.workspace.PathTopBar
 import com.muzammil.broski.feature.workspace.lastComponent
 
 /**
- * The terminal's name (the program's own title, else its folder's) and, for one another screen may
- * size, a quiet line saying who sizes it, with the one action that changes it: fit it to this phone,
+ * The terminal's name (the program's own title, else its folder's) and, while it is live, a quiet
+ * line saying who sizes it, with the one action that changes it: fit it to this phone,
  * or give the size back to the Mac where the terminal's provider can. Reader opens the conversation
  * the terminal's program runs, while it runs one Broski knows.
  */
@@ -28,15 +28,14 @@ import com.muzammil.broski.feature.workspace.lastComponent
 fun TerminalTopBar(terminal: TerminalViewModel, cwd: String?, live: Boolean, onBack: () -> Unit, onReader: (() -> Unit)?) {
     val title by terminal.title.collectAsStateWithLifecycle()
     val sizing by terminal.sizing.collectAsStateWithLifecycle()
-    val shared = terminal.sharesSize && live
     val name = title?.takeIf { it.isNotBlank() } ?: cwd?.let(::lastComponent) ?: stringResource(R.string.terminal_title)
     val line = when (val size = sizing) {
         is Sizing.Watching -> stringResource(R.string.terminal_sized_by_mac, size.cols, size.rows)
         Sizing.Phone -> stringResource(R.string.terminal_sized_by_phone)
     }
-    PathTopBar(name, if (shared) line else cwd, onBack, containerColor = Color.Transparent, mono = !shared) {
+    PathTopBar(name, if (live) line else cwd, onBack, containerColor = Color.Transparent, mono = !live) {
         onReader?.let { ReaderAction(it) }
-        if (shared && (sizing is Sizing.Watching || terminal.givesSizeBack)) SizeAction(sizing, terminal::takeSize, terminal::giveBackSize)
+        if (live && (sizing is Sizing.Watching || terminal.givesSizeBack)) SizeAction(sizing, terminal::takeSize, terminal::giveBackSize)
     }
 }
 

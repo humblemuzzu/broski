@@ -129,7 +129,6 @@ extension TerminalSource {
     /// `provider`, else the one the hub picks) for a screen that opens a new one.
     static func mux(_ terminals: MachineTerminals, opening new: (cwd: String?, provider: String?)? = nil) -> TerminalSource {
         TerminalSource(
-            throughBridge: false,
             open: new.map { new in
                 { _ async throws(WorkspaceProblem) in try await terminals.create(provider: new.provider, cwd: new.cwd) }
             },

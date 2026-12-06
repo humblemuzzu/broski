@@ -34,7 +34,6 @@ import com.muzammil.broski.R
 import com.muzammil.broski.design.BroskiTheme
 import com.muzammil.broski.design.GroupedRow
 import com.muzammil.broski.design.SectionHeader
-import com.muzammil.broski.design.relativeTime
 import com.muzammil.broski.feature.workspace.Answer
 import com.muzammil.broski.feature.workspace.WorkspaceClient
 import com.muzammil.broski.feature.workspace.WorkspaceFailure
@@ -62,7 +61,8 @@ data class FolderOverview(
 
 class FolderOverviewViewModel(
     private val client: WorkspaceClient,
-    private val terminals: FolderTerminals,
+    /** `null` on a Mac whose terminals cannot be watched: the folder lists none. */
+    private val terminals: FolderTerminals?,
     private val path: String,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(FolderOverview())
@@ -91,23 +91,25 @@ class FolderOverviewViewModel(
     /** Ends the terminal's program on the Mac if it still runs, and forgets it. */
     fun close(id: String) {
         viewModelScope.launch {
-            val failure = (terminals.close(id) as? Answer.Failed)?.failure
+            val failure = (terminals?.close(id) as? Answer.Failed)?.failure
             mutableState.update { it.copy(closeFailure = failure) }
             readTerminals()
         }
     }
 
     private suspend fun readTerminals() {
-        val answer = terminals.list() as? Answer.Done ?: return
+        val answer = terminals?.list() as? Answer.Done ?: return
         mutableState.update { it.copy(terminals = terminalsWithin(listOfNotNull(path, canonical), answer.value)) }
     }
 
-    override fun onCleared() = terminals.stop()
+    override fun onCleared() {
+        terminals?.stop()
+    }
 }
 
-/** The terminals whose folder is one of [folders] or lies under it, newest first; `/work` is not under `/w`. */
+/** The terminals whose folder is one of [folders] or lies under it, in the order given; `/work` is not under `/w`. */
 fun terminalsWithin(folders: List<String>, terminals: List<FolderTerminal>): List<FolderTerminal> =
-    terminals.filter { terminal -> folders.any { terminal.cwd.isWithin(it) } }.sortedByDescending { it.createdAt }
+    terminals.filter { terminal -> folders.any { terminal.cwd.isWithin(it) } }
 
 private fun String.isWithin(folder: String): Boolean = this == folder || startsWith(folder.trimEnd('/') + "/")
 
@@ -163,7 +165,7 @@ private fun RepositoryRow(status: GitStatusRead, onOpen: () -> Unit) {
 private fun TerminalRow(terminal: FolderTerminal, base: String, index: Int, count: Int, onOpen: () -> Unit, onClose: () -> Unit) {
     val running = terminal.ended == null
     val state = terminal.ended?.let { terminalEndText(it) } ?: stringResource(R.string.terminal_running)
-    val detail = listOfNotNull(state, "${terminal.cols}×${terminal.rows}", terminal.createdAt?.let { relativeTime(it) }).joinToString(" · ")
+    val detail = "$state · ${terminal.cols}×${terminal.rows}"
     val place = if (terminal.cwd == base) lastComponent(base) else terminal.cwd.removePrefix(base.trimEnd('/') + "/")
     var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current

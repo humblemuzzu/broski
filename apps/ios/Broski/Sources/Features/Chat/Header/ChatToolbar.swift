@@ -77,7 +77,8 @@ struct ChatToolbar: ToolbarContent {
             if let cwd {
                 Button("Files", systemImage: "folder") { open(.folder(cwd)) }
                 Button("Changes", systemImage: "arrow.triangle.branch") { open(.git(cwd: cwd)) }
-                Button("Terminal", systemImage: "apple.terminal") { open(.terminal(in: cwd, on: machine)) }
+                Button("Terminal", systemImage: "apple.terminal") { open(.newMuxTerminal(cwd: cwd, provider: nil)) }
+                    .disabled(machine.lacksTerminals)
             }
             if let liveTerminal {
                 Button("Open Live Terminal", systemImage: "apple.terminal.fill") { openRoute(.terminal(liveTerminal)) }

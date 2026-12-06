@@ -6,14 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import uniffi.broski_contract.SessionRef
 import uniffi.broski_core.MuxUpload
 
-/**
- * What a terminal screen talks to, whoever carries its bytes: the bridge's terminals over the
- * contract ([ContractTransport]) or the Mac's own over the link ([MuxTransport]).
- */
+/** What a terminal screen talks to: one of the Mac's terminals over the link ([MuxTransport]). */
 interface TerminalTransport {
-    /** The terminal starts at the size another screen sets, until this phone takes it. */
-    val sharesSize: Boolean
-
     /** `claim(false)` hands the size back to the Mac (the provider's `size_release`). */
     val givesSizeBack: Boolean
 

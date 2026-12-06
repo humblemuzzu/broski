@@ -8,14 +8,14 @@ import kotlin.math.floor
  * string lands on the grid) and as tall as its line. [baseline] is from the cell's top.
  */
 data class CellMetrics(val width: Float, val height: Float, val baseline: Float) {
-    /** The cell size a program reads (`term.resize`'s pixels): whole pixels, at least one. */
-    val reportedWidth: Int get() = ceil(width).toInt().coerceIn(1, MAX_DIMENSION)
-    val reportedHeight: Int get() = ceil(height).toInt().coerceIn(1, MAX_DIMENSION)
+    /** The cell size a program reads (a resize's pixels): whole pixels, at least one. */
+    val reportedWidth: Int get() = ceil(width).toInt().coerceAtLeast(1)
+    val reportedHeight: Int get() = ceil(height).toInt().coerceAtLeast(1)
 
-    /** How many whole cells fit in a view of this size, within the contract's 1–500. */
+    /** How many whole cells fit in a view of this size, within the terminal hub's 1–[MAX_GRID]. */
     fun grid(widthPx: Int, heightPx: Int): GridSize = GridSize(
-        cols = floor(widthPx / width).toInt().coerceIn(1, MAX_DIMENSION),
-        rows = floor(heightPx / height).toInt().coerceIn(1, MAX_DIMENSION),
+        cols = floor(widthPx / width).toInt().coerceIn(1, MAX_GRID),
+        rows = floor(heightPx / height).toInt().coerceIn(1, MAX_GRID),
     )
 
     /** How much a grid of [cols] by [rows] must shrink to fit a view of this size; it never grows. */
@@ -31,8 +31,8 @@ data class CellMetrics(val width: Float, val height: Float, val baseline: Float)
     )
 
     companion object {
-        /** The contract's `MAX_TERMINAL_DIMENSION`. */
-        const val MAX_DIMENSION = 500
+        /** `broski_mux_proto::limits::MAX_GRID`: columns or rows. */
+        const val MAX_GRID = 500
 
         /** Metrics from a font's advance and its ascent and descent (descent positive, ascent negative, as Android reports them). */
         fun of(advance: Float, ascent: Float, descent: Float, leading: Float = 0f): CellMetrics {
