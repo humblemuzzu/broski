@@ -1,6 +1,8 @@
 package com.muzammil.broski.feature.workspace
 
+import com.muzammil.broski.app.TerminalRoute
 import com.muzammil.broski.feature.workspace.files.FileContent
+import com.muzammil.broski.feature.workspace.files.FolderTerminal
 import com.muzammil.broski.feature.workspace.files.terminalsWithin
 import com.muzammil.broski.feature.workspace.git.letter
 import java.util.Base64
@@ -15,8 +17,6 @@ import uniffi.broski_contract.GitChange
 import uniffi.broski_contract.ProtocolErrorCode
 import uniffi.broski_contract.Rejection
 import uniffi.broski_contract.RejectionCode
-import uniffi.broski_contract.TerminalStatus
-import uniffi.broski_contract.TerminalSummary
 import uniffi.broski_core.ClientException
 import uniffi.broski_core.SendFailure
 
@@ -68,7 +68,7 @@ class WorkspaceShapesTest {
 
     @Test
     fun aFolderListsTheTerminalsOpenedInItOrBelowNewestFirst() {
-        fun terminal(id: String, cwd: String, at: Long) = TerminalSummary(id, cwd, 80, 24, at, TerminalStatus.RUNNING, null, null)
+        fun terminal(id: String, cwd: String, at: Long) = FolderTerminal(id, cwd, ended = null, cols = 80, rows = 24, createdAt = at, route = TerminalRoute("m", id, cwd))
         val all = listOf(terminal("here", "/w", 1), terminal("below", "/w/src", 3), terminal("beside", "/work", 2), terminal("top", "/", 4))
         assertEquals(listOf("below", "here"), terminalsWithin(listOf("/w"), all).map { it.id })
         assertEquals(listOf("top", "below", "beside", "here"), terminalsWithin(listOf("/"), all).map { it.id })

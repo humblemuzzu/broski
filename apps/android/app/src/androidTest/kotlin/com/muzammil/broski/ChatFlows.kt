@@ -3,7 +3,6 @@ package com.muzammil.broski
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -59,11 +58,7 @@ class ChatFlows(private val ui: WorkspaceUiDriver, private val machine: RealMach
         touchText(ui.string(R.string.composer_queue))
     }
 
-    internal fun touch(matcher: SemanticsMatcher) {
-        ui.waitFor(matcher)
-        ui.awaitStill(matcher)
-        compose.onAllNodes(matcher)[0].performTouchInput { click() }
-    }
+    internal fun touch(matcher: SemanticsMatcher) = ui.touch(matcher)
 
     internal fun touchText(text: String) = touch(hasText(text) and hasClickAction())
 

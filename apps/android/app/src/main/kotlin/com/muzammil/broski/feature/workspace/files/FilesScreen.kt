@@ -1,5 +1,6 @@
 package com.muzammil.broski.feature.workspace.files
 
+import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,9 +32,9 @@ import com.muzammil.broski.app.FeatureContext
 import com.muzammil.broski.app.FileRoute
 import com.muzammil.broski.app.FilesRoute
 import com.muzammil.broski.app.GitRoute
-import com.muzammil.broski.app.TerminalRoute
 import com.muzammil.broski.core.MachineState
 import com.muzammil.broski.core.isOnline
+import com.muzammil.broski.core.servesTerminals
 import com.muzammil.broski.design.Grouped
 import com.muzammil.broski.design.Haptic
 import com.muzammil.broski.design.perform
@@ -47,7 +48,8 @@ import com.muzammil.broski.feature.workspace.terminal.CloseTerminalDialog
 import com.muzammil.broski.feature.workspace.terminal.rememberTerminalOpener
 import kotlinx.coroutines.launch
 import uniffi.broski_contract.FileKind
-import uniffi.broski_contract.TerminalSummary
+import uniffi.broski_core.ClientException
+import uniffi.broski_core.Machine
 
 /**
  * One folder of a Mac: the repository it lies in and the terminals opened in it, then its entries a
@@ -61,7 +63,7 @@ fun FilesScreen(context: FeatureContext, route: FilesRoute) {
             FilesViewModel(WorkspaceClient(machine::request), route.path)
         }
         val overview = viewModel(key = "overview:${route.machineId}:${route.path}") {
-            FolderOverviewViewModel(WorkspaceClient(machine::request), route.path)
+            FolderOverviewViewModel(WorkspaceClient(machine::request), folderTerminals(machine, route.machineId), route.path)
         }
         val snackbar = remember { SnackbarHostState() }
         val resources = LocalResources.current
@@ -76,7 +78,7 @@ fun FilesScreen(context: FeatureContext, route: FilesRoute) {
             },
             onGit = { context.navigate(GitRoute(route.machineId, route.path)) },
             onTerminal = { openTerminal(route.path) },
-            onOpenTerminal = { context.navigate(TerminalRoute(route.machineId, it.id, it.cwd)) },
+            onOpenTerminal = { context.navigate(it.route) },
         )
         FilesScaffold(route, viewModel, overview, machineState, snackbar, actions)
     }
@@ -87,8 +89,20 @@ class FolderActions(
     val onOpen: (path: String, kind: FileKind) -> Unit,
     val onGit: () -> Unit,
     val onTerminal: () -> Unit,
-    val onOpenTerminal: (TerminalSummary) -> Unit,
+    val onOpenTerminal: (FolderTerminal) -> Unit,
 )
+
+/** The Mac's own terminals where it serves them over the link, else its bridge's. */
+private fun folderTerminals(machine: Machine, machineId: String): FolderTerminals {
+    if (machine.servesTerminals()) {
+        try {
+            return LinkFolderTerminals.of(machine, machineId)
+        } catch (error: ClientException) {
+            Log.i("Files", "the Mac's terminals cannot be watched", error)
+        }
+    }
+    return BridgeFolderTerminals(WorkspaceClient(machine::request), machineId)
+}
 
 @Composable
 private fun FilesScaffold(
@@ -149,7 +163,7 @@ private fun ColumnScope.RefreshableFolder(
     overview: FolderOverviewViewModel,
     actions: FolderActions,
     bottom: Dp,
-    onClose: (TerminalSummary) -> Unit,
+    onClose: (FolderTerminal) -> Unit,
 ) {
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()

@@ -136,6 +136,9 @@ class RealMachineTest {
     @Test
     fun w_aSignInRefusalSaysTheAgentsWordsAndItsLinkOpens() = controls.signInRefusals()
 
+    @Test
+    fun x_theTerminalsTabOpensATerminalThatRunsWhatIsTypedTakesAPromptAndClosesOne() = TerminalsFlow(ui, machine).run()
+
     private companion object {
         const val TIMEOUT = 10_000L
         const val PAIRING_TIMEOUT = 30_000L

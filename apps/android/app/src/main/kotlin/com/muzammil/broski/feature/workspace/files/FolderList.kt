@@ -31,7 +31,6 @@ import com.muzammil.broski.feature.workspace.WorkspaceType
 import com.muzammil.broski.feature.workspace.childPath
 import uniffi.broski_contract.FileEntry
 import uniffi.broski_contract.FileKind
-import uniffi.broski_contract.TerminalSummary
 
 /** The one list of a folder: what sits above its entries, the entries or the matches, and what follows them. */
 @Composable
@@ -43,7 +42,7 @@ fun FolderList(
     viewModel: FilesViewModel,
     actions: FolderActions,
     bottom: Dp,
-    onClose: (TerminalSummary) -> Unit,
+    onClose: (FolderTerminal) -> Unit,
 ) {
     val loaded = state.entries.isNotEmpty() || (!state.loading && state.failure == null)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 24.dp)) {

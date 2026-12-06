@@ -44,9 +44,39 @@
     <string name="terminal_text_smaller">Smaller</string>
     <string name="terminal_text_standard">Standard</string>
     <string name="terminal_text_bigger">Bigger</string>
+    <string name="terminal_stop_program">Stop Program</string>
     <string name="terminal_reset">Reset Terminal</string>
     <string name="terminal_settings">Terminal Settings</string>
 
+
+    <!-- The Terminals tab -->
+    <string name="terminals_title">Terminals</string>
+    <string name="terminals_new">New Terminal</string>
+    <string name="terminals_new_in_on">%1$s on %2$s</string>
+    <string name="terminals_loading">Loading terminals</string>
+    <string name="terminals_empty_title">No terminals open</string>
+    <string name="terminals_empty_body">Terminals open on your Mac show up here.</string>
+    <string name="terminals_back_soon">Its terminals show up here once %1$s is back.</string>
+    <string name="terminals_update_title">Update Broski on %1$s</string>
+    <string name="terminals_update_body">Its terminals show up here once it runs the latest Broski.</string>
+    <string name="terminals_update_short">Update Broski on this Mac to reach its terminals.</string>
+    <string name="terminals_closed">Closed %1$s</string>
+    <string name="terminals_undo">Undo</string>
+    <string name="terminals_status_idle">Idle</string>
+    <string name="terminals_status_working">Working</string>
+    <string name="terminals_status_blocked">Needs you</string>
+    <string name="terminals_status_done">Done</string>
+    <string name="terminals_status_error">Failed</string>
+
+    <!-- Settings › Machines › Terminals -->
+    <string name="machines_terminals_header">Terminals on %1$s</string>
+    <string name="machines_terminals_connected">Running</string>
+    <string name="machines_terminals_not_running">Not running</string>
+    <string name="machines_terminals_off">Off</string>
+    <string name="machines_terminals_error">Can\'t be reached</string>
+    <string name="machines_terminals_state_detail">%1$s · %2$s</string>
+    <string name="machines_terminals_rescan">Look for Terminal Apps Again</string>
+    <string name="machines_terminals_footer">Broski lists the terminals of the apps your Mac runs them in. An app switched off is left alone, for every phone.</string>
 
     <!-- Settings › Terminal -->
     <string name="terminal_settings_typography">Typography</string>

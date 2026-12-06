@@ -31,6 +31,10 @@ data object PairRoute : Route
 @Serializable
 data object VoiceRoute : Route
 
+/** The Terminals tab: every terminal open on the paired Macs, by the app that runs it. */
+@Serializable
+data object TerminalsRoute : Route
+
 /** The Usage tab: every plan's limits (Claude, Antigravity, …) across paired Macs. */
 @Serializable
 data object UsageRoute : Route
@@ -105,6 +109,13 @@ data class DiffRoute(val machineId: String, val cwd: String, val path: String, v
 @Serializable
 data class TerminalRoute(val machineId: String, val terminalId: String, val cwd: String) : Route
 
+/**
+ * One of a Mac's own terminals over the link (herdr-core, Rex, tmux, Broski's). It opens watching at
+ * the size another screen sets, unless [lead]: one this phone just opened sizes it from the start.
+ */
+@Serializable
+data class MuxTerminalRoute(val machineId: String, val terminalId: String, val cwd: String? = null, val lead: Boolean = false) : Route
+
 /** The navigation bar's destinations, in its order, each drawn as its icon alone; [label] is what TalkBack reads. */
 enum class TopLevel(
     val root: Route,
@@ -113,6 +124,7 @@ enum class TopLevel(
     @param:DrawableRes val selectedIcon: Int,
 ) {
     Inbox(InboxRoute, R.string.nav_inbox, R.drawable.ic_chat, R.drawable.ic_chat_fill1),
+    Terminals(TerminalsRoute, R.string.nav_terminals, R.drawable.ic_terminal, R.drawable.ic_terminal),
     Usage(UsageRoute, R.string.nav_usage, R.drawable.ic_bar_chart, R.drawable.ic_bar_chart),
     Settings(SettingsRoute, R.string.nav_settings, R.drawable.ic_settings, R.drawable.ic_settings_fill1),
 }

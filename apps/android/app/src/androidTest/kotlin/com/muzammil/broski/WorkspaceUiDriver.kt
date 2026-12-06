@@ -2,6 +2,8 @@ package com.muzammil.broski
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -10,7 +12,9 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import com.muzammil.broski.app.MainActivity
@@ -65,6 +69,13 @@ class WorkspaceUiDriver(
 
     fun tapText(text: String) = tap(hasText(text) and hasClickAction())
 
+    /** A finger's touch, once the node has stopped moving: what the screenshots show is what a person sees. */
+    fun touch(matcher: SemanticsMatcher) {
+        waitFor(matcher)
+        awaitStill(matcher)
+        compose.onAllNodes(matcher)[0].performTouchInput { click() }
+    }
+
     fun tapIcon(description: String) = tap(hasContentDescription(description) and hasClickAction())
 
     /**
@@ -79,6 +90,14 @@ class WorkspaceUiDriver(
         tapIcon(string(R.string.chat_more))
         tapText(string(R.string.chat_menu_files))
         waitFor(hasText("README.md"))
+    }
+
+    /** The terminal's canvas once it shows [text], read back through its semantics. */
+    fun terminalShowing(text: String) = hasContentDescription(string(R.string.terminal_title)) and hasText(text, substring = true)
+
+    /** The terminal's canvas once its program drew anything, whatever the person's shell draws. */
+    fun terminalDrawn() = hasContentDescription(string(R.string.terminal_title)) and SemanticsMatcher("shows output") { node ->
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.isNotBlank() }
     }
 
     fun back() {

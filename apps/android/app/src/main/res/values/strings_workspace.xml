@@ -26,6 +26,7 @@
     <string name="workspace_failure_machine">Something went wrong on your Mac. Try again.</string>
     <string name="workspace_failure_timeout">Your Mac didn\'t answer in time. Try again.</string>
     <string name="workspace_failure_offline">The connection to your Mac dropped. Try again once it\'s back.</string>
+    <string name="workspace_failure_provider_offline">The app that runs this terminal isn\'t running on your Mac.</string>
     <string name="workspace_failure_incompatible">Your Mac\'s bridge answered something this app doesn\'t understand. Update Broski on both.</string>
 
     <!-- Files -->
@@ -118,8 +119,16 @@
     <string name="terminal_exited">Exited</string>
     <string name="terminal_exited_code">Exited with code %1$d</string>
     <string name="terminal_exited_signal">Ended by %1$s</string>
-    <string name="terminal_row_exited">Exited %1$d</string>
-    <string name="terminal_row_detail">%1$s · %2$d×%3$d · %4$s</string>
+    <string name="terminal_exited_signal_number">Ended by signal %1$d</string>
+    <string name="terminal_closed">Closed</string>
+    <string name="terminal_provider_gone">The app that ran this terminal on your Mac stopped.</string>
+    <string name="terminal_refused_typing">Someone is typing in this terminal. Send it again in a moment.</string>
+    <string name="terminal_refused_busy">The program is busy. Send it again once it\'s done.</string>
+    <string name="terminal_refused_blocked">The program is waiting for an answer on your Mac.</string>
+    <string name="terminal_sized_by_mac">Sized on your Mac · %1$d×%2$d</string>
+    <string name="terminal_sized_by_phone">Sized for this phone</string>
+    <string name="terminal_take_size">Fit to This Phone</string>
+    <string name="terminal_give_back_size">Give the Size Back to Your Mac</string>
     <string name="terminal_close">Close Terminal</string>
     <string name="terminal_close_title">Close this terminal?</string>
     <string name="terminal_close_body">What runs in it ends.</string>

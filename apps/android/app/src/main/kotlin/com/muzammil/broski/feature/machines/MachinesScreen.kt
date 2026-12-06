@@ -17,7 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muzammil.broski.R
 import com.muzammil.broski.core.PhoneSession
@@ -47,6 +50,9 @@ fun MachinesScreen(
             restartFailed = id
         }
     }
+    LaunchedEffect(viewModel) { viewModel.terminalFailed.collect { haptics.perform(Haptic.Failure) } }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.watchTerminals() } }
 
     SettingsPage(
         stringResource(R.string.machines_title),
@@ -66,6 +72,12 @@ fun MachinesScreen(
                 onOpenScreen = onOpenScreen?.let { open -> { open(machine.id) } },
                 onRestartBridge = { viewModel.restartBridge(machine.id) },
                 onForget = { forgetting = machine.id },
+            )
+            terminalsSection(
+                machine,
+                state.terminals[machine.id],
+                onEnabled = { provider, enabled -> viewModel.setProviderEnabled(machine.id, provider, enabled) },
+                onRescan = { viewModel.rescan(machine.id) },
             )
         }
         if (state.unreadable.isNotEmpty()) unreadableSection(state.unreadable) { forgetting = it }

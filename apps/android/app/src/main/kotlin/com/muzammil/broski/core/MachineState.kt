@@ -4,7 +4,9 @@ import androidx.compose.runtime.Immutable
 import uniffi.broski_contract.BackendStatus
 import uniffi.broski_core.ContractState
 import uniffi.broski_core.MacDialog
+import uniffi.broski_core.Machine
 import uniffi.broski_core.MachineStatus
+import uniffi.broski_core.capMux
 
 /** An agent backend on a machine, and whether its CLI is installed there, once the bridge said. */
 @Immutable
@@ -24,6 +26,8 @@ data class MachineState(
     val bridgeVersion: String?,
     val agents: List<AgentInstall> = emptyList(),
     val macDialogs: List<MacDialog> = emptyList(),
+    /** The Mac serves its own terminals over the link (the link agreed on `CAP_MUX`); known once connected. */
+    val servesTerminals: Boolean = false,
 ) {
     fun with(status: MachineStatus) = copy(
         health = status.health(),
@@ -33,6 +37,9 @@ data class MachineState(
 
     fun agent(backend: String): Agent = agents.firstOrNull { it.backend == backend }?.agent ?: Agent.known(backend)
 }
+
+/** Whether the link agreed on serving the Mac's own terminals; without it, "Update Broski on this Mac". */
+fun Machine.servesTerminals(): Boolean = caps() and capMux() != 0u
 
 /** [backend] as [machineId] describes it, or as its id alone says while that machine has not. */
 fun List<MachineState>.agent(machineId: String, backend: String): Agent =

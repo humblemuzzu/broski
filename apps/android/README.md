@@ -84,7 +84,14 @@ projects from every agent's sessions and what it starts with before and after th
   cursor, hidden files, a forbidden folder, search after typing pauses; git status as the screen's lists,
   staging re-reads the status, a commit needs staged changes and a message, a refused checkout keeps git's
   words; file text by line and cut reads, diff rows, every rejection's reason; cell metrics and the grid,
-  key events to the encoder's keys. Notifications: the facade's pinned push opened into an approval with
+  key events to the encoder's keys. The terminal screen's model over a scripted transport and the real
+  emulator (`TerminalViewModelTest`): a query inside a reset's history is never answered and one after
+  it is, the Mac's grid holds while it leads and the phone's once it does, a refused prompt keeps the
+  draft and says why after taking the size, a prompt with no one-step send is typed as paste and Enter;
+  the link's transport over the facade's fake view and workspace (`MuxTransportTest`): updates in order,
+  typing held until the attach (not the workspace's title), answers as automatic input only to a
+  provider whose caps take them, each refusal, and the one-step send through the human-typing gate; the
+  Terminals tab's providers and groups in their own order (`TerminalsModelTest`). Notifications: the facade's pinned push opened into an approval with
   its decision target, done and question pushes, a muted session's push silenced while another session on
   the machine still alerts, the relay's offline alert, a decision crossing from the
   receiver to the worker, which run the Live Update follows. The chat, over real contract values and the
@@ -125,9 +132,11 @@ the inbox finds "<agent> wants to run bash" (the agent named as the bridge's des
 Deny, Approve makes the row leave Needs you, and nothing says "Already answered elsewhere."; (c) a seeded
 session's Files lists the served folder, opens README.md and searches names; (d) every files screen in dark
 and at font scale 2.0; (e) the folder's repository row opens Git, README.md's diff, stages it by swipe and
-commits it, and the machine's own status and log confirm; (f) a terminal opened in the folder takes typed
-`echo broski $((6*7))`, the emulator's screen (read back through the canvas's semantics) shows `broski 42`,
-and the folder lists it to open again; (g) a held run on a seeded session raises the Live Update, and
+commits it, and the machine's own status and log confirm; (f) a terminal opened in the folder (the Mac's own over the link: a
+Broski terminal on the real daemon) takes typed `echo broski $((6*7))`, the emulator's screen (read back
+through the canvas's semantics) shows `broski 42`, the folder lists it, and with another screen sizing it
+at 160×50 (a view through the app's core) it opens again from there watched at that size ("Sized on
+your Mac · 160×50", scaled to fit) until Fit to This Phone takes it; (g) a held run on a seeded session raises the Live Update, and
 its Stop aborts the run on the Mac and takes the Live Update away; (h) the chat's `LiveSession` against a
 real view through the `work`, `permission`, `ask`, `hold` and `replace` scenarios, compared with
 `view.snapshot()` after every update (a copy behind the view must be caught up by the next) and equal once
@@ -140,7 +149,11 @@ logged (`ScrollFlow`); (s) the header's Files opening the session's folder and `
 commands list; (v) the `background` run's open bar stops one task while the run and the other go on, the
 run's Stop ends the run and spares the other, which is stopped last; (w) an attach, a prompt and a new
 session (light and dark) refused as an agent whose sign-in ended (`refuse`) each show the agent's words, and a
-touch on their link opens the browser over the app. Screenshots of each screen (the inbox's row actions, light, dark, font scale 2.0, the
+touch on their link opens the browser over the app; (x) the Terminals tab lists Broski's terminals,
+New Terminal opens one that runs typed `echo broski $((6*7))`, a prompt sent right after another screen on the
+terminal (a view through the app's core, as the Mac's window) typed is refused with its draft kept,
+the phone having taken the size back first, and sent once the typing gate passes, the tab in dark, a swipe closes
+the newest after asking, and Settings › Machines lists the Mac's terminal apps. Screenshots of each screen (the inbox's row actions, light, dark, font scale 2.0, the
 shade) land in `app/build/outputs/real-machine-shots`.
 Without the arguments these tests are skipped.
 
@@ -186,10 +199,12 @@ app/src/main/kotlin/com/muzammil/broski/
               the agent and folder pills, the composer; settled() fills what is not picked
   feature/workspace   a session's files, reached from its chat: files/ (browser with the folder's
               repository and terminals, viewer, FileText), git/ (status,
-              staging, commit, branches, log, diff), terminal/ (the byte pump, the renderer, IME,
-              the key bar of three glass pieces with its arrow pad, menus and compose sheet,
-               TerminalPreferences, the themes scripts/generate-terminal-themes.py writes),
-               WorkspaceClient (the §20 requests), WorkspaceFailure (their plain sentences)
+              staging, commit, branches, log, diff), terminal/ (the screen over a
+              TerminalTransport and its two adapters, the byte pump, the renderer, IME, the key
+              bar of three glass pieces with its arrow pad and menus, TerminalPreferences, the
+              themes scripts/generate-terminal-themes.py writes), WorkspaceClient (the §20
+              requests), WorkspaceFailure (their plain sentences)
+  feature/terminals   the Terminals tab: every paired Mac's own terminals by provider and group
   feature/settings/terminal   Settings › Terminal: font, size, cursor, contrast, theme, key bar layout
   feature/notifications   FCM (PushService, FirebasePush, PushRegistration), PushHandler and Notifier,
               Allow/Deny (DecisionReceiver → DecisionWorker → postLetter), the Live Update and its Stop
@@ -227,6 +242,43 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
   50 ms, outside `state` so nothing recomposes) and faded out while sliding to cancel; while a run is
   live, `borderBeam` rides its rim (`ComposerLook.running`, left out with animations off). Below
   Android 13 neither draws.
+
+## Terminals
+
+- **One screen, two transports** (`feature/workspace/terminal/`): `TerminalViewModel` owns the emulator
+  and talks to a `TerminalTransport`. `ContractTransport` wraps the bridge's `TerminalView` (the
+  contract's `term.*`, kept until Phase 8 removes it): the phone always sizes it, input goes one request at
+  a time, a prompt is typed as paste and Enter. `MuxTransport` wraps `MuxTerminalView` (the Mac's own
+  terminals over the link, [mobile-core.md](../../docs/architecture/mobile-core.md#terminals-over-the-link)):
+  keystrokes and sizes go out as frames at once, held only until the attach answers (its first
+  `SizeControl`; the `Title` before it is the workspace's). The canvas, key bar, menus and prompt bar
+  are the same for both. `MuxTerminalRoute` opens the second, `TerminalRoute` the first.
+- **History is never answered.** After `Reset{historyBytes}` the emulator takes exactly that many bytes
+  of output and what `vt.write` answers for them is dropped; past them answers go out as automatic
+  input, and only to a provider whose caps say `automatic_input` (one that answers its programs itself
+  gets none, from the caps in the workspace the transport subscribes before attaching).
+- **Size** (plan §6.3): a terminal opens passive and never resizes the Mac. Every `SizeControl` is
+  applied in byte order: the emulator takes the Mac's grid at the phone's cell size, and while another
+  screen leads the canvas draws it scaled down to fit (never reflowed; touches are scaled back to
+  cells). The phone's own grid is always told to the Mac, which keeps it for a passive channel. Keyboard
+  focus, a keystroke, a prompt or Fit to This Phone takes the size (the grid, then `claim(true)` or the
+  keystroke itself); the bar's second line says who sizes it ("Sized on your Mac · 160×50", "Sized for
+  this phone") and Give Size Back sends `claim(false)`; leaving detaches. A terminal this phone just
+  opened attaches active and raises the keyboard.
+- **Prompts** go through `mux.send` behind the provider's human-typing gate (`RespectHuman`); the prompt
+  bar keeps the draft until the Mac takes it, and a refusal (someone typing, the program busy or
+  waiting on the Mac) shows under the bar in plain words. A provider with no one-step send, or no such
+  gate (`Unsupported`), gets the prompt typed as paste and Enter, as the keyboard would.
+- **The Terminals tab** (`feature/terminals/`): `MachineTerminals` holds one `MuxWorkspace` per Mac that
+  serves terminals, only while the tab is started (previews on), so nothing is read for a tab nobody
+  sees. Rows follow the inbox's anatomy (the agent's mark or a terminal glyph, the title, the agent's
+  message or the folder, the age and state of its OSC 7501 report) under their provider and group, with
+  the screen's last lines in mono where the provider reads them. New Terminal opens in the person's home
+  folder (a menu when several apps can), a swipe or long press closes (Undo for a provider with
+  `undo_close`, else a confirmation), and a Mac without `CAP_MUX` says "Update Broski on …".
+- **Files** open terminals on the link when the Mac serves them (`rememberTerminalOpener`,
+  `LinkFolderTerminals`), and the bridge's on an older Mac. **Settings › Machines** lists each Mac's
+  terminal apps with a switch (`mux.provider_set`) and Look for Terminal Apps Again (`mux.rescan`).
 
 ## Core wiring
 
@@ -273,7 +325,7 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
   ChatScreen, newSession = NewSessionScreen)`. Each slot gets a `FeatureContext` (`phone: PhoneSession`,
   `navigate`, `back`). The shell offers a destination only once its slot is filled: opening an inbox row
   (`SessionRoute`), and the Inbox's large New session FAB and the empty inbox's New session button
-  (`NewSessionRoute`). The navigation bar has Inbox and Settings.
+  (`NewSessionRoute`). The navigation bar has Inbox, Terminals, Usage and Settings.
 - **`SessionRoute(machineId, backend, sessionId)`** (`app/Routes.kt`; `.session` is the `SessionRef`) opens
   the chat. The chat calls `phone.markSeen(route.machineId, route.session)` when it opens and when it is
   left, and `phone.machine(id)` for views (`attach` in the coroutine, `detach()` in `finally`, as

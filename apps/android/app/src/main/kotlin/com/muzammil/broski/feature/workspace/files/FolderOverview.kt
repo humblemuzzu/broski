@@ -40,6 +40,7 @@ import com.muzammil.broski.feature.workspace.WorkspaceClient
 import com.muzammil.broski.feature.workspace.WorkspaceFailure
 import com.muzammil.broski.feature.workspace.git.SHORT_HASH
 import com.muzammil.broski.feature.workspace.lastComponent
+import com.muzammil.broski.feature.workspace.terminal.terminalEndText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,20 +49,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import uniffi.broski_contract.GitStatusRead
-import uniffi.broski_contract.TerminalStatus
-import uniffi.broski_contract.TerminalSummary
 
 /** What a folder holds besides its files: the repository it lies in, and the terminals opened in it or below. */
 data class FolderOverview(
     val repository: GitStatusRead? = null,
-    val terminals: List<TerminalSummary> = emptyList(),
+    val terminals: List<FolderTerminal> = emptyList(),
     /** A terminal that did not close. */
     val closeFailure: WorkspaceFailure? = null,
     /** The folder with its links resolved, as a terminal opened here spells it. */
     val canonical: String? = null,
 )
 
-class FolderOverviewViewModel(private val client: WorkspaceClient, private val path: String) : ViewModel() {
+class FolderOverviewViewModel(
+    private val client: WorkspaceClient,
+    private val terminals: FolderTerminals,
+    private val path: String,
+) : ViewModel() {
     private val mutableState = MutableStateFlow(FolderOverview())
     val state: StateFlow<FolderOverview> = mutableState.asStateFlow()
 
@@ -88,20 +91,22 @@ class FolderOverviewViewModel(private val client: WorkspaceClient, private val p
     /** Ends the terminal's program on the Mac if it still runs, and forgets it. */
     fun close(id: String) {
         viewModelScope.launch {
-            val failure = (client.closeTerminal(id) as? Answer.Failed)?.failure
+            val failure = (terminals.close(id) as? Answer.Failed)?.failure
             mutableState.update { it.copy(closeFailure = failure) }
             readTerminals()
         }
     }
 
     private suspend fun readTerminals() {
-        val answer = client.terminals() as? Answer.Done ?: return
+        val answer = terminals.list() as? Answer.Done ?: return
         mutableState.update { it.copy(terminals = terminalsWithin(listOfNotNull(path, canonical), answer.value)) }
     }
+
+    override fun onCleared() = terminals.stop()
 }
 
 /** The terminals whose folder is one of [folders] or lies under it, newest first; `/work` is not under `/w`. */
-fun terminalsWithin(folders: List<String>, terminals: List<TerminalSummary>): List<TerminalSummary> =
+fun terminalsWithin(folders: List<String>, terminals: List<FolderTerminal>): List<FolderTerminal> =
     terminals.filter { terminal -> folders.any { terminal.cwd.isWithin(it) } }.sortedByDescending { it.createdAt }
 
 private fun String.isWithin(folder: String): Boolean = this == folder || startsWith(folder.trimEnd('/') + "/")
@@ -111,8 +116,8 @@ fun LazyListScope.folderOverview(
     overview: FolderOverview,
     folder: String,
     onGit: () -> Unit,
-    onTerminal: (TerminalSummary) -> Unit,
-    onClose: (TerminalSummary) -> Unit,
+    onTerminal: (FolderTerminal) -> Unit,
+    onClose: (FolderTerminal) -> Unit,
 ) {
     overview.repository?.let { status ->
         item(key = "repository", contentType = "repository") { RepositoryRow(status, onGit) }
@@ -123,7 +128,7 @@ fun LazyListScope.folderOverview(
     overview.closeFailure?.let { failure ->
         item(key = "close-failure", contentType = "banner") { WorkspaceBanner(failure, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
     }
-    val place = { terminal: TerminalSummary -> if (terminal.cwd.isWithin(folder)) folder else overview.canonical ?: folder }
+    val place = { terminal: FolderTerminal -> if (terminal.cwd.isWithin(folder)) folder else overview.canonical ?: folder }
     itemsIndexed(overview.terminals, key = { _, terminal -> "terminal:${terminal.id}" }, contentType = { _, _ -> "terminal" }) { index, terminal ->
         TerminalRow(terminal, place(terminal), index, overview.terminals.size, { onTerminal(terminal) }, { onClose(terminal) })
     }
@@ -155,14 +160,10 @@ private fun RepositoryRow(status: GitStatusRead, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun TerminalRow(terminal: TerminalSummary, base: String, index: Int, count: Int, onOpen: () -> Unit, onClose: () -> Unit) {
-    val running = terminal.status == TerminalStatus.RUNNING
-    val state = when {
-        running -> stringResource(R.string.terminal_running)
-        terminal.signal != null -> stringResource(R.string.terminal_exited_signal, terminal.signal!!)
-        else -> stringResource(R.string.terminal_row_exited, terminal.exitCode ?: 0)
-    }
-    val detail = stringResource(R.string.terminal_row_detail, state, terminal.cols, terminal.rows, relativeTime(terminal.createdAt))
+private fun TerminalRow(terminal: FolderTerminal, base: String, index: Int, count: Int, onOpen: () -> Unit, onClose: () -> Unit) {
+    val running = terminal.ended == null
+    val state = terminal.ended?.let { terminalEndText(it) } ?: stringResource(R.string.terminal_running)
+    val detail = listOfNotNull(state, "${terminal.cols}×${terminal.rows}", terminal.createdAt?.let { relativeTime(it) }).joinToString(" · ")
     val place = if (terminal.cwd == base) lastComponent(base) else terminal.cwd.removePrefix(base.trimEnd('/') + "/")
     var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current

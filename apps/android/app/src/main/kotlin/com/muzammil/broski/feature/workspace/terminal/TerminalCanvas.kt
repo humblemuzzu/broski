@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -28,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -54,6 +56,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muzammil.broski.design.mono
 import com.muzammil.broski.terminal.Screen
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** What the terminal canvas reports back to its screen. */
@@ -61,8 +72,9 @@ class TerminalCanvasCallbacks(val onFontSize: (Float) -> Unit, val onSelected: (
 
 /**
  * The terminal on screen: its grid drawn from the emulator, sized to the space it has (sent to the
- * Mac once a resize settles), and the input to it: the keyboard while focused, a tap to raise it,
- * a long press then drag to select, a vertical drag through the scrollback, a pinch for the font size.
+ * Mac once a resize settles) or to another screen's grid, and the input to it: the keyboard while
+ * focused (its focus told to the terminal), a tap to raise it, a long press then drag to select, a
+ * vertical drag through the scrollback, a pinch for the font size.
  */
 @Composable
 fun TerminalCanvas(
@@ -78,6 +90,7 @@ fun TerminalCanvas(
     val font = remember(typeface, fontSize, density) { TerminalFont(typeface, with(density) { fontSize.sp.toPx() }) }
     val renderer = rememberRenderer(terminal, font, settings)
     val screen = terminal.screen.collectAsStateWithLifecycle()
+    val sizing by terminal.sizing.collectAsStateWithLifecycle()
     val cursorLit = rememberCursorBeat(screen.value.cursor.blinking, screen.value)
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(viewSize, font) {
@@ -85,11 +98,15 @@ fun TerminalCanvas(
         val grid = font.metrics.grid(viewSize.width, viewSize.height)
         terminal.resize(TerminalSize(grid.cols, grid.rows, font.metrics.reportedWidth, font.metrics.reportedHeight))
     }
-    val scroll = rememberRowScroll(terminal, font.metrics)
+    val scale = rememberUpdatedState((sizing as? Sizing.Watching)?.let { font.metrics.fit(it.cols, it.rows, viewSize.width, viewSize.height) } ?: 1f)
+    val focused = remember { mutableStateOf(false) }
+    val scroll = rememberRowScroll(terminal, font.metrics, scale)
     val haptics = LocalHapticFeedback.current
     val label = stringResource(R.string.terminal_title)
     Box(
         modifier
+            // The renderer fills its whole canvas with the background: unclipped, that hides the notes above it.
+            .clipToBounds()
             .onSizeChanged { viewSize = it }
             .semantics {
                 contentDescription = label
@@ -97,17 +114,47 @@ fun TerminalCanvas(
             }
             .terminalInput(keyboard, keyboard.showRequests)
             .focusRequester(keyboard.focus)
+            .reportFocus(focused, terminal::focus)
             .hardwareKeys(keyboard)
             .focusable()
             .pointerInput(font) {
                 detectTapGestures(onLongPress = {}) { keyboard.showKeyboard() }
             }
-            .selection(terminal, font.metrics, screen, haptics, callbacks.onSelected)
+            .selection(terminal, font.metrics, scale, screen, haptics, callbacks.onSelected)
             .scrollable(scroll, Orientation.Vertical)
             .pinch { scale -> callbacks.onFontSize((fontSize * scale).coerceIn(TerminalFontSizes)) },
     ) {
-        Box(Modifier.fillMaxSize().drawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas, screen.value, cursorLit.value) } })
-        Composing(keyboard.composing, screen.value, font.metrics)
+        Box(Modifier.grid(sizing, screen.value, font.metrics, scale.value).drawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas, screen.value, cursorLit.value) } }) {
+            Composing(keyboard.composing, screen.value, font.metrics)
+        }
+    }
+}
+
+/**
+ * While another screen sets the grid, it is drawn at the phone's cells and scaled down to fit, never
+ * reflowed; the touches on it are scaled back to its cells. While the phone sets it, it fills the box.
+ */
+private fun Modifier.grid(sizing: Sizing, screen: Screen, metrics: CellMetrics, scale: Float): Modifier {
+    if (sizing !is Sizing.Watching) return fillMaxSize()
+    return wrapContentSize(Alignment.TopStart, unbounded = true)
+        .layout { measurable, _ ->
+            val width = (screen.cols * metrics.width).roundToInt()
+            val height = (screen.rows * metrics.height).roundToInt()
+            val placeable = measurable.measure(Constraints.fixed(width, height))
+            layout(width, height) { placeable.place(0, 0) }
+        }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, 0f)
+        }
+}
+
+/** Only changes reach the terminal: a canvas that never had focus has nothing to say. */
+private fun Modifier.reportFocus(focused: MutableState<Boolean>, onChange: (Boolean) -> Unit): Modifier = onFocusChanged { state ->
+    if (state.isFocused != focused.value) {
+        focused.value = state.isFocused
+        onChange(state.isFocused)
     }
 }
 
@@ -147,14 +194,15 @@ private const val BLINK_MS = 530L
 
 /** A drag through the scrollback a whole row at a time, with fling; up the screen is back in time. */
 @Composable
-private fun rememberRowScroll(terminal: TerminalViewModel, metrics: CellMetrics): ScrollableState {
+private fun rememberRowScroll(terminal: TerminalViewModel, metrics: CellMetrics, scale: State<Float>): ScrollableState {
     var pending by remember { mutableFloatStateOf(0f) }
     return rememberScrollableState { delta ->
         pending += delta
-        val rows = (pending / metrics.height).toInt()
+        val row = metrics.height * scale.value
+        val rows = (pending / row).toInt()
         if (rows != 0) {
             terminal.scroll(-rows)
-            pending -= rows * metrics.height
+            pending -= rows * row
         }
         delta
     }
@@ -163,6 +211,7 @@ private fun rememberRowScroll(terminal: TerminalViewModel, metrics: CellMetrics)
 private fun Modifier.selection(
     terminal: TerminalViewModel,
     metrics: CellMetrics,
+    scale: State<Float>,
     screen: State<Screen>,
     haptics: HapticFeedback,
     onSelected: () -> Unit,
@@ -172,11 +221,11 @@ private fun Modifier.selection(
     detectDragGesturesAfterLongPress(
         onDragStart = { offset ->
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            anchor = metrics.cellAt(offset.x, offset.y, grid())
+            anchor = metrics.cellAt(offset.x / scale.value, offset.y / scale.value, grid())
             terminal.selectWord(anchor.first, anchor.second)
         },
         onDrag = { change, _ ->
-            val (col, row) = metrics.cellAt(change.position.x, change.position.y, grid())
+            val (col, row) = metrics.cellAt(change.position.x / scale.value, change.position.y / scale.value, grid())
             val forward = row > anchor.second || (row == anchor.second && col >= anchor.first)
             if (forward) terminal.select(anchor.first, anchor.second, col, row) else terminal.select(col, row, anchor.first, anchor.second)
         },

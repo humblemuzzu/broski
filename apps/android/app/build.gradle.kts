@@ -88,6 +88,8 @@ android {
             // The host build of libbroski_core and the facade's fixtures, as :core's JVM tests use them.
             test.systemProperty("jna.library.path", rootDir.resolve("core/src/test/native").path)
             test.systemProperty("broski.fixtures", rootDir.resolve("../../packages/link/mobile/tests/fixtures").path)
+            // The host build of libbroski_terminal, so the terminal screen's model runs a real emulator.
+            test.systemProperty("java.library.path", rootDir.resolve("terminal/src/test/native").path)
             test.testLogging { events("passed", "skipped", "failed") }
         }
     }

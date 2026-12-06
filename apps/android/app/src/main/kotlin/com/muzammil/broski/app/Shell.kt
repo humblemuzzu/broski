@@ -47,6 +47,7 @@ import com.muzammil.broski.feature.settings.terminal.KeyBarLayoutScreen
 import com.muzammil.broski.feature.settings.terminal.KeyBarSettingsScreen
 import com.muzammil.broski.feature.settings.terminal.TerminalSettingsScreen
 import com.muzammil.broski.feature.settings.terminal.TerminalThemeScreen
+import com.muzammil.broski.feature.terminals.TerminalsScreen
 import com.muzammil.broski.feature.usage.UsageScreen
 import com.muzammil.broski.feature.workspace.workspaceEntries
 import uniffi.broski_core.InboxState
@@ -135,7 +136,8 @@ private fun backWithHaptic(navigator: Navigator): () -> Unit {
 /** The chat and what it opens draw their own bottom edge (a composer, a key row): no tab bar there. */
 private val Route.hidesTabBar: Boolean
     get() = this is SessionRoute || this == NewSessionRoute || this is ScreenRoute || this is FilesRoute ||
-        this is FileRoute || this is GitRoute || this is DiffRoute || this is TerminalRoute
+        this is FileRoute || this is GitRoute || this is DiffRoute || this is TerminalRoute ||
+        this is MuxTerminalRoute
 
 /**
  * What a notification or a widget asked for: a session's chat once it exists and the machine is
@@ -190,6 +192,7 @@ private fun EntryProviderScope<Route>.shellEntries(
             onOpenScreen = openScreen,
         )
     }
+    entry<TerminalsRoute> { TerminalsScreen(context) }
     entry<UsageRoute> { UsageScreen(core = core, phone = phone) }
     entry<MachinesRoute> {
         MachinesScreen(

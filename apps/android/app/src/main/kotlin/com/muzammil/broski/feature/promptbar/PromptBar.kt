@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -25,6 +27,7 @@ import com.muzammil.broski.feature.chat.composer.SettingActions
 import com.muzammil.broski.feature.chat.composer.dictation.DictationHook
 import com.muzammil.broski.feature.chat.composer.dictation.LocalDictation
 import com.muzammil.broski.feature.chat.composer.sendButton
+import kotlinx.coroutines.launch
 import uniffi.broski_contract.PromptMode
 import uniffi.broski_core.DictationSources
 import uniffi.broski_core.Machine
@@ -41,20 +44,29 @@ fun rememberPromptState(): ComposerState {
 
 /**
  * The chat's composer where what is written goes to a program rather than an agent: the terminal and
- * the Mac's screen. Send hands the text over and empties the field; the mic dictates into it, with the
- * folder's names when there is one. No model, images or slash commands: the program has none of those.
+ * the Mac's screen. Send hands the text over, and the field empties once [onSend] says it was taken; a
+ * refusal leaves the draft as it was. The mic dictates into it, with the folder's names when there is
+ * one. No model, images or slash commands: the program has none of those.
  */
 @Composable
-fun PromptBar(id: String, state: ComposerState, enabled: Boolean, folder: PromptFolder?, onSend: (String) -> Unit, modifier: Modifier = Modifier) {
+fun PromptBar(id: String, state: ComposerState, enabled: Boolean, folder: PromptFolder?, onSend: suspend (String) -> Boolean, modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    var sending by remember { mutableStateOf(false) }
     val send by rememberUpdatedState {
         val text = state.input.text.toString()
-        if (enabled && text.isNotBlank()) {
+        if (enabled && !sending && text.isNotBlank()) {
             haptics.perform(Haptic.Send)
-            state.input.clearText()
             focus.clearFocus()
-            onSend(text)
+            sending = true
+            scope.launch {
+                try {
+                    if (onSend(text) && state.input.text.toString() == text) state.input.clearText()
+                } finally {
+                    sending = false
+                }
+            }
         }
     }
     val actions = remember(state) {
@@ -87,7 +99,7 @@ fun PromptBar(id: String, state: ComposerState, enabled: Boolean, folder: Prompt
         images = emptyList(),
         look = ComposerLook(
             placeholder = stringResource(R.string.composer_placeholder),
-            button = sendButton(running = false, hasInput = state.input.text.isNotBlank(), modes = listOf(PromptMode.START), controllable = enabled),
+            button = sendButton(running = false, hasInput = state.input.text.isNotBlank(), modes = listOf(PromptMode.START), controllable = enabled && !sending),
             images = false,
             settings = ComposerSettings(),
         ),

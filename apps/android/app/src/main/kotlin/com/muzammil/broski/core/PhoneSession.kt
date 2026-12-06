@@ -217,6 +217,7 @@ class PhoneSession internal constructor(
                 lastSeenMs = null,
                 bridgeVersion = null,
                 macDialogs = machine.macDialogs(),
+                servesTerminals = machine.servesTerminals(),
             ).with(machine.status())
         }
         machineStates.update { list ->
@@ -229,7 +230,7 @@ class PhoneSession internal constructor(
         val id = machine.id()
         while (true) {
             when (val event = machine.nextEvent() ?: break) {
-                is MachineEvent.StatusChanged -> updateMachine(id) { it.with(event.status) }
+                is MachineEvent.StatusChanged -> updateMachine(id) { it.with(event.status).copy(servesTerminals = machine.servesTerminals()) }
                 MachineEvent.RecordChanged -> persistRecord(machine)
                 is MachineEvent.BackendsChanged -> {
                     catalog.tryEmit(CatalogChange(id, null))
