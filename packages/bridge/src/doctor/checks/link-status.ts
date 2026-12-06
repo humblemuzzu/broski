@@ -4,6 +4,7 @@ import { createConnection } from "node:net";
 import type { DoctorContext } from "../context";
 import { controlRequest } from "../link-socket-probe";
 import type { CheckResult } from "../types";
+import { terminalsCheck } from "./link-terminals";
 
 /** Long enough for one mDNS announcement to arrive, short enough that doctor stays interactive. */
 const MDNS_WINDOW_MS = 2500;
@@ -33,6 +34,7 @@ export async function runLinkStatusChecks(ctx: DoctorContext, opts: LinkStatusOp
 	results.push(await lanCheck(status));
 	results.push(await mdnsCheck(opts.browseMdns ?? browseMdns));
 	results.push(await relayCheck(ctx, status));
+	results.push(terminalsCheck(status));
 	return results;
 }
 

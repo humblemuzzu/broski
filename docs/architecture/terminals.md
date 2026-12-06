@@ -169,8 +169,9 @@ the daemon's folder, §10) or screen reads (those answer `unsupported`, and the 
 `read_screen: false`, so they have no previews).
 
 - **The shell** (`login.rs`): `LoginShell::of_this_user()` takes the passwd entry's shell and home, else
-  `$SHELL` and `$HOME`, else `/bin/zsh` and `/`. Tests pass their own (`/bin/sh` and a temp HOME) through
-  the sources they hand `RunOptions.mux_sources`. An interactive terminal runs `-<name>` as argv[0]; a command runs as
+  `$SHELL` and `$HOME`, else `/bin/zsh` and `/`. Tests pass their own (`broski_mux::testing::login_shell`:
+  `/bin/sh` and a temp HOME whose `.profile` sets the prompt to `$ `, since macOS's `/etc/bashrc` names
+  the host and the user in it) through the sources they hand `RunOptions.mux_sources`. An interactive terminal runs `-<name>` as argv[0]; a command runs as
   `<shell> -l -c <argv, shell-escaped>`. The environment is only the login-session names of the
   daemon's own (`USER`, `LOGNAME`, `PATH`, `TMPDIR`, `LANG`, `LANGUAGE`, `TZ`, `SSH_AUTH_SOCK`,
   `__CF_USER_TEXT_ENCODING`, `COMMAND_MODE`, every `LC_*`), `PATH` defaulting to
@@ -611,12 +612,18 @@ daemon's folder, §10), `require_idle` `unsupported`.
 
 ## 8. Status
 
-`control.sock`'s `status` answer carries `mux: {providers: [{id, state, enabled, terminals}], channels}`,
-and `broski-link status` prints it as one line:
+`control.sock`'s `status` answer carries `mux: {providers: [{id, state, detail?, enabled, terminals}],
+channels}`, and `broski-link status` prints it as one line:
 
 ```
 terminals broski connected (2)  1 attached
 ```
+
+`broski-bridge doctor` reads the same answer (`doctor/checks/link-terminals.ts`, `link_terminals`): a
+warning when the daemon has no `mux` (it predates the hub), when a provider is in error (with its
+`detail`), or when none is connected; otherwise ok, naming each connected provider (Broski terminals,
+herdr-core, Rex, tmux) with how many terminals it has open, and listing the others as not running or
+switched off.
 
 ## 9. Tests
 

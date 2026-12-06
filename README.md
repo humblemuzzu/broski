@@ -96,7 +96,7 @@ Scan the QR code (or paste the `broski://pair?...` link) in the app. On the same
 Broski ships with built-in diagnostics on your Mac:
 
 ```bash
-broski doctor         # checks Bun, login-shell env & provider keys (names only), Claude/Pi/Antigravity CLIs, TLS, launchd service, and connectivity
+broski doctor         # checks Bun, login-shell env & provider keys (names only), Claude/Pi/Antigravity CLIs, TLS, launchd service, connectivity, and the terminal providers
 broski-link status    # shows paired machine id, relay state, LAN/Tailscale addresses, bridge health, and live phone sessions
 broski-link devices   # lists paired phones (revoke any lost phone with `broski-link revoke <id prefix>`)
 ```

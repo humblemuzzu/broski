@@ -63,6 +63,9 @@ impl Found {
 pub struct ProviderStatus {
     pub id: String,
     pub state: ProviderState,
+    /// Why the provider is in its state, such as the reason it is in error.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
     pub enabled: bool,
     pub terminals: usize,
 }
@@ -103,6 +106,7 @@ impl State {
             .map(|entry| ProviderStatus {
                 id: entry.provider.id.clone(),
                 state: entry.provider.state,
+                detail: entry.provider.detail.clone(),
                 enabled: entry.provider.enabled,
                 terminals: self.records.count_terminals(&entry.provider.id),
             })

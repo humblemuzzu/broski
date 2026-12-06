@@ -289,3 +289,70 @@ describe("the daemon's control socket", () => {
 		expect(check.message).toContain("LAN only");
 	});
 });
+
+describe("the daemon's terminal hub", () => {
+	async function terminalsWith(mux: unknown): Promise<CheckResult> {
+		const ctx = contextFor(tempHome());
+		mkdirSync(ctx.link.home, { recursive: true });
+		await listen(ctx.link.controlSocket, (_chunk, write) => {
+			write(`${JSON.stringify({ machine: { id: "abc" }, bridge: { state: "up" }, sessions: [], mux })}\n`);
+		});
+		return byId(await runLinkStatusChecks(ctx, { browseMdns: () => [] }), "link_terminals");
+	}
+
+	test("names each connected provider and its terminals, the others as not running or switched off", async () => {
+		const check = await terminalsWith({
+			providers: [
+				{ id: "broski", state: "connected", enabled: true, terminals: 2 },
+				{ id: "tmux:default", state: "connected", enabled: true, terminals: 1 },
+				{ id: "herdr-core:work", state: "not_running", enabled: true, terminals: 0 },
+				{ id: "rex:default", state: "disabled", enabled: false, terminals: 0 },
+			],
+			channels: 1,
+		});
+		expect(check.status).toBe("ok");
+		expect(check.message).toBe("Terminals connected: Broski terminals (2 open), tmux (1 open)");
+		expect(check.details).toEqual([
+			"Broski terminals: connected, 2 open",
+			"tmux: connected, 1 open",
+			"herdr-core (work): not running",
+			"Rex: switched off",
+		]);
+	});
+
+	test("a provider in error is a warning with why, though another is connected", async () => {
+		const check = await terminalsWith({
+			providers: [
+				{ id: "broski", state: "connected", enabled: true, terminals: 0 },
+				{
+					id: "herdr-core:default",
+					state: "error",
+					detail: "its socket is writable by others",
+					enabled: true,
+					terminals: 0,
+				},
+			],
+			channels: 0,
+		});
+		expect(check.status).toBe("warning");
+		expect(check.message).toBe("herdr-core is in error: its socket is writable by others");
+		expect(check.fix).toContain("switch it off");
+	});
+
+	test("no provider connected is a warning: the phone could open no terminal", async () => {
+		const check = await terminalsWith({
+			providers: [{ id: "broski", state: "disabled", enabled: false, terminals: 0 }],
+			channels: 0,
+		});
+		expect(check.status).toBe("warning");
+		expect(check.message).toContain("No terminal provider is connected");
+		expect(check.details).toEqual(["Broski terminals: switched off"]);
+	});
+
+	test("a daemon without a hub is a warning to update", async () => {
+		const check = await terminalsWith(undefined);
+		expect(check.status).toBe("warning");
+		expect(check.message).toContain("no terminal hub");
+		expect(check.fix).toContain("broski update");
+	});
+});

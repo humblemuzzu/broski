@@ -341,6 +341,11 @@ async fn refuses_a_socket_others_could_have_replaced() {
     .await;
     let detail = state.providers[0].detail.clone().unwrap_or_default();
     assert!(detail.contains("writable by others"), "{detail}");
+    assert_eq!(
+        hub.status().providers[0].detail.as_deref(),
+        Some(detail.as_str()),
+        "the daemon's status, which doctor reads, says why"
+    );
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(fake.lock().connections, 0, "never dialed");
 
