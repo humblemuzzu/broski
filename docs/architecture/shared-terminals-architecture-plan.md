@@ -80,8 +80,15 @@ version 0.1.23, `hc schema` prints it):
   document `herdr-app` (`spaces[].{id, folder, name, tabs[].{id, name, root}}`, `root` a row/column tree whose leaves
   are `{type:"block", content:{terminal:"t1fs"}}`), written by the app with `doc.set` (CAS on `version`). Broski reads
   it for grouping and never writes it.
-- `terminal.list` entries carry `agent` (e.g. `pi`, `antigravity`, `zsh`) and a status state (`idle`, `working`,
-  `done`, …) — status for agy already reaches herdr-core today with no Broski hook.
+- Terminal records (`address` like `t1fs`, `name?`, `labels`, `argv`, `cwd`, `state` live|finished, `pid?`,
+  `exit_code?`, `cols`, `rows`, `status?` {state, kind?, progress?, app, title, msg}, `title`, `parent?`,
+  `foreground?` {pid, name, argv, cwd}) carry **no `agent` field**: `hc ls` derives it. Broski derives `agent` from
+  `status.app`, else `foreground.name`. Status for agy already reaches herdr-core today with no Broski hook.
+  `terminal.list` merges other machines' terminals (addresses containing `/`, up to 3 s per unreachable machine):
+  the connector ignores them and keeps `terminal.list` off any hot path. Herdr-app terminals also carry
+  `labels.herdr.space` / `labels.herdr.tab`, which give grouping even before the document is read.
+- The state directory also holds `<session>.holder.<hex>.sock` files that speak a different protocol: discovery dials
+  only `<session>.sock`.
 - Socket: `$XDG_RUNTIME_DIR/herdr-core/<session>.sock` when set, else `<state>/<session>/<session>.sock` with state
   `$XDG_STATE_HOME/herdr-core` or `~/.local/state/herdr-core`; `HC_SOCKET` overrides. Directory `0700`, socket
   `0755`. No auth: same-user is the boundary.
@@ -94,7 +101,16 @@ version 0.1.23, `hc schema` prints it):
   `0x18`.
 - `terminal.attach` params: `terminal, cols, rows, display, history, observe, resize_notifications, resumed,
   size_control, caller` — **no `automatic_input` param** (it is a hello feature and an `AttachResult` field).
-  `resumed: true` joins without claiming leadership (`viewers.rs:125`); `observe: true` never sizes.
+  Leadership is activity, not a message: the non-observe viewer that most recently sent DATA, RESIZE or FOCUS(1)
+  leads. `resumed: true` only defers the claim at attach (`viewers.rs:125`); `observe: true` never sizes and never
+  types. There is no release: the Mac takes the size back the moment the person types or focuses there.
+- Plain mode has no line limit; the switch to frames happens right after the newline ending the hello reply.
+  `events.subscribe` answers `{seq, terminals, channel}` and events arrive as JSON lines on that channel, split
+  anywhere across DATA frames; the subscription channel needs its own CREDIT (herdr-app grants 1 MiB at once) or it
+  stalls silently after 256 KiB. Attach channels are numbered per connection from 1; the first paint is `0x18` + the
+  screen + the 7501 records, preceded by SIZE_CONTROL; CREDIT counts DATA payload bytes only. Errors carry
+  `data.kind` (`not_found`, `finished`, `blocked`, `status_mismatch`, `conflict`, …). Check `generation` (1), then
+  `version`, then `methods` from the hello result.
 - `events.subscribe {}` gives a terminal snapshot then `event`/`heartbeat`(15 s)/`missed` notifications; a
   subscription that names only `docs` gets an empty terminal list — subscribe to both. Subscribe before `doc.get`
   (`schema/README.md:242`).
@@ -207,10 +223,11 @@ declared capabilities.
 
 At start and on `mux.rescan`, plus a 5 s watch of the socket paths: herdr-core (every `<session>.sock` under the
 runtime/state dirs that answers `hello` within 500 ms), Rex (`REX_SERVER` or the default socket, answering the control
-hello), tmux (`tmux` on the login-shell PATH — the daemon reads the bridge's resolved environment or runs the login
-shell once like `platform/shell-env.ts` — and a running server). Broski terminals are always available. Each provider
-can be switched off per Mac from the phone (stored in the daemon's own config under `~/.broski/link/`). Before dialing
-any socket the hub checks it is owned by the daemon's uid and its directory is not group/world-writable.
+hello), tmux (the `tmux` binary found on the login shell's PATH, resolved once by running the login shell, and a running
+server). Broski terminals are always available. Each provider can be switched off per Mac from the phone; the choice
+is stored in a new `~/.broski/link/mux.json` written with the daemon's `fsx` helpers (`config.json` is read-only and
+hand-edited). Before dialing any socket the hub checks it is owned by the daemon's uid and its directory is not
+group/world-writable.
 
 ---
 
@@ -339,8 +356,18 @@ unsized so the Mac's size wins), `list-panes -a -F` for structure, `capture-pane
 
 ### 5.4 Broski terminals
 
-Daemon-owned PTYs (`openpty` + `fork/exec` of the login shell with the login-shell environment), a 512 KiB output ring
-with absolute offsets, RESET + replay on attach from the ring. They outlive bridge restarts and die with the daemon.
+Daemon-owned PTYs. The daemon cannot borrow the bridge's resolved environment (no such endpoint) and a service start
+has only `PATH` and `HOME`, so a Broski terminal runs the person's **login shell** (`-<name>` as argv[0]; a command runs
+as `<shell> -l -c <command>`), from the passwd entry, else `$SHELL`, else `/bin/zsh`, started with a minimal session
+environment (the session names `platform/shell-env-parse.ts` keeps — HOME, USER, LOGNAME, SHELL, PATH, TMPDIR, LANG,
+LANGUAGE, TZ, SSH_AUTH_SOCK, `LC_*`, `__CF_USER_TEXT_ENCODING`, COMMAND_MODE — plus `TERM=xterm-256color`); the
+shell's own profile builds the rest, as a terminal app's login does. Spawn through `std`/`tokio` `Command` with a
+`pre_exec` that only makes async-signal-safe calls (`setsid`, `TIOCSCTTY`, signal dispositions and mask reset), the
+slave as stdio, the master `O_NONBLOCK | FD_CLOEXEC`. Keep the bridge PTY's behaviours: winsize before exec (pixel
+size from cell size), cwd falling back to HOME, resize = `TIOCSWINSZ` + `SIGWINCH`, read until EOF or EIO, writes in
+16 KiB chunks retrying EAGAIN, exit reported once after output settles, kill = SIGTERM then SIGKILL, at most 20
+terminals, everything read whether or not anyone watches. A 512 KiB output ring with absolute offsets; attach sends
+RESET + the ring. They outlive bridge restarts and die with the daemon.
 They replace the bridge's PTYs in Phase 8. The phone's "New terminal" goes to the person's chosen provider (default:
 herdr-core if running, else Rex, else tmux, else Broski).
 
@@ -376,8 +403,11 @@ Copy `ScreenView`/`TerminalView`'s shape (pulled `next_*`, `Arc` objects, `#[uni
 A terminal opens **passive** (it never resizes the Mac). While the Mac leads, the phone renders the host's grid: iOS
 sizes the Ghostty view to `cols × cellWidth` by `rows × cellHeight` and fits it to the width (scale, never reflow);
 Android calls `vt.resize` with the host grid and scales the canvas. Tapping into the terminal, showing the keyboard or
-typing takes the size (`claim take`, RESIZE with the phone grid) and the program reflows to the phone; leaving, or
-"Give back to Mac", releases it. Every SIZE_CONTROL from the Mac is applied before the bytes that follow it.
+typing takes the size (`claim take`, RESIZE with the phone grid) and the program reflows to the phone; leaving releases
+it (detach; on Rex also `disown_block`), and on herdr-core the Mac takes it back by itself as soon as the person types
+there. A passive channel sends no FOCUS, RESIZE or input upstream (herdr-core treats any of them as a claim); the first
+keystroke or an explicit take turns it active. Every SIZE_CONTROL from the Mac is applied before the bytes that
+follow it.
 
 ---
 
@@ -421,8 +451,8 @@ Each phase leaves the branch building and green, and is verified on the real ser
 | Phase | Ships |
 |---|---|
 | **1 — Link + mux-proto** | `CAP_MUX` negotiation end to end (fresh, resume, migration); streams 3/4 routed on both sides with phone backlog accounting; the tiered, window-aware phone queue; daemon `pending_mux_ctrl` ahead of the bridge; the `broski-mux-proto` crate (frames, control messages, model, limits, tests); a daemon `MuxPump` that answers `mux.hello`/`mux.subscribe` from an empty model with a per-process `instance_id`, answers other methods `unsupported`, and closes unknown channels. Tests: caps in every handshake case, tiers with a fake link, daemon answers interleaving with a bridge flood, a caps-0 phone getting no mux traffic, and session-level priority through a real daemon. |
-| **2 — Hub, Broski terminals, herdr-core, daemon wiring** | `broski-mux` with `MuxHub`, `Connector`, discovery; Broski terminals; the herdr-core connector (fake-server tests + an opt-in live test that attaches passively/observe and never types or resizes); `MuxPump` fed by the hub (channels, `pending_mux_data`, per-stream unacked accounting and the mux data gate, fresh-session teardown), `mux_status` on `control.sock`. |
-| **3 — Rex and tmux** | The Rex connector (from the live server's own schemas; fake-server tests + opt-in live passive test); the tmux connector (tests against a throwaway tmux server on a private socket). |
+| **2 — Hub, Broski terminals, daemon wiring (the end-to-end slice)** | `broski-mux` with `MuxHub`, `Connector`, discovery skeleton and `mux.json`; Broski terminals; `MuxPump` fed by the hub (channels per device session with one provider attach each, `pending_mux_data`, per-stream unacked accounting and the mux data gate, fresh-session teardown, the methods of §4.4 that Broski terminals support); `mux` in `control.sock`'s status and `broski-link status`. Proof: a test phone over the real link lists, creates, attaches, types into and resizes a Broski terminal and reads its output. |
+| **3 — herdr-core, Rex, tmux (three connectors in parallel)** | Each connector against the Phase 2 trait: herdr-core (fake-server tests + an opt-in live test that attaches passively/observe on the Mac's real core and never types or resizes a terminal it did not create), Rex (from the live server's own schemas and `/llms.txt`; fake-server tests + an opt-in live test with a session it creates), tmux (tests against a throwaway server on a private socket). |
 | **4 — BroskiCore** | `broski-client` mux workspace and terminal view, `broski-mobile` facade, client tests on the in-process daemon with the herdr-core fake; both mobile builds. |
 | **5 — Apps** | Terminals tab, terminal screen on `MuxTerminalView`, passive/active size, atomic prompt send, Files entry, provider switches, on iOS and Android; unit tests and e2e screenshots. |
 | **6 — Inbox, pushes, links to chat** | Bridge correlation, `Terminal.linked`, terminal inbox rows, daemon terminal pushes with dedup, Reader / Open live terminal / chat send into a linked terminal. |
