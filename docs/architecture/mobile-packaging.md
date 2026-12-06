@@ -90,7 +90,9 @@ view is exported as `detach`, of a list as `stop`; a machine is ended through `P
   derives them and sets up its scaffolding, a third component in `libbroski_core` (header
   `broski_mux_protoFFI.h` in Swift's one module, package `uniffi.broski_mux_proto` in Kotlin). Every one is
   exported under a `Mux` name (`#[uniffi(name = …)]`): `MuxProvider`, `MuxProviderKind`,
-  `MuxProviderState`, `MuxProviderCaps`, `MuxGroup`, `MuxTerminal`, `MuxForeground`, `MuxOwner`,
+  `MuxProviderState`, `MuxProviderCaps` (its flags: `passiveAttach`, `sizeControl`, `sizeRelease`,
+  `automaticInput`, `atomicSend`, `undoClose`, `nativeUpload`, `status`, `groups`, `create`, `readScreen`,
+  `clipboard`; [terminals.md §2](terminals.md#2-the-provider-interface)), `MuxGroup`, `MuxTerminal`, `MuxForeground`, `MuxOwner`,
   `MuxExit`, `MuxStatus`, `MuxStatusState`, `MuxLinkedSession`, `MuxPreview`, `MuxErrorKind`, `MuxAttachMode`,
   `MuxSendGate`. Swift compiles all of BroskiCore into one module the apps import beside SwiftUI, and a
   bare `Group` from it would make SwiftUI's `Group` ambiguous in every view that uses it. The wire's

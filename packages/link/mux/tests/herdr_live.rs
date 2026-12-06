@@ -1,7 +1,8 @@
 //! The herdr-core connector against this Mac's own herdr-core, opt in with
 //! `BROSKI_TEST_HERDR_CORE=1`. The person's terminals are only read: their list, and one observing
-//! attach, which herdr-core never lets type or size. Typing, resizing, sending, interrupting and
-//! closing happen only in a terminal the test creates in a temporary folder and removes after.
+//! attach, which herdr-core never lets type or size. Typing, resizing, sending, interrupting,
+//! uploading and closing happen only in a terminal the test creates in a temporary folder and
+//! removes after, and the file it uploads is removed from where herdr-core put it.
 //! Nothing a terminal shows is printed, only counts and sizes.
 
 mod common;
@@ -298,7 +299,8 @@ fn resets(items: &[Downstream]) -> usize {
         .count()
 }
 
-/// 1.5 MB in herdr-core's chunked put: it lands whole where herdr-core says, beside the terminal.
+/// 1.5 MB in herdr-core's chunked put: it lands whole where herdr-core says, beside the terminal,
+/// and is removed from there before anything is asserted of it.
 async fn upload_into(hub: &MuxHub, own: &str) {
     assert!(
         hub.providers()[0].caps.native_upload,
@@ -308,9 +310,11 @@ async fn upload_into(hub: &MuxHub, own: &str) {
     let uploaded = upload(hub, own, "broski-upload.bin", &bytes)
         .await
         .expect("put");
+    let landed = std::fs::read(&uploaded.path);
+    std::fs::remove_file(&uploaded.path).expect("the upload removed");
     assert!(!uploaded.pasted);
-    assert_eq!(std::fs::read(&uploaded.path).expect("landed"), bytes);
-    eprintln!("uploaded 1.5 MB in pieces; it landed whole");
+    assert_eq!(landed.expect("landed"), bytes);
+    eprintln!("uploaded 1.5 MB in pieces; it landed whole and is removed");
 }
 
 async fn attach(hub: &MuxHub, terminal: &str, mode: AttachMode, cols: u16, rows: u16) -> Attached {

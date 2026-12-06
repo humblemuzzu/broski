@@ -776,17 +776,21 @@ host and whichever decides first applies.
 ### D33. A hosted session let go to a terminal
 
 `handoff` (contract README §5 rule 16, core README §27; `handoff.ts`, `live/registry.ts`) is how the phone's "Continue
-in a terminal" stops this bridge running a session so a terminal's `claude` can. Refused: a subagent's conversation
-(`unsupported`: it is no session a CLI resumes), a missing CLI (`backend_error`), a session a terminal's process already
-runs (`busy`, the register as D28 reads it), a session with no transcript (`not_found`). Otherwise, under the session's
-lock (after the takeover of holders an earlier bridge left, D32): a host with work under way (a run, an ask, a
-compaction, a retry, queued input, a background task) is `busy`; an idle one ends at once, with no idle grace (D1), its
-CLI closed as the SDK closes it; and the answer waits until the CLI's own pid (the host's, and that of a host still
-ending) has exited, at most the SDK's SIGTERM grace and a second, else `busy` ("still shutting down"), so the terminal's
-`claude` never starts beside it. Exiting removes its register entry. The answer is the session's folder, where the CLI
-keeps its transcript under its project, and `[<the user's claude>, "--resume", <id>]`, the binary D3 resolves
-(`integration/handoff.test.ts`: refused while a run holds, the CLI still running after the view closed, gone with its
-register entry by the time the answer comes).
+in a terminal" stops this bridge running a session so a terminal's `claude` can. The offer changes nothing and is
+refused for a subagent's conversation (`unsupported`: it is no session a CLI resumes), a missing CLI (`backend_error`),
+a session a terminal's process already runs (`busy`, the register as D28 reads it), a host with work under way (`busy`),
+or a session with no transcript (`not_found`); else it is the session's folder, where the CLI keeps its transcript
+under its project, and `[<the user's claude>, "--resume", <id>]`, the binary D3 resolves. Its release checks the
+register again, then, under the session's lock (after the takeover of holders an earlier bridge left, D32): a host with
+work under way (a run, an ask, a compaction, a retry, queued input, a background task) is `busy`; an idle one ends at
+once, with no idle grace (D1), its CLI ended by its holder's own ladder (stdin's end, SIGTERM after 1.5 s, SIGKILL
+0.75 s later) rather than the SDK's slower one (SIGTERM after 2 s, SIGKILL 5 s later); and the release waits until the
+CLI's own pid (the host's, and that of a host still ending) has exited, until `HANDOFF_RELEASE_MS` after it was called,
+else `busy` ("still shutting down"), so the terminal's `claude` never starts beside it. A CLI that exits on its stdin's
+end removes its register entry; a killed one leaves an entry D28 reads as gone, its pid dead
+(`integration/handoff.test.ts`: refused while a run holds, offered with the CLI still running after the view closed,
+released with it gone and its register entry with it; a CLI stopped with SIGSTOP, heeding neither stdin nor SIGTERM, is
+killed and released in under 4 s).
 
 ## 8. Capabilities
 

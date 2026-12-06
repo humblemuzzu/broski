@@ -4,6 +4,7 @@
 //! connector may report from inside any call and while holding any lock of its own.
 
 mod calls;
+mod copies;
 mod log;
 mod normalize;
 mod previews;
@@ -22,8 +23,10 @@ use std::time::Duration;
 
 use broski_mux_proto::{Event, FullState, LinkedSession, Provider, ReplyError};
 use serde::Serialize;
+use tokio::runtime::Handle;
 use tokio::sync::{watch, Notify};
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 
 use crate::connector::{Attached, Connector, Discovery, ProviderEvent};
 use crate::uploads::UploadDir;
@@ -63,6 +66,8 @@ struct Inner {
     preview_watchers: Notify,
     /// Where a file goes for a terminal whose provider takes no uploads itself.
     uploads: UploadDir,
+    /// Runs the flush of copies held back, whatever thread a connector reports from.
+    runtime: Handle,
 }
 
 /// How a connector reports. It holds the hub weakly: a connector the hub dropped reports nowhere.
@@ -75,8 +80,16 @@ pub struct ProviderSink {
 
 impl ProviderSink {
     pub fn emit(&self, event: ProviderEvent) {
-        if let Some(inner) = self.hub.upgrade() {
-            inner.lock().apply(&self.provider, self.epoch, event);
+        let Some(inner) = self.hub.upgrade() else {
+            return;
+        };
+        let due = {
+            let mut state = inner.lock();
+            state.apply(&self.provider, self.epoch, event);
+            state.copies_due()
+        };
+        if let Some(due) = due {
+            inner.flush_copies(due);
         }
     }
 }
@@ -165,6 +178,7 @@ impl MuxHub {
                 channels: Arc::new(AtomicUsize::new(0)),
                 preview_watchers: Notify::new(),
                 uploads,
+                runtime: Handle::current(),
             }),
         };
         hub.rescan().await;
@@ -327,5 +341,24 @@ impl MuxHub {
 impl Inner {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Logs the copies held back as their windows end, from `due` on, until none waits. It holds
+    /// the hub weakly while it sleeps, so a hub dropped ends it.
+    fn flush_copies(self: &Arc<Self>, due: Instant) {
+        let hub = Arc::downgrade(self);
+        self.runtime.spawn(async move {
+            let mut due = due;
+            loop {
+                tokio::time::sleep_until(due).await;
+                let Some(inner) = hub.upgrade() else {
+                    return;
+                };
+                let Some(next) = inner.lock().flush_copies(Instant::now()) else {
+                    return;
+                };
+                due = next;
+            }
+        });
     }
 }

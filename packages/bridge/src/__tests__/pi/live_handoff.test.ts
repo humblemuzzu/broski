@@ -1,10 +1,11 @@
 /**
  * On the real adapter and the real `pi`: a hosted session let go to a terminal (Pi README §1.2). While its run holds it
- * is refused `busy` and its `pi` runs on; once idle, `handoff` ends the host's `pi` under the session lock before it
- * answers, and the command names the session the way Pi's own resume command does.
+ * is refused `busy` and its `pi` runs on; once idle, the offer changes nothing and names the session the way Pi's own
+ * resume command does, and its release ends the host's `pi` under the session lock before it resolves.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { letGo } from "../helpers/handoff";
 import { LiveRig } from "./helpers/live-rig";
 import { holdingRun } from "./helpers/live-steps";
 import { useWatchdog } from "./helpers/use-watchdog";
@@ -29,12 +30,14 @@ describe("a hosted session let go to a terminal", () => {
 		t.router.release(sessionId);
 		await live.waitFor("run_finished");
 		expect(t.router.liveRuntimes(sessionId)).toBe(1);
-		const resume = await t.backend.handoff?.(live.ref);
-		expect(resume).toEqual({
-			status: "accepted",
+		const offer = await t.backend.handoff?.(live.ref);
+		if (offer?.status !== "accepted") throw new Error(`not offered: ${JSON.stringify(offer)}`);
+		expect(offer.resume).toEqual({
 			cwd: t.cwd,
 			argv: [t.world.cliPath, "--agent-dir", t.world.env.agentDir, "--session", sessionId],
 		});
+		expect(t.router.liveRuntimes(sessionId)).toBe(1);
+		expect(await offer.release()).toEqual({ status: "accepted" });
 		expect(t.router.liveRuntimes(sessionId)).toBe(0);
 	});
 
@@ -42,7 +45,7 @@ describe("a hosted session let go to a terminal", () => {
 		t = await LiveRig.create({ sessionsAt: "env" });
 		const live = await t.rig.openNew();
 		await live.run("hello");
-		const resume = await t.backend.handoff?.(live.ref);
+		const resume = await letGo(t.backend, live.ref);
 		expect(resume).toMatchObject({
 			status: "accepted",
 			argv: [t.world.cliPath, "--agent-dir", t.world.env.agentDir, "--session", t.fileOf(live.ref)],

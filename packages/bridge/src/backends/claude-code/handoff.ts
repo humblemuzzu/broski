@@ -1,25 +1,37 @@
 /**
- * A session let go to a terminal (D33): its host ends with no idle grace, and once its CLI has exited a terminal resumes
- * it with the user's own `claude --resume <id>` in the session's folder, where the CLI keeps its transcript.
+ * A session let go to a terminal (D33): offered with nothing changed once the CLI is found, no terminal runs it, no host
+ * is busy with it and its folder is known; released, its host ends at once and, once its CLI has exited, a terminal resumes it with the user's
+ * own `claude --resume <id>` in the session's folder, where the CLI keeps its transcript.
  */
 
-import { isRejected, rejected } from "../../adapter-kit/rejections";
-import type { HandoffResult, SessionRef } from "../../contract";
+import { ACCEPTED, isRejected, rejected } from "../../adapter-kit/rejections";
+import type { ActionResult, HandoffOffer, Rejected, SessionRef } from "../../contract";
 import type { ClaudeCodeParts } from "./backend";
 import { isUuid } from "./ids";
 import { notFound } from "./open-session";
 
-export async function handoff(parts: ClaudeCodeParts, ref: SessionRef): Promise<HandoffResult> {
+export async function handoff(parts: ClaudeCodeParts, ref: SessionRef): Promise<HandoffOffer | Rejected> {
 	const { sessionId } = ref;
 	if (ref.backend !== "claude-code") return notFound(ref);
 	if (!isUuid(sessionId)) return rejected("unsupported", "a subagent's conversation cannot go on in a terminal");
 	const { cli } = parts.services;
 	if (!cli.found) return rejected("backend_error", cli.reason);
-	if (parts.terminal.row(sessionId) !== undefined) return rejected("busy", "a terminal runs this session already");
+	const held = terminalHolds(parts, sessionId);
+	if (held) return held;
+	if (parts.live.busy(sessionId)) return rejected("busy", "the session has work under way");
 	const cwd = parts.live.cwdOf(sessionId) ?? (await storedCwd(parts, sessionId));
 	if (typeof cwd !== "string") return cwd;
-	const ended = await parts.live.handoff(sessionId);
-	return ended ?? { status: "accepted", cwd, argv: [cli.path, "--resume", sessionId] };
+	const resume = { cwd, argv: [cli.path, "--resume", sessionId] };
+	return { status: "accepted", resume, release: () => release(parts, sessionId) };
+}
+
+async function release(parts: ClaudeCodeParts, sessionId: string): Promise<ActionResult> {
+	return terminalHolds(parts, sessionId) ?? (await parts.live.handoff(sessionId)) ?? ACCEPTED;
+}
+
+function terminalHolds(parts: ClaudeCodeParts, sessionId: string): Rejected | undefined {
+	if (parts.terminal.row(sessionId) === undefined) return undefined;
+	return rejected("busy", "a terminal runs this session already");
 }
 
 async function storedCwd(parts: ClaudeCodeParts, sessionId: string) {

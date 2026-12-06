@@ -229,8 +229,8 @@ export class SessionHost {
 		return this.slot.ensure();
 	}
 
-	/** Ends the host: asks expire, the sink goes, the process closes; nothing is emitted afterwards. */
-	async finish(): Promise<void> {
+	/** Ends the host: asks expire, the sink goes, the process closes (`now`: at once, D33); nothing is emitted afterwards. */
+	async finish(now = false): Promise<void> {
 		if (!this.endHere()) return;
 		try {
 			this.desk.expireAll();
@@ -238,7 +238,7 @@ export class SessionHost {
 			/* the process closes whatever the desk says */
 		}
 		try {
-			await this.slot.end();
+			await this.slot.end(now);
 		} finally {
 			this.launches.mcp.release();
 			this.hooks.released(this);

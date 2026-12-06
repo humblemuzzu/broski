@@ -100,10 +100,14 @@ export class ProcessSlot {
 		process?.release();
 	}
 
-	/** Empties the slot and closes the process it held. */
-	async end(): Promise<void> {
+	/** Empties the slot and closes the process it held; `now`: by its holder's ladder, without the SDK's graces. */
+	async end(now = false): Promise<void> {
 		const process = this.process;
 		this.process = undefined;
+		if (now) {
+			await process?.stop();
+			return;
+		}
 		process?.close();
 		await process?.closed();
 	}

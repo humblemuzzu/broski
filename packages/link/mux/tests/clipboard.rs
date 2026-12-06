@@ -1,6 +1,7 @@
 //! What programs copy, Mac → phone: the hub hands a copy only to the subscribers attached to its
-//! terminal; a Broski terminal's OSC 52 becomes a copy and leaves its stream, a query with it; Rex's
-//! own copy events become copies, read whole when too large for the event.
+//! terminal, and of a flood of them only the first and the newest; a Broski terminal's OSC 52
+//! becomes a copy and leaves its stream, a query with it; Rex's own copy events become copies, read
+//! whole when too large for the event.
 
 mod common;
 
@@ -78,6 +79,35 @@ async fn a_copy_reaches_only_the_subscribers_attached_to_its_terminal() {
         matches!(watching_none.poll_next(&mut cx, |_| false), Poll::Pending),
         "a copy changes no state and is skipped by a subscriber attached to nothing"
     );
+}
+
+/// 1,000 copies of 32 KiB, 32 MB in all, would push every event out of the log (4 MiB) many times
+/// over and resynchronise each subscriber; coalesced, the first comes at once and the newest when
+/// its window ends, and nothing in between.
+#[tokio::test]
+async fn a_flood_of_copies_costs_the_log_the_first_and_the_newest() {
+    let tmux = Scripted::new("tmux:default");
+    let (hub, _) = hub_with(&[Arc::clone(&tmux)], MemorySettings::default()).await;
+    tmux.emit(ProviderEvent::Snapshot {
+        groups: Vec::new(),
+        terminals: vec![terminal("%1", "vim")],
+    });
+    let (_, mut watching) = hub.subscribe();
+    let copy = |n: usize| format!("{n:04}{}", "x".repeat(MAX_CLIPBOARD_BYTES - 4));
+    let flood: Vec<String> = (0..1_000).map(copy).collect();
+    for text in flood {
+        tmux.emit(ProviderEvent::Clipboard {
+            terminal: "%1".to_owned(),
+            text,
+        });
+    }
+    let attached = "tmux:default/%1";
+    let quiet = Duration::from_millis(600);
+    let first = next_copy(&mut watching, attached, quiet).await;
+    assert_eq!(first, Some((attached.into(), copy(0))));
+    let newest = next_copy(&mut watching, attached, quiet).await;
+    assert_eq!(newest, Some((attached.into(), copy(999))));
+    assert_eq!(next_copy(&mut watching, attached, quiet).await, None);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

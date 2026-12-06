@@ -131,7 +131,7 @@ interface AgentBackend {
   open(target: {kind:"existing", session} | {kind:"new", options}, sink): Promise<OpenResult>;
   rename?(); delete?(); fork?(ref, at?);                      // absent = not supported
   locate?(facts: {group, cwd?, agent?}): Promise<SessionRef | "unknown" | undefined>;   // the session a terminal's program runs (rule 15)
-  handoff?(ref): Promise<{status:"accepted", cwd, argv} | Rejected>;     // let the session go to a terminal (rule 16)
+  handoff?(ref): Promise<{status:"accepted", resume: {cwd, argv}, release()} | Rejected>;   // let the session go to a terminal (rule 16)
   dispose();
 }
 type OpenResult = {status:"accepted", session: OpenSession, snapshot} | Rejected;
@@ -170,13 +170,18 @@ Every method that can fail resolves with `{status: "accepted", …} | Rejected` 
     backend recognises none. It is no wire request and no capability: the core asks it for the daemon's feed (core
     README §26).
 
-16. **Letting a session go to a terminal.** `handoff(ref)` ends the process the backend runs for the session now,
-    without the grace an idle one gets, resolves only once that process is gone (so the terminal's never runs beside
-    it), and answers how a terminal resumes it: the session's folder (`cwd`) and the user's own CLI with its resume
-    arguments (`argv`: `claude --resume <id>`, `pi --session <id|file>`, `agy --conversation <id>`). It is refused
-    `busy` while the backend has work in flight in the session or another process runs it, `not_found` for a session it
-    does not have. It aborts and answers nothing; the core asks it only for a session it holds no work of, having closed
-    its `OpenSession` first (core README §27). No wire request and no capability: the daemon's feed asks it.
+16. **Letting a session go to a terminal.** `handoff(ref)` decides with nothing changed (no process ended, no host
+    closed, no lock taken) and answers a `HandoffOffer`: how a terminal resumes the session, the session's folder and
+    the user's own CLI with its resume arguments (`resume: {cwd, argv}`, `argv`: `claude --resume <id>`,
+    `pi --session <id|file>`, `agy --conversation <id>`), and `release()`. It is refused `busy` while the backend has
+    work in flight in the session or another process runs it, `not_found` for a session it does not have,
+    `unsupported` for one no CLI resumes (a subagent's), `backend_error` without the user's CLI. `release()` ends the
+    process the backend runs for the session now, without the grace an idle one gets, and resolves only once that
+    process is gone (so the terminal's never runs beside it), keeping every wait within `HANDOFF_RELEASE_MS` (5 s);
+    it is refused `busy` when the session took work or another process took it since the offer, or the process
+    outlived that bound. Neither aborts nor answers anything; the core asks only for a session it holds no work of, and
+    calls `release` only after closing its `OpenSession` (core README §27). No wire request and no capability: the
+    daemon's feed asks it.
 
 **Catalog sink.** Backend-wide news: `session_updated{summary}`, `session_removed{session}`, `status_changed{status}`, `catalog_invalidated{scope: models|commands|modes}`. An adapter emits `session_updated` after its own create, rename, fork and first persist, whenever a row's status, title or model changes, and when a run ends. It emits `session_removed` after a delete. It relays external changes when the backend reports them. CC and Pi report nothing live, so their adapters watch the session directories (CC D7, D28, pi §11) and the configuration they list from. A session list is never broadcast whole. The core sends one `status_changed` of its own for each backend as it lands: backends start after the bridge listens, so a phone that listed the backends before may learn of one this way.
 
@@ -672,7 +677,7 @@ The brief names proposals and says to refine them. These are the places the cont
 | — | added `input_returned{texts}` | A terminal's Esc gives queued input back to the human, and the contract had no way to say so. |
 | — | added `OpenSession.answer` and `SessionCapabilities.answer` | A terminal's permission prompt reaches the bridge (CC D29) on a session the phone may only watch; giving that session a `control` would let the phone prompt and stop a session a terminal owns. The core refused every answer without `control`, so answering became its own optional method and its own capability. |
 | — | added `AgentBackend.locate` | The daemon links a Mac terminal to the conversation its program runs (shared terminals plan §7.1); only a backend can recognise its own processes, and the question needed no wire shape, so it is an optional method, not a request. |
-| — | added `AgentBackend.handoff` | A conversation the bridge hosts continues in a terminal on the Mac (shared terminals plan §7.3); only the backend knows how to end its own process of a session and how its CLI resumes one, and the daemon asks it on the feed, so it is an optional method, not a request. |
+| — | added `AgentBackend.handoff` | A conversation the bridge hosts continues in a terminal on the Mac (shared terminals plan §7.3); only the backend knows how to end its own process of a session and how its CLI resumes one, and the daemon asks it on the feed, so it is an optional method, not a request. It offers before it releases, so a refusal leaves the session's stream as it was. |
 | — | added `session_replaced{session}` | CC continues a live session under a new id after `/clear` or a plan-exit context clear (`conversation_reset`, CC §5); without it the phone would keep watching a session that no longer receives anything. |
 
 ## 17. Not in the contract

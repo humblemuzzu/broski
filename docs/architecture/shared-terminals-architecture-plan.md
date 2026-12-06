@@ -261,7 +261,7 @@ declared capabilities. Settled in Phase 2 (`mux/src/connector.rs`; [terminals.md
 - `ProviderCaps` (`passive_attach`, `size_control`, `size_release` (Phase 5 review: `claim(false)` hands
   the size back; herdr-core has none, so phones offer no Give Size Back there), `automatic_input`, `atomic_send`, `undo_close`,
   `native_upload`, `status` (OSC 7501), `groups` (has spaces/sessions), `create`, `read_screen` (Phase 4:
-  `mux.read` and previews)) travel only in
+  `mux.read` and previews), `clipboard` (Phase 7: tells of what its programs copy, §7.3)) travel only in
   `ProviderEvent::State {state, detail, caps}`: a provider can do nothing until it first reports, and a connector
   that finds a method missing reports its state again without that capability. There is no `caps()` to call: the
   hub never calls into a connector while holding its own lock (it reads `id`, `kind` and `label` before it locks),
@@ -782,13 +782,15 @@ daemon, offered a Mac clipboard read and kept OSC 52 in the stream).
   events, not the stream (`clipboard_written` is its program's OSC 52, `selection_copied` the person's selection),
   each read whole with `clipboard_read`/`blob_read` in pages when too large for the event, never past the bound.
 - **Routing.** The hub logs `clipboard {terminal, text}` (no `seq`, no state change, like previews) for subscribers
-  attached to the terminal only: the daemon's pump keeps each channel's terminal and reads a copy only for a terminal it
-  has a channel on (`Subscription::poll_next(cx, attached)`). The phone core hands it to that terminal's views as
+  attached to the terminal only, coalesced per terminal (the first after a quiet 250 ms at once, of those within 250 ms
+  after it only the newest, when the window ends), so a program copying in a loop cannot crowd the log. The daemon's
+  pump keeps each channel's terminal and reads a copy only for a terminal it has a channel on
+  (`Subscription::poll_next(cx, attached)`). The phone core hands it to that terminal's views as
   `MuxTerminalUpdate::Clipboard {text}` (the last 4 kept for a UI that does not pull), and the app offers it with a tap.
-- **Phone → Mac.** `mux.clipboard_set {text ≤ 32 KiB}` writes through the daemon's `Pasteboard` port
-  (`daemon/src/pasteboard.rs`): `/usr/bin/pbcopy` with the text on stdin, `LANG=en_US.UTF-8` its whole environment,
-  killed after 2 s; the daemon is a LaunchAgent in the person's GUI session, which is what gives `pbcopy` their
-  pasteboard. `RunOptions.pasteboard` is `None` in every test (`unsupported`), so no test writes the person's
+- **Phone → Mac.** `mux.clipboard_set {text}` (1 byte to 32 KiB; empty text, which would clear it, is refused)
+  writes through the daemon's `Pasteboard` port (`daemon/src/pasteboard.rs`): `/usr/bin/pbcopy` with the text on
+  stdin, `LANG=en_US.UTF-8` its whole environment, killed after 2 s; the daemon is a LaunchAgent in the person's GUI
+  session, which is what gives `pbcopy` their pasteboard. `RunOptions.pasteboard` is `None` in every test (`unsupported`), so no test writes the person's
   pasteboard. Nothing anywhere reads the Mac's pasteboard.
 - **Uploads.** `mux.upload_begin {terminal, name, size ≤ 25 MiB}` reserves a number from the channels' count (never a
   terminal channel) and opens the file where the hub sends it: to the provider when its caps say `native_upload`
@@ -809,10 +811,12 @@ daemon, offered a Mac clipboard read and kept OSC 52 in the stream).
   started over, waits until every frame is in the link before it sends `finish` (which goes on the interactive tier,
   ahead of queued bulk), and gives the upload up on any failure or a caller that stops waiting.
 - **Handoff ("Continue in a terminal").** `mux.handoff {session, provider?}`: the daemon asks the bridge on its feed
-  (`link_handoff`), which refuses `busy` while the session has work in flight or a holder (keep-open), else ends the
-  open session (a last notice to its viewers), has the backend end its own process of it at once with no grace and
-  wait until that process is gone (Claude Code: the host finished and its CLI's pid exited; Pi: the host's `pi` stopped
-  under the session lock; Antigravity: `session/close` ends the worker and the presence lock must be free), and answers
+  (`link_handoff`), which refuses `busy` while the session has work in flight or a holder (keep-open), else asks the
+  backend for an offer that changes nothing (a refusal leaves the session and its viewers as they were), and only once
+  offered closes the open session, has the backend end its own process of it at once with no grace and wait until that
+  process is gone, within 5 s (Claude Code: the host finished, its CLI ended by its holder's ladder and its pid exited;
+  Pi: the host's `pi` stopped under the session lock; Antigravity: `session/close` ends the worker and the presence lock
+  must be free), ends the stream with a notice saying whether the conversation moved, and answers
   `{cwd, argv}` (`claude --resume <id>`, `pi [--agent-dir …] --session <id|file>`, `agy --conversation <id>`, each the
   user's own binary; core README §27, `AgentBackend.handoff`, no wire contract change). The daemon opens that as a new
   terminal of the provider asked for (else the preferred one) and answers `{terminal}`; Phase 6's link task then names
@@ -823,7 +827,7 @@ daemon, offered a Mac clipboard read and kept OSC 52 in the stream).
   only then anyway). A failed upload is told at `finish`, not as it fails; the phone sends its remaining bytes for
   nothing. A handoff whose create fails after the bridge let the session go leaves it closed, not lost: the chat opens it
   again. A phone still viewing a session that went to a terminal reads the notice and nothing more until it attaches
-  again.
+  again; so does one viewing a session whose release failed after it closed, whose notice says it stayed.
 
 ---
 

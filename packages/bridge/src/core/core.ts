@@ -204,12 +204,13 @@ export class BridgeCore {
 	}
 
 	/**
-	 * Lets the session go to a terminal (core README §27): `busy` while it has work in flight or a holder; else its
-	 * stream ends, its backend ends the process it runs for it, and the answer says how a terminal resumes it.
+	 * Lets the session go to a terminal (core README §27): `busy` while it has work in flight or a holder, else as its
+	 * backend decides; once it accepts, the stream ends, the backend ends its process, and the answer says how a terminal
+	 * resumes it.
 	 */
 	handoff(ref: SessionRef): Promise<HandoffResult> {
-		const { registry, hub, externals, options } = this;
-		return handOff({ registry, hub, externals, clock: options.clock, log: options.log }, ref);
+		const { registry, hub, options } = this;
+		return handOff({ registry, hub, clock: options.clock, log: options.log }, ref);
 	}
 
 	/**

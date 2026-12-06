@@ -10,6 +10,7 @@ import { exitedWithin } from "../../../adapter-kit/process-identity";
 import { CLOSED, isRejected, rejected } from "../../../adapter-kit/rejections";
 import {
 	emptySnapshot,
+	HANDOFF_RELEASE_MS,
 	type NewSessionOptions,
 	type OpenResult,
 	type OpenSession,
@@ -34,11 +35,7 @@ import type { HostHooks, HostStart } from "./host-types";
 import { KeyedLock } from "./keyed-lock";
 import { newSessionState } from "./new-session";
 import { openView } from "./open-view";
-import { CLI_TERM_GRACE_MS } from "./shutdown";
 import { isDirectory, storedStart } from "./stored-start";
-
-/** A CLI closed past its SDK's own SIGTERM grace has been killed, and exits in moments. */
-const CLI_EXIT_WAIT_MS = CLI_TERM_GRACE_MS + 1_000;
 
 function notASession(sessionId: string): Rejected {
 	return rejected("not_found", `no Claude Code session ${clip(sessionId, 64)}`);
@@ -104,6 +101,11 @@ class Registry implements LiveSessions, LiveOverlay {
 		return false;
 	}
 
+	busy(sessionId: SessionId): boolean {
+		const host = this.hosts.get(sessionId);
+		return host !== undefined && !host.ended && !host.idle();
+	}
+
 	cwdOf(sessionId: SessionId): string | undefined {
 		const host = this.hosts.get(sessionId);
 		return host !== undefined && !host.ended ? host.cwd : undefined;
@@ -142,15 +144,17 @@ class Registry implements LiveSessions, LiveOverlay {
 	}
 
 	async handoff(sessionId: SessionId): Promise<Rejected | undefined> {
+		const until = Date.now() + HANDOFF_RELEASE_MS;
 		await this.adopting;
 		return this.locks.run(sessionId, async () => {
 			const host = this.hosts.get(sessionId);
 			const live = host !== undefined && !host.ended ? host : undefined;
 			if (live && !live.idle()) return rejected("busy", "the session has work under way");
 			const pids = [live?.cliPid, this.ending.get(sessionId)?.cliPid].filter((pid) => pid !== undefined);
-			await live?.finish();
-			const exited = await Promise.all(pids.map((pid) => exitedWithin(pid, CLI_EXIT_WAIT_MS)));
-			return exited.every(Boolean) ? undefined : rejected("busy", "the session's Claude Code is still shutting down");
+			const exited = Promise.all(pids.map((pid) => exitedWithin(pid, until - Date.now())));
+			await live?.finish(true);
+			if ((await exited).every(Boolean)) return undefined;
+			return rejected("busy", "the session's Claude Code is still shutting down");
 		});
 	}
 

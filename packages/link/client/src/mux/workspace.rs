@@ -160,7 +160,7 @@ impl MuxWorkspace {
             .await
     }
 
-    /// Puts `text` (at most `MAX_CLIPBOARD_BYTES`) on the Mac's pasteboard, as the person asked.
+    /// Puts `text` (1 byte to `MAX_CLIPBOARD_BYTES`) on the Mac's pasteboard, as the person asked.
     pub async fn clipboard_set(&self, text: String) -> Result<(), ClientError> {
         let params = ClipboardSetParams { text };
         if let Some(detail) = params.out_of_bounds() {

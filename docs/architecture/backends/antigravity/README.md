@@ -791,12 +791,16 @@ locked for it: `lsof` only lists who has the files open (`locate.test.ts`, a rea
 one held by the bridge).
 
 `handoff` (contract README §5 rule 16, core README §27; `handoff.ts`, `AgyHosts.letGo`) stops this bridge hosting a
-session so a terminal `agy` can resume it: a hosted session with a turn, an ask or a daemon under way is `busy`; an idle
-one closes at once, without the unviewed grace (`session/close` ends its worker, then the bridge's presence lock goes),
-and the answer is refused `busy` if the lock is then held elsewhere (a terminal took it). The command is
-`[<the user's agy>, "--conversation", <id>]` (`agy --help`: `-r`, `--resume` and `--conversation` resume a conversation by
-id) in the session's folder, the home folder for one agy kept none of (`handoff.test.ts`: the turn keeps it,
-`session/close` goes out with no clock advanced, and a real `flock` holder takes the lock after).
+session so a terminal `agy` can resume it. The offer changes nothing: a session whose presence lock another process
+holds, or a hosted one with a turn, an ask or a daemon under way, is `busy`, a missing `agy` `backend_error`, one agy
+does not list `not_found`. Its release checks the host again, then closes an idle one at once, without the unviewed
+grace (`session/close` ends its worker, then the bridge's presence lock goes), and is refused `busy` when that close
+outlives `HANDOFF_RELEASE_MS` (the close goes on, the lock held until it ends) or the lock is then held elsewhere (a
+terminal took it). The command is `[<the user's agy>, "--conversation", <id>]` (`agy --help`: `-r`, `--resume` and
+`--conversation` resume a conversation by id) in the session's folder, the home folder for one agy kept none of
+(`handoff.test.ts`: the turn keeps it, the offer sends nothing and keeps the lock, `session/close` goes out with no
+clock advanced, a real `flock` holder takes the lock after, and a `session/close` agy leaves unanswered is refused
+with the lock kept until it ends).
 
 ## 11. Failures
 

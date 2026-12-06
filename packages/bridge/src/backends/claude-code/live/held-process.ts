@@ -84,6 +84,12 @@ export class HeldProcess implements SpawnedProcess {
 		return true;
 	}
 
+	/** Ends the CLI by its holder's own ladder rather than the SDK's slower one; resolves once the holder told its end. */
+	async stop(): Promise<void> {
+		if (this.letGo) return;
+		await this.link?.stop();
+	}
+
 	/** This bridge lets go: the CLI runs on under its holder. */
 	release(): void {
 		if (this.letGo) return;

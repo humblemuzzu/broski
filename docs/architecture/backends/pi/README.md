@@ -176,13 +176,15 @@ environment, which holds secrets: never argv, never a file) and closes it. The h
 ### 1.2 Letting a session go to a terminal
 
 `handoff` (contract README §5 rule 16, core README §27; `handoff.ts`, `SessionHosts.whenIdle`) stops this bridge running
-a session so a terminal's `pi` can. Under the session lock, as a delete is: a host reconnecting to its holder or with
-work in flight is `busy`; a session a terminal `pi` has open (the terminal link's registry) is `busy`; one with no file
-or no folder is `not_found`; a subagent's child session is `unsupported`. Otherwise an idle host ends at once (its
-`pi` stopped through its holder's ladder before the lock frees) and the answer is the session's folder and
+a session so a terminal's `pi` can. The offer changes nothing: a subagent's child session is `unsupported`, a missing
+`pi` `backend_error`, one with no file or no folder `not_found`, a session a terminal `pi` has open (the terminal link's
+registry) or a host reconnecting to its holder or with work in flight `busy`. Its release runs under the session lock, as
+a delete does, and checks the terminal and the host again; then an idle host ends at once (its `pi` stopped through its
+holder's ladder, at most 2.75 s, before the lock frees). The offer is the session's folder and
 `[<the user's pi>, …, "--session", <id or file>]` as Pi's own resume command names a session (pi-coding-agent 1.8.0
 `docs/terminal-setup.md`, Program resume): `--agent-dir <dir>` when the bridge's agent folder is not the default one,
-the session's id when its file lies in that folder's `sessions/`, else its file (`pi/live_handoff.test.ts`).
+the session's id when its file lies in that folder's `sessions/`, else its file (`pi/live_handoff.test.ts`: the offer
+leaves the host's `pi` running, the release ends it).
 
 ## 2. Status
 

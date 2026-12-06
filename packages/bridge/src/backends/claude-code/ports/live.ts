@@ -37,6 +37,8 @@ export interface LiveSessions extends LiveOverlay {
 	isHosted(sessionId: SessionId): boolean;
 	/** `pid` is a CLI a host's holder runs (D28, D32). */
 	isHostedProcess(pid: number): boolean;
+	/** A live host of the session has work under way (a run, an ask, queued input, a background task). */
+	busy(sessionId: SessionId): boolean;
 	/** The working directory of a live hosted session, even before its first turn writes a transcript file. */
 	cwdOf(sessionId: SessionId): string | undefined;
 	/** A live hosted session's summary, used before the CLI has flushed the session's first transcript entry. */
@@ -44,8 +46,9 @@ export interface LiveSessions extends LiveOverlay {
 	/** Ends the session's host, if any, before its file goes (D27). */
 	end(sessionId: SessionId): Promise<void>;
 	/**
-	 * Ends the session's host now, with no idle grace, and resolves once every CLI this bridge ran for it has exited, so
-	 * a terminal can resume it (D33); `busy` while the host has work under way or a CLI will not exit.
+	 * Ends the session's host now, its CLI by its holder's ladder, and resolves once every CLI this bridge ran for it has
+	 * exited, so a terminal can resume it (D33); `busy` while the host has work under way or a CLI outlives
+	 * `HANDOFF_RELEASE_MS`.
 	 */
 	handoff(sessionId: SessionId): Promise<Rejected | undefined>;
 	/** Ends every host; nothing is emitted afterwards. */

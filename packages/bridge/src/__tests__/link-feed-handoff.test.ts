@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import type { AgentBackend, HandoffResult, SessionRef } from "../contract";
+import type { AgentBackend, HandoffOffer, Rejected, SessionRef } from "../contract";
 import { resetLinkFeed } from "../server/link-feed/feed";
 import { E2E_TEST_TIMEOUT_MS } from "./e2e/harness";
 import { type CoreBridge, removeRoot, startCoreBridge } from "./helpers/core-bridge";
@@ -25,12 +25,18 @@ afterEach(async () => {
 	feed = undefined;
 });
 
-const rejected = (code: "busy" | "not_found" | "backend_error"): HandoffResult => ({
+const rejected = (code: "busy" | "not_found" | "backend_error"): Rejected => ({
 	status: "rejected",
 	rejection: { code, message: code },
 });
 
-async function start(handoff: (session: SessionRef) => Promise<HandoffResult>): Promise<UnixWsClient> {
+const offer = (cwd: string, argv: string[]): HandoffOffer => ({
+	status: "accepted",
+	resume: { cwd, argv },
+	release: async () => ({ status: "accepted" }),
+});
+
+async function start(handoff: (session: SessionRef) => Promise<HandoffOffer | Rejected>): Promise<UnixWsClient> {
 	resetLinkFeed();
 	rig = await startCoreBridge({ adapt: (backend): AgentBackend => ({ ...backend, handoff }) });
 	feed = await openFeed(rig.socketPath);
@@ -53,7 +59,7 @@ describe("link_handoff", () => {
 			if (session.sessionId === "s-busy") return rejected("busy");
 			if (session.sessionId === "s-gone") return rejected("not_found");
 			if (session.sessionId === "s-slow") return rejected("backend_error");
-			return { status: "accepted", cwd: "/Users/me/src", argv: ["/usr/local/bin/pi", "--session", "s-1"] };
+			return offer("/Users/me/src", ["/usr/local/bin/pi", "--session", "s-1"]);
 		});
 		expect(await ask(client, "h-1", "s-1")).toEqual({
 			type: "link_handoff_result",
@@ -68,7 +74,7 @@ describe("link_handoff", () => {
 	});
 
 	test("a frame that is no request is not answered", async () => {
-		const client = await start(async () => ({ status: "accepted", cwd: "/", argv: ["pi"] }));
+		const client = await start(async () => offer("/", ["pi"]));
 		client.send({ type: "link_handoff", request: "h-1", backend: "pi" });
 		client.send({ type: "link_handoff", backend: "pi", session: "s" });
 		client.send({ type: "link_handoff", request: "h-2", backend: "Not A Backend!", session: "s" });

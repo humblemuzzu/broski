@@ -191,11 +191,13 @@ The person asks, from the phone, to continue a conversation the bridge hosts in 
 `request` is the daemon's own id (at most 64 characters), echoed by the answer, which it matches as it matches a
 `link_decision_result`; `backend` and `session` are a `SessionRef` (a frame whose pair is not one is not answered). The
 request goes to `ContractSeam.handoff` (`BridgeCore.handoff`, core README §27), which refuses a session with work in
-flight or a holder before anything ends, closes the open session (its viewers read a last notice), and has the backend
-end its own process of it and answer how a terminal resumes it. `error` is `busy` (work in flight, a process that has
-not ended, another process running the session), `not_found` (no such session or backend), `unsupported` (a backend
-without `handoff`, a subagent's conversation) or `failed` (anything else: a backend that threw or did not answer in
-8 s). The bridge reads and answers the frame in `server/link-feed/handoff.ts`. The daemon waits 10 s for the answer, then
+flight or a holder before anything ends, has the backend decide with nothing changed, and only once it accepts closes
+the open session, has the backend end its own process of it, and ends the stream with a notice that says whether the
+conversation moved. `error` is `busy` (work in flight, a process that has not ended, another process running the
+session), `not_found` (no such session or backend), `unsupported` (a backend without `handoff`, a subagent's
+conversation) or `failed` (anything else: a backend that threw, or a handoff not over within the core's 8 s, of which the
+backend's release has 5 s). The bridge reads and answers the frame in `server/link-feed/handoff.ts`. The daemon waits
+10 s for the answer, then
 opens `argv` in `cwd` as a new terminal (`daemon/src/session/mux/handoff.rs`); no answer is `provider_offline` on the
 phone. Nothing is answered or aborted on anyone's behalf.
 

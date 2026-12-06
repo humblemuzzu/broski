@@ -86,6 +86,19 @@ export interface TerminalResume {
 
 export type HandoffResult = ({ status: "accepted" } & TerminalResume) | Rejected;
 
+export const HANDOFF_RELEASE_MS = 5_000;
+
+/** A backend's yes to letting a session go, given with nothing changed (contract README rule 16). */
+export interface HandoffOffer {
+	readonly status: "accepted";
+	readonly resume: TerminalResume;
+	/**
+	 * Ends the backend's process of the session without the idle grace and resolves once it is gone, within
+	 * `HANDOFF_RELEASE_MS`; `busy` when the session was taken since the offer or the process outlived that.
+	 */
+	release(): Promise<ActionResult>;
+}
+
 /**
  * `snapshot` is the live state at the moment `open` resolves. Nothing is emitted into the sink
  * before that moment, and everything emitted after it applies on top of `snapshot`.
@@ -122,13 +135,11 @@ export interface AgentBackend {
 	 */
 	locate?(facts: TerminalFacts): Promise<Located>;
 	/**
-	 * Lets the session go to a terminal: ends the process this backend runs for it now, without the grace an idle one
-	 * gets, and resolves once that process is gone, so the terminal's never runs beside it; then answers how a terminal
-	 * resumes it. Rejected `busy` while the backend has work in flight in it (a run, an ask, queued input) or another
-	 * process runs it, `not_found` for a session it does not have. It aborts and answers nothing: the core asks only for
-	 * a session it holds no work of (core README §27).
+	 * Whether the session may go to a terminal, decided without ending or closing anything: `busy` while another process
+	 * runs it, `not_found`, `unsupported` for one no CLI resumes, `backend_error` without the user's CLI. The core calls
+	 * `release` only after closing the session's `OpenSession` (core README §27). Nothing is aborted or answered.
 	 */
-	handoff?(session: SessionRef): Promise<HandoffResult>;
+	handoff?(session: SessionRef): Promise<HandoffOffer | Rejected>;
 	/** Closes every open session; nothing is emitted afterwards. */
 	dispose(): Promise<void>;
 }

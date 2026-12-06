@@ -205,6 +205,12 @@ async fn the_phones_text_goes_to_the_given_pasteboard_within_its_bound() {
     let past = "x".repeat(MAX_CLIPBOARD_BYTES + 1);
     let refused = ask(&mut phone, 4, "mux.clipboard_set", json!({"text": past})).await;
     assert_eq!(refusal(&refused), ErrorKind::Invalid);
+    let refused = ask(&mut phone, 5, "mux.clipboard_set", json!({"text": ""})).await;
+    assert_eq!(
+        refusal(&refused),
+        ErrorKind::Invalid,
+        "empty text would clear it"
+    );
     assert_eq!(*kept.0.lock().expect("kept"), [text.to_owned()]);
 
     let without = TestDaemon::start(Options::default()).await;

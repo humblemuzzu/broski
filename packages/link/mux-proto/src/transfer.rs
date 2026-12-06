@@ -70,10 +70,11 @@ pub struct ClipboardSetParams {
 }
 
 impl ClipboardSetParams {
+    /// Empty text is refused: written, it would clear the machine's pasteboard.
     pub fn out_of_bounds(&self) -> Option<String> {
-        (self.text.len() > MAX_CLIPBOARD_BYTES).then(|| {
+        (self.text.is_empty() || self.text.len() > MAX_CLIPBOARD_BYTES).then(|| {
             format!(
-                "clipboard text is at most {} KiB",
+                "clipboard text is 1 byte to {} KiB",
                 MAX_CLIPBOARD_BYTES >> 10
             )
         })

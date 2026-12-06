@@ -61,6 +61,12 @@ export class HostProcess {
 		}
 	}
 
+	/** As `close`, with the holder's ladder ending the CLI (D33); resolves once the consumer saw it end. */
+	async stop(): Promise<void> {
+		this.close();
+		await Promise.all([this.held.stop(), this.closed()]);
+	}
+
 	/** This bridge lets go: the CLI runs on under its holder, for a bridge that takes it over. */
 	release(): void {
 		if (this.closing) return;

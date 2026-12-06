@@ -109,6 +109,7 @@ export class SessionHub {
 	 * being so. Every viewer change and every event comes through here, so a timer that fires is right.
 	 */
 	reviewIdle(live: LiveSession): void {
+		if (this.live.get(live.key) !== live) return;
 		const idle = live.viewers.size === 0 && !holdsOpen(live.snapshot) && !this.holds.has(live.key);
 		if (idle && !live.cancelIdleClose) {
 			live.cancelIdleClose = this.deps.clock.after(this.deps.idleCloseMs, () => {
@@ -121,24 +122,40 @@ export class SessionHub {
 		}
 	}
 
-	/**
-	 * Closes the session now, as an idle close would without the wait, and resolves once its `OpenSession` has closed;
-	 * `busy` while it has work in flight, a holder, or an open under way. `farewell` publishes its last event first. Its
-	 * viewers view it no more; nothing is aborted or answered.
-	 */
-	async end(ref: SessionRef, farewell: (live: LiveSession) => void): Promise<ActionResult> {
+	/** Why `end` would refuse the session now (work in flight, a holder, an open under way); changes nothing. */
+	endable(ref: SessionRef): Rejected | undefined {
 		const key = sessionKey(ref);
 		if (this.opening.has(key)) return rejected("busy", "the session is opening");
 		const live = this.live.get(key);
 		if (live && (holdsOpen(live.snapshot) || this.holds.has(key))) {
 			return rejected("busy", "the session has work in flight");
 		}
-		if (live) {
-			farewell(live);
-			this.close(live);
-		}
-		await this.closing.get(key);
-		return { status: "accepted" };
+		return undefined;
+	}
+
+	/**
+	 * Lets the session go, refused as `endable` says. Its stream leaves the hub, and no open of the session starts until
+	 * this is over: its `OpenSession` closes, then `release` runs, then `farewell` publishes the stream's last event knowing
+	 * how `release` went, and its viewers view it no more. A close past the deadline is not followed by `release`.
+	 */
+	async end(
+		ref: SessionRef,
+		release: () => Promise<ActionResult>,
+		farewell: (live: LiveSession, released: ActionResult) => void,
+	): Promise<ActionResult> {
+		const refused = this.endable(ref);
+		if (refused) return refused;
+		const key = sessionKey(ref);
+		const live = this.live.get(key);
+		if (live) this.unlist(live);
+		const ended = this.letGo(this.closing.get(key), live, release, farewell);
+		this.awaitEnd(
+			key,
+			ended.then(() => undefined),
+			sessionLabel(ref),
+			"let the session go",
+		);
+		return ended;
 	}
 
 	/** The backend deleted the session: its stream ends and its viewers are let go. */
@@ -236,6 +253,27 @@ export class SessionHub {
 		this.reviewIdle(next);
 	}
 
+	private async letGo(
+		before: Promise<void> | undefined,
+		live: LiveSession | undefined,
+		release: () => Promise<ActionResult>,
+		farewell: (live: LiveSession, released: ActionResult) => void,
+	): Promise<ActionResult> {
+		await before;
+		const closed = live === undefined || (await this.closedInTime(live));
+		const released = closed ? await release() : rejected("backend_error", "the session did not close in time");
+		if (live === undefined) return released;
+		farewell(live, released);
+		this.deps.ending(live);
+		this.retire(live);
+		return released;
+	}
+
+	private closedInTime(live: LiveSession): Promise<boolean> {
+		const closed = this.closeQuietly(live.open, live.label).then(() => true);
+		return within(this.deps.clock, SESSION_CALL_DEADLINE_MS, closed, () => false);
+	}
+
 	private close(live: LiveSession): void {
 		this.deps.ending(live);
 		this.retire(live);
@@ -243,11 +281,9 @@ export class SessionHub {
 	}
 
 	/** The next open of `key` waits for `ended`, but no longer than the deadline. */
-	private awaitEnd(key: string, ended: Promise<void>, label: string): void {
+	private awaitEnd(key: string, ended: Promise<void>, label: string, what = "close the session"): void {
 		const bounded = within(this.deps.clock, SESSION_CALL_DEADLINE_MS, ended, () =>
-			this.deps.log.error(
-				`[core] ${label}: the adapter did not close the session within ${SESSION_CALL_DEADLINE_MS} ms`,
-			),
+			this.deps.log.error(`[core] ${label}: the adapter did not ${what} within ${SESSION_CALL_DEADLINE_MS} ms`),
 		);
 		const done: Promise<void> = bounded.finally(() => {
 			if (this.closing.get(key) === done) this.closing.delete(key);
@@ -258,10 +294,15 @@ export class SessionHub {
 	/** Takes `live` out of the hub: it gets no more records, and its viewers view it no more. */
 	private retire(live: LiveSession): void {
 		live.closed = true;
+		this.unlist(live);
+		for (const viewer of live.viewers) viewer.forget(live);
+	}
+
+	/** `live` is no longer the hub's stream of its session: nothing finds it and no idle close is scheduled for it. */
+	private unlist(live: LiveSession): void {
 		live.cancelIdleClose?.();
 		live.cancelIdleClose = undefined;
-		this.live.delete(live.key);
-		for (const viewer of live.viewers) viewer.forget(live);
+		if (this.live.get(live.key) === live) this.live.delete(live.key);
 	}
 
 	private async closeQuietly(open: OpenSession, label: string): Promise<void> {

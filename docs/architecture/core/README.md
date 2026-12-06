@@ -208,6 +208,7 @@ Inbound, a socket has one token bucket (`BROSKI_RATE_LIMIT_*`: 60 a second, burs
 | A request, start to answer | 120 s | `protocol-server.ts` |
 | Prompts the bridge queues per session | 32 | `bridge-queue.ts` |
 | A fallback steer waits for the run to stop | 10 s | `steer-fallback.ts` |
+| A handoff, offer to release (§27) | 8 s; the backend's release 5 s of it | `handoff.ts`, `contract/backend.ts` |
 | A portable fork's handoff | 65,536 UTF-16 units, tags included; 50 transcript pages read at most | `portable-fork.ts` |
 | Handoffs waiting for a first prompt | 256, for 24 h | `portable-fork.ts` |
 | Run starts and cache windows remembered | 512 each, for 24 h | `run-clock.ts`, `cache-clock.ts` |
@@ -353,20 +354,31 @@ knows how its process of a session ends and how its CLI resumes one, so the ques
 `AgentBackend.handoff?(ref)` (contract README §5 rule 16).
 
 1. **`BridgeCore.handoff(ref)`** (`handoff.ts`) reaches the backend (`not_found` when the bridge serves none of that id,
-   `unsupported` when it has no `handoff`), then asks the hub to end the session (`SessionHub.end`).
+   `unsupported` when it has no `handoff`).
 2. **Keep-open first.** The hub refuses `busy` while the session holds open (a run, an ask, a compaction, a retry, queued
-   input, a task in the background), while a holder pins it (§20), or while an open of it is under way; the backend is
-   not asked. Nothing is aborted to make room: the person waits for the run to end, or stops it themselves.
-3. **The stream ends with a notice.** An open session gets one last `notice` (info: the conversation goes on in a
-   terminal on the Mac), so a phone still viewing it reads why it went quiet; then its stream retires as an idle close
-   retires it, its viewers are let go, and its `OpenSession` closes. The hub resolves once that close has (§5's close
-   deadline bounds it). A session that was not open has nothing to close.
-4. **Then the backend.** `handoff` ends the process it runs for the session with no grace and answers `{cwd, argv}`; the
-   core waits for it at most `HANDOFF_DEADLINE_MS` (8 s, inside the daemon's 15 s for the phone's request) and refuses a
-   throw, a timeout or an answer with no runnable command (an empty `argv`, a word past the path bound, more than 64
-   words) as `backend_error`, logged. A backend's own refusal (`busy` because its process is still at work, or another
-   process runs the session) passes through.
-5. **Nothing answers for anyone.** No ask is answered, withdrawn or expired by a handoff; a session with one is `busy`.
-6. **The seam** exposes it as `ContractSeam.handoff`, which `server.ts` hands to the feed's `link_handoff` path. A phone
+   input, a task in the background), while a holder pins it (§20), or while an open of it is under way
+   (`SessionHub.endable`); the backend is not asked. Nothing is aborted to make room: the person waits for the run to
+   end, or stops it themselves.
+3. **Then the backend decides, with nothing changed.** `handoff` answers a `HandoffOffer` (`{resume: {cwd, argv},
+   release}`) or refuses: `busy` while another process runs the session, `not_found`, `unsupported` for a subagent's
+   conversation, `backend_error` without the user's CLI. A refusal passes through, and so does a throw or an offer with
+   no runnable command (an empty `argv`, a word past the path bound, more than 64 words) as `backend_error`, logged:
+   the session's stream, its `OpenSession` and its viewers stay as they were, and nobody reads a notice.
+4. **Only an offer closes the session** (`SessionHub.end`, which checks keep-open again). Its stream leaves the hub, so
+   nothing opens the session again until the handoff is over; its `OpenSession` closes, and only then is `release`
+   called, so no prompt through the `OpenSession` can start the backend's process again while it ends.
+   `release` ends the process with no grace and resolves once it is gone. Then the stream's last event is a `notice`
+   (info) saying how that went: "goes on in a terminal on the Mac" when it was released in time, else "stays here: it
+   could not move to a terminal on the Mac" (a release refused `busy` because the session was taken since the offer or
+   its process outlived the backend's bound, a throw, the deadline); then its viewers are let go. A viewer acting on it
+   afterwards is answered `not_attached` and attaches again, which opens the session again by its backend's own rule. A
+   session that was not open has nothing to close and no stream to tell.
+5. **Deadlines nest.** A backend's `release` keeps every wait within `HANDOFF_RELEASE_MS` (5 s, contract README rule
+   16); the core gives the whole handoff — offer, close and release — `HANDOFF_DEADLINE_MS` (8 s), after which it answers
+   `backend_error`, calls no `release` it has not called and lets a stream it closed end with the "stays here" notice;
+   the daemon waits 10 s for the feed's answer, inside its 15 s for the phone's request, inside the phone's own 15 s and
+   the link's grace. A close the hub's close deadline gives up on (§5) is never followed by `release`.
+6. **Nothing answers for anyone.** No ask is answered, withdrawn or expired by a handoff; a session with one is `busy`.
+7. **The seam** exposes it as `ContractSeam.handoff`, which `server.ts` hands to the feed's `link_handoff` path. A phone
    that attaches to the session afterwards opens it again by its backend's own rule for a session another process runs
    (watch-only while that process works: Claude Code D28, Pi §11, Antigravity §10).

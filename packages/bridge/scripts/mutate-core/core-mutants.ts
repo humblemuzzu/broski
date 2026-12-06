@@ -173,8 +173,18 @@ export const SESSION_MUTANTS: Mutant[] = [
 		{ name: "hub: a deleted session stays open", find: "if (live) this.close(live);", replace: "" },
 		{
 			name: "hub: retiring keeps the idle timer",
-			find: "\t\tlive.cancelIdleClose?.();\n\t\tlive.cancelIdleClose = undefined;\n\t\tthis.live",
-			replace: "\t\tthis.live",
+			find: "\t\tlive.cancelIdleClose?.();\n\t\tlive.cancelIdleClose = undefined;\n\t\tif (this.live",
+			replace: "\t\tif (this.live",
+		},
+		{
+			name: "hub: a session let go is released before its close",
+			find: "const closed = live === undefined || (await this.closedInTime(live));",
+			replace: "const closed = true;",
+		},
+		{
+			name: "hub: a session let go gets no farewell",
+			find: "\t\tfarewell(live, released);\n",
+			replace: "",
 		},
 		{
 			name: "hub: retired viewers still view",
@@ -297,6 +307,28 @@ export const SESSION_MUTANTS: Mutant[] = [
 			name: "locate: a backend that never answers is waited for",
 			find: "within(clock, LOCATE_DEADLINE_MS, asked, () => undefined)",
 			replace: "within(clock, 1e15, asked, () => undefined)",
+		},
+	]),
+	...mutantsOf("core/handoff.ts", [
+		{
+			name: "handoff: the backend is asked while the core holds work",
+			find: "\tconst refused = deps.hub.endable(ref);\n\tif (refused) return refused;\n",
+			replace: "",
+		},
+		{
+			name: "handoff: an unrunnable command closes the session",
+			find: 'if (!resumable(offer.resume)) return failed(deps, backend, "handoff() offered no command a terminal can run");',
+			replace: "",
+		},
+		{
+			name: "handoff: a stream says it moved however the release went",
+			find: 'result.status === "accepted" && deps.clock.now() < until',
+			replace: "true",
+		},
+		{
+			name: "handoff: a release is waited for past the deadline",
+			find: "await within(deps.clock, left, asked, () => undefined);",
+			replace: "await asked;",
 		},
 	]),
 	...mutantsOf("core/session-sink.ts", [

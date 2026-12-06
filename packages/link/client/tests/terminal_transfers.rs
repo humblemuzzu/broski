@@ -1,7 +1,8 @@
 //! Files and copies between the phone and the machine's terminals through the client, against the
 //! real daemon and a real Broski terminal running `/bin/sh` in a temp HOME: a file uploaded in
-//! paced frames lands in the daemon's folder and its quoted path works in the shell; a program's
-//! OSC 52 reaches the attached view as a copy to offer, never as bytes for its emulator.
+//! paced frames lands in the daemon's folder and its quoted path works in the shell, and a file past
+//! the bound or empty text for the pasteboard is refused before it is sent; a program's OSC 52
+//! reaches the attached view as a copy to offer, never as bytes for its emulator.
 
 mod common;
 
@@ -62,6 +63,11 @@ async fn a_file_uploads_in_paced_frames_and_its_quoted_path_works_in_the_shell()
     assert!(
         matches!(refused, Err(ClientError::InvalidRequest { .. })),
         "{refused:?}"
+    );
+    let cleared = workspace.clipboard_set(String::new()).await;
+    assert!(
+        matches!(cleared, Err(ClientError::InvalidRequest { .. })),
+        "refused before it is sent to a machine with no pasteboard: {cleared:?}"
     );
 }
 

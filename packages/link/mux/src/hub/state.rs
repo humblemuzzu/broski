@@ -3,15 +3,16 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use broski_mux_proto::limits::{MAX_CLIPBOARD_BYTES, MAX_LABEL_CHARS, MAX_PROVIDERS};
+use broski_mux_proto::limits::{MAX_LABEL_CHARS, MAX_PROVIDERS};
 use broski_mux_proto::{
-    Clipboard, Event, FullState, Group, GroupsChanged, LinkedSession, Provider, ProviderCaps,
-    ProviderKind, ProviderState, ProvidersChanged, Status, Terminal, TerminalRemoved,
-    TerminalStatus, TerminalUpserted,
+    Event, FullState, Group, GroupsChanged, LinkedSession, Provider, ProviderCaps, ProviderKind,
+    ProviderState, ProvidersChanged, Status, Terminal, TerminalRemoved, TerminalStatus,
+    TerminalUpserted,
 };
 use serde::Serialize;
 use tracing::warn;
 
+use super::copies::Copies;
 use super::log::{Audience, Log};
 use super::normalize;
 use super::previews::Tracker;
@@ -24,6 +25,7 @@ pub(super) struct State {
     records: Records,
     pub(super) log: Log,
     pub(super) previews: Tracker,
+    pub(super) copies: Copies,
     pub(super) disabled: BTreeSet<String>,
     /// Every registration and every switch takes the next epoch, so no sink handed out before
     /// either is ever current again.
@@ -73,6 +75,7 @@ impl State {
             records: Records::default(),
             log: Log::new(),
             previews: Tracker::default(),
+            copies: Copies::default(),
             disabled,
             last_epoch: 0,
         }
@@ -215,22 +218,6 @@ impl State {
         }
     }
 
-    /// A copy in a terminal the state holds, for the subscribers attached to it; changes no state.
-    fn copied(&mut self, provider: &str, native: &str, text: String) {
-        let Some(terminal) = normalize::scoped(provider, native) else {
-            return;
-        };
-        if text.is_empty()
-            || text.len() > MAX_CLIPBOARD_BYTES
-            || !self.records.has_terminal(&terminal)
-        {
-            return;
-        }
-        let audience = Audience::Attached(terminal.as_str().into());
-        let event = Event::Clipboard(Clipboard { terminal, text });
-        self.log.push(event.encode(), audience);
-    }
-
     pub(super) fn has_terminal(&self, id: &str) -> bool {
         self.records.has_terminal(id)
     }
@@ -338,6 +325,7 @@ impl State {
     fn remove(&mut self, id: &str) {
         if self.records.remove_terminal(id) {
             self.previews.forget(id);
+            self.copies.forget(id);
             let terminal = id.to_owned();
             self.emit(|seq| Event::TerminalRemoved(TerminalRemoved { seq, terminal }));
         }

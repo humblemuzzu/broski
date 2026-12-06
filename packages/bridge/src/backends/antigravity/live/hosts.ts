@@ -3,14 +3,15 @@
 import type { Clock } from "../../../adapter-kit/clock";
 import type { FileLock, LockFile } from "../../../adapter-kit/ports";
 import { isRejected, rejected } from "../../../adapter-kit/rejections";
-import type {
-	CatalogSink,
-	NewSessionOptions,
-	OpenResult,
-	Rejected,
-	SessionSink,
-	SessionSummary,
-	TranscriptItem,
+import {
+	type CatalogSink,
+	HANDOFF_RELEASE_MS,
+	type NewSessionOptions,
+	type OpenResult,
+	type Rejected,
+	type SessionSink,
+	type SessionSummary,
+	type TranscriptItem,
 } from "../../../contract";
 import { RESOURCE_NOT_FOUND } from "../acp/frames";
 import type { RpcFailure } from "../acp/rpc";
@@ -137,14 +138,30 @@ export class AgyHosts implements HostedRows, HostedHistories {
 
 	/**
 	 * Closes the session's host now, without the unviewed grace, so a terminal `agy` can go on with it: `session/close`
-	 * ends its worker, then its presence lock goes. `busy` while it has work, or while another process holds the lock.
+	 * ends its worker, then its presence lock goes. `busy` while it has work, while the close outlives
+	 * `HANDOFF_RELEASE_MS` (it goes on, the lock held until it ends), or while another process holds the lock.
 	 */
 	async letGo(sessionId: string): Promise<Rejected | undefined> {
+		const until = this.now() + HANDOFF_RELEASE_MS;
 		await this.loading.get(sessionId);
 		const host = this.host(sessionId);
 		if (host !== undefined && !host.idle()) return rejected("busy", "the session has work under way");
-		await this.closeSession(sessionId);
+		if (!(await this.closedBy(sessionId, until))) return rejected("busy", "Antigravity is still closing the session");
 		return this.locks.heldElsewhere(sessionId) ? rejected("busy", "a terminal runs this session already") : undefined;
+	}
+
+	private closedBy(sessionId: string, until: number): Promise<boolean> {
+		return new Promise((resolve) => {
+			const cancel = this.deps.clock.after(until - this.now(), () => resolve(false));
+			const settle = (closed: boolean) => {
+				cancel();
+				resolve(closed);
+			};
+			this.closeSession(sessionId).then(
+				() => settle(true),
+				() => settle(false),
+			);
+		});
 	}
 
 	async history(sessionId: string): Promise<readonly TranscriptItem[] | undefined> {

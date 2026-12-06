@@ -131,9 +131,14 @@ return a boxed future (`BoxFuture`), the one cost of `dyn`.
 | `interrupt`, `create`, `close(terminal, undo_secs)`, `undo_close` | the rest of §3.2 of the plan; `create` always gets an absolute folder (§1, Routing) |
 | `upload(terminal, UploadRequest{name, size})` | an `Upload` written in order as the bytes arrive (`write`), whose `finish` answers where the file landed and whether the provider typed its path; dropped before `finish`, it keeps nothing. Called only for a provider whose caps say `native_upload`; the default answers `unsupported` |
 
-The caps a phone acts on beside those the plan lists: `size_release` says `claim(false)` hands the size
-back so another screen leads again (Rex `disown_block`, tmux `ignore-size`, Broski's leader cleared);
-herdr-core has no release, so its caps say `false` and the apps offer no Give Size Back there.
+`ProviderCaps`, each one a thing the phone may offer only when it is true: `passive_attach` (joins
+without taking the size), `size_control` (tells who leads the size, inline with the output),
+`size_release` (`claim(false)` hands the size back so another screen leads again: Rex `disown_block`,
+tmux `ignore-size`, Broski's leader cleared; herdr-core has no release, so the apps offer no Give Size
+Back there), `automatic_input` (emulator replies apart from typing), `atomic_send` (paste and Enter as
+one step behind its typing gate), `undo_close`, `native_upload` (the provider takes the file itself,
+§10), `status` (OSC 7501), `groups` (spaces, sessions, windows), `create`, `read_screen` (`mux.read` and
+previews) and `clipboard` (tells of what its programs copy, §10).
 
 Caps come only with a state: `ProviderEvent::State {state, detail, caps}`. A provider can do nothing
 until its first report, and a connector that finds a method missing reports its state again without
@@ -708,8 +713,10 @@ terminals broski connected (2)  1 attached
   taken out unoffered, CAN abandoning a copy and an ESC ending one. `mux/src/uploads/`: names reduced
   (`../x`, `a;b $(…)`, `résumé 🙂.pdf`, `..`, a hidden name, a long one) and the sweep of a day's files.
 - `mux/tests/clipboard.rs`: a copy reaching only the subscription attached to its terminal (too large,
-  empty and unknown copies dropped); a Broski terminal's printed OSC 52 offered and never in its stream or
-  its ring's replay, its query dropped (fails with the scanner bypassed); Rex's `clipboard_written` with
+  empty and unknown copies dropped); 1,000 copies of 32 KiB at once offered as the first and the newest
+  alone, the subscription never lagging (fails, lagged, without `hub/copies.rs`); a Broski terminal's
+  printed OSC 52 offered and never in its stream or its ring's replay, its query dropped (fails with
+  the scanner bypassed); Rex's `clipboard_written` with
   its text, a 32 KiB `selection_copied` read in pages, and one past the bound neither read nor offered.
 - `mux/tests/uploads.rs`: a Broski terminal's files in the daemon's folder, named safely, `0600` in a
   `0700` folder, the 25 MiB cap and an unknown terminal refused, a dropped upload leaving nothing; a
@@ -722,9 +729,9 @@ terminals broski connected (2)  1 attached
   size and a size past the cap refused, no part left, an upload's number below the next channel's, and
   `cat` of the quoted path in the terminal; one copy reaching the attached phone and not a second phone
   attached to nothing (fails with the pump's filter removed), then both once it attaches;
-  `mux.clipboard_set` to a pasteboard the test gives, 32 KiB refused, and `unsupported` with none; a
-  handoff the scripted feed refuses `busy` or names no session of, and one it answers opened in a Broski
-  terminal in its folder running its command.
+  `mux.clipboard_set` to a pasteboard the test gives, past 32 KiB and empty text refused, and
+  `unsupported` with none; a handoff the scripted feed refuses `busy` or names no session of, and one
+  it answers opened in a Broski terminal in its folder running its command.
 - `client/tests/terminal_transfers.rs`: 3 MB uploaded through the client and the real daemon into a
   Broski terminal's folder (paced frames, `finish` only once every frame is in the link: without that
   wait it failed with 2,752,512 of 3,000,000 bytes), its quoted path read back by `cat`; a program's OSC
@@ -769,10 +776,14 @@ Plan §7.3. What the phone may offer is in `mux.hello`'s `features` and each pro
   before the ring, tmux each pane before its channels, Rex its held stream (whose copies Rex tells with its
   own events instead, §5). herdr-core's attach never carries OSC 52 (§4).
 - **Copies to the phone**: a `clipboard` event to each device session with a channel on the terminal
-  (§1, §7); the phone core hands it to that terminal's views as `MuxTerminalUpdate::Clipboard`.
-- **Text to the Mac** (`daemon/src/pasteboard.rs`): `mux.clipboard_set {text}` writes the `Pasteboard`
-  `RunOptions` gives: `Pbcopy` for the person's daemon (`/usr/bin/pbcopy`, the text on stdin,
-  `LANG=en_US.UTF-8` its whole environment, killed after 2 s; the daemon is a LaunchAgent in the person's
+  (§1, §7); the phone core hands it to that terminal's views as `MuxTerminalUpdate::Clipboard`. The hub
+  coalesces them per terminal (`hub/copies.rs`), whatever provider tells them: the first after a quiet
+  250 ms is logged at once, and of those within 250 ms after it only the newest, when the window ends,
+  so a program copying in a loop costs the log (1,024 events, 4 MiB) one entry per terminal per window
+  and pushes no subscriber into a resync.
+- **Text to the Mac** (`daemon/src/pasteboard.rs`): `mux.clipboard_set {text}` (1 byte to 32 KiB:
+  empty text would clear the pasteboard) writes the `Pasteboard` `RunOptions` gives: `Pbcopy` for the
+  person's daemon (`/usr/bin/pbcopy`, the text on stdin, `LANG=en_US.UTF-8` its whole environment, killed after 2 s; the daemon is a LaunchAgent in the person's
   GUI session, which gives `pbcopy` their pasteboard), `None` for every test daemon, which answers
   `unsupported`. Nothing reads the Mac's pasteboard.
 - **Uploads**: `mux.upload_begin {terminal, name, size}` (`size` at most `MAX_UPLOAD_BYTES`, 25 MiB)

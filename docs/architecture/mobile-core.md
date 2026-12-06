@@ -435,7 +435,7 @@ Plan §7.3, [terminals.md §10](terminals.md#10-clipboard-uploads-and-handoff).
   {text}` (at most 32 KiB), before the stream's next update, the last four kept for a UI that does not
   pull. Nothing in the core touches the phone's pasteboard: the app offers the text. The machine took
   every OSC 52 out of the stream, so the emulator never sees one and answers no query.
-- **Text to the Mac.** `clipboard_set(text)` (at most 32 KiB, `InvalidRequest` past it) writes the Mac's
+- **Text to the Mac.** `clipboard_set(text)` (1 byte to 32 KiB, `InvalidRequest` otherwise, before anything is sent) writes the Mac's
   pasteboard; a machine without one (no `clipboard` feature) refuses `Mux{Unsupported}`.
 - **Uploads** (`mux/upload.rs`). `upload(terminal, name, bytes)` (at most 25 MiB, `InvalidRequest` past it,
   before anything is sent) runs one at a time per machine: `mux.upload_begin`, then the bytes as
