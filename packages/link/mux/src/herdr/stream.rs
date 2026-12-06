@@ -16,11 +16,10 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::conn::Conn;
+use super::paint::Paints;
 use super::wire::{self, AUTOMATIC_INPUT, CREDIT, DATA, FACTS, FOCUS, RESIZE, WINDOW};
 use crate::connector::{Downstream, Feed, Upstream, UpstreamHandle};
 
-/// herdr-core starts every paint with CAN, which also cancels a sequence the backlog cut off.
-const CAN: u8 = 0x18;
 /// Credit is handed back in steps this large, so a trickle of echo is not a frame per keystroke
 /// and herdr-core always has most of its window.
 const CREDIT_STEP: u32 = WINDOW / 4;
@@ -42,9 +41,7 @@ struct State {
     window: u32,
     /// DATA the feed took that herdr-core was not credited for yet.
     owed: u32,
-    /// The next DATA may be a paint: the first after attaching, and the first after the window ran
-    /// out (only a viewer that stalled can have had its backlog replaced by a repaint).
-    paint_due: bool,
+    paints: Paints,
     /// The phone's grid, which a claim sizes the terminal to.
     grid: (u16, u16),
     automatic_input: bool,
@@ -90,7 +87,7 @@ impl Stream {
                 detached: false,
                 window: WINDOW,
                 owed: 0,
-                paint_due: true,
+                paints: Paints::default(),
                 grid,
                 automatic_input,
                 sizing: Sizing::Told,
@@ -176,18 +173,21 @@ impl State {
         }
     }
 
+    /// Each paint in the bytes comes after a `Reset`. A paint is the screen herdr-core renders,
+    /// never the program's own bytes, so it holds no query the phone could answer late.
     fn output(&mut self, payload: &[u8]) {
         let len = u32::try_from(payload.len()).unwrap_or(u32::MAX);
         self.window = self.window.saturating_sub(len);
-        if self.paint_due && payload.first() == Some(&CAN) {
-            // A paint is the screen herdr-core renders, never the program's own bytes, so it holds
-            // no query the phone could answer late.
-            self.push(Downstream::Reset(Reset { history_bytes: 0 }));
-        }
-        self.paint_due = self.window == 0;
-        for chunk in payload.chunks(DATA_CHUNK_BYTES) {
-            self.push(Downstream::Output(chunk.to_vec()));
-        }
+        let mut paints = std::mem::take(&mut self.paints);
+        paints.split(payload, |bytes, paint| {
+            if paint {
+                self.push(Downstream::Reset(Reset { history_bytes: 0 }));
+            }
+            for chunk in bytes.chunks(DATA_CHUNK_BYTES) {
+                self.push(Downstream::Output(chunk.to_vec()));
+            }
+        });
+        self.paints = paints;
     }
 
     fn end(&mut self, closed: Closed) {

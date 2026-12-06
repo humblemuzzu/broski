@@ -112,12 +112,13 @@ impl Connector for Scripted {
     }
 }
 
-/// A source that finds whatever the test put in it.
+/// A source that finds whatever the test put in it, and counts how often it was asked.
 #[derive(Clone, Default)]
-pub struct Found(pub Arc<Mutex<Vec<Arc<Scripted>>>>);
+pub struct Found(pub Arc<Mutex<Vec<Arc<Scripted>>>>, pub Arc<AtomicUsize>);
 
 impl Discovery for Found {
     fn discover(&self) -> BoxFuture<'_, Vec<Arc<dyn Connector>>> {
+        self.1.fetch_add(1, Ordering::Relaxed);
         let found = self
             .0
             .lock()

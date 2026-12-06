@@ -114,6 +114,7 @@ pub(crate) const HUMAN_QUIET: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SendRequest {
+    /// Never empty: the hub refuses that before any connector sees it.
     pub text: String,
     pub submit: bool,
     pub gate: SendGate,

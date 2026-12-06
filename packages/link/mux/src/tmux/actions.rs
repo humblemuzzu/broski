@@ -46,7 +46,10 @@ impl Inner {
     }
 
     /// Pasted the way tmux pastes (`paste-buffer -p` brackets it when the program asked for
-    /// that), then Enter after `PASTE_GAP`; nothing typed through this client lands in between.
+    /// that), then Enter after `PASTE_GAP`, as one command line on either route: tmux runs it in
+    /// order and drops what follows a command that fails, so Enter is pressed only once the paste
+    /// went in, and `run-shell -d` holds this client's commands meanwhile, so nothing typed
+    /// through it lands in between.
     pub(super) async fn send(
         &self,
         terminal: &str,
@@ -67,32 +70,16 @@ impl Inner {
         };
         let target = format!("%{}", pane.id);
         let text = request.text.replace("\r\n", "\n");
-        let paste = [
+        let mut cmds = vec![
             Cmd::new(["set-buffer", "-b", &buffer, "--", &text]),
             Cmd::new(["paste-buffer", "-d", "-p", "-b", &buffer, "-t", &target]),
         ];
-        let enter = request
-            .submit
-            .then(|| [Cmd::new(["send-keys", "-t", &target, "Enter"])]);
-        match &route {
-            Route::Control(client) => {
-                let pasted = client.commands.ask(None, &paste)?;
-                let entered = enter
-                    .map(|enter| client.commands.ask(Some(PASTE_GAP), &enter))
-                    .transpose()?;
-                pasted.lines().await?;
-                if let Some(entered) = entered {
-                    entered.lines().await?;
-                }
-            }
-            Route::OneShot => {
-                self.server.run(&paste).await?;
-                if let Some(enter) = enter {
-                    tokio::time::sleep(PASTE_GAP).await;
-                    self.server.run(&enter).await?;
-                }
-            }
+        if request.submit {
+            let gap = PASTE_GAP.as_secs_f64().to_string();
+            cmds.push(Cmd::new(["run-shell", "-d", &gap]));
+            cmds.push(Cmd::new(["send-keys", "-t", &target, "Enter"]));
         }
+        self.run(&route, &cmds).await?;
         Ok(SendOutcome::Sent)
     }
 

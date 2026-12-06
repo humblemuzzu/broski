@@ -75,26 +75,32 @@ fn find<'a>(state: &'a FullState, native: &str) -> Option<&'a Terminal> {
     state.terminals.iter().find(|terminal| terminal.id == id)
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn lists_live_terminals_with_their_groups_and_agents() {
+/// The scripted core with the app's document placing t4 in tab `c2`, and the hub listing it.
+async fn listing() -> (FakeCore, broski_mux::MuxHub, FullState) {
     let fake = FakeCore::start(hello(&FEATURES), listed()).await;
     fake.lock().document = document("c2");
-    let (_hub, state) = connected(&fake).await;
+    let (hub, state) = connected(&fake).await;
+    (fake, hub, state)
+}
 
+fn event(seq: u64, kind: &str, terminal: &str, data: Value) -> Value {
+    json!({"jsonrpc": "2.0", "method": "event",
+        "params": {"seq": seq, "type": kind, "terminal": terminal, "data": data}})
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn lists_live_terminals_in_the_apps_spaces_and_tabs() {
+    let (_fake, _hub, state) = listing().await;
     let provider = &state.providers[0];
     assert_eq!(
         (provider.label.as_str(), provider.caps.status),
         ("Herdr", true)
     );
     assert!(provider.caps.size_control && provider.caps.passive_attach && provider.caps.create);
-    let ids: Vec<&str> = state.terminals.iter().map(|t| t.id.as_str()).collect();
+    let ids: Vec<&str> = state.terminals.iter().map(|t| &t.id[19..]).collect();
     assert_eq!(
         ids,
-        [
-            "herdr-core:default/t1",
-            "herdr-core:default/t2",
-            "herdr-core:default/t4"
-        ],
+        ["t1", "t2", "t4"],
         "finished terminals and other machines' are left out"
     );
     let groups: Vec<(&str, &str, Option<&str>)> = state
@@ -119,6 +125,11 @@ async fn lists_live_terminals_with_their_groups_and_agents() {
         ],
         "the app's spaces and tabs, a space on another machine left out, and labels for the rest"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_terminal_carries_its_agent_status_folder_and_group() {
+    let (_fake, _hub, state) = listing().await;
     let t1 = find(&state, "t1").expect("t1");
     assert_eq!(t1.group.as_deref(), Some("herdr-core:default/tab:c1"));
     assert_eq!(
@@ -144,7 +155,11 @@ async fn lists_live_terminals_with_their_groups_and_agents() {
         (t4.agent.as_deref(), t4.group.as_deref()),
         (Some("zsh"), Some("herdr-core:default/tab:c2"))
     );
+}
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn subscribes_once_to_everything_with_credit_for_a_burst() {
+    let (fake, _hub, _) = listing().await;
     assert_eq!(
         fake.call("events.subscribe").await,
         json!({}),
@@ -166,38 +181,26 @@ async fn lists_live_terminals_with_their_groups_and_agents() {
     );
 }
 
+/// `foreground` is not among the events `hc schema` lists, but herdr-core sends it whenever what
+/// runs in a terminal, or where, changes (it looks every 500 ms).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn follows_events_split_anywhere_across_frames() {
-    let fake = FakeCore::start(hello(&FEATURES), listed()).await;
-    fake.lock().document = document("c2");
+    let (fake, hub, _) = listing().await;
     fake.lock().event_chunk = 5;
-    let (hub, _) = connected(&fake).await;
-
-    let event = |seq: u64, kind: &str, terminal: &str, data: Value| {
-        json!({"jsonrpc": "2.0", "method": "event",
-            "params": {"seq": seq, "type": kind, "terminal": terminal, "data": data}})
-    };
-    fake.event(event(
-        2,
-        "status",
-        "t1",
-        json!({"status": {"state": "idle", "app": "claude"}, "status_ms": 9}),
-    ));
+    let status = json!({"status": {"state": "idle", "app": "claude"}, "status_ms": 9});
+    fake.event(event(2, "status", "t1", status));
     fake.event(event(3, "title", "t4", json!({"title": "build"})));
     fake.event(event(4, "created", "t5", terminal("t5", 90, 30)));
     fake.event(event(5, "removed", "t2", json!({})));
     fake.event(event(6, "size", "t1", json!({"cols": 100, "rows": 50})));
-    fake.event(event(
-        6,
-        "title",
-        "t4",
-        json!({"title": "an event already applied"}),
-    ));
+    let late = json!({"title": "an event already applied"});
+    fake.event(event(6, "title", "t4", late));
     fake.event(event(7, "created", "box/t8", terminal("box/t8", 80, 24)));
+    let make = json!({"pid": 12, "name": "make", "argv": ["make"], "cwd": "/Users/me/build"});
+    fake.event(event(8, "foreground", "t4", make));
     let state = state_until(&hub, "every event applied", |state| {
-        find(state, "t5").is_some()
+        find(state, "t4").is_some_and(|t4| t4.agent.as_deref() == Some("make"))
             && find(state, "t2").is_none()
-            && find(state, "t1").is_some_and(|t1| t1.cols == 100)
     })
     .await;
     let t1 = find(&state, "t1").expect("t1");
@@ -206,25 +209,32 @@ async fn follows_events_split_anywhere_across_frames() {
         Some((StatusState::Idle, 9))
     );
     assert_eq!((t1.cols, t1.rows), (100, 50));
-    assert_eq!(
-        find(&state, "t4").expect("t4").title,
-        "build",
-        "an old seq is dropped"
-    );
+    let t4 = find(&state, "t4").expect("t4");
+    assert_eq!(t4.title, "build", "an old seq is dropped");
+    assert_eq!(t4.cwd.as_deref(), Some("/Users/me/build"));
     assert_eq!(
         state.terminals.len(),
         3,
-        "another machine's terminal never comes in"
+        "t5 came in; another machine's terminal never does"
     );
+}
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_layout_is_read_again_on_its_event_and_missed_replaces_everything() {
+    let (fake, hub, _) = listing().await;
+    fake.event(event(2, "created", "t5", terminal("t5", 90, 30)));
     fake.lock().document = document("c1");
     fake.event(json!({"jsonrpc": "2.0", "method": "event",
-        "params": {"seq": 8, "type": "doc", "data": {"name": "herdr-app", "version": 2}}}));
+        "params": {"seq": 3, "type": "doc", "data": {"name": "herdr-app", "version": 2}}}));
     let state = state_until(&hub, "the layout read again", |state| {
         find(state, "t4").is_some_and(|t4| t4.group.as_deref() == Some("herdr-core:default/tab:c1"))
     })
     .await;
-    assert_eq!(find(&state, "t5").expect("t5").group, None);
+    assert_eq!(
+        find(&state, "t5").expect("t5").group,
+        None,
+        "neither shown nor labelled"
+    );
 
     fake.event(json!({"jsonrpc": "2.0", "method": "missed",
         "params": {"seq": 40, "terminals": [terminal("t9", 80, 24)]}}));

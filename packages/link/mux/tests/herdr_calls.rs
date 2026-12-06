@@ -24,14 +24,17 @@ async fn connected(features: &[&str]) -> (FakeCore, MuxHub) {
     (fake, hub)
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn calls_map_to_herdr_core_methods() {
-    let (fake, hub) = connected(&FEATURES).await;
-    let send = |text: &str, gate| SendRequest {
+fn send(text: &str, gate: SendGate) -> SendRequest {
+    SendRequest {
         text: text.to_owned(),
         submit: true,
         gate,
-    };
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_send_is_terminal_send_and_its_refusals_read_as_outcomes() {
+    let (fake, hub) = connected(&FEATURES).await;
     assert_eq!(
         hub.send(T1, send("hi", SendGate::RespectHuman)).await,
         Ok(SendOutcome::Sent)
@@ -70,7 +73,11 @@ async fn calls_map_to_herdr_core_methods() {
         Ok(SendOutcome::Unsupported),
         "herdr-core always presses Enter"
     );
+}
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_read_is_terminal_read_and_an_interrupt_terminal_interrupt() {
+    let (fake, hub) = connected(&FEATURES).await;
     fake.answer(
         "terminal.read",
         json!({"text": "$ ls\n", "complete": true, "how": "screen"}),
@@ -91,7 +98,11 @@ async fn calls_map_to_herdr_core_methods() {
         fake.call("terminal.interrupt").await,
         json!({"terminal": "t1", "timeout": 0})
     );
+}
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_terminal_is_terminal_run_kept_as_the_app_runs_them() {
+    let (fake, hub) = connected(&FEATURES).await;
     fake.answer("terminal.run", json!({"address": "t8"}));
     let create = |group: Option<&str>| CreateRequest {
         cwd: "/Users/me/src".to_owned(),
@@ -112,7 +123,11 @@ async fn calls_map_to_herdr_core_methods() {
         .await
         .expect_err("no such group");
     assert_eq!(unknown.kind, ErrorKind::NotFound);
+}
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_close_kills_and_removes_and_nothing_is_undone() {
+    let (fake, hub) = connected(&FEATURES).await;
     hub.close(T1, 0).await.expect("closed");
     let called: Vec<String> = fake
         .lock()
@@ -173,13 +188,9 @@ async fn uploads_with_terminal_put() {
 async fn gives_up_a_send_herdr_core_holds_for_the_person() {
     let (fake, hub) = connected(&FEATURES).await;
     fake.lock().hold_sends = true;
-    let request = SendRequest {
-        text: "hi".to_owned(),
-        submit: true,
-        gate: SendGate::RespectHuman,
-    };
     let started = tokio::time::Instant::now();
-    assert_eq!(hub.send(T1, request).await, Ok(SendOutcome::HumanTyping));
+    let held = hub.send(T1, send("hi", SendGate::RespectHuman)).await;
+    assert_eq!(held, Ok(SendOutcome::HumanTyping));
     assert!(
         started.elapsed() >= Duration::from_secs(8) && started.elapsed() < Duration::from_secs(10)
     );

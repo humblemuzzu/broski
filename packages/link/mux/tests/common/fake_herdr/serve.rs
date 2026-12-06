@@ -10,7 +10,7 @@ use tokio::net::unix::OwnedReadHalf;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{mpsc, Notify};
 
-use super::{Conn, Fake, Stream, CHUNK, CLOSE, CREDIT, DATA, SIZE_CONTROL, WINDOW};
+use super::{Conn, Fake, Stream, CHUNK, CLOSE, CREDIT, DATA, PAINT, SIZE_CONTROL, WINDOW};
 
 impl Conn {
     pub(super) fn flush(&mut self, channel: u32, chunk: usize) {
@@ -212,7 +212,8 @@ fn attach(conn: &mut Conn, id: &Value, params: &Value, terminals: &[Value]) {
         let _ = conn.out.send(encode(channel, SIZE_CONTROL, &notice));
     }
     let stream = conn.streams.get_mut(&channel).expect("opened");
-    stream.pending.extend(b"\x18paint of ");
+    stream.pending.extend(PAINT);
+    stream.pending.extend(b"paint of ");
     stream.pending.extend(address.as_bytes());
     conn.flush(channel, CHUNK);
 }

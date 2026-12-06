@@ -27,6 +27,9 @@ use super::{caps, Shared};
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 const BACKOFF_FIRST: Duration = Duration::from_millis(250);
 const BACKOFF_MAX: Duration = Duration::from_secs(5);
+/// A connection that served this long was a working one: when it drops, Rex is dialed again
+/// soon. One that ends sooner (Rex cannot be read, its events have a gap) backs off further.
+const HEALTHY: Duration = BACKOFF_MAX;
 /// Terminals whose facts are read at once; each takes five local requests.
 const READS_AT_ONCE: usize = 16;
 
@@ -64,8 +67,11 @@ pub(super) async fn run(shared: Arc<Shared>) {
         match control::connect(&shared.socket, token.as_deref(), HELLO_TIMEOUT).await {
             Ok(connected) => {
                 token = Some(connected.reconnect_token.clone());
-                backoff = BACKOFF_FIRST;
+                let started = tokio::time::Instant::now();
                 serve(&shared, connected).await;
+                if started.elapsed() >= HEALTHY {
+                    backoff = BACKOFF_FIRST;
+                }
             }
             Err(why) => debug!(why, "Rex is out of reach"),
         }
@@ -131,7 +137,8 @@ async fn load(shared: &Arc<Shared>) -> Result<(u64, ProviderCaps), ReplyError> {
     Ok((generation, caps))
 }
 
-/// What the server's terminal blocks can do: a method it lacks turns its capability off.
+/// What the server's terminal blocks can do: a method it lacks turns its capability off, and every
+/// one is off when the list cannot be read.
 async fn read_caps(shared: &Shared) -> ProviderCaps {
     let listed = shared
         .rpc
@@ -147,9 +154,9 @@ async fn read_caps(shared: &Shared) -> ProviderCaps {
         Err(error) => {
             debug!(
                 message = error.message,
-                "Rex's terminal methods are unknown"
+                "Rex's terminal methods are unknown: what needs them is off"
             );
-            return caps(|_| true);
+            HashMap::new()
         }
     };
     caps(|method| methods.contains_key(method))

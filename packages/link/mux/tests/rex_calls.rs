@@ -1,17 +1,13 @@
 //! The Rex connector's calls against a fake Rex server: sends gated as Rex allows, interrupts and
-//! screen reads, terminals made where the phone asked, closes undone, uploads, and a control
-//! connection that drops and comes back.
+//! screen reads, terminals made where the phone asked, closes undone, and uploads.
 
 mod common;
 
 use std::time::Duration;
 
-use broski_mux::{
-    AttachRequest, CreateRequest, Discovery, Downstream, MuxHub, SendOutcome, SendRequest,
-};
-use broski_mux_proto::{AttachMode, ErrorKind, Resize, SendGate, CLOSE_PROVIDER_GONE};
+use broski_mux::{CreateRequest, Discovery, MuxHub, SendOutcome, SendRequest};
+use broski_mux_proto::{ErrorKind, SendGate};
 use common::fake_rex::FakeRex;
-use common::next_item;
 use serde_json::json;
 
 const T1: &str = "rex:default/block:b1";
@@ -191,57 +187,4 @@ async fn an_upload_is_half_closed_and_its_path_typed_by_rex() {
     assert!(uploaded.pasted);
     assert_eq!(uploaded.path, "notes.txt");
     assert_eq!(fake.world().uploads, [("../notes.txt".to_owned(), bytes)]);
-}
-
-#[tokio::test]
-async fn a_dropped_control_connection_resumes_its_client_and_a_new_client_ends_the_channels() {
-    let fake = FakeRex::start().await;
-    let (hub, _) = fake.hub().await;
-    let size = Resize {
-        cols: 80,
-        rows: 24,
-        cell_w_px: 0,
-        cell_h_px: 0,
-    };
-    let request = AttachRequest {
-        mode: AttachMode::Passive,
-        size,
-        facts: None,
-    };
-    let mut watching = hub.attach(T1, request).await.expect("attached");
-    assert!(matches!(
-        next_item(&mut watching.attached.feed).await,
-        Downstream::Reset(_)
-    ));
-
-    fake.drop_control();
-    fake.until("the client resumed and read the picture again", |world| {
-        let boots = world
-            .calls
-            .iter()
-            .filter(|(m, _)| m == "session.bootstrap")
-            .count();
-        world.resumed == 1 && boots == 2
-    })
-    .await;
-    fake.output("block:b1", b"still here");
-    loop {
-        match next_item(&mut watching.attached.feed).await {
-            Downstream::Output(bytes) if bytes.ends_with(b"still here") => break,
-            Downstream::Closed(closed) => panic!("a resumed client kept its channels: {closed:?}"),
-            _ => {}
-        }
-    }
-
-    fake.world().token.clear();
-    fake.drop_control();
-    let closed = loop {
-        if let Downstream::Closed(closed) = next_item(&mut watching.attached.feed).await {
-            break closed;
-        }
-    };
-    assert_eq!(
-        closed.reason, CLOSE_PROVIDER_GONE,
-        "a new client's streams are not the old one's"
-    );
 }

@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use broski_mux_proto::{Event, FullState, Provider, ReplyError};
+use broski_mux_proto::{ErrorKind, Event, FullState, Provider, ReplyError};
 use serde::Serialize;
 use tokio::sync::{watch, Notify};
 use tokio::task::JoinSet;
@@ -165,9 +165,14 @@ impl MuxHub {
         }
     }
 
+    /// A source whose every provider is switched off is not asked, so Broski touches no server
+    /// the person switched off; its providers stay listed, to be switched on.
     pub async fn rescan(&self) {
         let _scan = self.inner.scanning.lock().await;
         for (source, discovery) in self.inner.sources.iter().enumerate() {
+            if self.inner.lock().switched_off(source) {
+                continue;
+            }
             let found = discovery.discover().await;
             self.reconcile(source, found);
         }
@@ -240,11 +245,19 @@ impl MuxHub {
         })
     }
 
+    /// An empty text is refused for every provider: Enter alone is a keystroke, which an attached
+    /// channel types.
     pub async fn send(
         &self,
         terminal: &str,
         request: SendRequest,
     ) -> Result<SendOutcome, ReplyError> {
+        if request.text.is_empty() {
+            return Err(ReplyError::new(
+                ErrorKind::Invalid,
+                "there is no text to send",
+            ));
+        }
         let (connector, native) = self.inner.lock().route(terminal)?;
         connector.send(&native, request).await
     }

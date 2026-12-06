@@ -1,7 +1,8 @@
 //! A herdr-core the tests script, on a real Unix socket laid out as herdr-core lays out a session
 //! (`<state>/default/default.sock`): the plain-mode `hello`, then frames; streams credited as
 //! herdr-core credits them (256 KiB at first, the backlog of a viewer 4 MiB behind replaced by a
-//! repaint starting with CAN); and everything the client sends kept for the test to read.
+//! repaint); every paint opening as herdr-core's do; and everything the client sends kept for the
+//! test to read.
 
 mod serve;
 
@@ -31,7 +32,9 @@ pub const SIZE_CONTROL: u8 = 7;
 const WINDOW: usize = 256 * 1024;
 const MAX_PENDING: usize = 4 << 20;
 const CHUNK: usize = 16 * 1024;
-pub const REPAINT: &[u8] = b"\x18repainted";
+/// How every paint of herdr-core's opens: CAN, then a soft reset.
+pub const PAINT: &[u8] = b"\x18\x1b[!p";
+pub const REPAINT: &[u8] = b"\x18\x1b[!prepainted";
 
 pub struct FakeCore {
     pub state: tempfile::TempDir,

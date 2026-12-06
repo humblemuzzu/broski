@@ -4,9 +4,13 @@
 use std::future::poll_fn;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
 use std::time::Duration;
 
-use broski_mux::{Attached, Discovery, Downstream, LoginShell, MuxHub, TmuxDiscovery, TmuxServer};
+use broski_mux::{
+    Attached, BoxFuture, Connector, Discovery, Downstream, LoginShell, MuxHub, TmuxDiscovery,
+    TmuxServer,
+};
 use broski_mux_proto::{FullState, ProviderState, SizeControl};
 use tempfile::TempDir;
 use tokio::time::{timeout, Instant};
@@ -109,12 +113,18 @@ impl Tmux {
 
     /// A hub sharing this server alone, once tmux is found (the login shell is asked first).
     pub async fn hub(&self) -> MuxHub {
+        self.hub_and_connector().await.0
+    }
+
+    /// As `hub`, with the connector the hub shares the server through, for calls the hub itself
+    /// would refuse before they reach a connector.
+    pub async fn hub_and_connector(&self) -> (MuxHub, Arc<dyn Connector>) {
         let shell = LoginShell {
             program: PathBuf::from("/bin/sh"),
             home: self.dir.path().join("home"),
         };
-        let tmux = TmuxDiscovery::new(shell, TmuxServer::Socket(self.socket()));
-        let sources: Vec<Box<dyn Discovery>> = vec![Box::new(tmux)];
+        let tmux = Arc::new(TmuxDiscovery::new(shell, TmuxServer::Socket(self.socket())));
+        let sources: Vec<Box<dyn Discovery>> = vec![Box::new(Shared(Arc::clone(&tmux)))];
         let hub = MuxHub::start(Box::new(MemorySettings::default()), sources).await;
         let deadline = Instant::now() + WAIT;
         loop {
@@ -122,12 +132,22 @@ impl Tmux {
                 provider.id == PROVIDER && provider.state == ProviderState::Connected
             });
             if connected {
-                return hub;
+                let connector = tmux.discover().await.pop().expect("the hub's connector");
+                return (hub, connector);
             }
             assert!(Instant::now() < deadline, "tmux was never found");
             tokio::time::sleep(Duration::from_millis(50)).await;
             hub.rescan().await;
         }
+    }
+}
+
+/// A source the test keeps a handle on: it finds the same connector the hub was given.
+struct Shared(Arc<TmuxDiscovery>);
+
+impl Discovery for Shared {
+    fn discover(&self) -> BoxFuture<'_, Vec<Arc<dyn Connector>>> {
+        self.0.discover()
     }
 }
 

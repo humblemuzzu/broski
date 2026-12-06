@@ -101,6 +101,9 @@ async fn respond(
 fn answer(world: &mut World, method: &str, payload: &Value) -> Answer {
     let text = |field: &Value| field.as_str().unwrap_or_default().to_owned();
     let (session, block) = (text(&payload["session_id"]), text(&payload["block_id"]));
+    if world.refused.contains(&method) {
+        return Err(("internal", format!("{method} failed")));
+    }
     if let Some(terminal) = method.strip_prefix("com.superlogical.terminal.") {
         return terminal_method(world, terminal, &block, &payload["args"]);
     }

@@ -22,8 +22,6 @@ const MAX_LINE: usize = 1024 * 1024;
 const MAX_BLOCK: usize = 2 * 1024 * 1024;
 /// Commands written to tmux and not yet taken; past it, more is refused.
 const MAX_QUEUED: usize = 1024 * 1024;
-/// tmux answers a line it cannot parse with one error block, however many commands it held.
-const PARSE_ERROR: &[u8] = b"parse error";
 /// From closing the client's input to killing it: tmux ends a control client at its input's end.
 const EXIT_GRACE: Duration = Duration::from_secs(2);
 
@@ -60,7 +58,6 @@ struct Queue {
 
 enum Write {
     Line(Vec<u8>),
-    Pause(Duration),
     /// Everything sent before is written; then the client's input closes and it ends.
     Close,
 }
@@ -70,21 +67,6 @@ pub(super) struct Commands {
     queue: Mutex<Queue>,
     writes: mpsc::UnboundedSender<Write>,
     queued: Arc<AtomicUsize>,
-}
-
-pub(super) struct Answer(oneshot::Receiver<Reply>);
-
-impl Answer {
-    pub(super) async fn lines(self) -> Result<Vec<Vec<u8>>, ReplyError> {
-        let reply = self
-            .0
-            .await
-            .map_err(|_| ReplyError::new(ErrorKind::ProviderOffline, "the tmux client ended"))?;
-        match reply {
-            Ok(blocks) => Ok(blocks.into_iter().flatten().collect()),
-            Err(message) => Err(RunError::Failed(message).into()),
-        }
-    }
 }
 
 /// What the client's tasks take when it starts.
@@ -110,17 +92,6 @@ impl Commands {
     }
 
     pub(super) fn submit(&self, cmds: &[Cmd], on_reply: Option<OnReply>) -> Result<(), ReplyError> {
-        self.submit_after(None, cmds, on_reply)
-    }
-
-    /// `pause` holds back these commands and everything sent after them, so nothing of this
-    /// client's lands in between.
-    pub(super) fn submit_after(
-        &self,
-        pause: Option<Duration>,
-        cmds: &[Cmd],
-        on_reply: Option<OnReply>,
-    ) -> Result<(), ReplyError> {
         let line = server::line(cmds);
         let mut queue = self.lock();
         if queue.ended {
@@ -142,26 +113,24 @@ impl Commands {
             error: None,
             on_reply,
         });
-        if let Some(pause) = pause {
-            let _ = self.writes.send(Write::Pause(pause));
-        }
         let _ = self.writes.send(Write::Line(line));
         Ok(())
     }
 
     /// The lines every command printed.
     pub(super) async fn run(&self, cmds: &[Cmd]) -> Result<Vec<Vec<u8>>, ReplyError> {
-        self.ask(None, cmds)?.lines().await
-    }
-
-    /// Sent now, answered when awaited: what is asked next is sent after it.
-    pub(super) fn ask(&self, pause: Option<Duration>, cmds: &[Cmd]) -> Result<Answer, ReplyError> {
         let (sender, answer) = oneshot::channel();
         let on_reply: OnReply = Box::new(move |reply| {
             let _ = sender.send(reply);
         });
-        self.submit_after(pause, cmds, Some(on_reply))?;
-        Ok(Answer(answer))
+        self.submit(cmds, Some(on_reply))?;
+        let reply = answer
+            .await
+            .map_err(|_| ReplyError::new(ErrorKind::ProviderOffline, "the tmux client ended"))?;
+        match reply {
+            Ok(blocks) => Ok(blocks.into_iter().flatten().collect()),
+            Err(message) => Err(RunError::Failed(message).into()),
+        }
     }
 
     /// No more commands: what was sent still reaches tmux, then the client ends.
@@ -173,19 +142,19 @@ impl Commands {
         self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// One block of the oldest command waiting; its callback runs once all its blocks are in.
+    /// One block of the oldest line waiting; its callback runs once all its blocks are in. tmux
+    /// drops the rest of a line at the first command that fails, and answers a line it cannot
+    /// parse with one error block, so an error is the last block of its line.
     fn answer(&self, block: Block, error: bool) {
         let done = {
             let mut queue = self.lock();
             let Some(pending) = queue.pending.front_mut() else {
                 return;
             };
-            if error && pending.error.is_none() {
+            if error {
                 let first = block.first().map(Vec::as_slice).unwrap_or_default();
                 pending.error = Some(String::from_utf8_lossy(first).into_owned());
-                if first.starts_with(PARSE_ERROR) {
-                    pending.blocks = 1;
-                }
+                pending.blocks = 1;
             }
             pending.answered.push(block);
             pending.blocks -= 1;
@@ -236,7 +205,6 @@ pub(super) fn start(
 async fn write(mut child: Child, mut stdin: ChildStdin, mut wiring: Wiring) {
     while let Some(write) = wiring.writes.recv().await {
         match write {
-            Write::Pause(pause) => tokio::time::sleep(pause).await,
             Write::Line(line) => {
                 let written = stdin.write_all(&line).await;
                 wiring.queued.fetch_sub(line.len(), Ordering::Relaxed);

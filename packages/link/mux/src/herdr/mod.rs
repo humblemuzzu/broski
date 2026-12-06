@@ -8,6 +8,7 @@ mod conn;
 mod discover;
 mod events;
 mod layout;
+mod paint;
 mod publish;
 mod record;
 mod rpc;

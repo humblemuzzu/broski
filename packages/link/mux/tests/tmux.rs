@@ -1,14 +1,12 @@
 //! tmux through the hub, against a real tmux server on a private socket: what it lists, watching
-//! a pane byte for byte, typing and sending into it, opening and closing panes.
+//! a pane byte for byte, opening and closing panes. Sending is in `tmux_send.rs`.
 
 mod common;
 
 use std::time::Duration;
 
-use broski_mux::{
-    AttachRequest, Attached, CreateRequest, Downstream, MuxHub, SendOutcome, SendRequest, Upstream,
-};
-use broski_mux_proto::{AttachMode, ProviderKind, Resize, SendGate, CLOSE_CLOSED};
+use broski_mux::{AttachRequest, Attached, CreateRequest, Downstream, MuxHub, Upstream};
+use broski_mux_proto::{AttachMode, ProviderKind, Resize, CLOSE_CLOSED};
 use common::next_item;
 use common::tmux::{read_bytes_until, terminal, until, until_state, Tmux, PROVIDER};
 
@@ -34,12 +32,48 @@ async fn attach(hub: &MuxHub, pane: &str, mode: AttachMode, cols: u16, rows: u16
     attachment.attached
 }
 
-fn send(text: &str, gate: SendGate) -> SendRequest {
-    SendRequest {
-        text: text.to_owned(),
-        submit: true,
-        gate,
+/// The paint a channel starts with, its reset counting it exactly.
+async fn painted(viewer: &mut Attached, cols: u16, rows: u16) -> Vec<u8> {
+    let Downstream::Reset(reset) = next_item(&mut viewer.feed).await else {
+        panic!("a channel starts with a repaint");
+    };
+    let mut painted = Vec::new();
+    while painted.len() < reset.history_bytes as usize {
+        match next_item(&mut viewer.feed).await {
+            Downstream::Output(bytes) => painted.extend_from_slice(&bytes),
+            Downstream::SizeControl(size) => {
+                assert_eq!(
+                    (size.cols, size.rows, size.phone_leads),
+                    (cols, rows, false)
+                )
+            }
+            other => panic!("{other:?} inside the paint"),
+        }
     }
+    assert_eq!(
+        painted.len(),
+        reset.history_bytes as usize,
+        "the reset counts the paint exactly"
+    );
+    painted
+}
+
+fn create(
+    cwd: &std::path::Path,
+    group: Option<String>,
+    argv: Option<Vec<String>>,
+) -> CreateRequest {
+    CreateRequest {
+        cwd: cwd.to_string_lossy().into_owned(),
+        argv,
+        group,
+    }
+}
+
+/// The pane id a terminal id names.
+fn pane_of(terminal: &str) -> String {
+    let pane = terminal.strip_prefix(&format!("{PROVIDER}/"));
+    pane.expect("a tmux id").to_owned()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -84,7 +118,13 @@ async fn the_server_is_listed_as_sessions_windows_and_panes() {
         .find(|g| g.id == terminal(&session))
         .expect("the session");
     assert_eq!(session_group.name, "test");
+}
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn new_panes_are_listed_and_a_server_without_sessions_leaves() {
+    let tmux = Tmux::start();
+    let hub = tmux.hub().await;
+    until_state(&hub, |state| state.terminals.len() == 1).await;
     tmux.run(&["new-window", "-d", "-t", "test", "-n", "second"]);
     tmux.run(&["split-window", "-d", "-t", "test:second"]);
     let state = until_state(&hub, |state| state.terminals.len() == 3).await;
@@ -103,36 +143,34 @@ async fn the_server_is_listed_as_sessions_windows_and_panes() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_passive_attach_watches_every_byte_without_resizing() {
+async fn a_passive_attach_starts_with_the_screen_and_an_observer_never_types() {
     let tmux = Tmux::start();
     let hub = tmux.hub().await;
     let pane = tmux.show("test", "#{pane_id}");
     let mut viewer = attach(&hub, &pane, AttachMode::Passive, 50, 20).await;
     assert_eq!((viewer.cols, viewer.rows, viewer.leads), (120, 40, false));
-
-    let Downstream::Reset(reset) = next_item(&mut viewer.feed).await else {
-        panic!("a channel starts with a repaint");
-    };
-    let mut painted = Vec::new();
-    while painted.len() < reset.history_bytes as usize {
-        match next_item(&mut viewer.feed).await {
-            Downstream::Output(bytes) => painted.extend_from_slice(&bytes),
-            Downstream::SizeControl(size) => {
-                assert_eq!((size.cols, size.rows, size.phone_leads), (120, 40, false))
-            }
-            other => panic!("{other:?} inside the paint"),
-        }
-    }
-    assert_eq!(
-        painted.len(),
-        reset.history_bytes as usize,
-        "the reset counts the paint exactly"
-    );
+    let painted = painted(&mut viewer, 120, 40).await;
     assert!(
         String::from_utf8_lossy(&painted).contains("$ "),
         "the prompt is painted"
     );
 
+    let mut observer = attach(&hub, &pane, AttachMode::Observe, 50, 20).await;
+    let refused = observer.input.send(Upstream::Input(b"x".to_vec()));
+    assert!(refused.is_err(), "an observer never types");
+    assert!(matches!(
+        next_item(&mut observer.feed).await,
+        Downstream::Reset(_)
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_passive_attach_watches_every_byte_without_resizing() {
+    let tmux = Tmux::start();
+    let hub = tmux.hub().await;
+    let pane = tmux.show("test", "#{pane_id}");
+    let mut viewer = attach(&hub, &pane, AttachMode::Passive, 50, 20).await;
+    painted(&mut viewer, 120, 40).await;
     viewer
         .input
         .send(Upstream::Resize(grid(50, 20)))
@@ -160,14 +198,6 @@ async fn a_passive_attach_watches_every_byte_without_resizing() {
         tmux.show("test", "#{window_width}x#{window_height}"),
         "120x40"
     );
-
-    let mut observer = attach(&hub, &pane, AttachMode::Observe, 50, 20).await;
-    let refused = observer.input.send(Upstream::Input(b"x".to_vec()));
-    assert!(refused.is_err(), "an observer never types");
-    assert!(matches!(
-        next_item(&mut observer.feed).await,
-        Downstream::Reset(_)
-    ));
 }
 
 /// The connector reads tmux whether or not the phone reads it: a channel that falls 1 MiB behind
@@ -214,107 +244,37 @@ async fn a_phone_that_reads_nothing_is_repainted_not_buffered() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn send_reads_and_interrupts_a_pane() {
-    let tmux = Tmux::start();
-    let hub = tmux.hub().await;
-    let pane = tmux.show("test", "#{pane_id}");
-    let id = terminal(&pane);
-
-    let sent = hub
-        .send(&id, send("echo sent-$((40+2))", SendGate::RespectHuman))
-        .await;
-    assert_eq!(sent.expect("sent"), SendOutcome::Sent);
-    let read = || async { hub.read_screen(&id, 5).await.expect("read") };
-    let deadline = tokio::time::Instant::now() + common::WAIT;
-    while !read().await.lines().any(|line| line == "sent-42") {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "no sent-42 in {:?}",
-            read().await
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    let idle = hub.send(&id, send("true", SendGate::RequireIdle)).await;
-    assert_eq!(
-        idle.expect("answered"),
-        SendOutcome::Unsupported,
-        "tmux knows no agent status"
-    );
-
-    let viewer = attach(&hub, &pane, AttachMode::Active, 80, 24).await;
-    viewer
-        .input
-        .send(Upstream::Input(b"#".to_vec()))
-        .expect("typed");
-    let busy = hub.send(&id, send("true", SendGate::RespectHuman)).await;
-    assert_eq!(busy.expect("answered"), SendOutcome::HumanTyping);
-    viewer
-        .input
-        .send(Upstream::Input(b"\x15".to_vec()))
-        .expect("line erased");
-    drop(viewer);
-
-    let shell = tmux.show(&pane, "#{pane_current_command}");
-    tmux.type_line(&pane, "sleep 30");
-    until("sleep runs", || {
-        tmux.show(&pane, "#{pane_current_command}") == "sleep"
-    })
-    .await;
-    hub.interrupt(&id).await.expect("interrupted");
-    until("sleep stops", || {
-        tmux.show(&pane, "#{pane_current_command}") == shell
-    })
-    .await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn panes_open_where_asked_and_close() {
+async fn a_pane_opens_in_broskis_own_session_in_the_folder() {
     let tmux = Tmux::start();
     let hub = tmux.hub().await;
     let folder = tempfile::tempdir().expect("a folder");
     let cwd = folder.path().canonicalize().expect("a real path");
-    let session = tmux.show("test", "#{session_id}");
-    let request = |group: Option<String>, argv: Option<Vec<String>>| CreateRequest {
-        cwd: cwd.to_string_lossy().into_owned(),
-        argv,
-        group,
-    };
-
     let own = hub
-        .create(Some(PROVIDER), request(None, None))
+        .create(Some(PROVIDER), create(&cwd, None, None))
         .await
         .expect("created");
-    let pane = own
-        .strip_prefix(&format!("{PROVIDER}/"))
-        .expect("a tmux id")
-        .to_owned();
+    let pane = pane_of(&own);
     assert_eq!(tmux.show(&pane, "#{session_name}"), "broski");
     until("the shell starts in the folder", || {
         tmux.show(&pane, "#{pane_current_path}") == cwd.to_string_lossy()
     })
     .await;
+}
 
-    let group = Some(terminal(&session));
-    let argv = Some(vec![
-        "sh".to_owned(),
-        "-c".to_owned(),
-        "echo made-it; sleep 30".to_owned(),
-    ]);
-    let made = hub
-        .create(None, request(group, argv))
-        .await
-        .expect("created in the session");
-    let made_pane = made
-        .strip_prefix(&format!("{PROVIDER}/"))
-        .expect("a tmux id")
-        .to_owned();
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pane_opens_in_the_group_named_and_closes_as_closed() {
+    let tmux = Tmux::start();
+    let hub = tmux.hub().await;
+    let session = tmux.show("test", "#{session_id}");
+    let argv = ["sh", "-c", "echo made-it; sleep 30"]
+        .map(str::to_owned)
+        .to_vec();
+    let request = create(&std::env::temp_dir(), Some(terminal(&session)), Some(argv));
+    let made = hub.create(None, request).await.expect("created");
+    let made_pane = pane_of(&made);
     assert_eq!(tmux.show(&made_pane, "#{session_id}"), session);
-    assert_eq!(
-        tmux.run(&["list-windows", "-t", "test", "-F", "#{window_id}"])
-            .lines()
-            .count(),
-        2
-    );
+    let windows = tmux.run(&["list-windows", "-t", "test", "-F", "#{window_id}"]);
+    assert_eq!(windows.lines().count(), 2);
     let mut viewer = attach(&hub, &made_pane, AttachMode::Passive, 80, 24).await;
     read_bytes_until(&mut viewer, b"made-it").await;
 

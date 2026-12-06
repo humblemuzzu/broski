@@ -417,7 +417,8 @@ message before its `id` is read); a deeper message that is valid JSON with an ob
 - `mux.attach {terminal, mode: active|passive|observe, cols, rows, cell_w, cell_h, facts?}` → `{channel, cols, rows,
   leads}`; `mux.detach {channel}`; `mux.claim {channel, take}`.
 - `mux.send {terminal, text, submit, gate: respect_human|require_idle}` → `{}`, or an error `human_typing`,
-  `agent_busy`, `agent_blocked` or `unsupported` saying why it was not sent.
+  `agent_busy`, `agent_blocked` or `unsupported` saying why it was not sent; an empty `text` is `invalid` for every
+  provider (Enter alone is a keystroke, typed through a channel).
 - `mux.create` → `{terminal}`; `mux.read` → `{text}`; `mux.detach`, `mux.claim`, `mux.interrupt`, `mux.close`,
   `mux.undo_close`, `mux.provider_set`, `mux.rescan` → `{}`. A CLOSE from the Mac gives `reason` `exited` (with
   `exit_code` or `signal`), `closed` (closed on purpose), `provider_gone` or `unsupported`.
@@ -447,19 +448,20 @@ Terminal ids are `<provider_id>/<native id>` strings; all strings, lists and map
 
 Shipped in Phase 3 ([terminals.md §4](terminals.md#4-herdr-core)). Dial the socket, plain-mode `hello {framed:true,
 generation:1}` within 500 ms, require generation 1, version ≥ 0.1.11 and framed mode, then one `events.subscribe {}`
-(every terminal and every document) with 1 MiB of credit at once, then `doc.get {name:"herdr-app"}` for grouping,
-read again on its `doc` events. Reconnect with backoff 250 ms → 5 s on EOF (`hc update` keeps every terminal alive in
-its holders); a loss closes every channel `provider_gone` and lists nothing until the core is back; on `missed`, the
-snapshot replaces everything. Only live local terminals are listed. Attach with `terminal.attach {terminal, cols,
-rows, history: 1000, display, resumed: mode==Passive, observe: mode==Observe, size_control when advertised}` on its
-own channel of the same connection, a passive attach at the terminal's own grid; map herdr-core kinds 0/2/3/4/5/6/7
-onto Broski's, apply SIZE_CONTROL inline, and on a core without it (0.1.23) tell the size from `size` events; credit
-herdr-core (kind 1) as the pump takes output, so a slow phone falls behind inside herdr-core and gets its 4 MiB
-repaint (`0x18…`), which the connector turns into a Broski `RESET {history_bytes: 0}` + DATA (a rendered paint holds
-no query). `send_atomic` = `terminal.send` (`if: "idle"` for `require_idle`, never `force`; cancelled after 8 s
-held: `human_typing`); status from snapshot/events; `create` = `terminal.run {cwd, argv?, env, keep: true}` with the
-app's labels for a group; `close` = `terminal.kill` + `terminal.rm`; `upload` = `terminal.put`; `read_screen` =
-`terminal.read`; `interrupt` = `terminal.interrupt`.
+(every terminal and every document) with 1 MiB of credit at once, then `doc.get {name:"herdr-app"}` for grouping, read
+again on its `doc` events. Reconnect with backoff 250 ms → 5 s on EOF (`hc update` keeps every terminal alive in its
+holders); a loss closes every channel `provider_gone` and lists nothing until the core is back; on `missed`, the
+snapshot replaces everything. Only live local terminals are listed. Attach with `terminal.attach {terminal, cols, rows,
+history: 1000, display, resumed: mode==Passive, observe: mode==Observe, size_control when advertised}` on its own
+channel of the same connection, a passive attach at the terminal's own grid; map herdr-core kinds 0/2/3/4/5/6/7 onto
+Broski's, apply SIZE_CONTROL inline, and on a core without it (0.1.23) tell the size from `size` events; credit
+herdr-core (kind 1) as the pump takes output, so a slow phone falls behind inside herdr-core and gets its 4 MiB repaint;
+every herdr-core paint (that one, the attach paint, the one after a read that scrolled a full-screen program,
+mid-stream) opens with `0x18 ESC[!p` and becomes a Broski `RESET {history_bytes: 0}` + DATA wherever it lands (a
+rendered paint holds no query). `send_atomic` = `terminal.send` (`if: "idle"` for `require_idle`, never `force`;
+cancelled after 8 s held: `human_typing`); status from snapshot/events; `create` = `terminal.run {cwd, argv?, env, keep:
+true}` with the app's labels for a group; `close` = `terminal.kill` + `terminal.rm`; `upload` = `terminal.put`;
+`read_screen` = `terminal.read`; `interrupt` = `terminal.interrupt`.
 
 ### 5.2 Rex
 
@@ -505,17 +507,19 @@ provider appears at the first scan after it answers; tmux before 3.2 reports `er
 is continued at once. `list-panes` runs every 2 s while the provider is on, also with channels attached (tmux reports no
 title, folder or program change), and at once on the structure notifications its clients see; `foreground` carries the
 pid of the pane's terminal foreground group; a pane whose window printed since the last listing (`#{window_activity}`)
-is reported `Printed`, so previews follow panes nobody attached to. A repaint is one line, a `display-message` probe (sizes, cursor, modes)
-and captures of up to 2,000 lines of scrollback, the screen and the main screen behind an alternate one, answered in
-the stream: the output before it is in the paint and is dropped until it arrives; RESET counts the paint, followed by
-the pane's SIZE_CONTROL, the paint, the cursor and the modes. A channel 1 MiB behind is repainted instead of buffered.
-A claim goes ahead only when the pane's window is the one its session shows or no other client is attached, and then
-`switch-client`s to its own session to become the window's latest client; giving back is `ignore-size` plus a size, so
-sizes are recalculated; typing or focusing takes the size back after the Mac took it. Emulator replies are dropped
-(`automatic_input` false). Atomic send = `set-buffer` + `paste-buffer -p`, Enter after the 200 ms gap held in the
-client's writer; `respect_human` is judged from phone keystrokes and `#{client_activity}` of the session's terminals,
-`require_idle` is `unsupported`. Create opens a window in the group's session (after a window group), else in a session
-`broski`. No status: OSC 7501 is not parsed.
+is reported `Printed`, so previews follow panes nobody attached to. A repaint is one line, a `display-message` probe
+(sizes, cursor, modes) and captures of up to 2,000 lines of scrollback, the screen and the main screen behind an
+alternate one, answered in the stream: the output before it is in the paint and is dropped until it arrives; RESET
+counts the paint, followed by the pane's SIZE_CONTROL, the paint, the cursor and the modes. A channel 1 MiB behind is
+repainted instead of buffered. A claim goes ahead only when the pane's window is the one its session shows or no other
+client is attached, and then `switch-client`s to its own session to become the window's latest client; giving back is
+`ignore-size` plus a size, so sizes are recalculated; typing or focusing takes the size back after the Mac took it.
+Emulator replies are dropped (`automatic_input` false). Atomic send = one command line, `set-buffer` + `paste-buffer -p`
++ `run-shell -d 0.2` + `send-keys Enter`, on either route: tmux drops the rest of a line at a failing command, so Enter
+follows only a paste that went in, and `run-shell -d` holds the client's later commands meanwhile; `respect_human` is
+judged from phone keystrokes and `#{client_activity}` of the session's terminals, `require_idle` is `unsupported`.
+Create opens a window in the group's session (after a window group), else in a session `broski`. No status: OSC 7501 is
+not parsed.
 
 ### 5.4 Broski terminals
 

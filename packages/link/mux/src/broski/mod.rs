@@ -270,12 +270,17 @@ fn unsupported(what: &str) -> ReplyError {
 }
 
 fn new_id() -> Result<String, ReplyError> {
-    let mut bytes = [0u8; 8];
-    getrandom::fill(&mut bytes).map_err(|error| {
+    random_hex().map_err(|error| {
         ReplyError::new(
             ErrorKind::ProviderOffline,
             format!("no randomness for an id: {error}"),
         )
-    })?;
+    })
+}
+
+/// Eight random bytes in hex.
+fn random_hex() -> Result<String, getrandom::Error> {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes)?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }

@@ -13,10 +13,12 @@ use broski_mux::{
     SendRequest, Upstream,
 };
 use broski_mux_proto::{AttachMode, FullState, ProviderState, SendGate, SizeControl};
-use common::{gather, grid, read_until, size_of, size_until, state_until, MemorySettings};
+use common::{gather, grid, read_until, size_of, state_until, MemorySettings};
 use tokio::time::{sleep, Instant};
 
 const PROVIDER: &str = "herdr-core:default";
+/// How every paint of herdr-core's opens: CAN, then a soft reset.
+const PAINT: &[u8] = b"\x18\x1b[!p";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_macs_own_herdr_core() {
@@ -143,7 +145,7 @@ async fn observe_one(hub: &MuxHub, state: &FullState) {
         (before.0, before.1, false)
     );
     assert!(matches!(items[1], Downstream::Reset(reset) if reset.history_bytes == 0));
-    assert!(matches!(&items[2], Downstream::Output(paint) if paint[0] == 0x18));
+    assert!(matches!(&items[2], Downstream::Output(paint) if paint.starts_with(PAINT)));
     drop(attached);
     sleep(Duration::from_millis(500)).await;
     let (now, _) = hub.subscribe();
@@ -166,46 +168,129 @@ async fn drive_own(hub: MuxHub, own: String) {
         (sizes[0].cols, sizes[0].rows, sizes[0].phone_leads),
         (100, 30, true)
     );
-    attached
-        .input
-        .send(Upstream::Input(b"echo broski''-marker\r".to_vec()))
-        .expect("typed");
+    type_and_resize(&hub, &own, &mut attached).await;
+    follow_the_foreground(&hub, &own, &mut attached).await;
+    send_and_read(&hub, &own, &mut attached).await;
+    repaint_after_a_read_that_scrolls(&hub, &own, &mut attached).await;
+    hub.interrupt(&own).await.expect("terminal.interrupt");
+    eprintln!("interrupted");
+}
+
+/// A resize sends no replacement paint: herdr-core repaints only a viewer that fell behind, after
+/// a read that scrolled a full-screen program, and an observer that asked for resize notices.
+async fn type_and_resize(hub: &MuxHub, own: &str, attached: &mut Attached) {
+    type_line(attached, "echo broski''-marker");
     read_until(&mut attached.feed, "broski-marker").await;
     eprintln!("typed and saw the echo");
     attached
         .input
         .send(Upstream::Resize(grid(90, 25)))
         .expect("resized");
-    let resized = size_until(&mut attached.feed, |size| {
-        (size.cols, size.rows) == (90, 25)
-    })
-    .await;
-    eprintln!("resized: {resized:?}");
-    assert!(resized.phone_leads);
-    state_until(&hub, "the grid reported", |state| {
+    let items = gather(&mut attached.feed, Duration::from_millis(800)).await;
+    let resized = items
+        .iter()
+        .filter_map(size_of)
+        .next_back()
+        .expect("a size");
+    eprintln!("resized: {resized:?}, {} items", items.len());
+    assert_eq!(
+        (resized.cols, resized.rows, resized.phone_leads),
+        (90, 25, true)
+    );
+    assert_eq!(resets(&items), 0, "a resize is not repainted");
+    state_until(hub, "the grid reported", |state| {
         state
             .terminals
             .iter()
             .any(|terminal| terminal.id == own && (terminal.cols, terminal.rows) == (90, 25))
     })
     .await;
+}
+
+/// herdr-core tells what runs in a terminal and where by its `foreground` event, which its schema
+/// does not list.
+async fn follow_the_foreground(hub: &MuxHub, own: &str, attached: &mut Attached) {
+    type_line(attached, "mkdir inner && cd inner && sleep 3");
+    let sleeping = |asleep: bool| {
+        move |state: &FullState| {
+            state.terminals.iter().any(|terminal| {
+                terminal.id == own
+                    && terminal
+                        .foreground
+                        .as_ref()
+                        .is_some_and(|running| (running.name == "sleep") == asleep)
+                    && terminal
+                        .cwd
+                        .as_deref()
+                        .is_some_and(|cwd| cwd.ends_with("/inner"))
+            })
+        }
+    };
+    state_until(hub, "sleep in the foreground", sleeping(true)).await;
+    eprintln!("the foreground became sleep, in the new folder");
+    state_until(hub, "the shell back in the foreground", sleeping(false)).await;
+    eprintln!("the shell came back to the foreground, in the new folder");
+}
+
+async fn send_and_read(hub: &MuxHub, own: &str, attached: &mut Attached) {
     let started = Instant::now();
     let sent = hub
-        .send(&own, send("echo sent''-ok", SendGate::RespectHuman))
+        .send(own, send("echo sent''-ok", SendGate::RespectHuman))
         .await;
     eprintln!("send: {sent:?} in {:?}", started.elapsed());
     assert_eq!(sent.expect("send"), SendOutcome::Sent);
     read_until(&mut attached.feed, "sent-ok").await;
     let idle = hub
-        .send(&own, send("echo never", SendGate::RequireIdle))
+        .send(own, send("echo never", SendGate::RequireIdle))
         .await;
     eprintln!("send to a terminal reporting no status, if idle: {idle:?}");
     assert_eq!(idle.expect("send"), SendOutcome::Busy);
-    let screen = hub.read_screen(&own, 20).await.expect("terminal.read");
+    let screen = hub.read_screen(own, 20).await.expect("terminal.read");
     assert!(screen.contains("sent-ok"), "the screen reads back");
     eprintln!("read {} characters of screen", screen.chars().count());
-    hub.interrupt(&own).await.expect("terminal.interrupt");
-    eprintln!("interrupted");
+}
+
+/// A read of history from a full-screen program that takes the mouse wheel scrolls it, and
+/// herdr-core repaints every viewer after, in the middle of their stream: a Reset, then the paint.
+async fn repaint_after_a_read_that_scrolls(hub: &MuxHub, own: &str, attached: &mut Attached) {
+    type_line(
+        attached,
+        "stty -echo -icanon; printf '\\033[?1049h\\033[?1000h'; echo full''-screen; cat >/dev/null",
+    );
+    read_until(&mut attached.feed, "full-screen").await;
+    gather(&mut attached.feed, Duration::from_millis(300)).await;
+    let read = hub.read_screen(own, 20).await.expect("terminal.read");
+    let items = gather(&mut attached.feed, Duration::from_millis(800)).await;
+    let paints = items
+        .iter()
+        .filter(|item| matches!(item, Downstream::Output(bytes) if bytes.starts_with(PAINT)))
+        .count();
+    eprintln!(
+        "read {} characters of a full-screen program; then {} items: {paints} paints, {} resets",
+        read.chars().count(),
+        items.len(),
+        resets(&items)
+    );
+    let reset = items
+        .iter()
+        .position(|item| matches!(item, Downstream::Reset(reset) if reset.history_bytes == 0))
+        .expect("the repaint after the read comes as a Reset");
+    assert!(
+        matches!(&items[reset + 1], Downstream::Output(paint) if paint.starts_with(PAINT)),
+        "the paint follows its Reset"
+    );
+}
+
+fn type_line(attached: &Attached, line: &str) {
+    let typed = format!("{line}\r").into_bytes();
+    attached.input.send(Upstream::Input(typed)).expect("typed");
+}
+
+fn resets(items: &[Downstream]) -> usize {
+    items
+        .iter()
+        .filter(|item| matches!(item, Downstream::Reset(_)))
+        .count()
 }
 
 async fn attach(hub: &MuxHub, terminal: &str, mode: AttachMode, cols: u16, rows: u16) -> Attached {

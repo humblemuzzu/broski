@@ -105,6 +105,16 @@ impl State {
             .collect()
     }
 
+    /// The source found providers and every one of them is switched off.
+    pub(super) fn switched_off(&self, source: usize) -> bool {
+        let mut found = self
+            .providers
+            .iter()
+            .filter(|entry| entry.source == source)
+            .peekable();
+        found.peek().is_some() && found.all(|entry| !entry.provider.enabled)
+    }
+
     pub(super) fn found_by(&self, source: usize) -> Vec<String> {
         self.providers
             .iter()

@@ -7,11 +7,33 @@ use std::future::poll_fn;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use broski_mux::{Next, ProviderEvent};
+use broski_mux::{Next, ProviderEvent, SendRequest, Subscription};
 use broski_mux_proto::limits::{MAX_MACHINE_CONTROL_BYTES, MAX_TERMINALS};
-use broski_mux_proto::{ErrorKind, Event, Group, ProviderState, Reply};
+use broski_mux_proto::{ErrorKind, Event, Group, ProviderState, Reply, SendGate};
 use common::scripted::{attach_request, hub_with, terminal, Scripted};
 use common::{decode, next_event, MemorySettings};
+
+fn group(id: &str, name: &str) -> Group {
+    Group {
+        id: id.into(),
+        provider: String::new(),
+        name: name.into(),
+        cwd: None,
+        parent: None,
+        order: 0,
+    }
+}
+
+/// The next `count` events, each checked to bring the state one `seq` further than `seq`.
+async fn numbered(events: &mut Subscription, seq: u64, count: u64) -> Vec<Event> {
+    let mut seen = Vec::new();
+    for next in seq + 1..=seq + count {
+        let event = next_event(events).await;
+        assert_eq!(event.seq(), Some(next), "events are numbered without gaps");
+        seen.push(event);
+    }
+    seen
+}
 
 #[tokio::test]
 async fn reports_merge_under_scoped_ids_and_one_gapless_seq() {
@@ -19,30 +41,14 @@ async fn reports_merge_under_scoped_ids_and_one_gapless_seq() {
     let (hub, _) = hub_with(&[Arc::clone(&tmux)], MemorySettings::default()).await;
     let (state, mut events) = hub.subscribe();
     assert_eq!(state.providers[0].state, ProviderState::Connected);
-
-    let group = Group {
-        id: "g1".into(),
-        provider: String::new(),
-        name: "work\u{7}".into(),
-        cwd: None,
-        parent: None,
-        order: 0,
-    };
     tmux.emit(ProviderEvent::Snapshot {
-        groups: vec![group],
+        groups: vec![group("g1", "work\u{7}")],
         terminals: vec![terminal("%1", "vim"), terminal("%2", "zsh")],
     });
     tmux.emit(ProviderEvent::Upserted(Box::new(terminal("%2", "zsh"))));
     tmux.emit(ProviderEvent::Removed("%1".into()));
 
-    let mut seq = state.seq;
-    let mut seen = Vec::new();
-    for _ in 0..4 {
-        let event = next_event(&mut events).await;
-        seq += 1;
-        assert_eq!(event.seq(), Some(seq), "events are numbered without gaps");
-        seen.push(event);
-    }
+    let seen = numbered(&mut events, state.seq, 4).await;
     let Event::GroupsChanged(groups) = &seen[0] else {
         panic!("{seen:?}")
     };
@@ -58,16 +64,10 @@ async fn reports_merge_under_scoped_ids_and_one_gapless_seq() {
     assert!(
         matches!(&seen[3], Event::TerminalRemoved(removed) if removed.terminal == "tmux:default/%1")
     );
-
     let now = hub.subscribe().0;
-    assert_eq!(now.seq, seq, "an unchanged upsert is no event");
-    assert_eq!(
-        now.terminals
-            .iter()
-            .map(|t| t.id.as_str())
-            .collect::<Vec<_>>(),
-        ["tmux:default/%2"]
-    );
+    assert_eq!(now.seq, state.seq + 4, "an unchanged upsert is no event");
+    let ids: Vec<&str> = now.terminals.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, ["tmux:default/%2"]);
 }
 
 #[tokio::test]
@@ -147,6 +147,70 @@ async fn a_provider_switched_off_stays_off_across_restarts() {
         .set_enabled("rex:default", true)
         .expect_err("unknown");
     assert_eq!(missing.kind, ErrorKind::NotFound);
+}
+
+/// Off means Broski touches nothing of that server: its source is not asked (no probe, no
+/// listing) until a provider of it is switched on again, and what it found stays listed.
+#[tokio::test]
+async fn a_source_whose_providers_are_all_switched_off_is_not_asked() {
+    let tmux = Scripted::new("tmux:default");
+    let (hub, found) = hub_with(&[Arc::clone(&tmux)], MemorySettings::default()).await;
+    let asked = || found.1.load(Ordering::Relaxed);
+    assert_eq!(asked(), 1, "asked when the hub starts");
+    hub.set_enabled("tmux:default", false)
+        .expect("switched off");
+    found.0.lock().expect("found").clear();
+    hub.rescan().await;
+    hub.rescan().await;
+    assert_eq!(
+        asked(),
+        1,
+        "a source whose providers are all off is not asked"
+    );
+    assert_eq!(
+        hub.providers().len(),
+        1,
+        "and its provider stays, to be switched on"
+    );
+
+    found.0.lock().expect("found").push(Arc::clone(&tmux));
+    hub.set_enabled("tmux:default", true).expect("switched on");
+    assert_eq!(tmux.starts.load(Ordering::Relaxed), 2, "it starts at once");
+    hub.rescan().await;
+    assert_eq!(asked(), 2, "and its source is asked again");
+}
+
+#[tokio::test]
+async fn a_provider_switched_off_before_the_start_is_found_once() {
+    let settings = MemorySettings::default();
+    settings
+        .0
+        .lock()
+        .expect("settings")
+        .insert("tmux:default".to_owned());
+    let tmux = Scripted::new("tmux:default");
+    let (hub, found) = hub_with(&[Arc::clone(&tmux)], settings).await;
+    hub.rescan().await;
+    assert_eq!(
+        found.1.load(Ordering::Relaxed),
+        1,
+        "found once, to be listed"
+    );
+    assert!(!hub.providers()[0].enabled);
+    assert_eq!(tmux.starts.load(Ordering::Relaxed), 0);
+}
+
+#[tokio::test]
+async fn an_empty_send_is_refused_before_it_reaches_a_provider() {
+    let tmux = Scripted::new("tmux:default");
+    let (hub, _) = hub_with(&[tmux], MemorySettings::default()).await;
+    let request = SendRequest {
+        text: String::new(),
+        submit: true,
+        gate: SendGate::RespectHuman,
+    };
+    let refused = hub.send("tmux:default/%1", request).await;
+    assert_eq!(refused.expect_err("refused").kind, ErrorKind::Invalid);
 }
 
 #[tokio::test]

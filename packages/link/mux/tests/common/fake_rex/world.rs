@@ -67,6 +67,8 @@ pub struct World {
     pub token: String,
     pub client: String,
     pub resumed: usize,
+    /// Methods answered with an error, as a server that fails them.
+    pub refused: Vec<&'static str>,
     next: u64,
 }
 
@@ -108,6 +110,7 @@ impl World {
             token: String::new(),
             client: String::new(),
             resumed: 0,
+            refused: Vec::new(),
             next: 1,
         }
     }

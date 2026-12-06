@@ -92,7 +92,8 @@ pub struct ClaimParams {
     pub take: bool,
 }
 
-/// `mux.send`: the text pasted and, with `submit`, Enter, as one step no other input splits.
+/// `mux.send`: the text pasted and, with `submit`, Enter, as one step no other input splits. An
+/// empty text is answered `invalid`: Enter alone is a keystroke, typed through a channel.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SendParams {
