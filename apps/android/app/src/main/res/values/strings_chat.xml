@@ -3,6 +3,7 @@
     <string name="chat_menu_files">Files</string>
     <string name="chat_menu_changes">Changes</string>
     <string name="chat_menu_terminal">Terminal</string>
+    <string name="chat_menu_continue_in_terminal">Continue in a Terminal</string>
     <!-- Chat -->
     <string name="chat_not_paired_title">This Mac isn\'t paired anymore</string>
     <string name="chat_not_paired_body">Pair it again from Machines to open its sessions.</string>
@@ -34,6 +35,7 @@
     <string name="session_mark_unread">Mark as Unread</string>
     <string name="session_mark_read">Mark as Read</string>
     <string name="session_mute">Mute</string>
+    <string name="session_open_live_terminal">Open Live Terminal</string>
     <string name="session_unmute">Unmute</string>
     <string name="info_details">Details</string>
     <string name="info_session_id">Session ID</string>
@@ -103,6 +105,12 @@
     <string name="chat_view_retry">Try again</string>
     <string name="chat_watch_only">Running in your Mac\'s terminal. You can answer here and reply once this turn finishes.</string>
     <string name="chat_watch_only_no_answer">Running in your Mac\'s terminal. You can reply once this turn finishes.</string>
+    <string name="chat_handoff_moving">Moving to a terminal on %1$s…</string>
+    <string name="chat_handoff_busy">It\'s working. Wait until it\'s idle.</string>
+    <string name="chat_handoff_not_found">This conversation isn\'t on your Mac anymore.</string>
+    <string name="chat_handoff_unsupported">This agent can\'t continue in a terminal.</string>
+    <string name="chat_handoff_offline">Your Mac didn\'t let go of this conversation. Try again in a moment.</string>
+    <string name="chat_handoff_capacity">Your Mac has as many terminals open as it allows. Close one and try again.</string>
     <string name="chat_refused">Your Mac refused that: %1$s</string>
     <string name="chat_failed_offline">Couldn\'t reach your Mac. Try again once it\'s connected.</string>
     <string name="chat_failed_timeout">Your Mac didn\'t answer in time. Try again.</string>

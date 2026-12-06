@@ -79,6 +79,12 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
     /** Whether this phone can hand the size back, as the terminal's provider says now. */
     val givesSizeBack: Boolean get() = transport?.givesSizeBack == true
 
+    /** What the Mac says of the terminal beside its bytes: what it takes from the phone, and the conversation it runs. */
+    val facts: StateFlow<TerminalFacts> = transport?.facts ?: MutableStateFlow(TerminalFacts()).asStateFlow()
+
+    /** Files into the terminal and copies both ways; `null` for a terminal that did not open. */
+    val exchange: TerminalExchange? = transport?.let { TerminalExchange(it, viewModelScope) }
+
     init {
         transport?.let { attached ->
             viewModelScope.launch(engine) { pump(attached) }
@@ -253,7 +259,7 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
     private suspend fun pump(transport: TerminalTransport) {
         while (true) {
             val event = transport.next() ?: break
-            if (event !is TerminalEvent.Title && event !is TerminalEvent.Reattaching) {
+            if (event !is TerminalEvent.Title && event !is TerminalEvent.Reattaching && event !is TerminalEvent.Copied) {
                 mutableState.compareAndSet(TerminalState.Opening, TerminalState.Live)
             }
             when (event) {
@@ -266,6 +272,7 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
                 is TerminalEvent.Size -> showSize(event)
                 TerminalEvent.Reattaching -> mutableState.value = TerminalState.Reconnecting
                 is TerminalEvent.Title -> mutableTitle.value = event.title
+                is TerminalEvent.Copied -> exchange?.copied(event.text)
                 is TerminalEvent.Ended -> mutableState.value = event.state
             }
             redraw.trySend(Unit)

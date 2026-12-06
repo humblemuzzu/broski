@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muzammil.broski.R
+import com.muzammil.broski.app.MuxTerminalRoute
 import com.muzammil.broski.design.Haptic
 import com.muzammil.broski.design.perform
 import com.muzammil.broski.feature.chat.activity.BackgroundTasksBar
@@ -68,17 +69,20 @@ import com.muzammil.broski.feature.workspace.Answer
 /**
  * Everything pinned at the bottom: what runs in the background, notices, the queue, the commands list
  * and the composer. An ask takes the composer's place, its answers where the thumb is; folded, it
- * becomes a pill over the composer.
+ * becomes a pill over the composer. While a Mac terminal runs the conversation, what is written goes
+ * to that terminal, under the way to open it.
  */
 @Composable
-fun ChatBottom(model: ChatViewModel, openDiff: (FileChange) -> Unit, openVoiceSettings: () -> Unit, modifier: Modifier) {
+fun ChatBottom(model: ChatViewModel, openDiff: (FileChange) -> Unit, openVoiceSettings: () -> Unit, openTerminal: (MuxTerminalRoute) -> Unit, modifier: Modifier) {
     val bottom by model.bottom.collectAsStateWithLifecycle()
     val notices by model.notices.collectAsStateWithLifecycle()
     val answers by model.actions.answers.collectAsStateWithLifecycle()
     val header by model.header.collectAsStateWithLifecycle()
     val agent = header.agent.name
     val capabilities = bottom.capabilities
-    val hasCards = bottom.backgroundTasks.isNotEmpty() || bottom.ended != null || notices.isNotEmpty() || bottom.queue.isNotEmpty()
+    val liveTerminal by model.terminal.live.collectAsStateWithLifecycle()
+    val moving by model.terminal.moving.collectAsStateWithLifecycle()
+    val hasCards = bottom.backgroundTasks.isNotEmpty() || bottom.ended != null || notices.isNotEmpty() || bottom.queue.isNotEmpty() || moving
     Column(
         modifier.imePadding().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -93,6 +97,7 @@ fun ChatBottom(model: ChatViewModel, openDiff: (FileChange) -> Unit, openVoiceSe
                     BackgroundTasksBar(bottom.backgroundTasks, onStop)
                 }
                 bottom.ended?.let { end -> ViewEndCard(end, onRetry = model.feed::reattach) }
+                if (moving) MovingToTerminalCard(header.machineName)
                 notices.forEach { notice -> NoticeCard(notice, onDismiss = { model.dismiss(notice) }) }
                 bottom.queue.forEach { item ->
                     val cancellable = capabilities?.cancelQueued == true && item.cancellable != false
@@ -127,10 +132,11 @@ fun ChatBottom(model: ChatViewModel, openDiff: (FileChange) -> Unit, openVoiceSe
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ask?.let { AskPill(it, bottom.interactions.size) { folded = null } }
-                    if (capabilities?.controllable == false) {
-                        WatchOnly(canAnswer = capabilities.answer)
-                    } else {
-                        ChatComposer(model, bottom = bottom, openVoiceSettings = openVoiceSettings)
+                    val live = liveTerminal
+                    when {
+                        live != null -> LiveTerminalComposer(model, live, openTerminal)
+                        capabilities?.controllable == false -> WatchOnly(canAnswer = capabilities.answer)
+                        else -> ChatComposer(model, bottom = bottom, openVoiceSettings = openVoiceSettings)
                     }
                 }
             }

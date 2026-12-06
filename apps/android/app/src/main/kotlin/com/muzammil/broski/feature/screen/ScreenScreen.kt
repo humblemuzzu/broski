@@ -138,7 +138,7 @@ fun ScreenScreen(
                             viewModel.typeText(it, false)
                             true
                         },
-                        modifier = Modifier.onFocusChanged { writing = it.hasFocus },
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp).onFocusChanged { writing = it.hasFocus },
                     )
                 }
             }

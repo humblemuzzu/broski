@@ -1,6 +1,8 @@
 package com.muzammil.broski.feature.notifications
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.muzammil.broski.core.AppCore
@@ -61,5 +63,16 @@ class Notifications(private val context: Context, private val core: AppCore) {
             } else {
                 null
             }
+    }
+}
+
+/** While on screen, [target]'s notifications come down and new ones stay quiet: a chat, or a Mac terminal's screen. */
+@Composable
+fun VisibleSession(target: SessionTarget) {
+    DisposableEffect(target) {
+        Notifications.setVisibleSession(target)
+        onDispose {
+            if (Notifications.visibleForegroundSession() == target) Notifications.setVisibleSession(null)
+        }
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.muzammil.broski.R
+import com.muzammil.broski.app.WaitingMessage
 import com.muzammil.broski.design.BroskiMotion
 import com.muzammil.broski.design.mono
 import com.muzammil.broski.feature.workspace.WorkspaceType
@@ -96,6 +97,27 @@ fun SelectionBar(visible: Boolean, onCopy: () -> Unit, onCancel: () -> Unit, mod
     }
 }
 
+/** What a program copied on the Mac, offered quietly: only Copy Here puts it on the phone's clipboard. */
+@Composable
+fun CopiedOffer(visible: Boolean, onCopy: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(BroskiMotion.spring()) + scaleIn(BroskiMotion.spring(), initialScale = 0.96f),
+        exit = fadeOut(BroskiMotion.spring()) + scaleOut(BroskiMotion.spring(), targetScale = 0.96f),
+        modifier = modifier,
+    ) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp, shadowElevation = 6.dp) {
+            Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.terminal_copied_on_mac), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onCopy) { Text(stringResource(R.string.terminal_copy_here)) }
+                IconButton(onClick = onDismiss) {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.terminal_copied_dismiss), modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun JumpToBottom(onClick: () -> Unit, modifier: Modifier = Modifier) {
     SmallFloatingActionButton(onClick = onClick, modifier = modifier) {
@@ -129,6 +151,20 @@ fun RefusalNote(refusal: SendRefusal?, modifier: Modifier = Modifier) {
         SendRefusal.Reconnecting -> stringResource(R.string.terminal_refused_reconnecting)
         is SendRefusal.Failed -> refusal.failure.sentence()
     }
+    NoteLine(R.drawable.ic_info, text, modifier)
+}
+
+/** Why a chat's message waits in the prompt bar rather than in the terminal, until it is sent from here. */
+@Composable
+fun WaitingNote(why: WaitingMessage.Why, modifier: Modifier = Modifier) {
+    val text = stringResource(
+        when (why) {
+            WaitingMessage.Why.AgentBusy -> R.string.terminal_waiting_busy
+            WaitingMessage.Why.AgentAsking -> R.string.terminal_waiting_asking
+            WaitingMessage.Why.SomeoneTyping -> R.string.terminal_waiting_typing
+            WaitingMessage.Why.NoIdleCheck -> R.string.terminal_waiting_no_idle_check
+        },
+    )
     NoteLine(R.drawable.ic_info, text, modifier)
 }
 

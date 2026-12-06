@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import uniffi.broski_core.InboxRow
 import uniffi.broski_core.InboxState
+import uniffi.broski_core.TerminalRow
 
 /**
  * What the inbox narrows to: one state (the working capsule's), one agent, one Mac, one folder. The
@@ -28,6 +29,12 @@ data class InboxFilter(
         (backend == null || backend == row.session.backend) &&
             (machineId == null || machineId == row.machineId) &&
             (folder == null || folder == row.cwd)
+
+    /** A terminal names no folder; the agent it runs stands for the backend. */
+    fun admits(row: TerminalRow): Boolean =
+        (backend == null || backend == terminalAgent(row)?.id) &&
+            (machineId == null || machineId == row.machineId) &&
+            folder == null
 }
 
 /**

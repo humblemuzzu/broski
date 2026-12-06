@@ -27,7 +27,7 @@ class MuxTransportTest {
     @Test
     fun theViewsUpdatesBecomeTheScreensEventsInOrderAndItsStatusIsLeftToTheList() = runBlocking {
         val view = ScriptedView()
-        val transport = MuxTransport(view, ScriptedWorkspace(caps()), PROVIDER)
+        val transport = MuxTransport(view, ScriptedWorkspace(caps()), TERMINAL)
         view.updates.send(MuxTerminalUpdate.Title("zsh"))
         view.updates.send(MuxTerminalUpdate.SizeControl(120u, 40u, false))
         view.updates.send(MuxTerminalUpdate.Status(null))
@@ -57,7 +57,7 @@ class MuxTransportTest {
     @Test
     fun typingWaitsForTheAttachNotForTheTitleTheWorkspaceGivesFirst() = runBlocking {
         val view = ScriptedView()
-        val transport = MuxTransport(view, ScriptedWorkspace(caps()), PROVIDER)
+        val transport = MuxTransport(view, ScriptedWorkspace(caps()), TERMINAL)
         view.updates.send(MuxTerminalUpdate.Title("zsh"))
         transport.next()
         val typing = launch { transport.type("ls".toByteArray()) }
@@ -71,22 +71,22 @@ class MuxTransportTest {
 
     @Test
     fun aRefusedSendSaysWhyAndOneTheProviderCannotGateIsTyped() = runBlocking {
-        fun refusing(kind: MuxErrorKind) = MuxTransport(ScriptedView(refusal = kind), ScriptedWorkspace(caps()), PROVIDER)
+        fun refusing(kind: MuxErrorKind) = MuxTransport(ScriptedView(refusal = kind), ScriptedWorkspace(caps()), TERMINAL)
         assertEquals(SendOutcome.Refused(SendRefusal.HumanTyping), refusing(MuxErrorKind.HUMAN_TYPING).send("ls"))
         assertEquals(SendOutcome.Refused(SendRefusal.AgentBusy), refusing(MuxErrorKind.AGENT_BUSY).send("ls"))
         assertEquals(SendOutcome.Refused(SendRefusal.AgentBlocked), refusing(MuxErrorKind.AGENT_BLOCKED).send("ls"))
         assertEquals(SendOutcome.TypeIt, refusing(MuxErrorKind.UNSUPPORTED).send("ls"))
 
         val view = ScriptedView()
-        assertEquals(SendOutcome.Sent, MuxTransport(view, ScriptedWorkspace(caps()), PROVIDER).send("ls"))
+        assertEquals(SendOutcome.Sent, MuxTransport(view, ScriptedWorkspace(caps()), TERMINAL).send("ls"))
         assertEquals("the person at the Mac is never typed over", listOf("ls" to MuxSendGate.RESPECT_HUMAN), view.sent)
-        assertEquals(SendOutcome.TypeIt, MuxTransport(ScriptedView(), ScriptedWorkspace(caps(atomicSend = false)), PROVIDER).send("ls"))
+        assertEquals(SendOutcome.TypeIt, MuxTransport(ScriptedView(), ScriptedWorkspace(caps(atomicSend = false)), TERMINAL).send("ls"))
     }
 
     @Test
     fun aViewAttachingAgainAndATerminalTheMacCannotStreamAreSaid() = runBlocking {
         val view = ScriptedView()
-        val transport = MuxTransport(view, ScriptedWorkspace(caps()), PROVIDER)
+        val transport = MuxTransport(view, ScriptedWorkspace(caps()), TERMINAL)
         view.updates.send(MuxTerminalUpdate.Reattaching)
         view.updates.send(MuxTerminalUpdate.Closed("unsupported", null, null))
         assertEquals(TerminalEvent.Reattaching, transport.next())
@@ -96,7 +96,7 @@ class MuxTransportTest {
     @Test
     fun whatTheViewCannotCarryIsRefusedNeverDroppedUnseen() = runBlocking {
         val view = ScriptedView(detached = true)
-        val transport = MuxTransport(view, ScriptedWorkspace(caps()), PROVIDER)
+        val transport = MuxTransport(view, ScriptedWorkspace(caps()), TERMINAL)
         view.updates.send(MuxTerminalUpdate.SizeControl(80u, 24u, false))
         transport.next()
         assertEquals("a keystroke with no channel to go on", SendRefusal.Reconnecting, transport.type("ls".toByteArray()))
@@ -106,13 +106,13 @@ class MuxTransportTest {
 
     @Test
     fun theSizeGoesBackOnlyWhereTheProviderReleasesIt() {
-        assertTrue(MuxTransport(ScriptedView(), ScriptedWorkspace(caps(sizeRelease = true)), PROVIDER).givesSizeBack)
-        assertFalse(MuxTransport(ScriptedView(), ScriptedWorkspace(caps(sizeRelease = false)), PROVIDER).givesSizeBack)
+        assertTrue(MuxTransport(ScriptedView(), ScriptedWorkspace(caps(sizeRelease = true)), TERMINAL).givesSizeBack)
+        assertFalse(MuxTransport(ScriptedView(), ScriptedWorkspace(caps(sizeRelease = false)), TERMINAL).givesSizeBack)
     }
 
     /** An answer waits for the attach, which the view's first update says is done. */
     private suspend fun answerOnceAttached(view: ScriptedView, caps: MuxProviderCaps) {
-        val transport = MuxTransport(view, ScriptedWorkspace(caps), PROVIDER)
+        val transport = MuxTransport(view, ScriptedWorkspace(caps), TERMINAL)
         view.updates.send(MuxTerminalUpdate.SizeControl(80u, 24u, false))
         transport.next()
         transport.answer("answer".toByteArray())
@@ -160,10 +160,13 @@ class MuxTransportTest {
         )
 
         override suspend fun nextChange(): MuxSnapshot? = null
+
+        override fun features(): List<String> = emptyList()
     }
 
     private companion object {
         const val PROVIDER = "broski"
+        const val TERMINAL = "$PROVIDER/1"
 
         fun caps(automaticInput: Boolean = true, atomicSend: Boolean = true, sizeRelease: Boolean = true) = MuxProviderCaps(
             passiveAttach = true,

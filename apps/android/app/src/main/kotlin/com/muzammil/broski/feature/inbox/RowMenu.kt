@@ -13,11 +13,15 @@ import com.muzammil.broski.R
 import uniffi.broski_core.InboxRow
 import uniffi.broski_core.InboxState
 
-/** What a row's menu does to its session, besides answering it. */
-enum class RowAction { Pin, Unpin, MarkUnread, MarkRead, Mute, Unmute }
+/** What a row's menu does with its session, besides answering it. */
+enum class RowAction { OpenLiveTerminal, Pin, Unpin, MarkUnread, MarkRead, Mute, Unmute }
 
-/** Pin or Unpin; Mark as Unread once settled and seen, Mark as Read while Done; Mute or Unmute. */
+/**
+ * Open Live Terminal while a Mac terminal runs the conversation; Pin or Unpin; Mark as Unread once
+ * settled and seen, Mark as Read while Done; Mute or Unmute.
+ */
 fun InboxRow.actions(pinned: Boolean, muted: Boolean): List<RowAction> = listOfNotNull(
+    RowAction.OpenLiveTerminal.takeIf { liveTerminal != null },
     if (pinned) RowAction.Unpin else RowAction.Pin,
     when (state) {
         InboxState.IDLE -> RowAction.MarkUnread
@@ -82,6 +86,7 @@ private val Decision.icon: Int
 
 val RowAction.label: Int
     get() = when (this) {
+        RowAction.OpenLiveTerminal -> R.string.session_open_live_terminal
         RowAction.Pin -> R.string.session_pin
         RowAction.Unpin -> R.string.session_unpin
         RowAction.MarkUnread -> R.string.session_mark_unread
@@ -92,6 +97,7 @@ val RowAction.label: Int
 
 val RowAction.icon: Int
     get() = when (this) {
+        RowAction.OpenLiveTerminal -> R.drawable.ic_terminal
         RowAction.Pin -> R.drawable.ic_keep
         RowAction.Unpin -> R.drawable.ic_keep_off
         RowAction.MarkUnread -> R.drawable.ic_mark_chat_unread

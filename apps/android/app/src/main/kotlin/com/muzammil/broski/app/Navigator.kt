@@ -41,8 +41,10 @@ class Navigator internal constructor(
         }
     }
 
+    /** Opening the screen right under the one shown goes back to it, so a chat and its live terminal never pile up. */
     fun open(route: Route) {
-        stacks.getValue(tab).add(route)
+        val stack = stacks.getValue(tab)
+        if (stack.size > 1 && stack[stack.lastIndex - 1] == route) stack.removeAt(stack.lastIndex) else stack.add(route)
     }
 
     fun back() {

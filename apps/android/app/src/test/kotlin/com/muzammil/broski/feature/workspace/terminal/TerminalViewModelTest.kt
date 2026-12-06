@@ -177,53 +177,16 @@ class TerminalViewModelTest {
         assertTrue("a terminal the phone always sizes is never claimed", transport.claims.isEmpty())
     }
 
-    private fun oneAnswer(): ByteArray = VtTerminal(80, 24).use { it.write(DA1.toByteArray()) }
-
-    private class ScriptedTransport(
-        override val sharesSize: Boolean,
-        private val outcome: SendOutcome = SendOutcome.Sent,
-        private val claimFailure: WorkspaceFailure? = null,
-        override val givesSizeBack: Boolean = true,
-    ) : TerminalTransport {
-        val events = Channel<TerminalEvent>(Channel.UNLIMITED)
-        val typed: MutableList<ByteArray> = Collections.synchronizedList(mutableListOf())
-        val answers: MutableList<ByteArray> = Collections.synchronizedList(mutableListOf())
-        val resizes: MutableList<TerminalSize> = Collections.synchronizedList(mutableListOf())
-        val claims: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
-        val focuses: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
-
-        override suspend fun run() = Unit
-
-        override suspend fun next(): TerminalEvent? = events.receiveCatching().getOrNull()
-
-        override suspend fun type(bytes: ByteArray): SendRefusal? {
-            typed += bytes
-            return null
-        }
-
-        override suspend fun answer(bytes: ByteArray) {
-            answers += bytes
-        }
-
-        override suspend fun resize(size: TerminalSize) {
-            resizes += size
-        }
-
-        override fun focus(focused: Boolean) {
-            focuses += focused
-        }
-
-        override suspend fun claim(take: Boolean): WorkspaceFailure? {
-            claims += take
-            return claimFailure
-        }
-
-        override suspend fun send(text: String) = outcome
-
-        override suspend fun interrupt() = false
-
-        override fun close() = events.cancel()
+    @Test
+    fun aCopyOnTheMacIsOfferedAndNeverReachesTheEmulator() = runBlocking {
+        val transport = ScriptedTransport(sharesSize = true)
+        val terminal = TerminalViewModel { transport }
+        transport.events.send(TerminalEvent.Copied("secret"))
+        assertEquals("secret", withTimeout(TIMEOUT_MS) { requireNotNull(terminal.exchange).offer.first { it != null } })
+        assertFalse("the copy is no output", terminal.text().contains("secret"))
     }
+
+    private fun oneAnswer(): ByteArray = VtTerminal(80, 24).use { it.write(DA1.toByteArray()) }
 
     private companion object {
         /** Primary device attributes: the query every shell's line editor may ask. */

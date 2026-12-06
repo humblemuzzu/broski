@@ -101,11 +101,18 @@ class Notifier(private val context: Context) {
         .setContentIntent(open(alert))
         .build()
 
-    private fun open(alert: Alert): PendingIntent {
+    private fun open(alert: Alert): PendingIntent =
+        PendingIntent.getActivity(context, alert.tag.hashCode(), opening(alert), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** What a tap on [alert] starts the app with: the terminal of one running no conversation Broski knows, else the session, or the Mac's screen. */
+    fun opening(alert: Alert): Intent {
         val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        alert.session?.let { OpenSession.put(intent, it) }
+        alert.session?.let { session ->
+            val terminal = alert.opensTerminal
+            if (terminal != null) OpenTerminal.put(intent, session.machineId, terminal) else OpenSession.put(intent, session)
+        }
         alert.screenMachineId?.let { OpenScreen.put(intent, it) }
-        return PendingIntent.getActivity(context, alert.tag.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return intent
     }
 
     /** Allow needs the phone unlocked, as iOS asks for authentication; Deny does not. */

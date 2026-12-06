@@ -14,6 +14,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -96,6 +97,42 @@ class RealMachine private constructor(val offer: String, val root: String, priva
         check(answer["running"] != null) { "running: $answer" }
     }
 
+    /**
+     * From now on the bridge recognises [group], the process group in front of a terminal, as running
+     * [session], so the daemon links that terminal to the session (test-machine's `locate`).
+     */
+    fun linkTerminal(group: UInt, session: SessionRef) {
+        val answer = command(buildJsonObject {
+            put("locate", group.toLong())
+            put("session", wire(session))
+        })
+        check(answer["located"] != null) { "located: $answer" }
+    }
+
+    /** A new Broski terminal in the served folder through the app's core, and its process group in front once the Mac tells it. */
+    fun newTerminal(): Pair<String, UInt> = runBlocking {
+        val link = requireNotNull(phone.machine(machineId))
+        val terminal = (link.onTerminals { it.create(null, root, null) } as Answer.Done).value
+        val workspace = link.watchTerminals()
+        try {
+            withTimeout(FOREGROUND_TIMEOUT_MS) {
+                var group: UInt? = null
+                while (group == null) {
+                    val snapshot = requireNotNull(workspace.nextChange()) { "the machine's terminals ended" }
+                    group = snapshot.terminals.firstOrNull { it.id == terminal }?.foreground?.pid
+                }
+                terminal to group
+            }
+        } finally {
+            workspace.stop()
+            workspace.close()
+        }
+    }
+
+    fun closeTerminal(terminal: String) = runBlocking {
+        requireNotNull(phone.machine(machineId)).onTerminals { it.close(terminal, 0u) }
+    }
+
     /** A new Pi session in the served folder, through the app's own `Machine`. */
     suspend fun newSession(): SessionRef {
         val machine = requireNotNull(phone.machine(machineId))
@@ -152,6 +189,9 @@ class RealMachine private constructor(val offer: String, val root: String, priva
     companion object {
         private const val CELL_W: UShort = 9u
         private const val CELL_H: UShort = 18u
+
+        /** A Broski terminal reads its foreground at most every 2 s with nothing printed. */
+        private const val FOREGROUND_TIMEOUT_MS = 20_000L
 
         /** The machine the instrumentation arguments name; the test is skipped without them. */
         fun fromArguments(): RealMachine {

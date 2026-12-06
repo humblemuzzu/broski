@@ -112,9 +112,22 @@ data class TerminalRoute(val machineId: String, val terminalId: String, val cwd:
 /**
  * One of a Mac's own terminals over the link (herdr-core, Rex, tmux, Broski's). It opens watching at
  * the size another screen sets, unless [lead]: one this phone just opened sizes it from the start.
+ * [waiting] is a chat's message the terminal did not take, held in its prompt bar.
  */
 @Serializable
-data class MuxTerminalRoute(val machineId: String, val terminalId: String, val cwd: String? = null, val lead: Boolean = false) : Route
+data class MuxTerminalRoute(
+    val machineId: String,
+    val terminalId: String,
+    val cwd: String? = null,
+    val lead: Boolean = false,
+    val waiting: WaitingMessage? = null,
+) : Route
+
+/** A chat's message for the terminal running its conversation, which the terminal would not take then, and why. */
+@Serializable
+data class WaitingMessage(val text: String, val why: Why) {
+    enum class Why { AgentBusy, AgentAsking, SomeoneTyping, NoIdleCheck }
+}
 
 /** The navigation bar's destinations, in its order, each drawn as its icon alone; [label] is what TalkBack reads. */
 enum class TopLevel(

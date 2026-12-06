@@ -1,7 +1,5 @@
 package com.muzammil.broski.feature.promptbar
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.muzammil.broski.R
 import com.muzammil.broski.core.voice.DictationTarget
 import com.muzammil.broski.design.Haptic
@@ -27,7 +24,6 @@ import com.muzammil.broski.feature.chat.composer.SettingActions
 import com.muzammil.broski.feature.chat.composer.dictation.DictationHook
 import com.muzammil.broski.feature.chat.composer.dictation.LocalDictation
 import com.muzammil.broski.feature.chat.composer.sendButton
-import kotlinx.coroutines.launch
 import uniffi.broski_contract.PromptMode
 import uniffi.broski_core.DictationSources
 import uniffi.broski_core.Machine
@@ -37,22 +33,30 @@ class PromptFolder(val machine: Machine, val machineId: String, val cwd: String)
 
 /** What is written in a prompt bar, kept by its screen so it outlives the bar while the key bar takes its place. */
 @Composable
-fun rememberPromptState(): ComposerState {
+fun rememberPromptState(draft: String = ""): ComposerState {
     val scope = rememberCoroutineScope()
-    return remember { ComposerState("", scope) {} }
+    return remember { ComposerState(draft, scope) {} }
 }
 
 /**
  * The chat's composer where what is written goes to a program rather than an agent: the terminal and
  * the Mac's screen. Send hands the text over, and the field empties once [onSend] says it was taken; a
  * refusal leaves the draft as it was. The mic dictates into it, with the folder's names when there is
- * one. No model, images or slash commands: the program has none of those.
+ * one. No model, images or slash commands: the program has none of those; [attach] may stand where
+ * `+` would.
  */
 @Composable
-fun PromptBar(id: String, state: ComposerState, enabled: Boolean, folder: PromptFolder?, onSend: suspend (String) -> Boolean, modifier: Modifier = Modifier) {
+fun PromptBar(
+    id: String,
+    state: ComposerState,
+    enabled: Boolean,
+    folder: PromptFolder?,
+    onSend: suspend (String) -> Boolean,
+    modifier: Modifier = Modifier,
+    attach: (@Composable () -> Unit)? = null,
+) {
     val haptics = LocalHapticFeedback.current
     val focus = LocalFocusManager.current
-    val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
     val send by rememberUpdatedState {
         val text = state.input.text.toString()
@@ -60,13 +64,7 @@ fun PromptBar(id: String, state: ComposerState, enabled: Boolean, folder: Prompt
             haptics.perform(Haptic.Send)
             focus.clearFocus()
             sending = true
-            scope.launch {
-                try {
-                    if (onSend(text) && state.input.text.toString() == text) state.input.clearText()
-                } finally {
-                    sending = false
-                }
-            }
+            state.handOver(text, onSend) { sending = false }
         }
     }
     val actions = remember(state) {
@@ -104,7 +102,8 @@ fun PromptBar(id: String, state: ComposerState, enabled: Boolean, folder: Prompt
             settings = ComposerSettings(),
         ),
         actions = actions,
-        modifier = modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
+        modifier = modifier,
         dictation = hook,
+        attach = attach,
     )
 }

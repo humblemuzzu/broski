@@ -139,6 +139,9 @@ class RealMachineTest {
     @Test
     fun x_theTerminalsTabOpensATerminalThatRunsWhatIsTypedTakesAPromptAndClosesOne() = TerminalsFlow(ui, machine).run()
 
+    @Test
+    fun y_aLinkedTerminalOpensFromItsRowTakesAFileOffersACopyAndHandsTheChatsMessageToItsPromptBar() = SharedTerminalsFlow(ui, machine).run()
+
     private companion object {
         const val TIMEOUT = 10_000L
         const val PAIRING_TIMEOUT = 30_000L

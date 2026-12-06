@@ -103,6 +103,7 @@ class ChatViewModel(
     val catalog = CatalogReader(machine, viewModelScope)
     val actions = ChatActions(this, attachments, mutableEvents)
     val images = ChatImageStore(feed.client, workspace, viewModelScope)
+    val terminal = ChatTerminal(machine, machineId, { feed.session }, viewModelScope, mutableEvents)
 
     val events: SharedFlow<ChatEvent> = mutableEvents.asSharedFlow()
     private val mutableJumps = MutableStateFlow(0)

@@ -12,6 +12,10 @@ import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.muzammil.broski.Shots
 import com.muzammil.broski.app.BroskiApplication
+import com.muzammil.broski.app.MuxTerminalRoute
+import com.muzammil.broski.app.OpenRequests
+import com.muzammil.broski.app.Route
+import com.muzammil.broski.app.SessionRoute
 import com.muzammil.broski.core.SessionKey
 import com.muzammil.broski.core.SessionMark
 import com.muzammil.broski.core.settings.NotificationKind
@@ -36,6 +40,7 @@ import org.junit.Rule
 import org.junit.Test
 import uniffi.broski_core.MachineRecord
 import uniffi.broski_core.PushDecision
+import uniffi.broski_core.PushNotification
 import uniffi.broski_core.decisionLetter
 
 /**
@@ -178,6 +183,18 @@ class NotificationsTest {
         } finally {
             vault.deleteRecord(machine)
         }
+    }
+
+    @Test
+    fun aTapOnATerminalsPushOpensTheTerminalOrTheConversationItRuns() {
+        val notifier = Notifier(context)
+        val terminal = "herdr-core:default/t1"
+        fun opened(backend: String, session: String): Route? {
+            val note = PushNotification("attention", "Claude Code", "Waiting for you in the terminal", "studio", backend, session, "t-1", 1u, terminal)
+            return OpenRequests().apply { offer(notifier.opening(Alert.of(machine, PushKind.Attention, note))) }.next.value
+        }
+        assertEquals(MuxTerminalRoute(machine, terminal), opened(Alert.TERMINAL_BACKEND, terminal))
+        assertEquals(SessionRoute(machine, "claude-code", "s-1"), opened("claude-code", "s-1"))
     }
 
     private companion object {

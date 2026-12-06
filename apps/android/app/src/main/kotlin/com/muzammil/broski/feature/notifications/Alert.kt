@@ -49,13 +49,24 @@ data class Alert(
     val request: String?,
     /** Machine to open in Remote Screen when tapping a macOS system-dialog notification. */
     val screenMachineId: String? = null,
+    /** The Mac terminal a terminal's push is about, whether or not it runs a conversation Broski knows. */
+    val terminal: String? = null,
 ) {
     val group: String get() = session?.let { "${it.machineId}/${it.backend}/${it.sessionId}" } ?: tag
+
+    /**
+     * The terminal a tap opens: one running no conversation Broski knows, which its push names as the
+     * session of the backend `terminal`. A linked terminal's push names its conversation, and opens the chat.
+     */
+    val opensTerminal: String? get() = terminal?.takeIf { session?.backend == TERMINAL_BACKEND }
 
     /** About a session the person muted; a machine's own alerts are never muted with its sessions. */
     fun mutedBy(muted: Set<SessionKey>): Boolean = session?.key in muted
 
     companion object {
+        /** What a terminal's push names as its backend while the terminal runs no conversation Broski knows. */
+        const val TERMINAL_BACKEND = "terminal"
+
         /** The notification a push about `push.request` (else the session's last run) lives in; a failure takes a finish's place. */
         fun tag(machineId: String, kind: PushKind, push: PushNotification): String =
             "$machineId/${push.backend}/${push.session}/${push.request ?: if (kind == PushKind.Failed) PushKind.Done.wire else kind.wire}"
@@ -82,6 +93,7 @@ data class Alert(
                 machineName = MachineName.display(push.machine).takeIf { namesMachine },
                 session = session,
                 request = push.request.takeIf { kind == PushKind.Approval },
+                terminal = push.terminal,
             )
         }
     }

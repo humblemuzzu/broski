@@ -81,9 +81,9 @@ conversation:
   list saved for that machine, so a tap made offline opens what was saved. A tap the app cannot act on within 30 s is
   let go, so it never opens long after, out of nowhere.
 - **A terminal's push** carries `terminal` (the terminal's id, which may hold `/`; Android reads its tags from both
-  ends for that). One about a linked terminal names its conversation and opens it as any other; routing a tap to the
-  terminal itself, and one about a terminal with no conversation (`backend` `terminal`), is Phase 6b's
-  ([the plan](shared-terminals-architecture-plan.md) §8).
+  ends for that). One about a linked terminal names its conversation and opens it as any other; on Android a tap on
+  one about a terminal with no conversation (`backend` `terminal`) opens that terminal (`OpenTerminal`), whose screen
+  then takes the terminal's notifications down as a chat does ([the plan](shared-terminals-architecture-plan.md) §8).
 
 ## Pi's own extensions
 

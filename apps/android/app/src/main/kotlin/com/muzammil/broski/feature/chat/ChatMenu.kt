@@ -83,6 +83,8 @@ fun sessionMenuActions(
     val catalog by model.catalog.catalog.collectAsStateWithLifecycle()
     val pinned by model.phone.pinned.collectAsStateWithLifecycle()
     val muted by model.phone.muted.collectAsStateWithLifecycle()
+    val offersHandoff by model.terminal.offersHandoff.collectAsStateWithLifecycle()
+    val liveTerminal by model.terminal.live.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -94,6 +96,9 @@ fun sessionMenuActions(
         openFiles = folder?.files,
         openChanges = folder?.changes,
         openTerminal = folder?.terminal,
+        continueInTerminal = { model.terminal.continueInTerminal(header.cwd) }.takeIf {
+            offersHandoff && liveTerminal == null && live.capabilities?.controllable == true
+        },
         openModel = openModel.takeIf { canPickModel },
         pinned = key in pinned,
         togglePin = { model.phone.setMarked(SessionMark.Pinned, key, key !in pinned) },

@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.muzammil.broski.core.BackendIds
 import com.muzammil.broski.feature.notifications.OpenScreen
 import com.muzammil.broski.feature.notifications.OpenSession
+import com.muzammil.broski.feature.notifications.OpenTerminal
 import com.muzammil.broski.feature.usage.widget.UsageWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,10 @@ class OpenRequests {
         }
         OpenScreen.from(intent)?.let { machineId ->
             pending.value = ScreenRoute(machineId)
+            return
+        }
+        OpenTerminal.from(intent)?.let { (machineId, terminal) ->
+            pending.value = MuxTerminalRoute(machineId, terminal)
             return
         }
         val target = OpenSession.from(intent) ?: return

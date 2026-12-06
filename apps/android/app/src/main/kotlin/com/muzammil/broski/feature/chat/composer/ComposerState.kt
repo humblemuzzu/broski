@@ -27,7 +27,7 @@ class Outgoing(val input: PromptInput, val images: List<ComposerImage>, val comm
  * The composer's state: the text field, the command picked from the `/` list, and the images
  * waiting to go. The text is the draft, handed to [saveDraft] a moment after the person stops typing.
  */
-class ComposerState(initialText: String, scope: CoroutineScope, private val saveDraft: (String) -> Unit) {
+class ComposerState(initialText: String, private val scope: CoroutineScope, private val saveDraft: (String) -> Unit) {
     val input = TextFieldState(initialText)
     private val mutableCommand = MutableStateFlow<CommandSummary?>(null)
     private val mutableImages = MutableStateFlow<List<ComposerImage>>(emptyList())
@@ -42,6 +42,21 @@ class ComposerState(initialText: String, scope: CoroutineScope, private val save
         @OptIn(FlowPreview::class)
         scope.launch {
             snapshotFlow { input.text.toString() }.drop(1).debounce(DRAFT_PAUSE_MS).collect(saveDraft)
+        }
+    }
+
+    /**
+     * Hands [text] to [send] on the state's own scope, which outlives the bar that asked (the key bar
+     * takes a prompt bar's place as the keyboard goes); the field empties once [send] says it was taken,
+     * unless it was edited meanwhile. [settled] follows either way.
+     */
+    fun handOver(text: String, send: suspend (String) -> Boolean, settled: () -> Unit) {
+        scope.launch {
+            try {
+                if (send(text) && input.text.toString() == text) input.clearText()
+            } finally {
+                settled()
+            }
         }
     }
 

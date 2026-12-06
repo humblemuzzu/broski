@@ -2,6 +2,7 @@ package com.muzammil.broski.feature.inbox
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.muzammil.broski.app.MuxTerminalRoute
 import com.muzammil.broski.core.InboxFilter
 import com.muzammil.broski.core.InboxFilters
 import com.muzammil.broski.core.PhoneSession
@@ -34,14 +35,15 @@ class InboxViewModel(private val phone: PhoneSession, private val filters: Inbox
     private val view = combine(filters.filter, query, refreshing, ::Triple)
 
     val state: StateFlow<InboxUiState> =
-        combine(phone.inboxRows, phone.machines, view, combine(answering, marks, phone.inboxHasMore, ::Triple)) {
-                rows, machines, (filter, searched, pulling), (sending, marked, hasMore) ->
-            inboxUiState(rows, machines, filter, searched, pulling, sending, marked, hasMore)
+        combine(phone.inboxRows, phone.inboxTerminals, phone.machines, view, combine(answering, marks, phone.inboxHasMore, ::Triple)) {
+                rows, terminals, machines, (filter, searched, pulling), (sending, marked, hasMore) ->
+            inboxUiState(rows, terminals, machines, filter, searched, pulling, sending, marked, hasMore)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             inboxUiState(
                 phone.inboxRows.value,
+                phone.inboxTerminals.value,
                 phone.machines.value,
                 filters.filter.value,
                 query = "",
@@ -56,8 +58,8 @@ class InboxViewModel(private val phone: PhoneSession, private val filters: Inbox
     init {
         // The working focus ends with the last working session, as it does on iOS.
         viewModelScope.launch {
-            combine(phone.inboxRows, filters.filter, ::Pair).collect { (rows, filter) ->
-                if (filter.state == InboxState.WORKING && rows.none { it.state == InboxState.WORKING }) {
+            combine(phone.inboxStates, filters.filter, ::Pair).collect { (states, filter) ->
+                if (filter.state == InboxState.WORKING && InboxState.WORKING !in states) {
                     filters.update { it.copy(state = null) }
                 }
             }
@@ -100,12 +102,13 @@ class InboxViewModel(private val phone: PhoneSession, private val filters: Inbox
         phone.markAllSeen()
     }
 
-    fun act(row: InboxRow, action: RowAction) {
+    fun act(row: InboxRow, action: RowAction, open: (MuxTerminalRoute) -> Unit) {
         when (action) {
             RowAction.Pin, RowAction.Unpin -> phone.setMarked(SessionMark.Pinned, row.sessionKey, action == RowAction.Pin)
             RowAction.Mute, RowAction.Unmute -> phone.setMarked(SessionMark.Muted, row.sessionKey, action == RowAction.Mute)
             RowAction.MarkUnread -> phone.markUnread(row.machineId, row.session)
             RowAction.MarkRead -> phone.markSeen(row.machineId, row.session)
+            RowAction.OpenLiveTerminal -> row.liveTerminal?.let { open(MuxTerminalRoute(row.machineId, it, row.cwd)) }
         }
     }
 
