@@ -2,7 +2,9 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
 use broski_link_core::crypto::PublicBundle;
-use broski_link_core::{STREAM_BRIDGE, STREAM_CONTROL, STREAM_SCREEN};
+use broski_link_core::{
+    CAP_MUX, STREAM_BRIDGE, STREAM_CONTROL, STREAM_MUX_CTRL, STREAM_MUX_DATA, STREAM_SCREEN,
+};
 use tokio::sync::mpsc;
 
 use crate::control::{self, PushPlatform};
@@ -87,6 +89,12 @@ impl Session {
         self.shared.status()
     }
 
+    /// The capabilities (`CAP_*`) the machine and this phone negotiated in the last handshake;
+    /// 0 before the first one completes.
+    pub fn caps(&self) -> u32 {
+        self.shared.caps()
+    }
+
     /// The next event, in order; `None` once the session has ended and every event was read.
     /// One reader at a time.
     pub async fn next_event(&self) -> Option<Event> {
@@ -102,6 +110,18 @@ impl Session {
     /// Queues one screen tunnel frame on `STREAM_SCREEN`.
     pub fn send_screen(&self, frame: Vec<u8>) -> Result<(), SendFailure> {
         self.queue(STREAM_SCREEN, frame, None)
+    }
+
+    /// Queues one mux frame on `STREAM_MUX_CTRL`, ahead of every bridge, screen and mux data
+    /// message. `Unsupported` unless the machine negotiated `CAP_MUX`.
+    pub fn send_mux_ctrl(&self, frame: Vec<u8>) -> Result<(), SendFailure> {
+        self.queue_mux(STREAM_MUX_CTRL, frame)
+    }
+
+    /// Queues one mux frame on `STREAM_MUX_DATA`. `Unsupported` unless the machine negotiated
+    /// `CAP_MUX`.
+    pub fn send_mux_data(&self, frame: Vec<u8>) -> Result<(), SendFailure> {
+        self.queue_mux(STREAM_MUX_DATA, frame)
     }
 
     /// Asks the machine to restart its bridge.
@@ -181,6 +201,13 @@ impl Session {
         locked(&self.shared.outbound).push(stream, bytes, tag)?;
         self.shared.outbound_ready.notify_one();
         Ok(())
+    }
+
+    fn queue_mux(&self, stream: u32, frame: Vec<u8>) -> Result<(), SendFailure> {
+        if self.caps() & CAP_MUX == 0 {
+            return Err(SendFailure::Unsupported);
+        }
+        self.queue(stream, frame, None)
     }
 
     /// A command to an engine that has finished goes nowhere, which is what it asks for anyway.

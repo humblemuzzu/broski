@@ -37,6 +37,7 @@ mod status;
 mod tls;
 mod transport;
 
+pub use broski_link_core::CAP_MUX;
 pub use control::{BridgeState, BridgeStatus, MacDialog, Platform, PushPlatform};
 pub use error::Error;
 pub use events::Event;

@@ -70,6 +70,9 @@ impl Shared {
                     }
                 }
             }
+            Event::MuxCtrl(_) | Event::MuxData(_) => {
+                tracing::debug!("a mux frame arrived, and nothing on this phone reads them yet");
+            }
             Event::MacDialogs(dialogs) => {
                 let mut state = self.lock();
                 if state.mac_dialogs != dialogs {
