@@ -181,10 +181,10 @@ sys.exit("error: no simulator named " + name)
 SIMULATOR="$(xcrun simctl create "Broski E2E $$" "$device_type" "$runtime")"
 xcrun simctl bootstatus "$SIMULATOR" -b >/dev/null
 printf '%s' "$offer" | xcrun simctl pbcopy "$SIMULATOR"
-# The photo TerminalFusionEndToEndTests sends into a terminal from the library: a fresh copy, so it
-# is the library's newest.
-cp "$APP/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" "$WORK/photo.png"
-xcrun simctl addmedia "$SIMULATOR" "$WORK/photo.png"
+# The photo TerminalFusionEndToEndTests sends into a terminal from the library: a fresh HEIC, as a
+# camera takes them, so it is the library's newest.
+sips -s format heic "$APP/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" --out "$WORK/photo.heic" >/dev/null
+xcrun simctl addmedia "$SIMULATOR" "$WORK/photo.heic"
 # iOS 27 simulators cannot show the paste prompt (SpringBoard refuses to post it for the pasteboard
 # daemon), so the read would be refused; `simctl privacy` has no pasteboard service, so the grant
 # goes straight into the simulator's TCC database, as Settings' "Paste from Other Apps: Allow" does.

@@ -81,30 +81,43 @@ private struct CopyOffer: View {
     }
 }
 
-/// "Sending photo.jpg · 2.4 MB · 2 more", with Cancel.
+/// "Sending photo.jpg · 2.4 MB · 2 more" over how much of it went, with Cancel; "Cancelled" a
+/// moment once cancelled.
 private struct SendingCard: View {
     let sending: TerminalTransfers.Sending
     let cancel: () -> Void
 
     private var words: String {
-        var parts = ["Sending \(sending.name)"]
+        if sending.cancelled { return "Cancelled" }
+        guard let name = sending.name else { return "Getting the file ready…" }
+        var parts = ["Sending \(name)"]
         if sending.bytes > 0 { parts.append(sending.bytes.formatted(.byteCount(style: .file))) }
         if sending.waiting > 0 { parts.append("\(sending.waiting) more") }
         return parts.joined(separator: " · ")
     }
 
     var body: some View {
-        HStack(spacing: Spacing.m) {
-            Orb(.working, side: 18, relativeTo: .footnote)
-            Text(words)
-                .font(.footnote)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .accessibilityIdentifier("terminal.sending")
-            Spacer(minLength: Spacing.s)
-            Button("Cancel", action: cancel)
-                .font(.footnote.weight(.semibold))
-                .buttonStyle(.borderless)
+        VStack(spacing: Spacing.s) {
+            HStack(spacing: Spacing.m) {
+                if !sending.cancelled { Orb(.working, side: 18, relativeTo: .footnote) }
+                Text(words)
+                    .font(.footnote)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .accessibilityIdentifier("terminal.sending")
+                Spacer(minLength: Spacing.s)
+                if !sending.cancelled {
+                    Button("Cancel", action: cancel)
+                        .font(.footnote.weight(.semibold))
+                        .buttonStyle(.borderless)
+                }
+            }
+            if let sent = sending.sent, !sending.cancelled {
+                ProgressView(value: min(1, max(0, sent)))
+                    .tint(Palette.accent)
+                    .animation(.easeOut(duration: 0.2), value: sent)
+                    .accessibilityLabel("Sent")
+            }
         }
         .padding(.horizontal, Spacing.l)
         .padding(.vertical, Spacing.m)

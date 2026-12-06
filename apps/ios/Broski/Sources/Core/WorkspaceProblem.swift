@@ -9,6 +9,9 @@ struct WorkspaceProblem: Error, Hashable {
     let code: RejectionCode?
     /// The terminal hub's reason when it refused the request.
     var muxKind: MuxErrorKind?
+    /// The core turned the request down before sending it (`ClientError.InvalidRequest`), as one
+    /// past a bound it checks, such as a file's size or a clipboard's.
+    var refusedOnPhone = false
 
     /// The words of contract §20.4, one sentence per rejection code.
     init(_ rejection: Rejection) {
@@ -44,10 +47,9 @@ struct WorkspaceProblem: Error, Hashable {
             self.init(message: "Too many requests are waiting. Try again in a moment.", detail: nil)
         case .Incompatible(let detail):
             self.init(message: "Broski and this bridge need the same version.", detail: detail)
-        case .Refused(_, let detail), .Rejected(_, let detail):
+        case .Refused(_, let detail), .Rejected(_, let detail), .InvalidRequest(let detail):
             self.init(message: "Your Mac's bridge turned this request away.", detail: detail)
-        case .InvalidRequest(let detail):
-            self.init(message: "That's more than Broski can send to your Mac at once.", detail: detail)
+            if case .InvalidRequest = error as? ClientError { refusedOnPhone = true }
         case .Mux(let kind, let detail):
             self.init(message: Self.message(kind), detail: detail.isEmpty ? nil : detail)
             muxKind = kind

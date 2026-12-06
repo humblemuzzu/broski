@@ -79,6 +79,13 @@ final class ChatModel {
     }
 
     var target: SessionTarget { SessionTarget(machineId: machineId, session: session) }
+
+    /// The terminal the draft waited in may have sent it meanwhile, which takes it out of the store
+    /// (`DraftStore.delivered`): every edit here is written there at once, so a draft the store no
+    /// longer holds went from the terminal, and goes here too.
+    func draftMayHaveLeft() {
+        if draft.hasContent && !drafts[target].hasContent { draft = ComposerDraft() }
+    }
     var snapshot: SessionSnapshot { state.snapshot }
     var isRunning: Bool { state.isRunning }
     var interactions: [Interaction] { snapshot.interactions }

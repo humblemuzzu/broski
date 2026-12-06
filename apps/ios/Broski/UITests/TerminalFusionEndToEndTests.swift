@@ -86,11 +86,12 @@ final class TerminalFusionEndToEndTests: XCTestCase {
         tapInPicker(photo, in: app)
         tapInPicker(app.buttons["Done"].firstMatch, in: app)
         XCTAssertTrue(waitForValue(field, containing: "/uploads/"), "the uploaded file's path is in the prompt")
+        XCTAssertTrue(waitForValue(field, containing: ".jpg"), "the library's HEIC goes as a JPEG, named so")
         try screenshot("fusion-uploaded")
-        field.typeText("fusion-photo.png")
+        field.typeText("fusion-photo.jpg")
         app.buttons["Send"].tap()
-        let sent = try XCTUnwrap(waitForData(root.appending(path: "fusion-photo.png")), "the photo landed on the Mac")
-        XCTAssertEqual(sent.prefix(4), Data([0x89, 0x50, 0x4E, 0x47]), "as the PNG it is")
+        let sent = try XCTUnwrap(waitForData(root.appending(path: "fusion-photo.jpg")), "the photo landed on the Mac")
+        XCTAssertEqual(sent.prefix(3), Data([0xFF, 0xD8, 0xFF]), "as the JPEG its name says")
     }
 
     @MainActor
@@ -123,15 +124,23 @@ final class TerminalFusionEndToEndTests: XCTestCase {
                 .waitForExistence(timeout: timeout),
             "a terminal that cannot tell its agent is idle takes nothing from the chat")
         XCTAssertTrue(waitForValue(composer(in: app), containing: "echo from-chat"), "the message waits in its prompt bar")
+        back(in: app)
+        XCTAssertTrue(app.buttons["chat.liveTerminal"].waitForExistence(timeout: timeout))
+        XCTAssertTrue(waitForValue(composer(in: app), containing: "echo from-chat"), "left unsent, it is still the chat's draft")
+        try screenshot("fusion-chat-keeps-message")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(waitForValue(composer(in: app), containing: "echo from-chat") && app.buttons["terminal.reader"].waitForExistence(timeout: timeout))
         try screenshot("fusion-chat-arrival")
         app.buttons["Send"].tap()
         XCTAssertEqual(waitForText(root.appending(path: "from-chat.txt")), "from-chat\n", "sent from the terminal, by the person")
 
         app.buttons["terminal.reader"].tap()
         XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: timeout), "Reader opens the conversation's chat")
+        XCTAssertFalse(waitForValue(composer(in: app), containing: "echo from-chat", for: 2), "sent from the terminal, the message left the chat")
         try screenshot("fusion-reader")
         back(in: app)
         back(in: app)
+        XCTAssertFalse(waitForValue(composer(in: app), containing: "echo from-chat", for: 2), "the chat it came from let it go too")
         back(in: app)
         tab("Terminals", in: app)
         closeTerminal(in: app)
@@ -185,8 +194,8 @@ final class TerminalFusionEndToEndTests: XCTestCase {
     }
 
     @MainActor
-    private func waitForValue(_ element: XCUIElement, containing text: String) -> Bool {
-        for _ in 0..<Int(timeout) {
+    private func waitForValue(_ element: XCUIElement, containing text: String, for seconds: TimeInterval? = nil) -> Bool {
+        for _ in 0..<Int(seconds ?? timeout) {
             if (element.value as? String)?.contains(text) == true { return true }
             sleep(1)
         }

@@ -9,6 +9,12 @@ nonisolated struct ComposerDraft: Equatable {
 
     var hasContent: Bool { !text.trimmed.isEmpty || !images.isEmpty || command != nil }
 
+    /// The draft as one line for a terminal's program, which takes text alone: the command picked, then
+    /// what is typed.
+    var terminalText: String {
+        [command.map { "/" + $0.name }, text.trimmed.isEmpty ? nil : text.trimmed].compactMap(\.self).joined(separator: " ")
+    }
+
     /// What the images already take of the prompt's 4 MiB.
     var imageCost: Int { images.reduce(0) { $0 + $1.cost } }
 
@@ -61,5 +67,11 @@ final class DraftStore {
 
     func takeFirstPrompt(for target: SessionTarget) -> ComposerDraft? {
         firstPrompts.removeValue(forKey: target)
+    }
+
+    /// The terminal running `target`'s conversation sent `text`, a message its chat kept as its draft
+    /// while the terminal would not take it: the draft goes, unless something else was written since.
+    func delivered(_ text: String, for target: SessionTarget) {
+        if drafts[target]?.terminalText == text { drafts[target] = nil }
     }
 }

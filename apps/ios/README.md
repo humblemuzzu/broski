@@ -63,11 +63,15 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   grid. Where the two planes meet (`TerminalFusionTests`): a terminal push with no conversation
   routed to the terminal, a linked one to its chat, a macOS dialog to the screen; a refused handoff's
   words with the hub's beneath; the chat's message to the terminal running its conversation sent
-  with `require_idle`, moved (not copied) to the terminal's prompt bar with why on `agent_busy`,
-  `agent_blocked`, `human_typing` or `unsupported`, and kept in the chat on any other failure; an
+  with `require_idle`, handed to the terminal's prompt bar with why on `agent_busy`,
+  `agent_blocked`, `human_typing` or `unsupported` while it stays the chat's draft until the terminal
+  sends it (`DraftStore.delivered`), and kept in the chat with why on any other failure; an
   uploaded path put into the draft as one shell word, nothing for a terminal that typed it; files
-  one at a time, a refusal stopping the rest, a cancelled one never inserted; clipboard text sent only
-  when there is some; a Mac copy offered, replaced, taken once or dismissed. The bridge terminal (`TerminalTests`, over a scripted `BridgeTerminal`,
+  one at a time with the share of each sent, a refusal stopping the rest, Cancel reaching the core's
+  upload with the card saying Cancelled and nothing inserted; a library HEIC sent as the JPEG its name
+  says and a PNG as it is (a HEIC fixture); a refusal the core made before sending worded only on the
+  upload and clipboard paths; clipboard text sent only when there is some; a Mac copy offered,
+  replaced, taken once or dismissed. The bridge terminal (`TerminalTests`, over a scripted `BridgeTerminal`,
   until Phase 8): a repaint replayed whole, cancelling the pump detaching the view, keystrokes one
   request at a time joined while one is out and sizes replaced, a refused keystroke worded. The
   Terminals tab (`TerminalsTabTests`): sections by provider then group in their order with a closing
@@ -148,12 +152,14 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   no composer; a terminal from the tab whose shell writes its pid, which the machine is told runs the
   session (`{"locate":<pid>,"session":…}`, asked by the daemon's link task through the real bridge),
   so Reader appears; the shell's OSC 52 copy offered, Copy Here, then pasted into the prompt bar and
-  run; a photo from the library (the script adds one with `simctl addmedia`) uploaded into the daemon's
-  folder with its path put into the prompt after `cp `, run, and the PNG found on the machine; the
-  session's row offering Open Live Terminal by swipe; its chat now with Open Live Terminal and a
-  composer, whose message is refused by a terminal that cannot tell whether its agent is idle and
-  waits in the terminal's prompt bar, sent from there;
-  Reader opening the chat. Then the script installs the push fixture's record
+  run; a HEIC photo from the library (the script adds one with `simctl addmedia`) uploaded into the
+  daemon's folder as a `.jpg` with its path put into the prompt after `cp `, run, and JPEG bytes found
+  on the machine (the simulator's library hands that photo over as JPEG already, so the conversion
+  itself is `TerminalFusionTests`' HEIC fixture); the session's row offering Open Live Terminal by swipe; its chat now with Open Live
+  Terminal and a composer, whose message is refused by a terminal that cannot tell whether its agent
+  is idle and waits in the terminal's prompt bar, still the chat's draft when the person goes back
+  unsent, then sent from the terminal; Reader opening the chat without it, and the chat it came from
+  without it too. Then the script installs the push fixture's record
   (`PushFixtureInstall`), `VoiceEndToEndTests` keeps words and a key in Settings › Voice and dictates
   into the composer, and `NotificationEndToEndTests` receives a `simctl push` of the relay's
   body, long-presses it for Allow and Deny, and denies: the core's letter cannot reach
@@ -315,12 +321,16 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   seen, merged into the sections by `InboxSection.group` (`InboxItem`); `InboxModel.liveTerminal(of:on:)`
   reads the session's row (else `Machine.liveTerminal`), so a chat follows each link change through the
   inbox's updates. A watch-only chat (`controllable` false) whose conversation a terminal runs sends
-  through that terminal (`LiveTerminal`: `mux.send` with `require_idle` on an observing view opened
-  for it and let go at once, since the core offers `send` on views only), as text alone and with Send
-  whatever the run does; a chat this phone drives keeps sending through the bridge, linked or not
-  (a terminal `pi`'s link already carries its steering, queue and images); a refusal of the gate (`agent_busy`, `agent_blocked`, `human_typing`, `unsupported`) moves the
-  message into the terminal screen's prompt bar with why (`TerminalArrival`), any other failure keeps
-  it in the chat. Nothing is ever typed or answered for the person.
+  through that terminal (`LiveTerminal`: `MuxWorkspace.send` with `require_idle` through the held
+  workspace, no view attached), as text alone and with Send whatever the run does; a chat this phone
+  drives keeps sending through the bridge, linked or not (a terminal `pi`'s link already carries its
+  steering, queue and images); a refusal of the gate (`agent_busy`, `agent_blocked`, `human_typing`,
+  `unsupported`) opens the terminal with the message in its prompt bar and why (`TerminalArrival`)
+  while it stays the chat's draft: the terminal's first send hands it to `DraftStore.delivered`, which
+  drops the chat's draft if it still is that message, and the chat reads its draft again when it shows
+  (`ChatModel.draftMayHaveLeft`). Any other failure keeps it in the chat with why. Nothing is ever
+  typed or answered for the person. The app restores no navigation after it is killed, so a terminal
+  screen's prompt has no state to outlive one; the chat's draft is where the message lives.
 - **Terminal** (`TerminalModel`): `TerminalSurfaceView` over `InMemoryTerminalSession`, one screen on
   two transports behind `TerminalTransport`: `MuxTerminalTransport` (a hub terminal, `MuxTerminalView`)
   and `BridgeTerminalTransport` (the bridge's `term.*` `TerminalView`, opened only on a Mac without
@@ -543,8 +553,10 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   Ghostty's and the size is kept for the next terminal. Reader (the toolbar, while the Mac links the
   terminal to a conversation) opens that conversation's chat. Where the Mac takes them, the prompt
   bar's `+` (`TerminalSendMenu`) offers Photo Library, Camera and Choose File, sent one after another
-  (`TerminalTransfers`; a HEIC photo goes as JPEG, more than 25 MB is refused before it is read) with
-  "Sending photo.png · 760 KB" and Cancel above the bar, each landed path put at the end of the draft
+  (`TerminalTransfers`; a photo is named for the bytes it sends: PNG, JPEG and GIF as they are, any
+  other form such as HEIC made a JPEG; more than 25 MB is refused before it is read) with
+  "Sending photo.png · 760 KB" over how much of it went (`MuxUpload.nextProgress`) and Cancel above the
+  bar (`MuxUpload.cancel`, which gives it up on the Mac; the card says Cancelled a moment), each landed path put at the end of the draft
   as one shell word (`muxQuotedPath`) unless the terminal typed it itself (`pasted`, Rex), and Send
   Clipboard to Mac, which reads this phone's clipboard on the tap. A copy a program makes on the Mac
   (`MuxTerminalUpdate.clipboard`) rides above the bar as "Copied on your Mac" with its first line,
@@ -594,10 +606,6 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   terminals only, so groups, previews, agent status marks, Undo and the size handed between the Mac
   and the phone by another screen are proven by `MuxTerminalTests` and `TerminalsTabTests` over
   scripted values, not against those servers.
-- Uploads cannot be stopped once under way: UniFFI 0.32.2's Swift bindings await a Rust future with no
-  cancellation, so Cancel stops waiting and drops the files behind, and the one on its way lands on the
-  Mac unused (in the daemon's folder, emptied after a day; a Rex upload types its name even so). The
-  core reports no progress, so the bar names the file and its size beside the working orb, not a share.
 - Terminal inbox rows, a terminal push's tap and handoff's success: the test machine's Broski terminals
   report no agent status (so no terminal row or terminal push arises) and its bridge's agent has no
   handoff, so they are proven by `InboxTests` and `TerminalFusionTests` over scripted values, and the

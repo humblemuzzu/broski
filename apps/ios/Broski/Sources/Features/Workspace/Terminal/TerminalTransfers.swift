@@ -2,25 +2,33 @@ import BroskiCore
 import Foundation
 import Observation
 
-/// A file the person picked for a terminal: its name, and its bytes read only when its turn comes.
+/// A file the person picked for a terminal, read only when its turn comes: its name and bytes.
 struct PickedFile {
-    let name: String
-    let read: () async throws(WorkspaceProblem) -> Data
+    struct Contents {
+        let name: String
+        let data: Data
+    }
+
+    let read: () async throws(WorkspaceProblem) -> Contents
 }
 
 /// What a terminal screen sends to the Mac besides keystrokes: files, one after another, each one's
 /// path put into the prompt for a terminal that does not type it itself; and this phone's clipboard
-/// text, onto the Mac's pasteboard. Only the person's pick or tap starts either.
+/// text, onto the Mac's pasteboard. Only the person's pick or tap starts either; Cancel gives the file
+/// on its way up on the Mac and drops those behind it.
 @Observable
 final class TerminalTransfers {
-    /// The file on its way, and how many wait behind it.
+    /// The file on its way: its name and size once read here, the share of it sent once it goes, how
+    /// many wait behind it, and whether the person cancelled it.
     struct Sending: Equatable {
-        let name: String
-        let bytes: Int
+        var name: String?
+        var bytes = 0
+        var sent: Double?
         let waiting: Int
+        var cancelled = false
     }
 
-    typealias Upload = (_ name: String, _ bytes: Data) async throws(WorkspaceProblem) -> MuxUploaded
+    typealias Upload = (_ name: String, _ bytes: Data) async throws(WorkspaceProblem) -> any MuxUploadProtocol
 
     private(set) var sending: Sending?
     /// A quiet word on what was done, gone after a moment.
@@ -29,8 +37,11 @@ final class TerminalTransfers {
 
     @ObservationIgnored private var run = 0
     @ObservationIgnored private var noteRun = 0
+    @ObservationIgnored private var going: (any MuxUploadProtocol)?
 
     static let noteSeconds = 4
+    /// How long a cancelled file's card says so before it goes.
+    static let cancelledSeconds = 1.5
 
     /// Sends `files` in order, each landed file to `insert`; a refusal stops the rest.
     func upload(_ files: [PickedFile], with upload: @escaping Upload, insert: @escaping (MuxUploaded) -> Void) {
@@ -41,14 +52,16 @@ final class TerminalTransfers {
         Task {
             for (index, file) in files.enumerated() {
                 guard current == run else { return }
+                sending = Sending(waiting: files.count - index - 1)
                 do throws(WorkspaceProblem) {
-                    sending = Sending(name: file.name, bytes: 0, waiting: files.count - index - 1)
-                    let bytes = try await file.read()
+                    let contents = try await file.read()
                     guard current == run else { return }
-                    sending = Sending(name: file.name, bytes: bytes.count, waiting: files.count - index - 1)
-                    let uploaded = try await upload(file.name, bytes)
-                    guard current == run else { return }
-                    if uploaded.pasted { say("Sent \(file.name). The terminal typed its name.") }
+                    sending?.name = contents.name
+                    sending?.bytes = contents.data.count
+                    sending?.sent = 0
+                    let handle = try await upload(contents.name, contents.data)
+                    guard let uploaded = try await follow(handle, run: current), current == run else { return }
+                    if uploaded.pasted { say("Sent \(contents.name). The terminal typed its name.") }
                     insert(uploaded)
                 } catch {
                     guard current == run else { return }
@@ -60,12 +73,30 @@ final class TerminalTransfers {
         }
     }
 
-    /// Stops waiting for the file on its way and drops those behind it. The core's upload cannot be
-    /// stopped from Swift (an awaited UniFFI call runs to its end), so a file already going lands on
-    /// the Mac unused; its path is never put into the prompt.
+    /// Where `handle`'s file landed, its progress shown until then; `nil` once cancelled.
+    private func follow(_ handle: any MuxUploadProtocol, run current: Int) async throws(WorkspaceProblem) -> MuxUploaded? {
+        going = handle
+        defer { if going === handle { going = nil } }
+        Task {
+            while let progress = await handle.nextProgress(), current == run {
+                sending?.sent = progress.total == 0 ? 1 : Double(progress.sent) / Double(progress.total)
+            }
+        }
+        do { return try await handle.finish() } catch { throw WorkspaceProblem(error) }
+    }
+
+    /// Gives up the file on its way, which the Mac then keeps nothing of, and drops those behind it;
+    /// the card says so a moment.
     func cancel() {
         run += 1
-        sending = nil
+        going?.cancel()
+        guard sending != nil else { return }
+        sending?.cancelled = true
+        let current = run
+        Task {
+            try? await Task.sleep(for: .seconds(Self.cancelledSeconds))
+            if current == run { sending = nil }
+        }
     }
 
     /// This phone's clipboard text onto the Mac's pasteboard, read on the person's tap.

@@ -27,18 +27,22 @@ extension WorkspaceProblem {
         }
     }
 
-    /// A file the terminal did not take.
+    /// A file the terminal did not take. One the core refused before sending is past its bounds: the
+    /// size (checked here first, so rarely) or the name, its words beneath saying which.
     static func upload(_ problem: WorkspaceProblem) -> WorkspaceProblem {
+        if problem.refusedOnPhone { return problem.worded("That file is too big for a terminal, or its name too long.") }
         switch problem.muxKind {
-        case .unsupported: problem.worded("This terminal can't take files.")
-        case .invalid: problem.worded("Your Mac didn't take the file. It may be too big for this terminal.")
-        default: problem
+        case .unsupported: return problem.worded("This terminal can't take files.")
+        case .invalid: return problem.worded("Your Mac didn't take the file. It may be too big for this terminal.")
+        default: return problem
         }
     }
 
-    /// Text the Mac's pasteboard did not take.
+    /// Text the Mac's pasteboard did not take. Empty text never gets this far, so text the core
+    /// refused before sending is past its size.
     static func clipboard(_ problem: WorkspaceProblem) -> WorkspaceProblem {
-        problem.muxKind == .unsupported ? problem.worded("Your Mac can't take a clipboard from here.") : problem
+        if problem.refusedOnPhone { return problem.worded("That's too long for your Mac's clipboard.") }
+        return problem.muxKind == .unsupported ? problem.worded("Your Mac can't take a clipboard from here.") : problem
     }
 
     static let fileTooBig = WorkspaceProblem(message: "That file is over 25 MB, more than a terminal takes.", detail: nil)
@@ -49,6 +53,7 @@ extension WorkspaceProblem {
     private func worded(_ message: String) -> WorkspaceProblem {
         var worded = WorkspaceProblem(message: message, detail: detail, code: code)
         worded.muxKind = muxKind
+        worded.refusedOnPhone = refusedOnPhone
         return worded
     }
 }

@@ -22,6 +22,8 @@ struct TerminalScreen: View {
     @State private var typing = false
     @State private var writing = false
     @State private var draft: ComposerDraft
+    /// The chat's message the prompt bar started with, which stays the chat's draft until sent here.
+    @State private var arrival: TerminalArrival?
     /// Why the message in the prompt bar came from the chat rather than being sent from there.
     @State private var arrivalNote: String?
     @State private var transfers = TerminalTransfers()
@@ -43,6 +45,7 @@ struct TerminalScreen: View {
         self.machineId = machineId
         self.terminals = terminals
         _draft = State(initialValue: ComposerDraft(text: arrival?.draft ?? ""))
+        _arrival = State(initialValue: arrival)
         _arrivalNote = State(initialValue: arrival?.reason.message)
         let model = TerminalModel(id: id, source: source, settings: .current())
         _model = State(initialValue: model)
@@ -157,7 +160,7 @@ struct TerminalScreen: View {
                     attachments: sendMenu
                 ) { text in
                     let sent = await model.send(text)
-                    if sent { arrivalNote = nil }
+                    if sent { delivered() }
                     return sent
                 }
                 .transition(.opacity)
@@ -183,6 +186,14 @@ struct TerminalScreen: View {
             sendClipboard: {
                 Task { await transfers.sendClipboard(.read(), with: terminals.sendToClipboard) }
             })))
+    }
+
+    /// The first message sent here after the chat's arrived: the chat lets its draft go.
+    private func delivered() {
+        arrivalNote = nil
+        guard let arrival else { return }
+        app.drafts.delivered(arrival.draft, for: arrival.session)
+        self.arrival = nil
     }
 
     /// Tells the app which terminal is on screen, whose pushes then do not banner.

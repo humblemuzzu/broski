@@ -1,6 +1,7 @@
 import BroskiCore
 import Foundation
 import Testing
+import UIKit
 
 @testable import Broski
 
@@ -72,11 +73,28 @@ struct TerminalFusionTests {
         let arrival = await chat.send(to: terminal(failing: refused(.agentBusy), sent: sent))
         #expect(arrival?.draft == "now fix them")
         #expect(arrival?.reason.message == "The agent is working. Your message is here to send once it's idle.")
-        #expect(chat.draft == ComposerDraft(), "the message moved to the terminal, not copied")
+        #expect(arrival?.session == chat.target)
+        #expect(chat.draft.text == "now fix them", "it stays the chat's draft until the terminal sends it")
         for kind in [MuxErrorKind.agentBlocked, .humanTyping, .unsupported] {
             chat.draft.text = "again"
             #expect(await chat.send(to: terminal(failing: refused(kind), sent: sent)) != nil, "\(kind) waits in the terminal")
         }
+    }
+
+    @Test func aMessageWaitingInTheTerminalLeavesTheChatOnlyOnceTheTerminalSendsIt() async throws {
+        let drafts = DraftStore()
+        let chat = chat(drafts)
+        chat.draft.text = "now fix them"
+        let arrival = try #require(await chat.send(to: terminal(failing: refused(.agentBusy), sent: Sent())))
+        chat.draftMayHaveLeft()
+        #expect(chat.draft.text == "now fix them", "left unsent in the terminal, it is still the chat's")
+        drafts.delivered("something else", for: arrival.session)
+        chat.draftMayHaveLeft()
+        #expect(chat.draft.text == "now fix them", "another message sent there leaves this one")
+        drafts.delivered(arrival.draft, for: arrival.session)
+        chat.draftMayHaveLeft()
+        #expect(chat.draft == ComposerDraft(), "sent from the terminal, it leaves the chat too")
+        #expect(self.chat(drafts).draft == ComposerDraft(), "nor does the chat opened again find it")
     }
 
     @Test func aMessageThatNeverReachedTheTerminalStaysInTheChatWithWhy() async {
@@ -98,34 +116,59 @@ struct TerminalFusionTests {
         #expect(TerminalTransfers.inserting(MuxUploaded(path: "shot.png", pasted: true), into: "look at ") == "look at ")
     }
 
-    @Test func filesGoInOrderARefusalStopsTheRestAndCancelKeepsALateOneOut() async {
+    @Test func filesGoInOrderShowingHowMuchWentAndARefusalStopsTheRest() async {
         let transfers = TerminalTransfers()
         let sent = Sent()
         var inserted: [String] = []
-        let files = ["a.txt", "b.txt", "c.txt"].map { name in PickedFile(name: name) { () throws(WorkspaceProblem) in Data(name.utf8) } }
-        transfers.upload(files, with: { name, _ throws(WorkspaceProblem) in
+        transfers.upload(Self.files("a.txt", "b.txt", "c.txt"), with: { name, _ throws(WorkspaceProblem) in
             sent.texts.append(name)
             if name == "b.txt" { throw WorkspaceProblem(ClientError.Mux(kind: .unsupported, detail: "")) }
-            return MuxUploaded(path: "/u/\(name)", pasted: false)
+            return ScriptedUpload(landing: MuxUploaded(path: "/u/\(name)", pasted: false))
         }, insert: { inserted.append($0.path) })
         await until { transfers.problem != nil }
         #expect(sent.texts == ["a.txt", "b.txt"], "c.txt never went")
         #expect(inserted == ["/u/a.txt"])
         #expect(transfers.problem?.message == "This terminal can't take files.")
         #expect(transfers.sending == nil)
+    }
 
-        let gate = Gate()
-        transfers.upload(Array(files.prefix(1)), with: { name, _ throws(WorkspaceProblem) in
-            await gate.wait()
-            return MuxUploaded(path: "/u/\(name)", pasted: false)
-        }, insert: { inserted.append($0.path) })
-        #expect(transfers.problem == nil, "a new pick clears the last refusal")
-        await until { transfers.sending?.bytes == 5 }
+    @Test func cancelGivesTheFileOnItsWayUpOnTheMacAndTheCardSaysSo() async {
+        let transfers = TerminalTransfers()
+        let held = ScriptedUpload(landing: MuxUploaded(path: "/u/a.txt", pasted: false), held: true)
+        var inserted: [String] = []
+        transfers.upload(Self.files("a.txt", "b.txt"), with: { _, _ throws(WorkspaceProblem) in held }, insert: { inserted.append($0.path) })
+        await until { transfers.sending?.sent == 0.5 }
+        #expect(transfers.sending?.name == "a.txt" && transfers.sending?.waiting == 1)
         transfers.cancel()
-        #expect(transfers.sending == nil)
-        gate.open()
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(inserted == ["/u/a.txt"], "a file cancelled on its way is never put into the prompt")
+        #expect(held.cancelled, "Cancel reaches the core's upload, which gives it up on the Mac")
+        #expect(transfers.sending?.cancelled == true, "the card says Cancelled")
+        await until { transfers.sending == nil }
+        #expect(inserted.isEmpty, "a cancelled file is never put into the prompt, nor does b.txt go")
+    }
+
+    @Test func aRefusalBeforeSendingIsWordedForWhatWasSent() {
+        let past = WorkspaceProblem(ClientError.InvalidRequest(detail: "a file is at most 25 MiB"))
+        #expect(past.message == "Your Mac's bridge turned this request away.", "past a bound, worded only where the bound is known")
+        #expect(WorkspaceProblem.upload(past).message == "That file is too big for a terminal, or its name too long.")
+        #expect(WorkspaceProblem.upload(past).detail == "a file is at most 25 MiB")
+        #expect(WorkspaceProblem.clipboard(past).message == "That's too long for your Mac's clipboard.")
+        #expect(WorkspaceProblem.upload(WorkspaceProblem(ClientError.Timeout)).message == "Your Mac didn't answer in time. Try again.")
+    }
+
+    @Test func aHeicPhotoGoesAsTheJpegItsNameSays() throws {
+        let heic = try Data(contentsOf: try #require(Bundle(for: Sent.self).url(forResource: "photo", withExtension: "heic")))
+        let converted = try PickedFile.photo(heic, named: "photo-1")
+        #expect(converted.name == "photo-1.jpg")
+        #expect(converted.data.prefix(3) == Data([0xFF, 0xD8, 0xFF]), "JPEG bytes under a .jpg name")
+        let png = try #require(UIImage(data: converted.data)?.pngData())
+        let kept = try PickedFile.photo(png, named: "photo-2")
+        #expect(kept.name == "photo-2.png" && kept.data == png, "a PNG goes as it is")
+        let jpeg = try PickedFile.photo(converted.data, named: "photo-3")
+        #expect(jpeg.name == "photo-3.jpg" && jpeg.data == converted.data, "a JPEG goes as it is, named as a camera's shot")
+    }
+
+    private static func files(_ names: String...) -> [PickedFile] {
+        names.map { name in PickedFile { () throws(WorkspaceProblem) in PickedFile.Contents(name: name, data: Data(name.utf8)) } }
     }
 
     @Test func clipboardTextGoesToTheMacOnlyWhenThereIsSomeToSend() async {
@@ -167,19 +210,45 @@ private final class Sent {
     var texts: [String] = []
 }
 
-/// Holds an upload until opened.
-private final class Gate {
-    private var waiting: CheckedContinuation<Void, Never>?
-    private var isOpen = false
+/// A stand-in for the core's upload: half its bytes sent, then landing at once, or, `held`, only
+/// once cancelled, when it lands nowhere.
+private final class ScriptedUpload: MuxUploadProtocol, @unchecked Sendable {
+    private let lock = NSLock()
+    private let landing: MuxUploaded
+    private let held: Bool
+    private var counts: [MuxUploadProgress] = [MuxUploadProgress(sent: 5, total: 10)]
+    private var stopped: CheckedContinuation<Void, Never>?
+    private var isCancelled = false
 
-    func wait() async {
-        guard !isOpen else { return }
-        await withCheckedContinuation { waiting = $0 }
+    var cancelled: Bool { lock.withLock { isCancelled } }
+
+    init(landing: MuxUploaded, held: Bool = false) {
+        self.landing = landing
+        self.held = held
     }
 
-    func open() {
-        isOpen = true
-        waiting?.resume()
-        waiting = nil
+    func cancel() {
+        let waiter = lock.withLock {
+            isCancelled = true
+            defer { stopped = nil }
+            return stopped
+        }
+        waiter?.resume()
+    }
+
+    func nextProgress() async -> MuxUploadProgress? {
+        lock.withLock { counts.isEmpty ? nil : counts.removeFirst() }
+    }
+
+    func finish() async throws -> MuxUploaded? {
+        guard held else { return landing }
+        await withCheckedContinuation { waiting in
+            let now = lock.withLock {
+                if !isCancelled { stopped = waiting }
+                return isCancelled
+            }
+            if now { waiting.resume() }
+        }
+        return nil
     }
 }

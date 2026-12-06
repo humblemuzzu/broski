@@ -1,3 +1,4 @@
+import ImageIO
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -59,36 +60,46 @@ extension PickedFile {
 
     /// A file from Files, read inside its security scope once its turn comes.
     static func file(_ url: URL) -> PickedFile {
-        PickedFile(name: url.lastPathComponent) { () throws(WorkspaceProblem) in
+        PickedFile { () throws(WorkspaceProblem) in
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
             guard size <= maxBytes else { throw .fileTooBig }
             guard let data = try? Data(contentsOf: url) else { throw .fileUnreadable }
-            return data
+            return Contents(name: url.lastPathComponent, data: data)
         }
     }
 
-    /// Agents read PNG, JPEG and GIF images; a photo in any other form (HEIC) goes as JPEG.
     static func photos(_ items: [PhotosPickerItem]) -> [PickedFile] {
         let stamp = PickedFile.stamp()
         return items.enumerated().map { index, item in
-            let kept = item.supportedContentTypes.first { [.png, .jpeg, .gif].contains($0) }
-            let base = items.count > 1 ? "photo-\(stamp)-\(index + 1)" : "photo-\(stamp)"
-            return PickedFile(name: "\(base).\(kept?.preferredFilenameExtension ?? "jpg")") { () async throws(WorkspaceProblem) in
+            PickedFile { () async throws(WorkspaceProblem) in
                 guard let data = try? await item.loadTransferable(type: Data.self) else { throw .fileUnreadable }
-                let sent = kept == nil ? UIImage(data: data)?.jpegData(compressionQuality: 0.9) : data
-                guard let sent else { throw .fileUnreadable }
-                guard sent.count <= maxBytes else { throw .fileTooBig }
-                return sent
+                return try photo(data, named: items.count > 1 ? "photo-\(stamp)-\(index + 1)" : "photo-\(stamp)")
             }
         }
     }
 
+    /// A photo's bytes as agents read them: PNG, JPEG and GIF as they are, any other form (HEIC, which
+    /// the library may hand over as it keeps it) made a JPEG; named for what the bytes are, a JPEG
+    /// `.jpg` as a camera's shot is.
+    static func photo(_ data: Data, named base: String) throws(WorkspaceProblem) -> Contents {
+        let kept: [UTType: String] = [.png: "png", .jpeg: "jpg", .gif: "gif"]
+        let type = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).flatMap { UTType($0 as String) }
+        if let type, let suffix = kept[type] {
+            guard data.count <= maxBytes else { throw .fileTooBig }
+            return Contents(name: "\(base).\(suffix)", data: data)
+        }
+        guard let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9) else { throw .fileUnreadable }
+        guard jpeg.count <= maxBytes else { throw .fileTooBig }
+        return Contents(name: "\(base).jpg", data: jpeg)
+    }
+
     static func shot(_ image: UIImage) -> PickedFile {
-        PickedFile(name: "photo-\(stamp()).jpg") { () throws(WorkspaceProblem) in
+        let name = "photo-\(stamp()).jpg"
+        return PickedFile { () throws(WorkspaceProblem) in
             guard let data = image.jpegData(compressionQuality: 0.9) else { throw .fileUnreadable }
-            return data
+            return Contents(name: name, data: data)
         }
     }
 

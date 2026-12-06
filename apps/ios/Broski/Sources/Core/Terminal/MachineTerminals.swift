@@ -102,10 +102,15 @@ final class MachineTerminals {
         await report { () throws(WorkspaceProblem) in try await withWorkspace { try await $0.rescan() } }
     }
 
-    /// Uploads `bytes` as a file named `name` into the terminal; where it landed, and whether the
-    /// terminal's provider typed its path itself.
-    func upload(terminal: String, name: String, bytes: Data) async throws(WorkspaceProblem) -> MuxUploaded {
-        try await withWorkspace { try await $0.upload(terminal: terminal, name: name, bytes: bytes) }
+    /// Starts sending `bytes` as a file named `name` into the terminal: its progress, Cancel, and
+    /// where it landed and whether the terminal's provider typed its path itself.
+    func upload(terminal: String, name: String, bytes: Data) async throws(WorkspaceProblem) -> MuxUpload {
+        try await withWorkspace { try $0.upload(terminal: terminal, name: name, bytes: bytes) }
+    }
+
+    /// Pastes `text` into a terminal no screen here shows, with Enter, when `gate` lets it.
+    func send(_ text: String, to terminal: String, gate: MuxSendGate) async throws(WorkspaceProblem) {
+        try await withWorkspace { try await $0.send(terminal: terminal, text: text, submit: true, gate: gate) }
     }
 
     /// Puts `text` on the Mac's pasteboard.

@@ -59,7 +59,7 @@ private struct ChatContent: View {
 
     private var liveTerminal: LiveTerminal? {
         app.inbox.liveTerminal(of: chat.target, on: machine.machine)
-            .map { .on(machine.machine, TerminalTarget(machineId: machine.id, terminal: $0)) }
+            .map { .on(terminals, TerminalTarget(machineId: machine.id, terminal: $0)) }
     }
 
     /// Continue in a Terminal, for a conversation Broski hosts on a Mac that can take it there.
@@ -117,7 +117,10 @@ private struct ChatContent: View {
                 if !wasReady && isReady { chat.imageStore.retryFailed() }
             }
             .sensoryFeedback(trigger: chat.feedback) { _, feedback in feedback?.moment.feedback }
-            .onAppear { chat.start() }
+            .onAppear {
+                chat.start()
+                chat.draftMayHaveLeft()
+            }
             .task {
                 // After the push settles: these change the tab bar's accessory and the inbox
                 // behind the chat, which must not move while the push runs.

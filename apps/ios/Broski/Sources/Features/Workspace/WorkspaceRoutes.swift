@@ -34,10 +34,12 @@ enum WorkspacePlace: Hashable {
 }
 
 /// A message from a chat that the terminal running its conversation would not take then: it waits
-/// in the terminal's prompt bar, under why.
+/// in the terminal's prompt bar, under why, and stays the draft of that chat (`session`) until the
+/// terminal sends it.
 struct TerminalArrival: Hashable {
     let draft: String
     let reason: WorkspaceProblem
+    let session: SessionTarget
 }
 
 extension EnvironmentValues {
