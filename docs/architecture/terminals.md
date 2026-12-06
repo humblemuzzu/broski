@@ -581,13 +581,28 @@ daemon's folder, §10), `require_idle` `unsupported`.
   `mux.subscribe`, `mux.detach`, `mux.claim` and `mux.upload_abort` are answered at once; `mux.attach`, `mux.create`, `mux.send`,
   `mux.interrupt`, `mux.close`, `mux.read`, `mux.undo_close`, `mux.provider_set`, `mux.rescan`,
   `mux.upload_begin`, `mux.upload_finish`, `mux.clipboard_set` and `mux.handoff` by a task bounded by 15 s (`provider_offline` past it, or when the task fails), at most 64 in flight
-  (`capacity`). A request that names its id is answered `invalid` when it is malformed, nested past
+  per device across all its sessions (`capacity`; below). A request that names its id is answered `invalid` when it is malformed, nested past
   `MAX_JSON_DEPTH` or larger than `MAX_CONTROL_BYTES` (64 KiB, at any size the link carries: the id
   is read in one pass over the rest without parsing it; `invalid`, not `capacity`, since sending it
   again cannot help); only one with no readable id is dropped. Params of the wrong shape answer
   `invalid`; any other method `unsupported`.
   `mux.subscribe {previews: true}` subscribes with previews (§1). `mux.send` answers `{}`, or
   `human_typing`, `agent_busy`, `agent_blocked` or `unsupported`.
+- **A change outlives its session** (`operations.rs`): once the daemon starts a change the person
+  asked of the Mac, it runs to its end whatever becomes of the device's link session; only its answer
+  goes with the session that asked (a fresh session numbers its requests anew, so an old answer must
+  never reach it). Every request with a task is a change except `mux.read` and `mux.rescan`, which only
+  read, and `mux.attach` and `mux.upload_begin`, whose channel or open file only their session uses:
+  those tasks are the session's and stop with it (`changes_the_mac` in `requests.rs`, the one place
+  the methods are told apart, so a new method is a change unless listed). A change runs in a task of the
+  daemon's `Operations` (one per daemon, outliving every session actor), still bounded by the 15 s;
+  the session's own task only awaits its outcome, so a session that is gone drops the outcome and
+  the change logs it (`a mux change ended after its session was gone`, or `failed` with its kind and
+  message). The daemon's shutdown cuts a change short, logged too. The 64 are counted per device id
+  in `Operations`: a slot is held from the request's start until its answer is taken or its session
+  is gone, and by a change until it ends, so changes a reconnect loop leaves behind still count and
+  the device never has more than 64 at once on the Mac, however many sessions or actors it goes
+  through. A request is still answered exactly once while the session that asked it is current.
 - **Output**: DATA, SIZE_CONTROL and RESET (with its history count) on stream 4 in byte order; CLOSE on
   stream 3, taken only after everything before it was handed to the link. The pump forwards what the
   phone sends upstream as it comes: which replies to send is the phone's rule (plan §4.3).
@@ -606,9 +621,10 @@ daemon's folder, §10), `require_idle` `unsupported`.
   subscription only for a terminal a channel of this session shows; `mux.clipboard_set` to the
   daemon's `Pasteboard`; `mux.handoff` through the bridge's feed, then `MuxHub::create`.
 - **Fresh sessions**: a fresh link session releases every attach, gives up an upload under way, drops the
-  requests still running, the subscription and `pending_mux_data`, and numbers channels from 1 again; a
-  resumed session keeps all of it. A device session that ends releases its attaches and its upload with
-  it. Terminals run on either way.
+  answers still owed (with the tasks of the requests that are not changes), the subscription and
+  `pending_mux_data`, and numbers channels from 1 again; a resumed session keeps all of it. A device
+  session that ends releases its attaches and its upload with it. Terminals and changes under way run
+  on either way.
 
 ## 8. Status
 
@@ -703,6 +719,13 @@ switched off.
   channels while the terminal runs on, a RESET whose count is exactly the replay that follows (a DA1
   query printed earlier inside it), and close with CLOSE. And a flood whose neighbour's echo stays
   prompt while the phone, acknowledging nothing, receives no more than the gate allows.
+- `daemon/tests/mux_changes.rs`: a test phone over the real link and the real daemon, with a scripted
+  provider holding its closes and screen reads back while the link starts over: a close asked just
+  before a fresh session closes the terminal anyway (the hub removes it) and the new session receives
+  no answer for it, even under the same id (fails without `Operations`: the close is dropped); a read
+  asked the same way is dropped at the provider and answered nowhere; 40 closes held in one session and
+  24 in the next fill the device's 64, so the rest and every request of three more fresh sessions are
+  `capacity` until the closes end; the daemon's shutdown ends a change its session left.
 - `daemon/tests/fusion.rs` and `fusion_pushes.rs`: a scripted provider in the real daemon, a scripted
   bridge on its feed and a phone over the real link — a terminal linked to the session the bridge names for the process group of
   a real job in front (asked about the launcher's group when the provider names the program it
@@ -803,7 +826,8 @@ Plan §7.3. What the phone may offer is in `mux.hello`'s `features` and each pro
   past the size fails the upload, and the writer task keeps no more than that waiting.
   `mux.upload_finish` answers `{path, pasted}` once the last byte landed (`invalid` when fewer came than
   the size); `pasted` is Rex's typing of the path. A new begin, `mux.upload_abort`, a fresh link session
-  or the session's end gives the upload up, and nothing of it stays.
+  or the session's end gives up an upload not yet finished, and nothing of it stays; one whose
+  `mux.upload_finish` came lands whatever becomes of the session (§7).
 - **Handoff** (`daemon/src/session/mux/handoff.rs`): `mux.handoff {session: {backend, session_id},
   provider?}` asks the bridge `link_handoff` on the feed (10 s;
   [bridge-feed.md](connectivity-v2/bridge-feed.md#handoff)), which lets the session go only when it has no

@@ -35,6 +35,7 @@ mod wire;
 
 use bridge::BridgePump;
 use flow::Backlog;
+pub(crate) use mux::Operations;
 use mux::{MuxIn, MuxPump};
 use screen::{ScreenIn, ScreenPump};
 use status::SessionBridge;
@@ -56,6 +57,8 @@ pub struct SessionDeps {
     pub screen_enabled: watch::Sender<bool>,
     pub screen_port: u16,
     pub hub: MuxHub,
+    /// What each device has the hub working on, across all its sessions.
+    pub operations: Operations,
     /// The bridge's feed, which `mux.handoff` asks to let a conversation go.
     pub feed: crate::feed::Handle,
     /// Where `mux.clipboard_set` writes; `None` answers it `unsupported`.

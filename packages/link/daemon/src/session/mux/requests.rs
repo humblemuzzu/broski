@@ -1,9 +1,12 @@
 //! Every control request is answered exactly once: at once when the pump holds the answer, else by
 //! a task bounded by `REQUEST_DEADLINE`, whose answer comes back through the pump even when it
-//! panics.
+//! panics. The task is the session's, and goes with it, unless the request is a change the person
+//! asked of the Mac: that runs among the daemon's `Operations` to its end, and only its answer
+//! goes with the session.
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 use broski_mux::{
     AttachRequest, Attachment, CreateRequest, MuxHub, SendOutcome, SendRequest, Upload,
@@ -21,6 +24,7 @@ use serde_json::{Map, Value};
 use tokio::task::{Id, JoinError};
 use tracing::debug;
 
+use super::operations::Slot;
 use super::{handoff, MuxPump};
 
 /// A request whose answer a task is working out.
@@ -28,6 +32,7 @@ pub(super) struct Asked {
     id: u64,
     /// What the request holds while it works, let go when it fails.
     held: Option<Held>,
+    _slot: Arc<Slot>,
 }
 
 #[derive(Clone, Copy)]
@@ -83,11 +88,7 @@ impl MuxPump {
             Ok(done) => done,
             Err(error) => {
                 debug!(%error, "a mux request failed");
-                let failed = ReplyError::new(
-                    ErrorKind::ProviderOffline,
-                    "the provider failed while answering",
-                );
-                (error.id(), Err(failed))
+                (error.id(), Err(failed()))
             }
         };
         let asked = self.asked.remove(&task)?;
@@ -127,7 +128,12 @@ impl MuxPump {
                 .map(|()| empty()),
             method => match self.job(method, params) {
                 Ok(job) => {
-                    return self.spawn(id, None, async move { job.await.map(Answer::Value) })
+                    return self.spawn(
+                        id,
+                        method,
+                        None,
+                        async move { job.await.map(Answer::Value) },
+                    )
                 }
                 Err(error) => Err(error),
             },
@@ -166,7 +172,7 @@ impl MuxPump {
                 .map(|facts| Value::Object(facts).to_string().into_bytes()),
         };
         let hub = self.hub.clone();
-        self.spawn(id, Some(Held::Channel(channel)), async move {
+        self.spawn(id, "mux.attach", Some(Held::Channel(channel)), async move {
             let attachment = hub.attach(&params.terminal, request).await?;
             Ok(Answer::Attached(channel, attachment))
         })
@@ -196,31 +202,41 @@ impl MuxPump {
         }
     }
 
+    /// The device's `MAX_IN_FLIGHT` counts every request whose work runs or whose answer is owed,
+    /// in all its sessions, so a reconnect loop cannot pile changes up on the Mac.
     pub(super) fn spawn(
         &mut self,
         id: u64,
+        method: &str,
         held: Option<Held>,
         work: impl Future<Output = Work> + Send + 'static,
     ) -> Option<Reply> {
-        if self.asked.len() >= MAX_IN_FLIGHT {
+        let Some(slot) = self.operations.admit(&self.device) else {
             self.let_go(held);
             let busy = ReplyError::new(
                 ErrorKind::Capacity,
                 format!("{MAX_IN_FLIGHT} requests are in flight"),
             );
             return Some(reply(id, Err(busy)));
-        }
-        let task = self.requests.spawn(async move {
-            tokio::time::timeout(REQUEST_DEADLINE, work)
-                .await
-                .unwrap_or_else(|_| {
-                    Err(ReplyError::new(
-                        ErrorKind::ProviderOffline,
-                        "the provider did not answer in time",
-                    ))
-                })
-        });
-        self.asked.insert(task.id(), Asked { id, held });
+        };
+        let work = bounded(work);
+        let task = if changes_the_mac(method) {
+            let change = self
+                .operations
+                .run(method.to_owned(), Arc::clone(&slot), work);
+            self.requests
+                .spawn(async move { change.await.unwrap_or_else(|_| Err(failed())) })
+        } else {
+            self.requests.spawn(work)
+        };
+        self.asked.insert(
+            task.id(),
+            Asked {
+                id,
+                held,
+                _slot: slot,
+            },
+        );
         None
     }
 
@@ -232,6 +248,36 @@ impl MuxPump {
             None => {}
         }
     }
+}
+
+/// Whether a request's work is a change the person asked of the Mac, which runs to its end even
+/// when the session that asked is gone. What only reads, or makes what only the session uses (an
+/// attach's channel, an upload's open file), goes with the session; any other request with work
+/// is a change.
+fn changes_the_mac(method: &str) -> bool {
+    !matches!(
+        method,
+        "mux.read" | "mux.rescan" | "mux.attach" | "mux.upload_begin"
+    )
+}
+
+async fn bounded(work: impl Future<Output = Work>) -> Work {
+    tokio::time::timeout(REQUEST_DEADLINE, work)
+        .await
+        .unwrap_or_else(|_| {
+            Err(ReplyError::new(
+                ErrorKind::ProviderOffline,
+                "the provider did not answer in time",
+            ))
+        })
+}
+
+/// The answer of a task that ended without one: it panicked, or the daemon is shutting down.
+fn failed() -> ReplyError {
+    ReplyError::new(
+        ErrorKind::ProviderOffline,
+        "the provider failed while answering",
+    )
 }
 
 pub(super) fn job<P, F, Fut>(params: Map<String, Value>, run: F) -> Result<Job, ReplyError>

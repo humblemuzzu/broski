@@ -23,7 +23,7 @@ use crate::relay::{self, RelayCommand, RelayHandle};
 use crate::responder::Responder;
 use crate::routes;
 use crate::routes::Routes;
-use crate::session::SessionDeps;
+use crate::session::{Operations, SessionDeps};
 use crate::store::Store;
 use crate::supervisor::{self, Supervisor};
 use crate::{joined, RunOptions};
@@ -152,6 +152,7 @@ fn session_deps(
         screen_enabled: parts.screen_enabled.clone(),
         screen_port: options.screen_port,
         hub: parts.hub.clone(),
+        operations: Operations::new(shutdown.clone()),
         feed: feed.clone(),
         pasteboard: options.pasteboard.clone(),
         shutdown,

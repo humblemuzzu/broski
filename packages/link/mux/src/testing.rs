@@ -2,7 +2,8 @@
 //! provider whose reports the test makes, which a hub takes as it takes herdr-core or tmux, a
 //! source that finds whatever the test puts in it, a real job for its terminals to say runs in
 //! front, and the login shell a test's terminals run. The provider opens nothing and streams
-//! nothing; its screens all read as `screen`.
+//! nothing; its screens all read as `screen`, and a close ends by reporting the terminal removed.
+//! A test can hold its closes and screen reads back, to see what becomes of a call under way.
 
 use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;
@@ -15,6 +16,7 @@ use std::time::Duration;
 use broski_mux_proto::{
     ErrorKind, ProviderCaps, ProviderKind, ProviderState, ReplyError, Terminal,
 };
+use tokio::sync::watch;
 
 use crate::connector::{
     AttachRequest, Attached, BoxFuture, Connector, CreateRequest, Discovery, ProviderEvent,
@@ -51,6 +53,10 @@ pub struct Scripted {
     pub stops: AtomicUsize,
     pub screen: Mutex<String>,
     pub reads: AtomicUsize,
+    /// The native ids of the terminals asked to close, as the asks came.
+    pub closes: Mutex<Vec<String>>,
+    /// Open unless the test holds closes and screen reads back.
+    gate: watch::Sender<bool>,
 }
 
 impl Scripted {
@@ -78,7 +84,29 @@ impl Scripted {
             stops: AtomicUsize::new(0),
             screen: Mutex::new(String::new()),
             reads: AtomicUsize::new(0),
+            closes: Mutex::new(Vec::new()),
+            gate: watch::Sender::new(true),
         })
+    }
+
+    /// Closes and screen reads wait from now on, until `let_through`.
+    pub fn hold(&self) {
+        self.gate.send_replace(false);
+    }
+
+    /// Lets every call held back go on, and every later one pass.
+    pub fn let_through(&self) {
+        self.gate.send_replace(true);
+    }
+
+    /// The calls held back now: one whose caller dropped it no longer waits.
+    pub fn waiting(&self) -> usize {
+        self.gate.receiver_count()
+    }
+
+    async fn pass(&self) {
+        let mut gate = self.gate.subscribe();
+        let _ = gate.wait_for(|open| *open).await;
     }
 
     /// A source that always finds this provider.
@@ -173,7 +201,10 @@ impl Connector for Scripted {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        Box::pin(async move { Ok(screen) })
+        Box::pin(async move {
+            self.pass().await;
+            Ok(screen)
+        })
     }
     fn interrupt<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), ReplyError>> {
         refused()
@@ -181,8 +212,16 @@ impl Connector for Scripted {
     fn create(&self, _: CreateRequest) -> BoxFuture<'_, Result<String, ReplyError>> {
         refused()
     }
-    fn close<'a>(&'a self, _: &'a str, _: u32) -> BoxFuture<'a, Result<(), ReplyError>> {
-        refused()
+    fn close<'a>(&'a self, native: &'a str, _: u32) -> BoxFuture<'a, Result<(), ReplyError>> {
+        self.closes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(native.to_owned());
+        Box::pin(async move {
+            self.pass().await;
+            self.emit(ProviderEvent::Removed(native.to_owned()));
+            Ok(())
+        })
     }
     fn undo_close<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), ReplyError>> {
         refused()

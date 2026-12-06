@@ -3,6 +3,7 @@
 
 mod channels;
 mod handoff;
+mod operations;
 mod requests;
 mod transfers;
 mod uploads;
@@ -22,12 +23,15 @@ use super::{Actor, Input, SessionDeps};
 use crate::feed;
 use crate::pasteboard::Pasteboard;
 use channels::Channels;
+pub(crate) use operations::Operations;
 use requests::{Asked, Work};
 use uploads::Uploads;
 
 pub(super) struct MuxPump {
     instance_id: String,
+    device: String,
     hub: MuxHub,
+    operations: Operations,
     feed: feed::Handle,
     pasteboard: Option<Arc<dyn Pasteboard>>,
     subscription: Option<Subscription>,
@@ -57,10 +61,12 @@ pub(super) enum Outgoing {
 }
 
 impl MuxPump {
-    pub(super) fn new(deps: &SessionDeps) -> MuxPump {
+    pub(super) fn new(deps: &SessionDeps, device: &str) -> MuxPump {
         MuxPump {
             instance_id: deps.instance_id.clone(),
+            device: device.to_owned(),
             hub: deps.hub.clone(),
+            operations: deps.operations.clone(),
             feed: deps.feed.clone(),
             pasteboard: deps.pasteboard.clone(),
             subscription: None,
@@ -72,8 +78,8 @@ impl MuxPump {
     }
 
     /// A fresh link session has seen nothing of the old one: every attach is released, an upload
-    /// under way is given up, requests still running are dropped unanswered, and the subscription
-    /// ends.
+    /// under way is given up, the answers still owed are dropped (a change the old session asked
+    /// for runs on to its end; the rest of its requests' work stops), and the subscription ends.
     pub(super) fn reset(&mut self) {
         self.subscription = None;
         self.channels.clear();

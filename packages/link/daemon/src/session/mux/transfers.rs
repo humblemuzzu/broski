@@ -41,10 +41,15 @@ impl MuxPump {
             name: params.name,
             size: params.size,
         };
-        self.spawn(id, Some(Held::Upload(upload)), async move {
-            let opened = hub.upload(&params.terminal, request).await?;
-            Ok(Answer::Uploading(upload, opened))
-        })
+        self.spawn(
+            id,
+            "mux.upload_begin",
+            Some(Held::Upload(upload)),
+            async move {
+                let opened = hub.upload(&params.terminal, request).await?;
+                Ok(Answer::Uploading(upload, opened))
+            },
+        )
     }
 
     /// The answer to the begin of `upload`, now its provider opened it.
@@ -66,7 +71,7 @@ impl MuxPump {
         let writer =
             parse::<UploadParams>(params).and_then(|params| self.uploads.finish(params.upload));
         match writer {
-            Ok(writer) => self.spawn(id, None, async move {
+            Ok(writer) => self.spawn(id, "mux.upload_finish", None, async move {
                 Ok(Answer::Value(json(&writer.landed().await?)))
             }),
             Err(error) => Some(reply(id, Err(error))),

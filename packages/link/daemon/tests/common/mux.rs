@@ -58,6 +58,11 @@ pub async fn ask(phone: &mut Phone, id: u64, method: &str, params: Value) -> Rep
     phone
         .send(STREAM_MUX_CTRL, &request(id, method, params))
         .await;
+    reply(phone, id).await
+}
+
+/// The answer to request `id`, asked already.
+pub async fn reply(phone: &mut Phone, id: u64) -> Reply {
     let (stream, bytes) = take(phone, |stream, bytes| {
         matches!(control(stream, bytes), Some(FromMachine::Reply(reply)) if reply.id == id)
     })
@@ -66,6 +71,17 @@ pub async fn ask(phone: &mut Phone, id: u64, method: &str, params: Value) -> Rep
         Some(FromMachine::Reply(reply)) => reply,
         _ => unreachable!("taken as a reply"),
     }
+}
+
+/// How many answers to request `id` wait among the messages the phone has not taken.
+pub fn replies(phone: &Phone, id: u64) -> usize {
+    phone
+        .messages
+        .iter()
+        .filter(|(stream, bytes)| {
+            matches!(control(*stream, bytes), Some(FromMachine::Reply(reply)) if reply.id == id)
+        })
+        .count()
 }
 
 pub fn result<T: serde::de::DeserializeOwned>(reply: Reply) -> T {

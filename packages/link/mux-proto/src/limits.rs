@@ -5,8 +5,8 @@ use std::time::Duration;
 /// Within this the machine answers every request; a request still unanswered after it and the
 /// link's own delay has lost its link.
 pub const REQUEST_DEADLINE: Duration = Duration::from_secs(15);
-/// Requests one device session may have the machine work on at once; past them it answers
-/// `capacity`.
+/// Requests one device may have the machine work on at once, across its sessions: a change whose
+/// session is gone counts until it ends. Past them the machine answers `capacity`.
 pub const MAX_IN_FLIGHT: usize = 64;
 
 /// UTF-8 bytes of a request, and of a CLOSE or FACTS payload.
