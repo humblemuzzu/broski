@@ -1,6 +1,8 @@
 //! The hub's recent events, encoded once for every subscriber. A subscriber reads at its own pace;
 //! one that falls further behind than the log reaches is told so and resynchronised with the whole
-//! state, so no subscriber ever holds an unbounded queue.
+//! state, so no subscriber ever holds an unbounded queue. Previews share the log but reach only the
+//! subscribers that asked for them, so the log counts its own positions apart from the state's
+//! `seq`.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -14,11 +16,16 @@ const CAPACITY: usize = 1024;
 const CAPACITY_BYTES: usize = 4 * MAX_MACHINE_CONTROL_BYTES;
 
 pub(super) struct Log {
-    /// The seq of `events[0]`; events are numbered without gaps.
+    /// The position of `events[0]`; positions are numbered without gaps.
     first: u64,
-    events: VecDeque<Arc<[u8]>>,
+    events: VecDeque<Logged>,
     bytes: usize,
     wakers: Vec<Waker>,
+}
+
+struct Logged {
+    json: Arc<[u8]>,
+    preview: bool,
 }
 
 /// What a subscriber reads next.
@@ -32,33 +39,51 @@ pub enum Next {
 impl Log {
     pub(super) fn new() -> Log {
         Log {
-            first: 1,
+            first: 0,
             events: VecDeque::new(),
             bytes: 0,
             wakers: Vec::new(),
         }
     }
 
-    pub(super) fn push(&mut self, seq: u64, json: Vec<u8>) {
-        debug_assert_eq!(seq, self.first + self.events.len() as u64);
+    /// The position the next event takes: a subscriber that starts here reads every event after
+    /// the state it was handed.
+    pub(super) fn end(&self) -> u64 {
+        self.first + self.events.len() as u64
+    }
+
+    pub(super) fn push(&mut self, json: Vec<u8>, preview: bool) {
         self.bytes += json.len();
-        self.events.push_back(json.into());
+        self.events.push_back(Logged {
+            json: json.into(),
+            preview,
+        });
         while self.events.len() > CAPACITY || (self.bytes > CAPACITY_BYTES && self.events.len() > 1)
         {
             let oldest = self.events.pop_front().expect("more than one event");
-            self.bytes -= oldest.len();
+            self.bytes -= oldest.json.len();
             self.first += 1;
         }
         self.wakers.drain(..).for_each(Waker::wake);
     }
 
-    pub(super) fn poll(&mut self, next: u64, cx: &mut Context<'_>) -> Poll<Next> {
-        if next < self.first {
+    /// The event at `next` or after it, moving `next` past what it hands out and past the previews
+    /// a subscriber without them skips.
+    pub(super) fn poll(
+        &mut self,
+        next: &mut u64,
+        previews: bool,
+        cx: &mut Context<'_>,
+    ) -> Poll<Next> {
+        if *next < self.first {
             return Poll::Ready(Next::Lagged);
         }
-        let index = usize::try_from(next - self.first).unwrap_or(usize::MAX);
-        if let Some(event) = self.events.get(index) {
-            return Poll::Ready(Next::Event(Arc::clone(event)));
+        let start = usize::try_from(*next - self.first).unwrap_or(usize::MAX);
+        for logged in self.events.iter().skip(start) {
+            *next += 1;
+            if previews || !logged.preview {
+                return Poll::Ready(Next::Event(Arc::clone(&logged.json)));
+            }
         }
         if !self.wakers.iter().any(|waker| waker.will_wake(cx.waker())) {
             self.wakers.push(cx.waker().clone());

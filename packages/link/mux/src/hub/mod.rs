@@ -5,6 +5,7 @@
 
 mod log;
 mod normalize;
+mod previews;
 mod records;
 mod routing;
 mod state;
@@ -17,7 +18,7 @@ use std::time::Duration;
 
 use broski_mux_proto::{Event, FullState, Provider, ReplyError};
 use serde::Serialize;
-use tokio::sync::watch;
+use tokio::sync::{watch, Notify};
 use tokio::task::JoinSet;
 
 use crate::connector::{
@@ -53,6 +54,8 @@ struct Inner {
     /// One save at a time, so an older choice never lands after a newer one.
     saving: Mutex<()>,
     channels: Arc<AtomicUsize>,
+    /// Wakes the preview reader when a subscription asks for previews.
+    preview_watchers: Notify,
 }
 
 /// How a connector reports. It holds the hub weakly: a connector the hub dropped reports nowhere.
@@ -71,26 +74,31 @@ impl ProviderSink {
     }
 }
 
-/// A device session's place in the hub's events.
+/// A device session's place in the hub's events; previews reach it only when it asked for them.
 pub struct Subscription {
     hub: Arc<Inner>,
     next: u64,
+    previews: bool,
 }
 
 impl Subscription {
     pub fn poll_next(&mut self, cx: &mut Context<'_>) -> Poll<Next> {
-        let next = self.hub.lock().log.poll(self.next, cx);
-        if let Poll::Ready(Next::Event(_)) = next {
-            self.next += 1;
-        }
-        next
+        self.hub.lock().log.poll(&mut self.next, self.previews, cx)
     }
 
     /// The `resync` event for a subscription that lagged, encoded; it reads on from there.
     pub fn resync(&mut self) -> Vec<u8> {
-        let state = self.hub.lock().full();
-        self.next = state.seq + 1;
-        Event::Resync(state).encode()
+        let state = self.hub.lock();
+        self.next = state.log.end();
+        Event::Resync(state.full()).encode()
+    }
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        if self.previews {
+            self.hub.lock().previews.unwatch();
+        }
     }
 }
 
@@ -127,26 +135,29 @@ impl MuxHub {
                 scanning: tokio::sync::Mutex::new(()),
                 saving: Mutex::new(()),
                 channels: Arc::new(AtomicUsize::new(0)),
+                preview_watchers: Notify::new(),
             }),
         };
         hub.rescan().await;
         hub
     }
 
-    /// Asks the sources again every `DISCOVERY_INTERVAL` until shutdown, then shuts every provider
-    /// down.
+    /// Asks the sources again every `DISCOVERY_INTERVAL` and reads the previews subscriptions ask
+    /// for until shutdown, then shuts every provider down.
     pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
-        loop {
-            let stopped = tokio::select! {
-                _ = shutdown.wait_for(|stopped| *stopped) => true,
-                () = tokio::time::sleep(DISCOVERY_INTERVAL) => false,
-            };
-            if stopped {
-                break;
-            }
-            self.rescan().await;
+        tokio::select! {
+            _ = shutdown.wait_for(|stopped| *stopped) => {}
+            () = self.rescan_forever() => {}
+            () = self.read_previews_forever() => {}
         }
         self.shutdown().await;
+    }
+
+    async fn rescan_forever(&self) {
+        loop {
+            tokio::time::sleep(DISCOVERY_INTERVAL).await;
+            self.rescan().await;
+        }
     }
 
     pub async fn rescan(&self) {
@@ -163,12 +174,31 @@ impl MuxHub {
 
     /// The state now, and the subscription that reads every event after it.
     pub fn subscribe(&self) -> (FullState, Subscription) {
-        let state = self.inner.lock().full();
+        self.open(false)
+    }
+
+    /// As `subscribe`, with previews: while it lives the hub reads the screens that change.
+    pub fn subscribe_previews(&self) -> (FullState, Subscription) {
+        self.open(true)
+    }
+
+    fn open(&self, previews: bool) -> (FullState, Subscription) {
+        let (full, next) = {
+            let mut state = self.inner.lock();
+            if previews {
+                state.previews.watch();
+            }
+            (state.full(), state.log.end())
+        };
+        if previews {
+            self.inner.preview_watchers.notify_one();
+        }
         let subscription = Subscription {
             hub: Arc::clone(&self.inner),
-            next: state.seq + 1,
+            next,
+            previews,
         };
-        (state, subscription)
+        (full, subscription)
     }
 
     pub fn set_enabled(&self, provider: &str, enabled: bool) -> Result<(), ReplyError> {

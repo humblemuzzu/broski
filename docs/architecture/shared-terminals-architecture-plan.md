@@ -237,7 +237,8 @@ declared capabilities. Settled in Phase 2 (`mux/src/connector.rs`; [terminals.md
 - identity: `id()` (`herdr-core:default`, `rex:default`, `tmux:default`, `broski`; never containing `/`), `kind()`,
   `label()`.
 - `ProviderCaps` (`passive_attach`, `size_control`, `automatic_input`, `atomic_send`, `undo_close`,
-  `native_upload`, `status` (OSC 7501), `groups` (has spaces/sessions), `create`) travel only in
+  `native_upload`, `status` (OSC 7501), `groups` (has spaces/sessions), `create`, `read_screen` (Phase 4:
+  `mux.read` and previews)) travel only in
   `ProviderEvent::State {state, detail, caps}`: a provider can do nothing until it first reports, and a connector
   that finds a method missing reports its state again without that capability. There is no `caps()` to call: the
   hub never calls into a connector while holding its own lock (it reads `id`, `kind` and `label` before it locks),
@@ -382,10 +383,11 @@ message before its `id` is read); a deeper message that is valid JSON with an ob
   channel).
 - `mux.subscribe {previews}` → full state `{seq, providers, groups, terminals}`; then events `providers_changed
   {seq, providers}`, `groups_changed {seq, provider, groups}`, `terminal_upserted {seq, terminal}`, `terminal_removed
-  {seq, terminal}`, `terminal_status {seq, terminal, status?}`, `previews` (text, throttled ≤ 1/s per terminal, only
-  while asked for), `clipboard`, `resync` (full state, sent by the Mac when the phone fell behind). Each event carries
-  the `seq` it brings the state to: one more than the last applied is the next, anything else is a gap the phone closes
-  with `mux.subscribe`. Until previews ship, `previews: true` is answered `unsupported`.
+  {seq, terminal}`, `terminal_status {seq, terminal, status?}`, `previews {previews: [{terminal, text}]}` (text,
+  throttled ≤ 1/s per terminal, only while asked for), `clipboard`, `resync` (full state, sent by the Mac when the
+  phone fell behind). Each change carries the `seq` it brings the state to: one more than the last applied is the
+  next, anything else is a gap the phone closes with `mux.subscribe`. `previews` change no state and carry no `seq`
+  (Phase 4, [terminals.md §1](terminals.md#1-the-hub)).
 - `mux.provider_set {provider, enabled}`, `mux.rescan`.
 - `mux.attach {terminal, mode: active|passive|observe, cols, rows, cell_w, cell_h, facts?}` → `{channel, cols, rows,
   leads}`; `mux.detach {channel}`; `mux.claim {channel, take}`.
@@ -501,6 +503,33 @@ Copy `ScreenView`/`TerminalView`'s shape (pulled `next_*`, `Arc` objects, `#[uni
   `send_automatic_input`, `resize`, `focus`, `facts`, `claim(take)`, async `send(text, submit, gate)`, `interrupt`,
   `detach`. On a fresh link session the view re-attaches by itself (same mode) and reports `Reset`.
 
+Settled in Phase 4 ([mobile-core.md](mobile-core.md#terminals-over-the-link),
+[mobile-packaging.md](mobile-packaging.md#values)):
+
+- `Machine::caps()` and `capMux()` in the facade; `attach_terminal(id, mode, cols, rows, cell_w, cell_h)`;
+  `MuxWorkspace::close(id, undo_secs)` (undo needs the seconds) and `create(provider?, cwd, argv?)`; no
+  `facts` yet: neither app has display facts to send, and Broski terminals ignore them.
+- Requests have their own table (`client/src/mux/requests.rs`): the hub's errors arrive as
+  `ClientError::Mux{kind, detail}` (one new case carrying the wire's `ErrorKind`, so the apps branch on
+  `HumanTyping`, `AgentBusy`, …); deadline `REQUEST_DEADLINE` (15 s, now in `mux-proto` and used by the
+  daemon) plus the link's 15 s grace; at most `MAX_IN_FLIGHT` callers; `LinkReset` on a fresh session.
+- One subscription per machine, made by the first workspace or view and kept for the link session;
+  each workspace paced on its own at `BATCH_INTERVAL`; previews asked for while any workspace wants them.
+  Views take `Title`/`Status` from it.
+- A view re-attaches on `Connected{resumed: false}` and on a hub `instance_id` other than the one its link
+  session started with (`mux.hello` on every connect); a resumed link changes nothing, and a
+  `session_reset` on a resumed link (the bridge's 4002/4005) leaves the terminals alone, since the daemon
+  tears its mux state down only on a fresh session. A Broski terminal dies with its daemon: its view
+  ends `Failed` (not found on the new daemon) or `Closed`.
+- A view holds at most 1 MiB of untaken output; past it the stream is dropped whole and the channel let
+  go, and the next pull re-attaches from a fresh `Reset` (never bytes lost mid-stream).
+- Frames that name a channel go out under the machine's lock, so a channel number never reaches a link
+  session that numbers channels anew; a view detached while its attach is out releases the channel
+  (CLOSE) when the answer arrives.
+- The facade exports `broski-mux-proto`'s records as a third UniFFI component, every name prefixed `Mux`
+  (`MuxTerminal`, `MuxGroup`, …) because Swift's one module would otherwise make SwiftUI's `Group`
+  ambiguous.
+
 ### 6.2 iOS and Android
 
 - A **Terminals** tab (iOS `AppTab.terminals` like `.usage`; Android `TopLevel.Terminals` before `Usage`, its route
@@ -523,8 +552,10 @@ Copy `ScreenView`/`TerminalView`'s shape (pulled `next_*`, `Arc` objects, `#[uni
   answers nothing. No fork of the emulator package.
 - Previews: Broski terminals cannot read their screen as text; the connectors that can (herdr-core `terminal.read`,
   Rex `format text`, tmux `capture-pane`) implement `read_screen` in Phase 3, and Phase 4 adds the hub's preview
-  poller (dirty terminals only, ≤ 1/s each, only while a subscriber asked) and the client side. A terminal without a
-  preview shows its title, folder and status.
+  poller (dirty terminals only, ≤ 1/s each, only while a subscriber asked) and the client side. Such a connector says
+  `read_screen: true` in its caps and reports `ProviderEvent::Printed(terminal)` when a terminal prints, which is
+  what marks it to be read again (an upsert or a status does too). A terminal without a preview shows its title,
+  folder and status.
 - Files → "Open Terminal Here" and folder terminals open Plane 2 terminals (filtered by cwd); the e2e tests that
   assert the old folder list (`WorkspaceEndToEndTests`, `WorkspaceFlows`) move with them.
 - A terminal title or status message is a program's text, not markdown: drawn as one plain line with an allowlist
@@ -587,7 +618,7 @@ Each phase leaves the branch building and green, and is verified on the real ser
 | **1 — Link + mux-proto** | `CAP_MUX` negotiation end to end (fresh, resume, migration); streams 3/4 routed on both sides with phone backlog accounting; the tiered phone queue with bulk gated on the bulk streams' unacked bytes; per-stream unacked accounting in `proto::Session` (`Link::unacked_bytes_on`); daemon `pending_mux_ctrl` ahead of the bridge; the `broski-mux-proto` crate (frames, control messages, model, limits, tests); a daemon `MuxPump` that answers `mux.hello`/`mux.subscribe` from an empty model with a per-process `instance_id`, answers other methods `unsupported`, and closes unknown channels. Tests: caps in every handshake case, per-stream accounting through acks and resumes, tiers with a fake link, daemon answers interleaving with a bridge flood, a caps-0 phone getting no mux traffic, an over-deep request answered `invalid`, session-level priority through a real daemon, and a large bridge message crossing while the phone types over a 200 ms round trip. |
 | **2 — Hub, Broski terminals, daemon wiring (the end-to-end slice)** — shipped | `broski-mux` with `MuxHub`, the `Connector` trait object, `Discovery` sources (`broski_mux::sources()`, Broski only) with `mux.rescan`, the 5 s re-scan and the `mux.json` switches; the state bound settled as `MAX_MACHINE_CONTROL_BYTES` for answers and events; Broski terminals; `MuxPump` fed by the hub (channels per device session with one provider attach each, `pending_mux_data` and the mux data gate on Phase 1's per-stream unacked accounting, round-robin channels, fresh-session teardown, every method of §4.4 routed, Broski terminals answering what they cannot do `unsupported`); `mux` in `control.sock`'s status and `broski-link status`. Proof: hub tests against a scripted provider, Broski terminals on real PTYs, and a test phone over the real link that lists, creates, attaches active and passive, types into, resizes, sends to, interrupts, re-attaches after a fresh session and closes a Broski terminal, plus a flood test of echo latency and the data gate ([terminals.md §6](terminals.md#6-tests)). |
 | **3 — herdr-core, Rex, tmux (three connectors in parallel)** | Each connector against the Phase 2 trait: herdr-core (fake-server tests + an opt-in live test that attaches passively/observe on the Mac's real core and never types or resizes a terminal it did not create), Rex (from the live server's own schemas and `/llms.txt`; fake-server tests + an opt-in live test with a session it creates), tmux (tests against a throwaway server on a private socket). |
-| **4 — BroskiCore** | `broski-client` mux workspace and terminal view (views get title/status from the workspace state; bounded per-view queues with SizeControl/Reset as ordered elements), `Machine::caps`, the hub's preview poller and `previews` events, `broski-mobile` facade, client tests on the in-process daemon with real Broski terminals; both mobile builds. |
+| **4 — BroskiCore** — shipped | `broski-client` mux workspace and terminal view (views get title/status from the workspace state; bounded per-view queues with SizeControl/Reset as ordered elements), `Machine::caps`, the hub's preview poller and `previews` events, `broski-mobile` facade, client tests on the in-process daemon with real Broski terminals; both mobile builds. |
 | **5 — Apps** | Terminals tab, terminal screen on `MuxTerminalView`, passive/active size, atomic prompt send, Files entry, provider switches, on iOS and Android; unit tests and e2e screenshots. |
 | **6 — Inbox, pushes, links to chat** | Bridge correlation, `Terminal.linked`, terminal inbox rows, daemon terminal pushes with dedup, Reader / Open live terminal / chat send into a linked terminal. |
 | **7 — Clipboard, uploads, handoff** | OSC 52 both ways, uploads per provider, "Continue in a terminal". |

@@ -17,7 +17,8 @@ pub use control::{
     ServerEvent,
 };
 pub use event::{
-    Event, GroupsChanged, ProvidersChanged, TerminalRemoved, TerminalStatus, TerminalUpserted,
+    Event, GroupsChanged, Preview, Previews, ProvidersChanged, TerminalRemoved, TerminalStatus,
+    TerminalUpserted,
 };
 pub use frame::{
     Closed, Focus, Frame, FrameError, Kind, Reset, Resize, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
@@ -33,5 +34,8 @@ pub use request::{
     SubscribeParams, TerminalParams,
 };
 
+// Every name this crate exports to the apps starts with `Mux`: Swift compiles all of BroskiCore's
+// bindings into one module the apps import beside SwiftUI, and a bare `Group` would make SwiftUI's
+// ambiguous.
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();

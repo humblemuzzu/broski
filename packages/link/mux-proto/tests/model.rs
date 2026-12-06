@@ -78,7 +78,8 @@ fn the_full_state_has_the_planned_json_shape() {
                 "native_upload": false,
                 "status": true,
                 "groups": false,
-                "create": false
+                "create": false,
+                "read_screen": false
             }
         }],
         "groups": [{

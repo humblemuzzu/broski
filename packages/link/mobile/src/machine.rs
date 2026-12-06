@@ -7,9 +7,11 @@ use broski_contract::{
     ModelsListResult, ModesListResult, ServerMessage, SessionQuery, SessionRef, TerminalId,
 };
 use broski_link_session::{NotifyPrefs, PushPlatform};
+use broski_mux_proto::AttachMode;
 
 use crate::record::MachineRecord;
 use crate::screen::{ScreenCredentials, ScreenView};
+use crate::terminals::{MuxTerminalView, MuxWorkspace};
 use crate::views::{SessionList, SessionView, TerminalView};
 
 /// One paired machine: the contract over its link, its catalog, and the views opened on it.
@@ -61,6 +63,35 @@ impl Machine {
         Arc::clone(&self.0)
             .terminal(id)
             .map(|view| Arc::new(TerminalView(view)))
+    }
+
+    /// The capabilities the machine and this phone agreed on (`capMux()` and the other `CAP_*`
+    /// bits); 0 before the first handshake, current from each `StatusChanged` on.
+    pub fn caps(&self) -> u32 {
+        self.0.caps()
+    }
+
+    /// Every provider's terminals on the machine, kept current.
+    pub fn watch_terminals(&self) -> Result<Arc<MuxWorkspace>, ClientError> {
+        Arc::clone(&self.0)
+            .watch_terminals()
+            .map(|workspace| Arc::new(MuxWorkspace(workspace)))
+    }
+
+    /// A live view of `terminal` at the phone's grid and cell size; `Passive` watches at the size
+    /// another screen sets until `claim` or the first keystroke.
+    pub fn attach_terminal(
+        &self,
+        terminal: String,
+        mode: AttachMode,
+        cols: u16,
+        rows: u16,
+        cell_w: u16,
+        cell_h: u16,
+    ) -> Result<Arc<MuxTerminalView>, ClientError> {
+        Arc::clone(&self.0)
+            .attach_terminal(terminal, mode, cols, rows, cell_w, cell_h)
+            .map(|view| Arc::new(MuxTerminalView(view)))
     }
 
     /// Opens a live remote screen view of this Mac over Broski Link.

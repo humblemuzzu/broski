@@ -88,7 +88,7 @@ async fn open_and_type(phone: &mut Phone, folder: &Path) -> (String, u32) {
         result(ask(phone, 1, "mux.hello", json!({"client": "test phone"})).await);
     assert_eq!(hello.providers[0].id, "broski");
     assert!(hello.providers[0].caps.create && hello.providers[0].caps.passive_attach);
-    let state: FullState = result(ask(phone, 2, "mux.subscribe", json!({"previews": false})).await);
+    let state: FullState = result(ask(phone, 2, "mux.subscribe", json!({"previews": true})).await);
     assert!(state.terminals.is_empty());
 
     let terminal = create(phone, 3, folder, None).await;

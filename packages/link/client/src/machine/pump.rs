@@ -10,12 +10,13 @@ use tokio::time::Instant;
 
 use super::state::{Shared, State};
 use crate::error::ClientError;
+use crate::mux;
 use crate::requests::Waiter;
 use crate::view::ViewEnd;
 use crate::wire::{self, Incoming};
 
-/// Frames larger than this are read off the link thread, so a multi-megabyte snapshot does not hold
-/// up every machine's sockets while it decodes; order is kept, since the pump waits for it.
+/// Frames larger than this are read off the link thread; order is kept, since the pump waits for
+/// them.
 const OFFLOAD_BYTES: usize = 64 * 1024;
 
 pub(crate) async fn run(shared: Arc<Shared>, mut stop: oneshot::Receiver<()>) {
@@ -46,15 +47,7 @@ impl Shared {
     async fn handle(self: &Arc<Self>, event: Event) {
         match event {
             Event::Bridge(bytes) => {
-                let message = if bytes.len() > OFFLOAD_BYTES {
-                    tokio::task::spawn_blocking(move || wire::read(&bytes))
-                        .await
-                        .ok()
-                        .flatten()
-                } else {
-                    wire::read(&bytes)
-                };
-                if let Some(message) = message {
+                if let Some(message) = decoded(bytes, wire::read).await {
                     self.on_message(&mut self.lock(), message);
                 }
             }
@@ -70,8 +63,15 @@ impl Shared {
                     }
                 }
             }
-            Event::MuxCtrl(_) | Event::MuxData(_) => {
-                tracing::debug!("mux frame ignored: the client sends no mux frames");
+            Event::MuxCtrl(bytes) => {
+                if let Some(incoming) = decoded(bytes, |bytes| mux::read(true, bytes)).await {
+                    self.on_mux(&mut self.lock(), incoming);
+                }
+            }
+            Event::MuxData(bytes) => {
+                if let Some(incoming) = mux::read(false, &bytes) {
+                    self.on_mux(&mut self.lock(), incoming);
+                }
             }
             Event::MacDialogs(dialogs) => {
                 let mut state = self.lock();
@@ -183,5 +183,18 @@ impl Shared {
                 state.events.invalidated(&backend, invalidated.scope);
             }
         }
+    }
+}
+
+/// `read` off the link thread when the frame is large, so a multi-megabyte snapshot does not hold
+/// up every machine's sockets while it decodes.
+async fn decoded<T: Send + 'static>(bytes: Vec<u8>, read: fn(&[u8]) -> Option<T>) -> Option<T> {
+    if bytes.len() > OFFLOAD_BYTES {
+        tokio::task::spawn_blocking(move || read(&bytes))
+            .await
+            .ok()
+            .flatten()
+    } else {
+        read(&bytes)
     }
 }

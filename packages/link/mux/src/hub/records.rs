@@ -55,6 +55,10 @@ impl Records {
         Some(terminal)
     }
 
+    pub(super) fn has_terminal(&self, id: &str) -> bool {
+        self.terminals.contains_key(id)
+    }
+
     pub(super) fn remove_terminal(&mut self, id: &str) -> bool {
         let Some(old) = self.terminals.remove(id) else {
             return false;
