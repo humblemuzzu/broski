@@ -55,7 +55,8 @@ and a machine ends through `Phone.forget`).
 | `list.rows()`, `next_change()`, `load_more()`, `refresh()`, `close()` | one session list |
 | `machine.caps()`, `watch_terminals() -> MuxWorkspace`, `attach_terminal(id, mode, cols, rows, cell_w, cell_h) -> MuxTerminalView` | the Mac's terminals over the link ([below](#terminals-over-the-link)) |
 | `workspace.snapshot()`, `next_change() -> MuxSnapshot`, `set_previews(on)`, `set_provider_enabled(p, on)`, `rescan()`, `create(provider?, cwd?, argv?)` (no `cwd`: the person's home, which the hub finds), `close(id, undo_secs)`, `undo_close(id)`, `stop()` | a Terminals screen's data |
-| `workspace.features()`, `upload(id, name, bytes) -> Uploaded`, `clipboard_set(text)`, `handoff(backend, session_id, provider?)`, `quoted_path(path)` | files, the Mac's pasteboard and "Continue in a terminal" ([below](#files-copies-and-handoff)) |
+| `workspace.features()`, `upload(id, name, bytes) -> MuxUpload`, `clipboard_set(text)`, `handoff(backend, session_id, provider?)`, `send(id, text, submit, gate)`, `quoted_path(path)` | files, the Mac's pasteboard, "Continue in a terminal", and a chat's message to a terminal it does not show ([below](#files-copies-and-handoff)) |
+| `upload.next_progress() -> MuxUploadProgress{sent, total}`, `cancel()`, `finish() -> Option<Uploaded>` | a file on its way ([below](#files-copies-and-handoff)) |
 | `view.next_update() -> MuxTerminalUpdate`, `send_input(bytes)`, `send_automatic_input(bytes)`, `resize(cols, rows, cell_w, cell_h)`, `focus(on)`, `claim(take)`, `send(text, submit, gate)`, `interrupt()`, `detach()` | a terminal screen's data |
 | `inbox.rows()`, `next_change() -> InboxUpdate`, `refresh()`, `load_more()`, `search(query)`, `keep(sessions)`, `mark_seen(machine_id, session)`, `mark_unread(machine_id, session)`, `mark_all_seen()`, `seen()`, `restore_seen(state)`, `restore_cache(bytes)`, `answer(machine_id, session, interaction_id, option_id) -> AnswerOutcome` | the home screen |
 
@@ -438,16 +439,25 @@ Plan §7.3, [terminals.md §10](terminals.md#10-clipboard-uploads-and-handoff).
 - **Text to the Mac.** `clipboard_set(text)` (1 byte to 32 KiB, `InvalidRequest` otherwise, before anything is sent) writes the Mac's
   pasteboard; a machine without one (no `clipboard` feature) refuses `Mux{Unsupported}`.
 - **Uploads** (`mux/upload.rs`). `upload(terminal, name, bytes)` (at most 25 MiB, `InvalidRequest` past it,
-  before anything is sent) runs one at a time per machine: `mux.upload_begin`, then the bytes as
+  at once, before anything is sent) starts a task on the link runtime and returns its `MuxUpload`, so the
+  upload goes on whether or not anyone awaits it and stops on `cancel()` even from a caller whose await
+  cannot be cancelled (UniFFI's Swift never cancels a Rust future); dropping the handle cancels too.
+  Uploads run one at a time per machine: `mux.upload_begin`, then the bytes as
   `UPLOAD_DATA` frames of at most 64 KiB on `STREAM_MUX_DATA`, each sent once the link's bulk tier holds
   at most 256 KiB unsent (`Session::bulk_drained`), so the bridge's messages keep their budget and the
   shared lock is never held while waiting; under the machine's lock, so none reaches a link session that
   started over since the upload began (`LinkReset`). `mux.upload_finish` goes only once every frame is in
   the link: it travels on the interactive tier, which would overtake bulk still queued. A failure, a
-  timeout or a caller that stops waiting gives the upload up on the machine (`mux.upload_abort`, nobody
-  waiting for its answer). The answer is `Uploaded{path, pasted}`: with `pasted` false nothing was typed,
+  timeout or a cancel gives the upload up on the machine (`mux.upload_abort`, nobody waiting for its
+  answer), which keeps nothing of it; a begin already out is let finish first, so the abort names the
+  upload the machine opened. `next_progress()` pulls the bytes handed to the link each time they grow
+  (a `watch`, so a slow reader gets the newest count), then `None` once the upload ended. `finish()`
+  answers `Uploaded{path, pasted}`, or `None` once cancelled: with `pasted` false nothing was typed,
   and the app may insert `quoted_path(path)` (one shell word: as it is when every character is plain,
   else single-quoted with each `'` closed, escaped and opened again).
+- **Sending without a view.** `send(terminal, text, submit, gate)` is `mux.send`, which names the
+  terminal rather than a channel: a chat writes to the terminal running its conversation without
+  attaching to it (`MuxTerminalView::send` is the same request, from a terminal screen).
 - **Handoff.** `handoff(backend, session_id, provider?)` asks the machine to continue a conversation the
   bridge hosts in a new terminal; the new terminal's id. Refused `Mux{AgentBusy}` while the conversation
   works, `Mux{NotFound}`, `Mux{Unsupported}`, or `Mux{ProviderOffline}` when the bridge did not let it go.

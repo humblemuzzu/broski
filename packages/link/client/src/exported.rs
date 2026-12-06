@@ -5,7 +5,8 @@ use broski_contract::{ClientMessage, SessionRef, WorkspaceInfoRequest};
 use broski_mux_proto::SendGate;
 
 use crate::{
-    Inbox, Machine, MuxTerminalView, MuxWorkspace, Phone, SessionList, SessionView, TerminalView,
+    Inbox, Machine, MuxTerminalView, MuxUpload, MuxWorkspace, Phone, SessionList, SessionView,
+    TerminalView,
 };
 
 fn shared<T: Send + Sync>() {}
@@ -22,6 +23,7 @@ fn every_object_can_cross_threads() {
     shared::<Inbox>();
     shared::<MuxWorkspace>();
     shared::<MuxTerminalView>();
+    shared::<MuxUpload>();
 }
 
 #[allow(dead_code, reason = "type-checked, never run")]
@@ -29,10 +31,10 @@ fn every_future_is_send(
     phone: &Phone,
     machine: &Machine,
     views: (&SessionView, &TerminalView, &SessionList, &Inbox),
-    terminals: (&MuxWorkspace, &MuxTerminalView),
+    terminals: (&MuxWorkspace, &MuxTerminalView, &MuxUpload),
 ) {
     let (view, terminal, list, inbox) = views;
-    let (workspace, mux) = terminals;
+    let (workspace, mux, upload) = terminals;
     let session = session_ref();
     let info = ClientMessage::WorkspaceInfo(WorkspaceInfoRequest {
         request_id: String::new(),
@@ -61,6 +63,11 @@ fn every_future_is_send(
     sent(workspace.create(None, None, None));
     sent(workspace.close(String::new(), 0));
     sent(workspace.undo_close(String::new()));
+    sent(workspace.send(String::new(), String::new(), true, SendGate::RequireIdle));
+    sent(workspace.clipboard_set(String::new()));
+    sent(workspace.handoff(String::new(), String::new(), None));
+    sent(upload.next_progress());
+    sent(upload.finish());
     sent(mux.next_update());
     sent(mux.claim(true));
     sent(mux.send(String::new(), true, SendGate::RespectHuman));

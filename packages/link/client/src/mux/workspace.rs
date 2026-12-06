@@ -2,12 +2,13 @@ use std::sync::Arc;
 
 use broski_mux_proto::{
     ClipboardSetParams, CloseParams, CreateAnswer, CreateParams, Group, HandoffParams,
-    LinkedSession, Preview, Provider, ProviderSetParams, Terminal, TerminalParams, Uploaded,
+    LinkedSession, Preview, Provider, ProviderSetParams, SendGate, Terminal, TerminalParams,
 };
 use serde::Serialize;
 use tokio::time::Instant;
 
 use super::model::TakeSnapshot;
+use super::upload::MuxUpload;
 use crate::error::ClientError;
 use crate::machine::Machine;
 use crate::wait;
@@ -145,18 +146,34 @@ impl MuxWorkspace {
         self.machine.shared().lock().mux.features.clone()
     }
 
-    /// Uploads `bytes` as a file named `name` into `terminal`, at most `MAX_UPLOAD_BYTES` (a
-    /// provider may take fewer: herdr-core 8 MiB); where it landed. When `pasted` is false nothing
-    /// was typed: the app may insert `quoted_path(path)` into the terminal.
-    pub async fn upload(
+    /// Starts uploading `bytes` as a file named `name` into `terminal`, at most `MAX_UPLOAD_BYTES`
+    /// (a provider may take fewer: herdr-core 8 MiB): its progress, Cancel and where it landed. A
+    /// file past the bounds is refused here, `InvalidRequest`, before anything is sent.
+    pub fn upload(
         &self,
         terminal: String,
         name: String,
         bytes: Vec<u8>,
-    ) -> Result<Uploaded, ClientError> {
+    ) -> Result<Arc<MuxUpload>, ClientError> {
         self.machine
             .shared()
             .mux_upload(terminal, name, bytes)
+            .map(Arc::new)
+    }
+
+    /// Pastes `text` into `terminal` and, with `submit`, presses Enter, as one step; refused with
+    /// `Mux { kind }` when `gate` says it must. For a screen that writes to a terminal it does not
+    /// show, such as a chat's message to the terminal running its conversation.
+    pub async fn send(
+        &self,
+        terminal: String,
+        text: String,
+        submit: bool,
+        gate: SendGate,
+    ) -> Result<(), ClientError> {
+        self.machine
+            .shared()
+            .mux_send_text(terminal, text, submit, gate)
             .await
     }
 

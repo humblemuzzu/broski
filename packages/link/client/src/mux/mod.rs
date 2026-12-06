@@ -25,7 +25,7 @@ pub(crate) use self::incoming::{read, Incoming};
 pub(crate) use self::model::InboxTerminal;
 use self::model::Model;
 use self::requests::MuxRequests;
-pub use self::upload::quoted_path;
+pub use self::upload::{quoted_path, MuxUpload, MuxUploadProgress};
 pub use self::view::{MuxTerminalUpdate, MuxTerminalView};
 use self::views::Views;
 pub use self::workspace::{MuxSnapshot, MuxWorkspace};

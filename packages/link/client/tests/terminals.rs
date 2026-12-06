@@ -1,6 +1,6 @@
 //! The machine's terminals through the client, against the real daemon and real Broski terminals
-//! running `/bin/sh` in a temp HOME: a workspace that lists and creates, views that watch, take the
-//! size, type, send and interrupt, and the ends a view can have.
+//! running `/bin/sh` in a temp HOME: a workspace that lists, creates and sends, views that watch,
+//! take the size, type, send and interrupt, and the ends a view can have.
 
 mod common;
 
@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use broski_client::broski_mux_proto::{AttachMode, ErrorKind, ProviderState, SendGate};
-use broski_client::{ClientError, Machine, MuxTerminalUpdate, CAP_MUX};
+use broski_client::{ClientError, Machine, MuxTerminalUpdate, MuxWorkspace, CAP_MUX};
 use broski_link_testkit::WAIT;
 use common::terminals::{attach, create, snapshot_until, Term};
 use common::{paired, phone, Mac};
@@ -80,8 +80,10 @@ async fn take_the_size_and_type(term: &mut Term) {
     );
 }
 
-/// A prompt is refused while someone types and sent once they stopped; Ctrl+C stops a command.
-async fn send_and_interrupt(term: &mut Term) {
+/// A prompt is refused while someone types and sent once they stopped, the view's way and the
+/// workspace's, which needs no view of the terminal; Ctrl+C stops a command.
+async fn send_and_interrupt(term: &mut Term, workspace: &MuxWorkspace) {
+    let terminal = term.view.terminal();
     let prompt = "echo sent-$((1+1))".to_owned();
     let refused = term
         .view
@@ -97,9 +99,13 @@ async fn send_and_interrupt(term: &mut Term) {
         ),
         "{refused:?}"
     );
-    let idle = term
-        .view
-        .send(prompt.clone(), true, SendGate::RequireIdle)
+    let idle = workspace
+        .send(
+            terminal.clone(),
+            prompt.clone(),
+            true,
+            SendGate::RequireIdle,
+        )
         .await;
     assert!(
         matches!(
@@ -112,8 +118,8 @@ async fn send_and_interrupt(term: &mut Term) {
         "a Broski terminal reports no agent status: {idle:?}"
     );
     sleep(TYPING_GATE).await;
-    term.view
-        .send(prompt, true, SendGate::RespectHuman)
+    workspace
+        .send(terminal, prompt, true, SendGate::RespectHuman)
         .await
         .expect("sent");
     term.until("the prompt's command", "sent-2").await;
@@ -151,7 +157,7 @@ async fn a_phone_lists_creates_watches_types_into_and_closes_a_broski_terminal()
     let mut term = attach(&machine, &terminal, AttachMode::Passive);
     term.until("the prompt", "$ ").await;
     take_the_size_and_type(&mut term).await;
-    send_and_interrupt(&mut term).await;
+    send_and_interrupt(&mut term, &workspace).await;
 
     workspace.close(terminal.clone(), 0).await.expect("closed");
     let end = term.end("the close").await;

@@ -166,13 +166,10 @@ impl MuxTerminalView {
         submit: bool,
         gate: SendGate,
     ) -> Result<(), ClientError> {
-        let params = SendParams {
-            terminal: self.terminal.clone(),
-            text,
-            submit,
-            gate,
-        };
-        self.machine.shared().mux_do("mux.send", params).await
+        self.machine
+            .shared()
+            .mux_send_text(self.terminal.clone(), text, submit, gate)
+            .await
     }
 
     /// Ctrl+C, as the program reads it from a keyboard.
@@ -200,6 +197,25 @@ impl MuxTerminalView {
         let channel = attached(&mut state, self.key)?;
         data.chunks(MAX_DATA_BYTES)
             .try_for_each(|chunk| send_frame(shared, channel, kind, chunk))
+    }
+}
+
+impl Shared {
+    /// `mux.send`: it names the terminal, not a channel, so it needs no view attached.
+    pub(crate) async fn mux_send_text(
+        &self,
+        terminal: String,
+        text: String,
+        submit: bool,
+        gate: SendGate,
+    ) -> Result<(), ClientError> {
+        let params = SendParams {
+            terminal,
+            text,
+            submit,
+            gate,
+        };
+        self.mux_do("mux.send", params).await
     }
 }
 

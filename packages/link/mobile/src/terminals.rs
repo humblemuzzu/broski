@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use broski_client as client;
-use broski_client::{ClientError, MuxSnapshot, MuxTerminalUpdate, CAP_MUX};
+use broski_client::{ClientError, MuxSnapshot, MuxTerminalUpdate, MuxUploadProgress, CAP_MUX};
 use broski_mux_proto::{
     Group, Preview, Provider, SendGate, Status, Terminal, Uploaded, FEATURE_CLIPBOARD,
     FEATURE_HANDOFF, FEATURE_UPLOAD,
@@ -145,14 +145,28 @@ impl MuxWorkspace {
         self.0.features()
     }
 
-    /// A file into `terminal`; where it landed, and whether the provider typed its path itself.
-    pub async fn upload(
+    /// Starts sending a file into `terminal`, at most 25 MiB; refused at once past the bounds.
+    pub fn upload(
         &self,
         terminal: String,
         name: String,
         bytes: Vec<u8>,
-    ) -> Result<Uploaded, ClientError> {
-        self.0.upload(terminal, name, bytes).await
+    ) -> Result<Arc<MuxUpload>, ClientError> {
+        self.0
+            .upload(terminal, name, bytes)
+            .map(|upload| Arc::new(MuxUpload(upload)))
+    }
+
+    /// Pastes `text` into `terminal` (with `submit`, and Enter) without a view of it; refused as
+    /// `ClientError.Mux` when `gate` says it must.
+    pub async fn send(
+        &self,
+        terminal: String,
+        text: String,
+        submit: bool,
+        gate: SendGate,
+    ) -> Result<(), ClientError> {
+        self.0.send(terminal, text, submit, gate).await
     }
 
     /// Text the person sends to the Mac's pasteboard.
@@ -173,6 +187,35 @@ impl MuxWorkspace {
 
     pub fn stop(&self) {
         self.0.stop();
+    }
+}
+
+#[uniffi::remote(Record)]
+pub struct MuxUploadProgress {
+    pub sent: u64,
+    pub total: u64,
+}
+
+/// A file on its way into a terminal. It goes on whether or not anything awaits it, so `cancel`
+/// stops it where an awaited call could not be cancelled; releasing it cancels too.
+#[derive(uniffi::Object)]
+pub struct MuxUpload(Arc<client::MuxUpload>);
+
+#[uniffi::export]
+impl MuxUpload {
+    /// The bytes sent each time they grow, starting with how far it is now; `None` once it ended.
+    pub async fn next_progress(&self) -> Option<MuxUploadProgress> {
+        self.0.next_progress().await
+    }
+
+    /// Stops it; the Mac keeps nothing of it unless its last byte had landed.
+    pub fn cancel(&self) {
+        self.0.cancel();
+    }
+
+    /// Where the file landed and whether the provider typed its path itself; `None` once cancelled.
+    pub async fn finish(&self) -> Result<Option<Uploaded>, ClientError> {
+        self.0.finish().await
     }
 }
 

@@ -54,7 +54,7 @@ pub use screen::ScreenView;
 pub use stats::merge_stats_summaries;
 pub use terminals::{
     cap_mux, mux_feature_clipboard, mux_feature_handoff, mux_feature_upload, mux_quoted_path,
-    MuxTerminalView, MuxWorkspace,
+    MuxTerminalView, MuxUpload, MuxWorkspace,
 };
 pub use version::{core_version, CoreVersion};
 pub use views::{SessionList, SessionView, TerminalView};
