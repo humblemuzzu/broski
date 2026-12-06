@@ -20,7 +20,7 @@ use super::pty::{self, Grid, Pty};
 use super::state::TermState;
 use super::writer::Writer;
 use crate::connector::{ProviderEvent, SendOutcome, SendRequest, HUMAN_QUIET};
-use crate::reporter::{Reporter, Task};
+use crate::report::{Reporter, Task};
 
 const READ_CHUNK: usize = 64 * 1024;
 const START_GRID: Grid = Grid {

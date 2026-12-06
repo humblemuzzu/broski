@@ -1,8 +1,9 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use broski_link_core::crypto::PairingOffer;
-use broski_link_daemon::{run, Handle, LoginShell, RunOptions, TmuxServer};
+use broski_link_daemon::{run, Always, BroskiTerminals, Discovery, Handle, LoginShell, RunOptions};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -21,8 +22,8 @@ pub struct Options {
     /// phone should be told about.
     pub scan_interfaces: bool,
     pub durations: broski_link_daemon::durations::Durations,
-    /// The private tmux server whose panes the daemon shares; none by default.
-    pub tmux_socket: Option<PathBuf>,
+    /// The daemon's providers: Broski terminals alone unless a test brings its own.
+    pub mux_sources: Option<Vec<Box<dyn Discovery>>>,
 }
 
 impl Default for Options {
@@ -36,18 +37,20 @@ impl Default for Options {
             advertise: false,
             scan_interfaces: false,
             durations: broski_link_daemon::durations::Durations::default(),
-            tmux_socket: None,
+            mux_sources: None,
         }
     }
 }
 
-/// A socket no tmux server listens on: the daemon never reaches the person's own server.
-pub fn no_tmux(dir: &Path) -> TmuxServer {
-    TmuxServer::Socket(dir.join("tmux.sock"))
+/// A test daemon's only provider: Broski terminals, never a multiplexer the person runs.
+pub fn broski_terminals(dir: &Path) -> Vec<Box<dyn Discovery>> {
+    vec![Box::new(Always(Arc::new(BroskiTerminals::new(
+        login_shell(dir),
+    ))))]
 }
 
 /// What a test daemon's terminals run: `/bin/sh`, with a HOME of their own under `dir`.
-pub fn login_shell(dir: &Path) -> LoginShell {
+fn login_shell(dir: &Path) -> LoginShell {
     let home = dir.join("home");
     std::fs::create_dir_all(&home).expect("the terminals' home");
     LoginShell {
@@ -85,10 +88,9 @@ impl TestDaemon {
             scan_interfaces: options.scan_interfaces,
             screen_port: 5900,
             watch_dialogs: false,
-            login_shell: login_shell(temp.path()),
-            tmux: options
-                .tmux_socket
-                .map_or_else(|| no_tmux(temp.path()), TmuxServer::Socket),
+            mux_sources: options
+                .mux_sources
+                .unwrap_or_else(|| broski_terminals(temp.path())),
             durations: options.durations,
         })
         .await

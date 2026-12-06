@@ -1,5 +1,8 @@
 #![allow(dead_code)]
 
+pub mod fake_herdr;
+pub mod fake_rex;
+pub mod rex_client;
 pub mod scripted;
 pub mod tmux;
 
@@ -8,9 +11,9 @@ use std::future::poll_fn;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use broski_mux::{Downstream, Feed, Next, Settings, Subscription};
-use broski_mux_proto::{Event, ServerEvent};
-use tokio::time::{timeout, Instant};
+use broski_mux::{Downstream, Feed, MuxHub, Next, Settings, Subscription};
+use broski_mux_proto::{Event, FullState, Resize, ServerEvent, SizeControl};
+use tokio::time::{sleep, timeout, Instant};
 
 pub const WAIT: Duration = Duration::from_secs(10);
 
@@ -32,6 +35,64 @@ pub async fn next_item(feed: &mut Box<dyn Feed>) -> Downstream {
     timeout(WAIT, poll_fn(|cx| feed.poll_next(cx)))
         .await
         .expect("the feed went quiet")
+}
+
+/// Every item the feed has until it is quiet for `quiet`.
+pub async fn gather(feed: &mut Box<dyn Feed>, quiet: Duration) -> Vec<Downstream> {
+    let mut items = Vec::new();
+    while let Ok(item) = timeout(quiet, poll_fn(|cx| feed.poll_next(cx))).await {
+        items.push(item);
+    }
+    items
+}
+
+pub fn size_of(item: &Downstream) -> Option<SizeControl> {
+    match item {
+        Downstream::SizeControl(size) => Some(*size),
+        _ => None,
+    }
+}
+
+/// The next size the feed tells of that is `wanted`.
+pub async fn size_until(
+    feed: &mut Box<dyn Feed>,
+    wanted: impl Fn(&SizeControl) -> bool,
+) -> SizeControl {
+    let deadline = Instant::now() + WAIT;
+    loop {
+        let item = timeout(
+            deadline.saturating_duration_since(Instant::now()),
+            poll_fn(|cx| feed.poll_next(cx)),
+        )
+        .await
+        .expect("no such size");
+        if let Some(size) = size_of(&item).filter(|size| wanted(size)) {
+            return size;
+        }
+    }
+}
+
+/// A phone's grid, with 8×16 px cells.
+pub fn grid(cols: u16, rows: u16) -> Resize {
+    Resize {
+        cols,
+        rows,
+        cell_w_px: 8,
+        cell_h_px: 16,
+    }
+}
+
+/// The hub's state once `done` holds of it.
+pub async fn state_until(hub: &MuxHub, what: &str, done: impl Fn(&FullState) -> bool) -> FullState {
+    let deadline = Instant::now() + WAIT;
+    loop {
+        let (state, _) = hub.subscribe();
+        if done(&state) {
+            return state;
+        }
+        assert!(Instant::now() < deadline, "never {what}");
+        sleep(Duration::from_millis(20)).await;
+    }
 }
 
 /// Output read until `needle` appears; panics on a close before it.

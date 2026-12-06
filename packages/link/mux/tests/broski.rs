@@ -3,11 +3,12 @@
 mod common;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use broski_mux::{
-    AttachRequest, Attached, CreateRequest, Downstream, LoginShell, MuxHub, Subscription,
-    TmuxServer, Upstream,
+    Always, AttachRequest, Attached, BroskiTerminals, CreateRequest, Downstream, LoginShell,
+    MuxHub, Subscription, Upstream,
 };
 use broski_mux_proto::{
     AttachMode, ErrorKind, Event, Resize, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
@@ -31,12 +32,8 @@ async fn machine() -> Machine {
         program: PathBuf::from("/bin/sh"),
         home: home.path().to_path_buf(),
     };
-    let no_tmux = TmuxServer::Socket(home.path().join("tmux.sock"));
-    let hub = MuxHub::start(
-        Box::new(MemorySettings::default()),
-        broski_mux::sources(shell, no_tmux),
-    )
-    .await;
+    let broski = Box::new(Always(Arc::new(BroskiTerminals::new(shell))));
+    let hub = MuxHub::start(Box::new(MemorySettings::default()), vec![broski]).await;
     Machine {
         hub,
         folder: tempfile::tempdir().expect("folder"),

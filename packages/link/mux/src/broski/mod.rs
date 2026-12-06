@@ -5,7 +5,6 @@ mod login;
 mod login_env;
 mod paste;
 mod pty;
-mod ring;
 mod state;
 mod terminal;
 mod viewer;
@@ -23,7 +22,7 @@ use crate::connector::{
     SendRequest, Uploaded,
 };
 use crate::hub::ProviderSink;
-use crate::reporter::Reporter;
+use crate::report::Reporter;
 pub(crate) use login::command_line;
 pub use login::LoginShell;
 use terminal::{Shared, Slot};
@@ -47,6 +46,7 @@ const CAPS: ProviderCaps = ProviderCaps {
 pub struct BroskiTerminals {
     shell: LoginShell,
     slots: Mutex<Slots>,
+    /// Locked after a terminal's own lock, never before.
     report: Reporter,
 }
 

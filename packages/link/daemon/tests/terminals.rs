@@ -31,8 +31,9 @@ const SIGKILL: i32 = 9;
 /// A primary device attributes query (DA1) between two markers, as `printf` prints it.
 const DA1_PRINTED: &str = "da\x1b[c1";
 
+/// Named, so a provider the machine running the test has (its own herdr-core) is never used.
 async fn create(phone: &mut Phone, id: u64, cwd: &Path, argv: Option<&[&str]>) -> String {
-    let mut params = json!({ "cwd": cwd });
+    let mut params = json!({ "provider": "broski", "cwd": cwd });
     if let Some(argv) = argv {
         params["argv"] = json!(argv);
     }

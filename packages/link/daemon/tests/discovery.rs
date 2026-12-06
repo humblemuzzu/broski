@@ -96,8 +96,7 @@ async fn start(home: &Path) -> Handle {
         scan_interfaces: false,
         screen_port: 5900,
         watch_dialogs: false,
-        login_shell: common::daemon::login_shell(home),
-        tmux: common::daemon::no_tmux(home),
+        mux_sources: common::daemon::broski_terminals(home),
         durations: broski_link_daemon::durations::Durations::default(),
     })
     .await

@@ -1,5 +1,5 @@
-//! What connectors share: where a provider reports while it is on, and a task that ends with its
-//! owner.
+//! What connectors share to report and to run: the sink they report through while they are on,
+//! and tasks that end with their owner.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -8,7 +8,7 @@ use tokio::task::JoinHandle;
 use crate::connector::ProviderEvent;
 use crate::hub::ProviderSink;
 
-/// Where the provider reports while it is on. Locked after a connector's own locks, never before.
+/// Where a provider reports while it is on.
 #[derive(Clone, Default)]
 pub(crate) struct Reporter(Arc<Mutex<Option<ProviderSink>>>);
 

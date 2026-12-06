@@ -10,7 +10,7 @@ use tracing::debug;
 
 use super::pty::Pty;
 use crate::connector::PASTE_GAP;
-use crate::reporter::Task;
+use crate::report::Task;
 
 /// Input waiting for a program that is not reading; past it, more is refused.
 const MAX_QUEUED: usize = 1024 * 1024;

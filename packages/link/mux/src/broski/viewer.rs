@@ -11,10 +11,10 @@ use broski_mux_proto::limits::DATA_CHUNK_BYTES;
 use broski_mux_proto::{AttachMode, ErrorKind, ReplyError, Reset, SizeControl};
 
 use super::pty::Grid;
-use super::ring::Mark;
 use super::state::TermState;
 use super::terminal::{live, Shared};
 use crate::connector::{AttachRequest, Attached, Downstream, Feed, Upstream, UpstreamHandle};
+use crate::ring::Mark;
 
 /// An active attach takes the terminal's size at once; a passive or observing one does not.
 pub(super) fn attach(shared: &Arc<Shared>, request: &AttachRequest) -> Attached {

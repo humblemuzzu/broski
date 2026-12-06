@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
+use broski_link_daemon::{Discovery, LoginShell};
+use broski_mux::{TmuxDiscovery, TmuxServer};
 use broski_mux_proto::{AttachAnswer, FullState, HelloAnswer, SizeControl, CLOSE_CLOSED};
 use common::daemon::{Options, TestDaemon};
 use common::mux::{ask, history, next_out, result, type_keys, until_output, Out, WAIT};
@@ -40,6 +42,18 @@ impl PrivateTmux {
 
     fn socket(&self) -> PathBuf {
         self.0.path().join("sock")
+    }
+
+    /// The daemon's only provider: this server's panes.
+    fn sources(&self) -> Vec<Box<dyn Discovery>> {
+        let shell = LoginShell {
+            program: PathBuf::from("/bin/sh"),
+            home: self.0.path().to_path_buf(),
+        };
+        vec![Box::new(TmuxDiscovery::new(
+            shell,
+            TmuxServer::Socket(self.socket()),
+        ))]
     }
 
     fn run(&self, args: &[&str]) -> String {
@@ -101,7 +115,7 @@ async fn a_phone_watches_sends_to_types_into_sizes_and_closes_a_tmux_pane() {
     let tmux = PrivateTmux::start();
     tmux.run(&["new-window", "-d", "-t", "test"]);
     let options = Options {
-        tmux_socket: Some(tmux.socket()),
+        mux_sources: Some(tmux.sources()),
         ..Options::default()
     };
     let daemon = TestDaemon::start(options).await;

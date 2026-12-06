@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use broski_mux::{Attached, Downstream, LoginShell, MuxHub, TmuxServer};
+use broski_mux::{Attached, Discovery, Downstream, LoginShell, MuxHub, TmuxDiscovery, TmuxServer};
 use broski_mux_proto::{FullState, ProviderState, SizeControl};
 use tempfile::TempDir;
 use tokio::time::{timeout, Instant};
@@ -107,13 +107,14 @@ impl Tmux {
         screen
     }
 
-    /// A hub sharing this server, once tmux is found (the login shell is asked first).
+    /// A hub sharing this server alone, once tmux is found (the login shell is asked first).
     pub async fn hub(&self) -> MuxHub {
         let shell = LoginShell {
             program: PathBuf::from("/bin/sh"),
             home: self.dir.path().join("home"),
         };
-        let sources = broski_mux::sources(shell, TmuxServer::Socket(self.socket()));
+        let tmux = TmuxDiscovery::new(shell, TmuxServer::Socket(self.socket()));
+        let sources: Vec<Box<dyn Discovery>> = vec![Box::new(tmux)];
         let hub = MuxHub::start(Box::new(MemorySettings::default()), sources).await;
         let deadline = Instant::now() + WAIT;
         loop {

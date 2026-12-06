@@ -98,9 +98,15 @@ version 0.1.23, `hc schema` prints it):
 - Frame kinds (`crates/herdr-core/src/wire.rs:7-33`): 0 DATA, 1 CREDIT (`u32 LE`, window 256 KiB), 2 CLOSE,
   3 RESIZE (`u16 cols, u16 rows`), 4 FOCUS (`u8`), 5 FACTS (Display JSON + optional `size`), 6 AUTOMATIC_INPUT,
   7 SIZE_CONTROL (`u16 cols, u16 rows, u8 flags`). A viewer more than 4 MiB behind gets a fresh paint starting with
-  `0x18`.
+  `0x18`. **SIZE_CONTROL and the `size_control` attach param are newer than the 0.1.23 release**: they are on
+  herdr-core's main branch, and the installed 0.1.23 advertises no `size_control` feature (live `hello` features:
+  `framed, attach, events, status, shell, resize_notifications, automatic_input, restart_environment,
+  put_chunks`), so a connector must work without them (terminals.md §4: the size is then told from `size` events).
 - `terminal.attach` params: `terminal, cols, rows, display, history, observe, resize_notifications, resumed,
-  size_control, caller` — **no `automatic_input` param** (it is a hello feature and an `AttachResult` field).
+  caller`, plus `size_control` on a core that advertises it — **no `automatic_input` param** (it is a hello feature
+  and an `AttachResult` field). In 0.1.23 the leader is the typing viewer with the latest activity; a `resumed`
+  viewer has none until it acts, but when no other typing viewer has any (or there is none), herdr-core gives it the
+  size anyway, so a passive attach joins at the terminal's own grid.
   Leadership is activity, not a message: the non-observe viewer that most recently sent DATA, RESIZE or FOCUS(1)
   leads. `resumed: true` only defers the claim at attach (`viewers.rs:125`); `observe: true` never sizes and never
   types. There is no release: the Mac takes the size back the moment the person types or focuses there.
@@ -108,16 +114,20 @@ version 0.1.23, `hc schema` prints it):
   `events.subscribe` answers `{seq, terminals, channel}` and events arrive as JSON lines on that channel, split
   anywhere across DATA frames; the subscription channel needs its own CREDIT (herdr-app grants 1 MiB at once) or it
   stalls silently after 256 KiB. Attach channels are numbered per connection from 1; the first paint is `0x18` + the
-  screen + the 7501 records, preceded by SIZE_CONTROL; CREDIT counts DATA payload bytes only. Errors carry
-  `data.kind` (`not_found`, `finished`, `blocked`, `status_mismatch`, `conflict`, …). Check `generation` (1), then
-  `version`, then `methods` from the hello result.
+  screen + the 7501 records, preceded by SIZE_CONTROL where negotiated; CREDIT counts DATA payload bytes only. Errors
+  carry `data.kind` (`not_found`, `finished`, `blocked`, `status_mismatch`, `conflict`, …). Check `generation` (1),
+  then `version`, then `methods` from the hello result.
 - `events.subscribe {}` gives a terminal snapshot then `event`/`heartbeat`(15 s)/`missed` notifications; a
-  subscription that names only `docs` gets an empty terminal list — subscribe to both. Subscribe before `doc.get`
-  (`schema/README.md:242`).
+  subscription that names only `docs` gets an empty terminal list, while one that names nothing hears every terminal
+  and every document — so `{}` is the one subscription. Subscribe before `doc.get` (`schema/README.md:242`). The
+  snapshot includes finished terminals (on the maintainer's Mac most of them), which `terminal.list` and `hc ls` hide
+  by default.
 - `terminal.send {terminal, text, force?, if?}` = paste + Enter honouring the human-typing gate (`PASTE_GAP 200 ms`,
   `OUTPUT_SETTLE 800 ms`, `SETTLE_MAX 5 s`, quiet 3 s, draft wait 60 s) and refusing a blocked program unless `force`;
-  `terminal.keys`, `terminal.interrupt`, `terminal.read {terminal, lines}` (plain text), `terminal.put {terminal,
-  name, data ≤ 8 MB base64}` (prints where the file landed). `terminal.open` does not exist.
+  the gate **holds** the send rather than refusing it, and `$/cancelRequest {id}` gives up a send still held
+  (`cancelled`); it always presses Enter. `terminal.keys`, `terminal.interrupt` (the program's stop key: Esc for one
+  that reports status, else Ctrl+C), `terminal.read {terminal, lines}` (plain text), `terminal.put {terminal, name,
+  data ≤ 8 MB base64}` (prints where the file landed). `terminal.open` does not exist.
 - Close reasons: `exited, killed, server_stop, host_shutdown, holder_lost, stopped_by_restart, signaled`.
 
 **Rex** (closed beta; live server 0.1.0, build 2181; it serves its complete protocol docs at `GET /llms.txt` and
@@ -150,15 +160,18 @@ the connector is written against those, captured from the installed server, not 
   skip unknown types and APCs whose nonce does not match). RESUME (`0x02` + token + exact bytes used) continues within
   60 s; close 1013 means start over with a new ticket; 4000 means the block closed.
 - Typing goes on the control connection (`com.superlogical.terminal.write {data}`, `block.event` key/paste/focus,
-  `client.key`). There is **no `block.method input parts`**: the one-request submit is `write {data: text + "\n"}`.
+  `client.key`). There is **no `block.method input parts`**. (Corrected in Phase 3: a submit is `block.event paste`,
+  which Rex brackets when the program asked, then `write "\r"`; a `\n` reaches a program reading keys as Ctrl+J, not
+  the carriage return Enter sends.)
   Size follows ownership: `session.own_block {mode:"take"}` makes this client the owner at once (`"request"` would
   take every unowned block and queue for the rest — never used), then `com.superlogical.terminal.resize {columns,
   rows, cell_width_px, cell_height_px}` applies; `session.disown_block` hands the block to the next client in line
   (the Mac app). Screen text is `com.superlogical.terminal.format {format: text|vt, max_bytes}` + `blob_read`;
   clipboard: `selection_copied` → `blob_read {id}`, `clipboard_written` → `clipboard_read {id}`; uploads are native
   (`com.superlogical.terminal.upload_begin` + a `rex.data.bytes.v1` data stream of the raw file; the terminal types
-  the paths itself); create = `session.new_window` with flavor `com.superlogical.terminal.shell` and `options.cwd`
-  (no argv: write the command line afterwards).
+  the paths itself); create = `session.new_window` with flavor `com.superlogical.terminal.shell` and `options.cwd`;
+  the flavor also takes `options.command`, an argv run through the person's shell (corrected in Phase 3 from
+  `block_creator.list`; RFC v3 said there was no argv). Rex's server answers the program's terminal queries itself.
 - Events include `terminal.program_status_changed/removed` (OSC 7501), `terminal.clipboard_written`,
   `terminal.selection_copied`, `terminal.size_changed`, `terminal.process_changed`, `terminal.pwd_changed`,
   `block_owner_changed`, and the session/window/block structure events.
@@ -268,15 +281,18 @@ declared capabilities. Settled in Phase 2 (`mux/src/connector.rs`; [terminals.md
 
 ### 3.3 Discovery
 
-At start and on `mux.rescan`, plus a 5 s watch of the socket paths: herdr-core (every `<session>.sock` under the
-runtime/state dirs that answers `hello` within 500 ms), Rex (`REX_SERVER` or the default socket, answering the control
-hello), tmux (the `tmux` binary found on the login shell's PATH, resolved once by running the login shell, and a running
-server). Broski terminals are always available. Each provider can be switched off per Mac from the phone; the choice
-is stored in `<daemon home>/mux.json` (the ids switched off), written with the daemon's `fsx` helpers behind the hub's
-`Settings` port (`config.json` is read-only and hand-edited). Before dialing any socket the hub checks it is owned by
-the daemon's uid and its directory is not group/world-writable. Phase 2 ships the sources, `mux.rescan`, the 5 s
-re-scan and the switches with Broski terminals as the only source; the socket check arrives with the first connector
-that dials one (Phase 3).
+At start and on `mux.rescan`, plus a 5 s watch of the socket paths: herdr-core (`HC_SOCKET` and every `<session>.sock`
+under the runtime/state dirs; one whose core does not answer `hello` within 500 ms is `not_running`), Rex
+(`REX_SERVER` or the default socket, answering the control hello), tmux (the `tmux` binary found on the login shell's
+PATH, resolved once by running the login shell, and a running server). Broski terminals are always available. Each
+provider can be switched off per Mac from the phone; the choice is stored in `<daemon home>/mux.json` (the ids
+switched off), written with the daemon's `fsx` helpers behind the hub's `Settings` port (`config.json` is read-only
+and hand-edited). Before dialing any socket the hub checks it is owned by the daemon's uid and its directory is its
+own (or root's) and not group/world-writable (`mux/src/socket.rs`, `check_owned`). Phase 2 ships the sources,
+`mux.rescan`, the 5 s re-scan and the switches with Broski terminals as the only source. Settled with herdr-core in
+Phase 3: a socket found is a provider whether or not it answers (a core that does not is `not_running`, and the
+connector dials it again with backoff), so a core restarting never makes its provider vanish between scans; the socket
+check runs before every dial and a refusal is the provider's `error` state.
 
 ---
 
@@ -427,35 +443,48 @@ Terminal ids are `<provider_id>/<native id>` strings; all strings, lists and map
 
 ### 5.1 herdr-core
 
-Dial the socket, plain-mode `hello {framed:true}`, require framed mode, then one `events.subscribe {}` plus a docs
-subscription for `herdr-app` (or one subscription with both), then `doc.get {name:"herdr-app"}` for grouping.
-Reconnect with backoff 250 ms → 5 s on EOF (`hc update` keeps every terminal alive in its holders); on `missed`,
-take the next snapshot as authoritative. Attach with `terminal.attach {terminal, cols, rows, size_control:true,
-resumed: mode==Passive, observe: mode==Observe, display}` on its own channel of the same connection; map herdr-core
-kinds 0/2/3/4/5/6/7 onto Broski's, apply SIZE_CONTROL inline; credit herdr-core (kind 1) as the pump takes output, so a
-slow phone falls behind inside herdr-core and gets its 4 MiB repaint (`0x18…`), which the connector turns into a
-Broski RESET + DATA. `send_atomic` = `terminal.send` (`if`/`force` per gate); status from snapshot/events; `create` =
-`terminal.run --bg` equivalent with `cwd`; `upload` = `terminal.put`; `read_screen` = `terminal.read`.
+Shipped in Phase 3 ([terminals.md §4](terminals.md#4-herdr-core)). Dial the socket, plain-mode `hello {framed:true,
+generation:1}` within 500 ms, require generation 1, version ≥ 0.1.11 and framed mode, then one `events.subscribe {}`
+(every terminal and every document) with 1 MiB of credit at once, then `doc.get {name:"herdr-app"}` for grouping,
+read again on its `doc` events. Reconnect with backoff 250 ms → 5 s on EOF (`hc update` keeps every terminal alive in
+its holders); a loss closes every channel `provider_gone` and lists nothing until the core is back; on `missed`, the
+snapshot replaces everything. Only live local terminals are listed. Attach with `terminal.attach {terminal, cols,
+rows, history: 1000, display, resumed: mode==Passive, observe: mode==Observe, size_control when advertised}` on its
+own channel of the same connection, a passive attach at the terminal's own grid; map herdr-core kinds 0/2/3/4/5/6/7
+onto Broski's, apply SIZE_CONTROL inline, and on a core without it (0.1.23) tell the size from `size` events; credit
+herdr-core (kind 1) as the pump takes output, so a slow phone falls behind inside herdr-core and gets its 4 MiB
+repaint (`0x18…`), which the connector turns into a Broski `RESET {history_bytes: 0}` + DATA (a rendered paint holds
+no query). `send_atomic` = `terminal.send` (`if: "idle"` for `require_idle`, never `force`; cancelled after 8 s
+held: `human_typing`); status from snapshot/events; `create` = `terminal.run {cwd, argv?, env, keep: true}` with the
+app's labels for a group; `close` = `terminal.kill` + `terminal.rm`; `upload` = `terminal.put`; `read_screen` =
+`terminal.read`; `interrupt` = `terminal.interrupt`.
 
 ### 5.2 Rex
 
-Open the control WebSocket over the Unix socket (subprotocol `rex.control.v1`), hello with a client label, keep the
-reconnect token, `session.bootstrap` (or `session.attach` per session) to get structure and events. Attaching a
-terminal = `session.attach` for its session (Broski becomes one of the session's clients), `data.connect` for a ticket,
-the data WebSocket, HELLO/WELCOME. The snapshot at the head of the stream is skipped (bytes up to the first APC that
-carries our nonce) and replaced by `com.superlogical.terminal.format {format:"vt"}` with the `extra_*` flags, sent as
-RESET + those bytes; output between the snapshot and that answer may show twice (one local round trip, well under a
-millisecond on the Mac) — duplication is chosen over loss. After that, records become SIZE_CONTROL (`leads` = the
-record's `owner` is our client id) / close, everything else DATA. Passive sends **no** ownership call; active =
-`own_block {mode:"take"}` then `terminal.resize` with the phone's grid; leaving = `session.disown_block` (and
-`session.detach` once no terminal of that session is open, so Broski is not a lingering client). Input: the connector
-serializes `terminal.write` calls itself (one in flight, coalescing what arrives meanwhile), because Rex does not order
-them; the round trip is local, so the phone stays pipelined. Atomic send = one `write` of text + newline; the
-human-typing gate is not available (RespectHuman → `unsupported`; RequireIdle is judged from `program_status`).
-Close with `undoable: true`, undo with `client.undo_close {}`; screen text = `format text` + `blob_read`; uploads via
-`upload_begin`; clipboard via `blob_read`/`clipboard_read`. Every request and record shape is taken from the installed
-server's `rex api describe` output and `/llms.txt`; unknown records are skipped; a method the server lacks turns the
-matching capability off.
+Shipped in Phase 3 ([terminals.md §5](terminals.md#5-rex)); written against the installed server's own `/llms.txt`
+and `rex api describe` (API revision 24) and checked on the live server. Settled:
+
+- One control WebSocket (`rex.control.v1`), reconnected with its token; `session.bootstrap {event_scope: "all",
+  attach_session_ids: []}` gives every session's events without joining any, so Broski appears in a session's client
+  list only while it holds something there (a data connection, an undoable close, an upload). Every view and every
+  terminal's facts are read afresh on each connection; answers and events are merged by `seq` per field.
+- Sessions and windows are groups; only blocks in a view are terminals, as in Rex.app.
+- One data connection per block (Rex refuses a client a second one), read always into the ring Broski terminals use
+  and shared by every channel; each attach gets RESET (counting the paint), the size, a `format vt` paint and the ring
+  from where it stood when the paint was asked for. The snapshot is skipped to the first record with the stream's
+  nonce; a drop is resumed with the exact byte count; 1013 starts over and repaints everyone.
+- Passive and observe make no ownership call. Active, a take or a keystroke on a channel that does not lead =
+  `own_block {mode: "take"}` + `terminal.resize`; the lead is marked from `own_block`'s answer and
+  `block_owner_changed`; giving back or the leader leaving = `disown_block`.
+- One input line per block (one request in flight, the rest coalesced); takes, resizes and pastes take their turn in
+  it. Emulator replies are dropped (`automatic_input: false`): Rex's server answers the program's queries itself.
+- `mux.send`: `respect_human` → `unsupported`; `require_idle` from `program_status` now; `block.event paste` then
+  `write "\r"`. Create: `new_window {focus: false}` in the session the group names, else in a `Broski` session made on
+  demand; argv as the flavor's `command`. Close with undo keeps Broski attached that long (≤ 60 s); only Broski's
+  newest close can be undone (`client.undo_close` reopens the caller's newest), and the reopened block is handed back
+  with `disown_block`. Upload: `upload_begin` + `rex.data.bytes.v1`, half-closed by an empty message; Rex types the path
+  and answers none, so the name is reported.
+- Clipboard events wait for Phase 7.
 
 ### 5.3 tmux
 
@@ -469,7 +498,7 @@ the control client when its session has no attached terminal left). Input = `sen
 `new-window -c <cwd> -P -F '#{pane_id}' [cmd]`; close = `kill-pane`. No status (unless a pane's bytes carry OSC 7501
 while attached).
 
-Settled in Phase 3 ([terminals.md §4](terminals.md#4-tmux)): the login shell is asked once in the background, so the
+Settled in Phase 3 ([terminals.md §6](terminals.md#6-tmux)): the login shell is asked once in the background, so the
 provider appears at the first scan after it answers; tmux before 3.2 reports `error`; `pause-after=1`, and a paused pane
 is continued at once. `list-panes` runs every 2 s while the provider is on, also with channels attached (tmux reports no
 title, folder or program change), and at once on the structure notifications its clients see; `foreground` carries the
@@ -610,8 +639,8 @@ Each phase leaves the branch building and green, and is verified on the real ser
 | Phase | Ships |
 |---|---|
 | **1 — Link + mux-proto** | `CAP_MUX` negotiation end to end (fresh, resume, migration); streams 3/4 routed on both sides with phone backlog accounting; the tiered phone queue with bulk gated on the bulk streams' unacked bytes; per-stream unacked accounting in `proto::Session` (`Link::unacked_bytes_on`); daemon `pending_mux_ctrl` ahead of the bridge; the `broski-mux-proto` crate (frames, control messages, model, limits, tests); a daemon `MuxPump` that answers `mux.hello`/`mux.subscribe` from an empty model with a per-process `instance_id`, answers other methods `unsupported`, and closes unknown channels. Tests: caps in every handshake case, per-stream accounting through acks and resumes, tiers with a fake link, daemon answers interleaving with a bridge flood, a caps-0 phone getting no mux traffic, an over-deep request answered `invalid`, session-level priority through a real daemon, and a large bridge message crossing while the phone types over a 200 ms round trip. |
-| **2 — Hub, Broski terminals, daemon wiring (the end-to-end slice)** — shipped | `broski-mux` with `MuxHub`, the `Connector` trait object, `Discovery` sources (`broski_mux::sources()`, Broski only) with `mux.rescan`, the 5 s re-scan and the `mux.json` switches; the state bound settled as `MAX_MACHINE_CONTROL_BYTES` for answers and events; Broski terminals; `MuxPump` fed by the hub (channels per device session with one provider attach each, `pending_mux_data` and the mux data gate on Phase 1's per-stream unacked accounting, round-robin channels, fresh-session teardown, every method of §4.4 routed, Broski terminals answering what they cannot do `unsupported`); `mux` in `control.sock`'s status and `broski-link status`. Proof: hub tests against a scripted provider, Broski terminals on real PTYs, and a test phone over the real link that lists, creates, attaches active and passive, types into, resizes, sends to, interrupts, re-attaches after a fresh session and closes a Broski terminal, plus a flood test of echo latency and the data gate ([terminals.md §7](terminals.md#7-tests)). |
-| **3 — herdr-core, Rex, tmux (three connectors in parallel)** | Each connector against the Phase 2 trait: herdr-core (fake-server tests + an opt-in live test that attaches passively/observe on the Mac's real core and never types or resizes a terminal it did not create), Rex (from the live server's own schemas and `/llms.txt`; fake-server tests + an opt-in live test with a session it creates), tmux (tests against a throwaway server on a private socket). tmux shipped ([terminals.md §4](terminals.md#4-tmux)): `broski_mux::sources(shell, tmux)` and `RunOptions.tmux` name its server, so no test reaches the person's own; a `mux.create` group names its provider and reaches it unprefixed. Proof: connector tests on a private server, each guard shown to fail without it, and a test phone over the real link driving a tmux pane through the daemon ([terminals.md §7](terminals.md#7-tests)). |
+| **2 — Hub, Broski terminals, daemon wiring (the end-to-end slice)** — shipped | `broski-mux` with `MuxHub`, the `Connector` trait object, `Discovery` sources (`broski_mux::sources()`, Broski only) with `mux.rescan`, the 5 s re-scan and the `mux.json` switches; the state bound settled as `MAX_MACHINE_CONTROL_BYTES` for answers and events; Broski terminals; `MuxPump` fed by the hub (channels per device session with one provider attach each, `pending_mux_data` and the mux data gate on Phase 1's per-stream unacked accounting, round-robin channels, fresh-session teardown, every method of §4.4 routed, Broski terminals answering what they cannot do `unsupported`); `mux` in `control.sock`'s status and `broski-link status`. Proof: hub tests against a scripted provider, Broski terminals on real PTYs, and a test phone over the real link that lists, creates, attaches active and passive, types into, resizes, sends to, interrupts, re-attaches after a fresh session and closes a Broski terminal, plus a flood test of echo latency and the data gate ([terminals.md §9](terminals.md#9-tests)). |
+| **3 — herdr-core, Rex, tmux (three connectors in parallel)** | Each connector against the Phase 2 trait: herdr-core — shipped ([terminals.md §4](terminals.md#4-herdr-core); a scripted core on a real socket for every path, and `BROSKI_TEST_HERDR_CORE=1` against the Mac's real core: list, an observing attach that leaves the grid as it was, and typing, resizing, sending, reading, interrupting and closing only in a terminal it creates), Rex (from the live server's own schemas and `/llms.txt`; fake-server tests + an opt-in live test with a session it creates), tmux (tests against a throwaway server on a private socket). Rex shipped ([terminals.md §5](terminals.md#5-rex)): `socket::check_owned` before every dial, the hub handing `mux.create`'s group to its provider in the provider's own ids, the ring shared with Broski terminals, the daemon's sources passed in `RunOptions.mux_sources` so test daemons keep to Broski terminals and never reach the person's Rex; proof: `mux/tests/rex.rs` and `rex_calls.rs` against a fake Rex (snapshot skipped, passive never owning, writes one at a time in order, resume and start-over, undo, upload, reconnect) and `rex_live.rs` on the Mac's Rex (a passive watch of the person's terminal that changes nothing, then create, type, send, read, interrupt, upload, close and undo in the test's own session). tmux shipped ([terminals.md §6](terminals.md#6-tmux)): `TmuxDiscovery` in `broski_mux::sources()` on the person's server, a test's own on a private socket; proof: connector tests on a private server, each guard shown to fail without it, and a test phone over the real link driving a tmux pane through the daemon ([terminals.md §9](terminals.md#9-tests)). |
 | **4 — BroskiCore** | `broski-client` mux workspace and terminal view (views get title/status from the workspace state; bounded per-view queues with SizeControl/Reset as ordered elements), `Machine::caps`, the hub's preview poller and `previews` events, `broski-mobile` facade, client tests on the in-process daemon with real Broski terminals; both mobile builds. |
 | **5 — Apps** | Terminals tab, terminal screen on `MuxTerminalView`, passive/active size, atomic prompt send, Files entry, provider switches, on iOS and Android; unit tests and e2e screenshots. |
 | **6 — Inbox, pushes, links to chat** | Bridge correlation, `Terminal.linked`, terminal inbox rows, daemon terminal pushes with dedup, Reader / Open live terminal / chat send into a linked terminal. |

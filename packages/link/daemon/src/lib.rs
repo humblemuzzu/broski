@@ -55,7 +55,7 @@ use crate::relay::RelayCommand;
 use crate::store::Store;
 use crate::tasks::{Parts, Tasks};
 
-pub use broski_mux::{LoginShell, TmuxServer};
+pub use broski_mux::{Always, BroskiTerminals, Discovery, LoginShell};
 pub use config::{DEFAULT_BRIDGE_SOCKET, DEFAULT_LAN_PORT};
 pub use error::{Error, Result};
 
@@ -79,10 +79,9 @@ pub struct RunOptions {
     pub screen_port: u16,
     /// Watch for on-screen macOS system dialogs (`SecurityAgent`, `Problem Reporter`, etc.).
     pub watch_dialogs: bool,
-    /// What Broski terminals run: the person's login shell and home.
-    pub login_shell: LoginShell,
-    /// Which tmux server's panes are shared: the person's own, or a test's private one.
-    pub tmux: TmuxServer,
+    /// Where the terminal hub finds providers: `broski_mux::sources` with the person's login shell.
+    /// A test keeps to Broski terminals, so it never reaches a multiplexer the person runs.
+    pub mux_sources: Vec<Box<dyn Discovery>>,
     pub durations: Durations,
 }
 
@@ -119,7 +118,7 @@ impl Handle {
     }
 }
 
-pub async fn run(options: RunOptions) -> Result<Handle> {
+pub async fn run(mut options: RunOptions) -> Result<Handle> {
     fsx::ensure_dir(&options.home)?;
     let (listener, lan_port) = listen(&options).await?;
     info!(
@@ -128,7 +127,8 @@ pub async fn run(options: RunOptions) -> Result<Handle> {
         "broski-link starting"
     );
     let (stop, shutdown) = watch::channel(false);
-    let (parts, command_rx, busy_signal) = parts(&options, lan_port.unwrap_or(0)).await?;
+    let sources = std::mem::take(&mut options.mux_sources);
+    let (parts, command_rx, busy_signal) = parts(&options, sources, lan_port.unwrap_or(0)).await?;
     let tasks = Tasks::start(
         &options,
         listener,
@@ -153,6 +153,7 @@ pub async fn run(options: RunOptions) -> Result<Handle> {
 /// state it reads from disk, then the advertisement the phone browses for.
 async fn parts(
     options: &RunOptions,
+    sources: Vec<Box<dyn Discovery>>,
     lan_port: u16,
 ) -> Result<(Parts, mpsc::Receiver<RelayCommand>, watch::Receiver<bool>)> {
     let identity = Arc::new(identity::load(&options.home)?);
@@ -171,7 +172,7 @@ async fn parts(
     let mdns_host = advertisement.as_ref().map(|ad| ad.hostname());
     let hub = broski_mux::MuxHub::start(
         Box::new(mux_settings::MuxSettings::new(&options.home)),
-        broski_mux::sources(options.login_shell.clone(), options.tmux.clone()),
+        sources,
     )
     .await;
     let parts = Parts {

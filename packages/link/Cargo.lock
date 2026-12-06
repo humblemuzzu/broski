@@ -544,13 +544,18 @@ dependencies = [
 name = "broski-mux"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "broski-mux-proto",
+ "futures-util",
  "getrandom 0.3.4",
  "libc",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tempfile",
+ "time",
  "tokio",
+ "tokio-tungstenite",
  "tracing",
 ]
 

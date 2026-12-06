@@ -1,6 +1,6 @@
 //! tmux: every pane of the person's tmux server, watched and typed into through one control-mode
 //! client per session that has a channel attached, and listed by `list-panes` every 2 s and on
-//! every structure change those clients see. Doc: `docs/architecture/terminals.md` §4.
+//! every structure change those clients see. Doc: `docs/architecture/terminals.md` §6.
 
 mod actions;
 mod client;
@@ -28,11 +28,10 @@ use crate::connector::{
     SendRequest, Uploaded,
 };
 use crate::hub::ProviderSink;
-use crate::reporter::{Reporter, Task};
+use crate::report::{Reporter, Task};
 use client::Client;
 use server::{Cmd, Server};
-pub use source::TmuxServer;
-pub(crate) use source::TmuxSource;
+pub use source::{TmuxDiscovery, TmuxServer};
 use structure::Pane;
 
 const ID: &str = "tmux:default";

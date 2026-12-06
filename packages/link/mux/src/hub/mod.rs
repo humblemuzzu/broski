@@ -224,7 +224,8 @@ impl MuxHub {
         connector.read_screen(&native, lines).await
     }
 
-    /// The new terminal's id. A group is named as the phone knows it, and names its provider.
+    /// The new terminal's id. A group is named in the hub's ids and handed to its provider in
+    /// that provider's own.
     pub async fn create(
         &self,
         provider: Option<&str>,

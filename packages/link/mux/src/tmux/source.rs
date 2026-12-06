@@ -26,7 +26,8 @@ pub enum TmuxServer {
     Socket(PathBuf),
 }
 
-pub(crate) struct TmuxSource {
+/// Finds the tmux server and, while it has a session, its provider.
+pub struct TmuxDiscovery {
     shell: LoginShell,
     server: TmuxServer,
     login: Arc<OnceCell<Login>>,
@@ -41,9 +42,9 @@ struct Login {
     tmpdir: Option<OsString>,
 }
 
-impl TmuxSource {
-    pub(crate) fn new(shell: LoginShell, server: TmuxServer) -> TmuxSource {
-        TmuxSource {
+impl TmuxDiscovery {
+    pub fn new(shell: LoginShell, server: TmuxServer) -> TmuxDiscovery {
+        TmuxDiscovery {
             shell,
             server,
             login: Arc::new(OnceCell::new()),
@@ -101,7 +102,7 @@ impl TmuxSource {
     }
 }
 
-impl Discovery for TmuxSource {
+impl Discovery for TmuxDiscovery {
     fn discover(&self) -> BoxFuture<'_, Vec<Arc<dyn Connector>>> {
         Box::pin(async move {
             let Some(connector) = self.connector().await else {
