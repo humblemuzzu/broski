@@ -101,11 +101,10 @@ itself, and that everything else reads it with `with { type: "text" }`.
 
 `pi --mode rpc` ends its run when its stdin closes, and a bridge's death closes it: a crash, or the daemon's SIGKILL
 when a bridge does not end within 10 s of its SIGTERM (`packages/link/daemon/src/supervisor.rs`). So a hosted `pi` is
-never the bridge's child. `startHost` starts a holder, the bridge binary again with `__pi-holder <dir>` (`src/index.ts`,
-`src/bootstrap.ts`; from source `bun <entry> __pi-holder`, `server/holder-command.ts`), detached into a session of
-its own, stdio ignored but for stdin, over which the bridge writes the launch spec once (the `pi` path, args, cwd and
-environment, which holds secrets: never argv, never a file) and closes it. The holder runs with `PATH`, `HOME`,
-`TMPDIR` and `LANG` alone.
+never the bridge's child. `startHost` starts a holder, the bridge binary again with `__pi-holder <dir>` (`src/index.ts`;
+from source `bun <entry> __pi-holder`, `server/holder-command.ts`), detached into a session of its own, stdio ignored
+but for stdin, over which the bridge writes the launch spec once (the `pi` path, args, cwd and environment, which holds
+secrets: never argv, never a file) and closes it. The holder runs with `PATH`, `HOME`, `TMPDIR` and `LANG` alone.
 
 - **Its directory** is one no holder had before, `~/.broski/pi-hosts/<6 random characters>/` (`mkdtemp`, `0700`), so a
   launch only ever reaches the holder it started; a session's holder is found by the `sessionId` its `holder.json`

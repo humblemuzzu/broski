@@ -205,7 +205,7 @@ session with no run. Every hosted CLI now runs under a holder, as Pi's does (Pi 
 (`adapter-kit/holder/`: the protocol, the holder process, the bridge's link, the backlog watch, the orphan policy, the
 replay buffer, discovery); Claude Code adds its spec, its replay log and its takeover.
 
-- **The holder** is the bridge binary again with `__cc-holder <dir>` (`src/index.ts`, `src/bootstrap.ts`; from source
+- **The holder** is the bridge binary again with `__cc-holder <dir>` (`src/index.ts`; from source
   `bun <entry> __cc-holder`, `server/holder-command.ts`), detached into a session of its own with `PATH`, `HOME`,
   `TMPDIR` and `LANG` alone. The bridge writes its spec once on its stdin (`holder/records.ts`): the command,
   arguments, folder and environment the SDK would have spawned `claude` with, the session id, and the MCP token the
