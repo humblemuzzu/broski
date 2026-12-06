@@ -89,13 +89,14 @@ class TerminalCommands(
     val copyAll: () -> Unit,
     val resize: (Float) -> Unit,
     val reset: () -> Unit,
+    val interrupt: () -> Unit,
     val settings: () -> Unit,
     val close: () -> Unit,
 )
 
 /**
  * The terminal's own commands, behind the bar's first key: what it shows and how big, copying it,
- * its settings, and closing it.
+ * stopping its program, its settings, and closing it.
  */
 @Composable
 fun CommandsKey(commands: TerminalCommands, fontSize: Float, feel: KeyBarFeel, enabled: Boolean) {
@@ -123,6 +124,7 @@ fun CommandsKey(commands: TerminalCommands, fontSize: Float, feel: KeyBarFeel, e
                 commands.resize((fontSize + 1).coerceIn(TerminalFontSizes))
             }
             HorizontalDivider()
+            CommandItem(R.string.terminal_stop_program, R.drawable.ic_stop, enabled) { run(commands.interrupt) }
             CommandItem(R.string.terminal_reset, R.drawable.ic_restart_alt, enabled) { run(commands.reset) }
             CommandItem(R.string.terminal_settings, R.drawable.ic_settings, enabled = true) { run(commands.settings) }
             HorizontalDivider()

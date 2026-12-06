@@ -31,3 +31,4 @@ apps/ios/Broski/Sources/Features/Settings/Terminal/KeyBarLayoutScreen.swift | Te
 apps/ios/Broski/Sources/Features/Workspace/Terminal/TerminalMenus.swift | Text("\(chord.title) | the app's own control chord names (ControlChord)
 apps/android/app/src/main/kotlin/com/muzammil/broski/feature/settings/terminal/TerminalThemeScreen.kt | Text(theme.title, | the app's own terminal theme names (TerminalThemeChoice)
 apps/ios/Broski/Sources/Features/Settings/AppearancePicker.swift | Text(option.title) | the app's own appearance names (Appearance)
+apps/android/app/src/main/kotlin/com/muzammil/broski/feature/terminals/TerminalRowItem.kt | Text(terminal.title, style = MaterialTheme.typography.bodyLarge | a terminal's title as its program sets it (OSC title), one plain line like an inbox row's title; the agent's status message under it and the screen preview are the program's own text too, never markdown

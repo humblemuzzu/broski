@@ -6,6 +6,7 @@ import uniffi.broski_contract.ProtocolErrorCode
 import uniffi.broski_contract.Rejection
 import uniffi.broski_contract.RejectionCode
 import uniffi.broski_core.ClientException
+import uniffi.broski_mux_proto.MuxErrorKind
 
 /** Why a workspace request did not do what was asked (contract README §20.4), and the bridge's own words. */
 data class WorkspaceFailure(val reason: Reason, val detail: String?) {
@@ -23,6 +24,7 @@ data class WorkspaceFailure(val reason: Reason, val detail: String?) {
         Timeout(R.string.workspace_failure_timeout),
         Offline(R.string.workspace_failure_offline),
         Incompatible(R.string.workspace_failure_incompatible),
+        ProviderOffline(R.string.workspace_failure_provider_offline),
     }
 
     companion object {
@@ -52,11 +54,23 @@ data class WorkspaceFailure(val reason: Reason, val detail: String?) {
                     WorkspaceFailure(Reason.MachineError, error.detail)
                 }
             is ClientException.Rejected -> WorkspaceFailure(Reason.MachineError, error.detail)
-            is ClientException.Mux -> WorkspaceFailure(Reason.MachineError, error.detail)
+            is ClientException.Mux -> WorkspaceFailure(error.kind.reason, error.detail)
             is ClientException.Incompatible -> WorkspaceFailure(Reason.Incompatible, error.detail)
             is ClientException.InvalidRequest, is ClientException.UnexpectedAnswer ->
                 WorkspaceFailure(Reason.Incompatible, error.message)
         }
+
+        /** The terminal hub's error kinds; the provider's own words stay in [detail]. */
+        private val MuxErrorKind.reason: Reason
+            get() = when (this) {
+                MuxErrorKind.NOT_FOUND -> Reason.NotFound
+                MuxErrorKind.FINISHED -> Reason.Closed
+                MuxErrorKind.PROVIDER_OFFLINE -> Reason.ProviderOffline
+                MuxErrorKind.UNSUPPORTED -> Reason.Unsupported
+                MuxErrorKind.CAPACITY -> Reason.TooMany
+                MuxErrorKind.HUMAN_TYPING, MuxErrorKind.AGENT_BUSY, MuxErrorKind.AGENT_BLOCKED,
+                MuxErrorKind.INVALID, MuxErrorKind.CONFLICT -> Reason.MachineError
+            }
 
         /** An answer of another type than the request's: a bridge this app does not speak. */
         val Unexpected = WorkspaceFailure(Reason.Incompatible, null)

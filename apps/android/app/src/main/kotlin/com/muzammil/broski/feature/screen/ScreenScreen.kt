@@ -134,7 +134,10 @@ fun ScreenScreen(
                         state = prompt,
                         enabled = true,
                         folder = null,
-                        onSend = { viewModel.typeText(it, false) },
+                        onSend = {
+                            viewModel.typeText(it, false)
+                            true
+                        },
                         modifier = Modifier.onFocusChanged { writing = it.hasFocus },
                     )
                 }

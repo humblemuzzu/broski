@@ -18,6 +18,12 @@ data class CellMetrics(val width: Float, val height: Float, val baseline: Float)
         rows = floor(heightPx / height).toInt().coerceIn(1, MAX_DIMENSION),
     )
 
+    /** How much a grid of [cols] by [rows] must shrink to fit a view of this size; it never grows. */
+    fun fit(cols: Int, rows: Int, widthPx: Int, heightPx: Int): Float {
+        if (widthPx <= 0 || heightPx <= 0) return 1f
+        return minOf(1f, widthPx / (cols * width), heightPx / (rows * height))
+    }
+
     /** The cell under a point of the view, kept inside the grid. */
     fun cellAt(x: Float, y: Float, grid: GridSize): Pair<Int, Int> = Pair(
         floor(x / width).toInt().coerceIn(0, grid.cols - 1),

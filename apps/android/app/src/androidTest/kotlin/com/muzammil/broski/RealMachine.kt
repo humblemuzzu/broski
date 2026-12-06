@@ -7,9 +7,13 @@ import com.muzammil.broski.core.BackendIds
 import com.muzammil.broski.core.CoreState
 import com.muzammil.broski.core.PhoneSession
 import com.muzammil.broski.core.agent
+import com.muzammil.broski.feature.workspace.Answer
+import com.muzammil.broski.feature.workspace.terminal.answered
+import com.muzammil.broski.feature.workspace.terminal.onTerminals
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -26,8 +30,11 @@ import uniffi.broski_contract.PromptRequest
 import uniffi.broski_contract.ServerMessage
 import uniffi.broski_contract.SessionCreateRequest
 import uniffi.broski_contract.SessionRef
+import uniffi.broski_core.MuxTerminalUpdate
+import uniffi.broski_core.MuxTerminalView
 import uniffi.broski_core.SessionUpdate
 import uniffi.broski_core.SessionView
+import uniffi.broski_mux_proto.MuxAttachMode
 
 /**
  * The machine scripts/test-android-real-machine.sh started: its offer, the folder its bridge serves
@@ -107,6 +114,20 @@ class RealMachine private constructor(val offer: String, val root: String, priva
         return view
     }
 
+    /**
+     * Another screen on the newest terminal, as the Mac's own window would be: a view through the
+     * app's core that takes the size at [cols] by [rows] and may type. Detach it when done.
+     */
+    fun anotherScreen(cols: Int, rows: Int): MuxTerminalView = runBlocking {
+        val link = requireNotNull(phone.machine(machineId))
+        val newest = (link.onTerminals { it.answered() } as Answer.Done).value!!.terminals.last()
+        link.attachTerminal(newest.id, MuxAttachMode.ACTIVE, cols.toUShort(), rows.toUShort(), CELL_W, CELL_H).also { view ->
+            while (view.nextUpdate() !is MuxTerminalUpdate.SizeControl) Unit
+            view.resize(cols.toUShort(), rows.toUShort(), CELL_W, CELL_H)
+            view.claim(true)
+        }
+    }
+
     private fun command(body: JsonObject): JsonObject {
         val connection = URL(control).openConnection() as HttpURLConnection
         try {
@@ -129,6 +150,9 @@ class RealMachine private constructor(val offer: String, val root: String, priva
     }
 
     companion object {
+        private const val CELL_W: UShort = 9u
+        private const val CELL_H: UShort = 18u
+
         /** The machine the instrumentation arguments name; the test is skipped without them. */
         fun fromArguments(): RealMachine {
             val arguments = InstrumentationRegistry.getArguments()

@@ -1,5 +1,6 @@
 package com.muzammil.broski.feature.workspace.terminal
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,6 +43,7 @@ import com.muzammil.broski.R
 import com.muzammil.broski.design.BroskiMotion
 import com.muzammil.broski.design.mono
 import com.muzammil.broski.feature.workspace.WorkspaceType
+import com.muzammil.broski.feature.workspace.sentence
 
 @Composable
 fun CloseTerminalDialog(onClose: () -> Unit, onDismiss: () -> Unit) {
@@ -104,14 +106,33 @@ fun JumpToBottom(onClick: () -> Unit, modifier: Modifier = Modifier) {
 /** What the terminal is doing, or how it ended, as a plain centred line under the bar. */
 @Composable
 fun TerminalNote(state: TerminalState, modifier: Modifier = Modifier) {
-    val (icon, text) = when (state) {
-        TerminalState.Opening -> R.drawable.ic_schedule to stringResource(R.string.terminal_opening)
-        is TerminalState.Exited -> R.drawable.ic_stop to exitText(state)
-        is TerminalState.Failed -> R.drawable.ic_warning to (state.message ?: stringResource(R.string.workspace_failure_closed))
-        TerminalState.Live -> return
+    when (state) {
+        TerminalState.Opening -> NoteLine(R.drawable.ic_schedule, stringResource(R.string.terminal_opening), modifier)
+        is TerminalState.Exited -> NoteLine(R.drawable.ic_stop, terminalEndText(state), modifier)
+        TerminalState.Closed -> NoteLine(R.drawable.ic_stop, stringResource(R.string.terminal_closed), modifier)
+        TerminalState.ProviderGone -> NoteLine(R.drawable.ic_warning, stringResource(R.string.terminal_provider_gone), modifier)
+        is TerminalState.Failed -> NoteLine(R.drawable.ic_warning, state.message ?: stringResource(R.string.workspace_failure_closed), modifier)
+        TerminalState.Live -> Unit
     }
+}
+
+/** Why the Mac did not take the last prompt; the prompt bar still holds it. */
+@Composable
+fun RefusalNote(refusal: SendRefusal?, modifier: Modifier = Modifier) {
+    val text = when (refusal) {
+        null -> return
+        SendRefusal.HumanTyping -> stringResource(R.string.terminal_refused_typing)
+        SendRefusal.AgentBusy -> stringResource(R.string.terminal_refused_busy)
+        SendRefusal.AgentBlocked -> stringResource(R.string.terminal_refused_blocked)
+        is SendRefusal.Failed -> refusal.failure.sentence()
+    }
+    NoteLine(R.drawable.ic_info, text, modifier)
+}
+
+@Composable
+private fun NoteLine(@DrawableRes icon: Int, text: String, modifier: Modifier) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -120,9 +141,11 @@ fun TerminalNote(state: TerminalState, modifier: Modifier = Modifier) {
     }
 }
 
+/** "Exited with code 1", "Ended by SIGTERM": how a terminal's program ended. */
 @Composable
-private fun exitText(state: TerminalState.Exited): String = when {
+fun terminalEndText(state: TerminalState.Exited): String = when {
     state.signal != null -> stringResource(R.string.terminal_exited_signal, state.signal)
+    state.signalNumber != null -> stringResource(R.string.terminal_exited_signal_number, state.signalNumber)
     state.exitCode != null && state.exitCode != 0L -> stringResource(R.string.terminal_exited_code, state.exitCode)
     else -> stringResource(R.string.terminal_exited)
 }

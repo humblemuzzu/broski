@@ -1,11 +1,7 @@
 package com.muzammil.broski
 
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTextInput
@@ -104,30 +100,46 @@ class WorkspaceFlows(private val ui: WorkspaceUiDriver, private val machine: Rea
         assertEquals("Edit the readme from the phone", log.commits.single().subject)
     }
 
-    /** A terminal opened in the folder runs what is typed, and the folder lists it to come back to. */
+    /**
+     * A terminal opened in the folder (the Mac's own, over the link) runs what is typed; the folder
+     * lists it, and opened again from there it is watched at its own size until the phone takes it.
+     */
     fun terminal() {
         ui.openServedFolder()
         openTerminalHere()
         InstrumentationRegistry.getInstrumentation().sendStringSync("echo broski \$((6*7))\n")
-        ui.waitFor(hasContentDescription(ui.string(R.string.terminal_title)) and hasText("broski 42", substring = true))
+        ui.waitFor(ui.terminalShowing("broski 42"))
         Shots.save("terminal-light")
         ui.back()
         ui.waitFor(hasText(ui.string(R.string.workspace_terminals)))
         ui.waitFor(hasText(ui.string(R.string.terminal_running), substring = true))
         Shots.save("folder-terminals-light")
-        ui.tap(hasText(ui.string(R.string.terminal_running), substring = true) and hasClickAction())
-        ui.waitFor(hasContentDescription(ui.string(R.string.terminal_title)) and hasText("broski 42", substring = true))
+        val mac = machine.anotherScreen(WIDE_COLS, WIDE_ROWS)
+        try {
+            ui.tap(hasText(ui.string(R.string.terminal_running), substring = true) and hasClickAction())
+            ui.waitFor(ui.terminalShowing("broski 42"))
+            ui.waitFor(hasText(ui.string(R.string.terminal_sized_by_mac, WIDE_COLS, WIDE_ROWS)))
+            Shots.save("terminal-watching-light")
+            ui.tapIcon(ui.string(R.string.terminal_take_size))
+            ui.waitFor(hasText(ui.string(R.string.terminal_sized_by_phone)))
+            Shots.save("terminal-sized-light")
+        } finally {
+            mac.detach()
+            mac.close()
+        }
     }
 
     /** New terminal in the folder on screen, until its shell has drawn its prompt, whatever the person's shell draws. */
     private fun openTerminalHere() {
         ui.tapIcon(ui.string(R.string.files_more))
         ui.tapText(ui.string(R.string.files_open_terminal))
-        val drawn = SemanticsMatcher("shows output") { node ->
-            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.isNotBlank() }
-        }
-        ui.waitFor(hasContentDescription(ui.string(R.string.terminal_title)) and drawn)
+        ui.waitFor(ui.terminalDrawn())
     }
 
     private fun compose() = ui.compose
+
+    private companion object {
+        const val WIDE_COLS = 160
+        const val WIDE_ROWS = 50
+    }
 }
