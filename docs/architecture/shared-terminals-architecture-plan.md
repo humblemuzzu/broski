@@ -132,23 +132,50 @@ the connector is written against those, captured from the installed server, not 
 - 77 methods live, including `session.bootstrap`, `session.attach`, `session.list`, `session.view`,
   `session.list_blocks`, `session.own_block {mode: request|take}`, `session.disown_block`, `session.detach`,
   `session.new_window`, `session.new_split`, `session.new_block`, the `set_*_label` methods, `block.event`,
-  `block.method`, `block.close {undoable_for_secs ≤ 600}`, `client.undo_close`, `client.key`, `data.connect`.
+  `block.method`, `block.close {undoable: bool}` (held about a minute), `client.undo_close {}` (no arguments: reopens
+  the caller's newest undoable close), `client.key`, `data.connect`. No idempotency keys. Ordered on a connection:
+  `block.event`, `client.key`, `block.close`, `session.own_block`, layout methods, `client.undo_close`; block methods
+  such as `com.superlogical.terminal.write` are **not** ordered across calls (`llms.txt:354-358`).
+- `session.attach`/`session.bootstrap` make the connection one of the session's clients (needed for `data.connect`
+  and ownership; `attach_all` is not enough). A view block carries only `block_id, label, creator_name, flavor,
+  host_id, owner`; terminals are `creator_name == "com.superlogical.terminal"`; title, cwd, foreground, size and OSC
+  7501 records are block methods (`title`, `pwd`, `process`, `size`, `program_status`). Event payload schemas are
+  read at runtime (`block_creator.list` / `session.describe_block`).
 - Block output: `data.connect {session_id, block_id, data_ref_id:"terminal", subprotocol:"rex.data.terminal.v1"}` →
   one-time 60 s ticket → WebSocket `GET /api/data` (same subprotocol) → binary HELLO `0x01 + 16 ticket bytes` →
-  WELCOME (32 bytes: `0x81`, reconnect token, keep-ms, channel nonce) → stream bytes. The stream marks its own control
-  records (resize, snapshot, theme, `child_exited`) with the nonce; RESUME (`0x02` + token + bytes received) continues
-  within 60 s; close 1013 means start over with a new ticket.
-- Typing goes on the control connection (`client.key`, `com.superlogical.terminal.write`, `block.event`); atomic
-  submit is `block.method {method:"input", args:{parts:[{paste:text},{key:"enter"}]}}`; screen text is
-  `com.superlogical.terminal.format`; oversized clipboard selections are read with the terminal's `blob_read` block
-  method; uploads are native (`com.superlogical.terminal.upload_begin`, which types the paths itself).
+  WELCOME (32 bytes: `0x81`, 16-byte reconnect token, 3 zero bytes, u32 keep-ms, u64 nonce) → stream bytes. The
+  stream **starts with a snapshot in Ghostty's private snapshot format** (no public spec), then the program's bytes
+  with Rex's records as APCs `ESC _ rex1;<nonce decimal>;<json> ESC \` (records ≤ 64 KiB; `resize {cols, rows,
+  cell_width_px, cell_height_px, owner}` right after the snapshot and on every size change, `theme`, `child_exited`;
+  skip unknown types and APCs whose nonce does not match). RESUME (`0x02` + token + exact bytes used) continues within
+  60 s; close 1013 means start over with a new ticket; 4000 means the block closed.
+- Typing goes on the control connection (`com.superlogical.terminal.write {data}`, `block.event` key/paste/focus,
+  `client.key`). There is **no `block.method input parts`**: the one-request submit is `write {data: text + "\n"}`.
+  Size follows ownership: `session.own_block {mode:"take"}` makes this client the owner at once (`"request"` would
+  take every unowned block and queue for the rest — never used), then `com.superlogical.terminal.resize {columns,
+  rows, cell_width_px, cell_height_px}` applies; `session.disown_block` hands the block to the next client in line
+  (the Mac app). Screen text is `com.superlogical.terminal.format {format: text|vt, max_bytes}` + `blob_read`;
+  clipboard: `selection_copied` → `blob_read {id}`, `clipboard_written` → `clipboard_read {id}`; uploads are native
+  (`com.superlogical.terminal.upload_begin` + a `rex.data.bytes.v1` data stream of the raw file; the terminal types
+  the paths itself); create = `session.new_window` with flavor `com.superlogical.terminal.shell` and `options.cwd`
+  (no argv: write the command line afterwards).
 - Events include `terminal.program_status_changed/removed` (OSC 7501), `terminal.clipboard_written`,
   `terminal.selection_copied`, `terminal.size_changed`, `terminal.process_changed`, `terminal.pwd_changed`,
   `block_owner_changed`, and the session/window/block structure events.
 
-**tmux:** control mode (`tmux -C attach`), `list-panes -a -F`, `capture-pane`, `send-keys -H`, `refresh-client -C`,
-`load-buffer`/`paste-buffer`; no status protocol of its own (OSC 7501 can only be read from a pane's bytes while
-attached).
+**tmux** (3.8 installed): control mode is `tmux -C attach -t <session>` (plain `-C` needs no tty; `-CC` does). One
+control client per session (it only receives `%output` for that session's panes). `%begin/%end/%error` blocks answer
+each command line; notifications never fall inside a block. `%output %<pane> <value>`: bytes < 0x20 and `\` arrive as
+`\ooo` (three octal digits), everything else raw, and one write may span two lines (join per pane before decoding).
+Without `pause-after` a stalled control client makes tmux stop reading the pane's pty (freezing the program), so the
+connector always attaches with `-f pause-after=<s>` and repaints after `%continue`. A control client that never sent
+`refresh-client -C` is ignored by window sizing (`resize.c:109-113`): passive is free; active is `refresh-client -C
+<cols>x<rows>`; giving the size back is `refresh-client -f ignore-size`. Input bytes: `send-keys -H <hex>...`; paste
+with newlines via `load-buffer` + `paste-buffer -p`. Structure: `list-panes -a -F` with `#{session_id}`,
+`#{window_id}`, `#{pane_id}`, `#{pane_current_path}`, `#{pane_current_command}`, `#{pane_pid}`, `#{pane_width}`,
+`#{pane_height}`, `#{pane_title}`. Replay: `capture-pane -p -e -J -S -` (no cursor or modes). tmux never repaints a
+control client: repaint on `%layout-change` for the window. No status protocol (OSC 7501 only from attached bytes),
+no undo-close, no human-typing signal. Tests use a private server: `tmux -S <path> -f /dev/null new-session -d`.
 
 **Agents:** Claude Code emits OSC 7501 natively (installed 2.1.337; no OSC 7577). Pi 1.8.0 emits both
 (`dist/modes/interactive/program-status-reporter.js`, `program-resume-reporter.js`). agy emits neither, and Broski
@@ -367,21 +394,32 @@ Broski RESET + DATA. `send_atomic` = `terminal.send` (`if`/`force` per gate); st
 Open the control WebSocket over the Unix socket (subprotocol `rex.control.v1`), hello with a client label, keep the
 reconnect token, `session.bootstrap` (or `session.attach` per session) to get structure and events. Attaching a
 terminal = `session.attach` for its session (Broski becomes one of the session's clients), `data.connect` for a ticket,
-the data WebSocket, HELLO/WELCOME, then parse the nonce-marked records into SIZE_CONTROL / RESET / DATA / close.
-Passive = `session.own_block {mode:"request"}` (takes only an unowned block) and no take; active =
-`own_block {mode:"take"}`; detach = `session.disown_block`/`session.detach` so ownership returns to the Mac. Input on
-the control connection; atomic send = `block.method input parts`; close with `undoable_for_secs` and
-`client.undo_close`; screen text = `format`; uploads via `upload_begin`; clipboard events with `blob_read` for big
-ones. Every request and record shape is taken from the installed server's `rex api describe` output and `/llms.txt`;
-unknown records are skipped; a method the server lacks turns the matching capability off.
+the data WebSocket, HELLO/WELCOME. The snapshot at the head of the stream is skipped (bytes up to the first APC that
+carries our nonce) and replaced by `com.superlogical.terminal.format {format:"vt"}` with the `extra_*` flags, sent as
+RESET + those bytes; output between the snapshot and that answer may show twice (one local round trip, well under a
+millisecond on the Mac) — duplication is chosen over loss. After that, records become SIZE_CONTROL (`leads` = the
+record's `owner` is our client id) / close, everything else DATA. Passive sends **no** ownership call; active =
+`own_block {mode:"take"}` then `terminal.resize` with the phone's grid; leaving = `session.disown_block` (and
+`session.detach` once no terminal of that session is open, so Broski is not a lingering client). Input: the connector
+serializes `terminal.write` calls itself (one in flight, coalescing what arrives meanwhile), because Rex does not order
+them; the round trip is local, so the phone stays pipelined. Atomic send = one `write` of text + newline; the
+human-typing gate is not available (RespectHuman → `unsupported`; RequireIdle is judged from `program_status`).
+Close with `undoable: true`, undo with `client.undo_close {}`; screen text = `format text` + `blob_read`; uploads via
+`upload_begin`; clipboard via `blob_read`/`clipboard_read`. Every request and record shape is taken from the installed
+server's `rex api describe` output and `/llms.txt`; unknown records are skipped; a method the server lacks turns the
+matching capability off.
 
 ### 5.3 tmux
 
-`tmux -C attach -t <session>` per attached session (or one control client per server) — `%output` gives escaped pane
-bytes, `send-keys -H` sends hex bytes, `refresh-client -C cols,rows` sizes this client (passive leaves the client
-unsized so the Mac's size wins), `list-panes -a -F` for structure, `capture-pane -p` for previews and screen reads,
-`load-buffer` + `paste-buffer -p` + `send-keys Enter` for atomic send. No status (unless a pane's bytes carry OSC
-7501 while attached).
+One `tmux -C attach -t <session> -f pause-after=<s>` control client per session that has an attached terminal (spawned
+with the tmux found on the login shell's PATH and the server's default socket), plus `list-panes -a -F` polled for
+structure while nothing is attached. Attach = RESET + `capture-pane -p -e -J` of the pane, then its `%output` bytes
+(unescaped, joined per pane); repaint on `%layout-change` of its window and after `%continue`. Passive never sends
+`refresh-client -C`; active sends it with the phone's grid; leaving sends `refresh-client -f ignore-size` (or detaches
+the control client when its session has no attached terminal left). Input = `send-keys -H`; atomic send =
+`load-buffer` + `paste-buffer -p` + `send-keys Enter` in one command sequence (gates `unsupported`); create =
+`new-window -c <cwd> -P -F '#{pane_id}' [cmd]`; close = `kill-pane`. No status (unless a pane's bytes carry OSC 7501
+while attached).
 
 ### 5.4 Broski terminals
 
