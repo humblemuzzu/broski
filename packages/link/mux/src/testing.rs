@@ -1,10 +1,12 @@
 //! For tests only (the `test-support` feature, which only dev-dependencies turn on): a terminal
 //! provider whose reports the test makes, which a hub takes as it takes herdr-core or tmux, a
-//! source that finds whatever the test puts in it, and a real job for its terminals to say runs in
-//! front. The provider opens nothing and streams nothing; its screens all read as `screen`.
+//! source that finds whatever the test puts in it, a real job for its terminals to say runs in
+//! front, and the login shell a test's terminals run. The provider opens nothing and streams
+//! nothing; its screens all read as `screen`.
 
 use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -19,10 +21,24 @@ use crate::connector::{
     SendOutcome, SendRequest,
 };
 use crate::hub::ProviderSink;
-use crate::Always;
+use crate::{Always, LoginShell};
 
 /// How long `report` waits for the hub to start the provider.
 const START_WAIT: Duration = Duration::from_secs(10);
+/// A login `sh` reads macOS's `/etc/bashrc`, whose prompt names the host and the user, then this
+/// profile from its HOME, so no test log or screenshot shows them.
+const NEUTRAL_PROFILE: &str = "PS1='$ '\n";
+
+/// What a test's terminals run: `/bin/sh` with `home`, made if missing, as its HOME, and a prompt of
+/// `$ `.
+pub fn login_shell(home: &Path) -> LoginShell {
+    std::fs::create_dir_all(home).expect("the shell's home");
+    std::fs::write(home.join(".profile"), NEUTRAL_PROFILE).expect("the shell's profile");
+    LoginShell {
+        program: PathBuf::from("/bin/sh"),
+        home: home.to_path_buf(),
+    }
+}
 
 /// Reports through the sink of its latest start, which it keeps after a stop, so a test can show
 /// what the hub does with a report through a sink it no longer takes.

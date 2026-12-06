@@ -73,7 +73,11 @@ async fn take_the_size_and_type(term: &mut Term) {
     term.view
         .send_input(b"stty size; echo typed-$((40+2))\n".to_vec())
         .expect("typed");
-    term.until("the echo", "typed-42").await;
+    term.until(
+        "the echo, then a prompt naming no host or user",
+        "typed-42\r\n$ ",
+    )
+    .await;
     assert!(
         term.text().contains("24 80"),
         "the shell has the phone's grid"

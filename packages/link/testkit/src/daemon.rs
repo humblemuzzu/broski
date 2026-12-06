@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use broski_link_core::crypto::PairingOffer;
 use broski_link_daemon::durations::Durations;
-use broski_link_daemon::{run, Always, BroskiTerminals, Discovery, Handle, LoginShell, RunOptions};
-use broski_mux::testing::Scripted;
+use broski_link_daemon::{run, Always, BroskiTerminals, Discovery, Handle, RunOptions};
+use broski_mux::testing::{login_shell, Scripted};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -44,8 +44,9 @@ impl Home {
     /// The daemon's providers: Broski terminals and the test's scripted ones, never a multiplexer
     /// the person runs.
     pub fn mux_sources(&self) -> Vec<Box<dyn Discovery>> {
-        let broski: Box<dyn Discovery> =
-            Box::new(Always(Arc::new(BroskiTerminals::new(self.login_shell()))));
+        let broski: Box<dyn Discovery> = Box::new(Always(Arc::new(BroskiTerminals::new(
+            login_shell(&self.terminals_home()),
+        ))));
         std::iter::once(broski)
             .chain(self.scripted.as_ref().map(Scripted::source))
             .collect()
@@ -55,16 +56,6 @@ impl Home {
     /// starts, and the folder the machine's bridge serves.
     pub fn terminals_home(&self) -> PathBuf {
         self.dir.path().join("home")
-    }
-
-    /// What the daemon's terminals run: `/bin/sh`, with a HOME of their own.
-    fn login_shell(&self) -> LoginShell {
-        let home = self.terminals_home();
-        std::fs::create_dir_all(&home).expect("the terminals' home");
-        LoginShell {
-            program: PathBuf::from("/bin/sh"),
-            home,
-        }
     }
 }
 

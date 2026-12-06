@@ -3,9 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use broski_link_core::crypto::PairingOffer;
-use broski_link_daemon::{
-    run, Always, BroskiTerminals, Discovery, Handle, LoginShell, Pasteboard, RunOptions,
-};
+use broski_link_daemon::{run, Always, BroskiTerminals, Discovery, Handle, Pasteboard, RunOptions};
+use broski_mux::testing::login_shell;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -50,7 +49,7 @@ impl Default for Options {
 /// A test daemon's only provider: Broski terminals, never a multiplexer the person runs.
 pub fn broski_terminals(dir: &Path) -> Vec<Box<dyn Discovery>> {
     vec![Box::new(Always(Arc::new(BroskiTerminals::new(
-        login_shell(dir),
+        login_shell(&terminals_home(dir)),
     ))))]
 }
 
@@ -88,16 +87,6 @@ fn lan_of(handle: &Handle) -> Option<SocketAddr> {
     handle
         .lan_port
         .map(|port| SocketAddr::from(([127, 0, 0, 1], port)))
-}
-
-/// What a test daemon's terminals run: `/bin/sh`, with a HOME of their own under `dir`.
-fn login_shell(dir: &Path) -> LoginShell {
-    let home = terminals_home(dir);
-    std::fs::create_dir_all(&home).expect("the terminals' home");
-    LoginShell {
-        program: PathBuf::from("/bin/sh"),
-        home,
-    }
 }
 
 /// The daemon running in-process on a private home, reachable through its real socket.

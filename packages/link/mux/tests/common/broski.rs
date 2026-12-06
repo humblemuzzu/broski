@@ -1,11 +1,11 @@
 //! A machine whose one provider is Broski terminals: real PTYs running `/bin/sh` with a private
 //! HOME, and its own folder for uploads.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
+use broski_mux::testing::login_shell;
 use broski_mux::{
-    Always, AttachRequest, Attached, BroskiTerminals, CreateRequest, LoginShell, MuxHub, UploadDir,
+    Always, AttachRequest, Attached, BroskiTerminals, CreateRequest, MuxHub, UploadDir,
 };
 use broski_mux_proto::AttachMode;
 use tempfile::TempDir;
@@ -20,11 +20,9 @@ pub struct Machine {
 
 pub async fn machine() -> Machine {
     let home = tempfile::tempdir().expect("home");
-    let shell = LoginShell {
-        program: PathBuf::from("/bin/sh"),
-        home: home.path().to_path_buf(),
-    };
-    let broski = Box::new(Always(Arc::new(BroskiTerminals::new(shell))));
+    let broski = Box::new(Always(Arc::new(BroskiTerminals::new(login_shell(
+        home.path(),
+    )))));
     let hub = MuxHub::start(
         Box::new(MemorySettings::default()),
         UploadDir::new(home.path().join("uploads")),

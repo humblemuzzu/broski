@@ -8,6 +8,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use broski_link_daemon::{Discovery, LoginShell};
+use broski_mux::testing::login_shell;
 use broski_mux::{TmuxDiscovery, TmuxServer};
 use broski_mux_proto::{AttachAnswer, FullState, HelloAnswer, SizeControl, CLOSE_CLOSED};
 use common::daemon::{Options, TestDaemon};
@@ -18,12 +19,18 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::time::Instant;
 
-/// A tmux server on a private socket with one session `test`, 120x40, killed with the test.
-struct PrivateTmux(TempDir);
+/// A tmux server on a private socket with one session `test`, 120x40, killed with the test; its
+/// shells have the dir as their HOME.
+struct PrivateTmux {
+    dir: TempDir,
+    shell: LoginShell,
+}
 
 impl PrivateTmux {
     fn start() -> PrivateTmux {
-        let tmux = PrivateTmux(tempfile::tempdir().expect("a temp dir"));
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let shell = login_shell(dir.path());
+        let tmux = PrivateTmux { dir, shell };
         tmux.run(&[
             "-f",
             "/dev/null",
@@ -41,17 +48,13 @@ impl PrivateTmux {
     }
 
     fn socket(&self) -> PathBuf {
-        self.0.path().join("sock")
+        self.dir.path().join("sock")
     }
 
     /// The daemon's only provider: this server's panes.
     fn sources(&self) -> Vec<Box<dyn Discovery>> {
-        let shell = LoginShell {
-            program: PathBuf::from("/bin/sh"),
-            home: self.0.path().to_path_buf(),
-        };
         vec![Box::new(TmuxDiscovery::new(
-            shell,
+            self.shell.clone(),
             TmuxServer::Socket(self.socket()),
         ))]
     }
@@ -63,7 +66,7 @@ impl PrivateTmux {
             .args(args)
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env("HOME", self.0.path())
+            .env("HOME", &self.shell.home)
             .env("SHELL", "/bin/sh")
             .output()
             .expect("tmux runs");

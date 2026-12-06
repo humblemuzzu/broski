@@ -1,5 +1,6 @@
 //! A throwaway tmux server on a private socket, killed when the test ends however it ends: no
-//! test ever reaches the person's own server. Its shells are `/bin/sh` with a temp HOME.
+//! test ever reaches the person's own server. Its shells are `/bin/sh` with a temp HOME and a
+//! prompt of `$ `.
 
 use std::future::poll_fn;
 use std::path::{Path, PathBuf};
@@ -7,6 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
+use broski_mux::testing::login_shell;
 use broski_mux::{
     Attached, BoxFuture, Connector, Discovery, Downstream, LoginShell, MuxHub, TmuxDiscovery,
     TmuxServer, UploadDir,
@@ -21,14 +23,15 @@ pub const PROVIDER: &str = "tmux:default";
 
 pub struct Tmux {
     dir: TempDir,
+    shell: LoginShell,
 }
 
 impl Tmux {
     /// One detached session `test`, 120x40.
     pub fn start() -> Tmux {
         let dir = tempfile::tempdir().expect("a temp dir");
-        std::fs::create_dir(dir.path().join("home")).expect("a home");
-        let tmux = Tmux { dir };
+        let shell = login_shell(&dir.path().join("home"));
+        let tmux = Tmux { dir, shell };
         tmux.run(&[
             "-f",
             "/dev/null",
@@ -60,7 +63,7 @@ impl Tmux {
             .arg(self.socket())
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env("HOME", self.dir.path().join("home"))
+            .env("HOME", &self.shell.home)
             .env("SHELL", "/bin/sh")
             .env("TERM", "xterm-256color")
             .env("LANG", "en_US.UTF-8");
@@ -119,11 +122,10 @@ impl Tmux {
     /// As `hub`, with the connector the hub shares the server through, for calls the hub itself
     /// would refuse before they reach a connector.
     pub async fn hub_and_connector(&self) -> (MuxHub, Arc<dyn Connector>) {
-        let shell = LoginShell {
-            program: PathBuf::from("/bin/sh"),
-            home: self.dir.path().join("home"),
-        };
-        let tmux = Arc::new(TmuxDiscovery::new(shell, TmuxServer::Socket(self.socket())));
+        let tmux = Arc::new(TmuxDiscovery::new(
+            self.shell.clone(),
+            TmuxServer::Socket(self.socket()),
+        ));
         let sources: Vec<Box<dyn Discovery>> = vec![Box::new(Shared(Arc::clone(&tmux)))];
         let hub = MuxHub::start(
             Box::new(MemorySettings::default()),
