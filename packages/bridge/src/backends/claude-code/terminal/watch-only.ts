@@ -57,6 +57,7 @@ export function createTerminalWatch(deps: TerminalDeps): TerminalWatch {
 			return { status: "accepted", snapshot: session.live.snapshot(), session: open };
 		},
 		watchPresence: (sessionId, listener) => presence.watch(sessionId, listener),
+		locate: (pid) => processes.session(pid),
 		finishExited: (sessionId) => sessions.finishExited(sessionId),
 		start: async () => {
 			services.terminal.hookAsks?.(createHookAsks({ sessions, holder: (sessionId) => processes.holder(sessionId) }));

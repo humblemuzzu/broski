@@ -12,12 +12,15 @@ interface TrackedRun {
 	phase: "working" | "needsYou";
 	startedAt: number;
 	updatedAt: number;
+	/** The core has the session open and the feed alerts about it; a run known from the catalog alone is not. */
+	observed: boolean;
 }
 
 /**
  * Tracks every active session on the bridge (both open sessions and terminal sessions reported via
  * the catalog) and emits `link_runs` snapshots to the daemon whenever the live set or a run's
- * phase/title changes, so the daemon can update iOS Live Activities in the background.
+ * phase/title changes, so the daemon can update iOS Live Activities in the background and keep a
+ * terminal's own alerts quiet about a session the feed alerts about (`observed`).
  */
 export class LinkRunsTracker {
 	private readonly runs = new Map<string, TrackedRun>();
@@ -51,7 +54,9 @@ export class LinkRunsTracker {
 		const phase: "working" | "needsYou" = needsYou ? "needsYou" : "working";
 		const existing = this.runs.get(key);
 		if (existing) {
-			const changed = existing.phase !== phase || (runStart !== undefined && existing.startedAt !== runStart);
+			const changed =
+				existing.phase !== phase || (runStart !== undefined && existing.startedAt !== runStart) || !existing.observed;
+			existing.observed = true;
 			existing.phase = phase;
 			if (runStart !== undefined) existing.startedAt = runStart;
 			existing.updatedAt = Math.max(existing.updatedAt, at);
@@ -65,6 +70,7 @@ export class LinkRunsTracker {
 			phase,
 			startedAt: runStart ?? earliestTaskStart(after) ?? at,
 			updatedAt: at,
+			observed: true,
 		});
 		this.emit(at);
 		void observed.describe().then((summary) => {
@@ -112,6 +118,7 @@ export class LinkRunsTracker {
 			phase,
 			startedAt,
 			updatedAt: summary.updatedAt,
+			observed: false,
 		});
 		this.emit(Date.now());
 	}
@@ -131,12 +138,13 @@ export class LinkRunsTracker {
 				if (phaseDiff !== 0) return phaseDiff;
 				return b.updatedAt - a.updatedAt || a.sessionId.localeCompare(b.sessionId);
 			})
-			.map(({ backend, sessionId, title, phase, startedAt }) => ({
+			.map(({ backend, sessionId, title, phase, startedAt, observed }) => ({
 				backend,
 				sessionId,
 				title,
 				phase,
 				startedAt,
+				observed,
 			}));
 	}
 

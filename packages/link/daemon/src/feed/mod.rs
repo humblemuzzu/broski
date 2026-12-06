@@ -44,6 +44,8 @@ pub struct Deps {
     pub relay: mpsc::Sender<crate::relay::RelayCommand>,
     pub busy: tokio::sync::watch::Sender<bool>,
     pub monitor: Arc<BridgeMonitor>,
+    /// The sessions the bridge alerts about itself, from its `link_runs`.
+    pub runs: Arc<crate::fusion::RecentRuns>,
     pub durations: Durations,
 }
 

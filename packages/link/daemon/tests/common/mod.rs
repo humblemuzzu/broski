@@ -6,6 +6,7 @@ pub mod daemon;
 pub mod feed;
 pub mod mux;
 pub mod phone;
+pub mod provider;
 pub mod relay;
 pub mod relay_http;
 pub mod scenario;

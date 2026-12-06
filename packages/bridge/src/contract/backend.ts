@@ -57,6 +57,16 @@ export type BackendTraits = Omit<Capabilities, "fork" | "rename" | "delete">;
 export type OpenTarget = { kind: "existing"; session: SessionRef } | { kind: "new"; options: NewSessionOptions };
 
 /**
+ * What a terminal on the machine says of the program in front of it: the pid of its foreground process group's
+ * leader, and, when its provider knows them, its folder and the agent it reports.
+ */
+export interface TerminalFacts {
+	readonly pid: number;
+	readonly cwd?: string;
+	readonly agent?: string;
+}
+
+/**
  * `snapshot` is the live state at the moment `open` resolves. Nothing is emitted into the sink
  * before that moment, and everything emitted after it applies on top of `snapshot`.
  */
@@ -85,6 +95,12 @@ export interface AgentBackend {
 	rename?(session: SessionRef, title: string): Promise<ActionResult>;
 	delete?(session: SessionRef): Promise<ActionResult>;
 	fork?(session: SessionRef, at: ForkPoint | undefined): Promise<NewSessionResult>;
+	/**
+	 * The session of this backend the terminal's program runs, recognised the backend's own way (its register of running
+	 * processes, a link from the program, a lock it holds); undefined when it runs none. Cheap and bounded: the daemon
+	 * asks again whenever the program in front changes and every few seconds.
+	 */
+	locate?(facts: TerminalFacts): Promise<SessionRef | undefined>;
 	/** Closes every open session; nothing is emitted afterwards. */
 	dispose(): Promise<void>;
 }

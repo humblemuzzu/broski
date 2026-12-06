@@ -324,3 +324,17 @@ Two bridge-wide clocks fill in what an adapter need not track itself:
 
 - **`RunClock`** (`run-clock.ts`) keeps each active session's `runStartedAt` on its rows (`SessionSummary`): the start the open session's snapshot carries, else the one the adapter's row gives (a terminal run already under way when the bridge saw it), else the moment the bridge first saw the row active. At most 512 sessions, for 24 h.
 - **`CacheClock`** (`cache-clock.ts`) keeps each session's `Usage.cache`, the prompt cache window the latest model request left. An adapter that knows the cache's lifetime reports `ttlMs` and `confidence`; the clock keeps that window, stamps `lastTouchAt` when the adapter gave none, and takes the latest request's `cachedTokens` and `promptTokens` from the growth of the session's totals when it gave none. An adapter that reports only cache read and write totals gets a window from them when they move, with no `ttlMs`, since none is known. Windows outlive the session's close (512, for 24 h), so a phone that reattaches to a warm session still sees its countdown and hit ratio. The phone counts down from `lastTouchAt + ttlMs`; the bridge sends no ticks.
+
+## 26. Which session a terminal's program runs
+
+The daemon links each terminal on the Mac to the conversation its program runs (plan §7.1,
+[bridge-feed.md](../connectivity-v2/bridge-feed.md#terminals)). Only a backend can recognise its own programs, so the
+question goes through the contract: `AgentBackend.locate?(facts)` (`contract/backend.ts`), with the pid of the
+terminal's foreground process group leader and, when its provider knows them, its folder and agent.
+
+1. **`BridgeCore.locate(facts)`** (`locate.ts`) asks every registered backend that has `locate` at once and answers the
+   first session in the registry's order. It opens nothing, holds nothing and answers nothing.
+2. **A backend's own sessions only.** An answer that is not a `SessionRef` of the backend that gave it is refused and
+   logged, as is a throw; a backend that does not answer within 5 s (`LOCATE_DEADLINE_MS`) counts as recognising
+   nothing. None of these costs another backend's answer.
+3. **The seam** exposes it as `ContractSeam.locate`, which `server.ts` hands to the feed's `link_locate` path.

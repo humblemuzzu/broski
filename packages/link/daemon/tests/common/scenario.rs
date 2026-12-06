@@ -61,10 +61,20 @@ impl Scenario {
         relay: TestRelay,
         durations: broski_link_daemon::durations::Durations,
     ) -> Scenario {
+        Scenario::start_with(relay, durations, None).await
+    }
+
+    /// As `start`, with the terminal providers the daemon finds.
+    pub async fn start_with(
+        relay: TestRelay,
+        durations: broski_link_daemon::durations::Durations,
+        mux_sources: Option<Vec<Box<dyn broski_link_daemon::Discovery>>>,
+    ) -> Scenario {
         super::init_logs();
         let daemon = TestDaemon::start(Options {
             relay: Some(relay.url.clone()),
             durations,
+            mux_sources,
             ..Options::default()
         })
         .await;

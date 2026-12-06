@@ -9,6 +9,7 @@ mod previews;
 mod records;
 mod routing;
 mod state;
+mod terminals;
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -16,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use broski_mux_proto::{Event, FullState, Provider, ReplyError};
+use broski_mux_proto::{Event, FullState, LinkedSession, Provider, ReplyError};
 use serde::Serialize;
 use tokio::sync::{watch, Notify};
 use tokio::task::JoinSet;
@@ -29,6 +30,7 @@ pub use log::Next;
 use routing::Switch;
 pub use state::ProviderStatus;
 use state::{Found, State};
+pub use terminals::{TerminalChange, TerminalWatch};
 
 /// How often the sources are asked again, beside `mux.rescan`.
 const DISCOVERY_INTERVAL: Duration = Duration::from_secs(5);
@@ -283,6 +285,13 @@ impl MuxHub {
     pub async fn undo_close(&self, terminal: &str) -> Result<(), ReplyError> {
         let (connector, native) = self.inner.lock().route(terminal)?;
         connector.undo_close(&native).await
+    }
+
+    /// Links `terminal` to the conversation the bridge says its program `pid` runs (`None`
+    /// unlinks it), while `pid` is still the program in front. A provider's later reports keep the
+    /// link until another program is in front. False when nothing changed.
+    pub fn set_link(&self, terminal: &str, linked: Option<LinkedSession>, pid: u32) -> bool {
+        self.inner.lock().set_link(terminal, linked, pid)
     }
 
     pub fn status(&self) -> HubStatus {

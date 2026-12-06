@@ -114,6 +114,7 @@ impl Record {
             owner: None,
             exited: None,
             undo_until_ms: None,
+            linked: None,
         }
     }
 

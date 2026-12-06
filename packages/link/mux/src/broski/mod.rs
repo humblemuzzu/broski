@@ -1,6 +1,7 @@
 //! Broski terminals: PTYs the daemon owns, for a Mac that runs no multiplexer. They outlive the
 //! bridge and every phone, and end with the daemon.
 
+mod foreground;
 mod login;
 mod login_env;
 mod paste;

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use broski_mux_proto::limits::{MAX_GROUPS, MAX_MACHINE_CONTROL_BYTES, MAX_TERMINALS};
-use broski_mux_proto::{Group, Status, Terminal};
+use broski_mux_proto::{Group, LinkedSession, Status, Terminal};
 use serde::Serialize;
 use tracing::warn;
 
@@ -65,6 +65,35 @@ impl Records {
         };
         self.bytes -= old.bytes;
         true
+    }
+
+    /// A provider's report of a live terminal keeps the link the record has while the same process
+    /// group is in front: a provider knows nothing of links, and its snapshots replace whole records.
+    pub(super) fn carry_link(&self, terminal: &mut Terminal) {
+        let Some(old) = self.terminals.get(&terminal.id) else {
+            return;
+        };
+        let pid = terminal.foreground_pid();
+        if pid.is_some() && terminal.exited.is_none() && old.value.foreground_pid() == pid {
+            terminal.linked.clone_from(&old.value.linked);
+        }
+    }
+
+    /// The terminal as stored when the link changed it. Only while `pid` is still in front: an
+    /// answer about a process that has gone since it was asked for names nothing there now.
+    pub(super) fn set_link(
+        &mut self,
+        id: &str,
+        linked: Option<LinkedSession>,
+        pid: u32,
+    ) -> Option<Terminal> {
+        let old = self.terminals.get(id)?;
+        if old.value.foreground_pid() != Some(pid) || old.value.linked == linked {
+            return None;
+        }
+        let mut terminal = old.value.clone();
+        terminal.linked = linked;
+        self.upsert_terminal(terminal)
     }
 
     pub(super) fn set_status(&mut self, id: &str, status: Option<Status>) -> bool {

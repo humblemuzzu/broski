@@ -5,7 +5,6 @@
 mod actions;
 mod client;
 mod control;
-mod foreground;
 mod listing;
 mod paint;
 mod protocol;

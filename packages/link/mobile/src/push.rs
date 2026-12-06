@@ -21,6 +21,8 @@ pub struct PushNotification {
     pub session: String,
     pub request: Option<String>,
     pub at_ms: u64,
+    #[uniffi(default)]
+    pub terminal: Option<String>,
 }
 
 #[uniffi::remote(Enum)]

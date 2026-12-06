@@ -4,8 +4,8 @@
 use broski_client::{
     ClientError, ContractState, InboxRow, InboxState, InboxUpdate, KeptSession, LinkFailure,
     MacDialog, MachineEvent, MachineHistory, MachineStatus, PendingAsk, PhoneConfig, SeenMarker,
-    SeenState, SessionChange, SessionListUpdate, SessionUpdate, TerminalUpdate, UnreadSession,
-    ViewEnd,
+    SeenState, SessionChange, SessionListUpdate, SessionUpdate, TerminalRow, TerminalUpdate,
+    UnreadSession, ViewEnd,
 };
 use broski_contract::{
     ActiveRun, ActivityItem, BackendDescriptor, BackendExtension, BackendId, BackendStatus,
@@ -15,7 +15,7 @@ use broski_contract::{
     SessionStatus, SessionSummary, ToolCallId, TranscriptItem, Usage, WorkingDirectory,
 };
 use broski_link_session::{BridgeStatus, Platform, SendFailure};
-use broski_mux_proto::ErrorKind;
+use broski_mux_proto::{ErrorKind, Status};
 
 use crate::link::LinkStatus;
 
@@ -218,11 +218,27 @@ pub struct InboxRow {
     pub command: Option<String>,
     pub pending: Option<PendingAsk>,
     pub cached: bool,
+    #[uniffi(default)]
+    pub live_terminal: Option<String>,
+}
+
+#[uniffi::remote(Record)]
+pub struct TerminalRow {
+    pub machine_id: String,
+    pub machine_name: String,
+    pub terminal: String,
+    pub title: String,
+    pub agent: Option<String>,
+    pub provider: String,
+    pub state: InboxState,
+    pub status: Status,
+    pub at: i64,
 }
 
 #[uniffi::remote(Record)]
 pub struct InboxUpdate {
     pub rows: Vec<InboxRow>,
+    pub terminals: Vec<TerminalRow>,
     pub has_more: bool,
     pub seen: Option<SeenState>,
     pub cache: Option<Vec<u8>>,

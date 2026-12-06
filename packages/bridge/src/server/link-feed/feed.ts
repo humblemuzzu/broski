@@ -6,17 +6,19 @@ import type { ContractAnswerer } from "./contract-decision";
 import { ContractFeedTap } from "./contract-tap";
 import { createLinkDecisionApplier, type LinkDecisionApplier, parseLinkDecision } from "./decision";
 import { busyMessage, LINK_FEED_PONG } from "./format";
+import { locateResult, parseLinkLocate, type TerminalLocator } from "./locate";
 import { LinkFeedRequests } from "./requests";
 import { LinkRunsTracker } from "./runs";
 import { LinkFeedTracker } from "./tracker";
 
-/** A health check or a decision fits well inside this; anything longer is not a feed frame. */
+/** A health check, a decision or a terminal's facts fit well inside this; anything longer is not a feed frame. */
 const MAX_FEED_MESSAGE_BYTES = 1024;
 
 const LINK_FEED_OVERFLOW_CLOSE_REASON = "link feed frame dropped";
 
 let activeFeed: ServerWebSocket<unknown> | null = null;
 let applyDecision: LinkDecisionApplier | null = null;
+let locateTerminal: TerminalLocator | null = null;
 let logFeed: (message: string) => void = () => {};
 
 /**
@@ -71,6 +73,11 @@ export function attachLinkDecisionPath(answer: ContractAnswerer): void {
 	applyDecision = createLinkDecisionApplier(requests, answer);
 }
 
+/** Answers the daemon's `link_locate` through the core (`ContractSeam.locate`). */
+export function attachLinkLocatePath(locate: TerminalLocator): void {
+	locateTerminal = locate;
+}
+
 /** The daemon's feed, the one connection that sees every open session instead of a device's view. */
 export function attachLinkFeed(ws: ServerWebSocket<unknown>, log?: (message: string) => void): void {
 	if (log) logFeed = log;
@@ -108,6 +115,12 @@ export function handleLinkFeedMessage(ws: ServerWebSocket<unknown>, raw: string 
 		return;
 	}
 	if (frame.type === "link_decision" && applyDecision) void applyDecisionFrame(applyDecision, frame);
+	if (frame.type === "link_locate" && locateTerminal) void answerLocate(locateTerminal, frame);
+}
+
+async function answerLocate(locate: TerminalLocator, frame: Record<string, unknown>): Promise<void> {
+	const ask = parseLinkLocate(frame);
+	if (ask) sendToFeed(await locateResult(locate, ask));
 }
 
 async function applyDecisionFrame(apply: LinkDecisionApplier, frame: Record<string, unknown>): Promise<void> {

@@ -12,9 +12,10 @@ use broski_mux_proto::{
     AttachMode, Closed, ErrorKind, Exit, ReplyError, SendGate, Terminal, CLOSE_CLOSED, CLOSE_EXITED,
 };
 use tokio::process::Child;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, watch, Notify};
 use tracing::debug;
 
+use super::foreground;
 use super::login::LoginShell;
 use super::pty::{self, Grid, Pty};
 use super::state::TermState;
@@ -51,7 +52,9 @@ pub(super) struct Shared {
     pub(super) writer: Writer,
     signals: mpsc::UnboundedSender<Signal>,
     exited: watch::Sender<bool>,
-    reporter: Reporter,
+    pub(super) reporter: Reporter,
+    /// Poked by every read of output: what runs in front may have changed.
+    pub(super) printed: Notify,
 }
 
 /// A terminal in the provider's list; dropping it stops the reading and the writing.
@@ -61,6 +64,7 @@ pub(super) struct Slot {
     pub born: u64,
     _reader: Task,
     _writer: Task,
+    _foreground: Task,
 }
 
 impl Slot {
@@ -90,23 +94,27 @@ impl Slot {
             owner: None,
             exited: None,
             undo_until_ms: None,
+            linked: None,
         };
         let shared = Arc::new(Shared {
-            state: Mutex::new(TermState::new(START_GRID, record)),
+            state: Mutex::new(TermState::new(START_GRID, record, child.id())),
             pty,
             writer,
             signals,
             exited: watch::channel(false).0,
             reporter,
+            printed: Notify::new(),
         });
         tokio::spawn(watch_process(Arc::clone(&shared), child, signals_rx));
         let reader = Task(tokio::spawn(read_output(Arc::clone(&shared))));
+        let foreground = Task(tokio::spawn(foreground::watch(Arc::clone(&shared))));
         Ok(Slot {
             id,
             shared,
             born,
             _reader: reader,
             _writer: writer_task,
+            _foreground: foreground,
         })
     }
 }
@@ -233,6 +241,7 @@ impl Shared {
         };
         state.ended = Some(closed(reason, Some(exit)));
         state.record.exited = Some(exit);
+        state.record.foreground = None;
         state.wake_all();
         if state.gone.is_none() {
             self.reporter
@@ -267,7 +276,10 @@ async fn read_output(shared: Arc<Shared>) {
     loop {
         match shared.pty.read(&mut buf).await {
             Ok(0) => break,
-            Ok(read) => shared.lock().output(&buf[..read]),
+            Ok(read) => {
+                shared.lock().output(&buf[..read]);
+                shared.printed.notify_one();
+            }
             Err(error) => {
                 debug!(%error, "terminal output stopped");
                 break;
@@ -291,6 +303,7 @@ async fn watch_process(
             },
         }
     };
+    shared.lock().shell_pid = None;
     settle(&shared).await;
     let exit = match status {
         Ok(status) => exit_of(status),

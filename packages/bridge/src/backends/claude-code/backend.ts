@@ -94,6 +94,10 @@ export function claudeCodeBackendOf(parts: ClaudeCodeParts): AgentBackend {
 			return store.remove(ref.sessionId);
 		},
 		fork: async (ref, at) => (mine(ref) ? store.fork(ref.sessionId, at, overlay) : notFound(ref)),
+		locate: async ({ pid }) => {
+			const sessionId = terminal.locate(pid);
+			return sessionId === undefined ? undefined : { backend: "claude-code", sessionId };
+		},
 		dispose: async () => {
 			try {
 				configWatch.dispose();

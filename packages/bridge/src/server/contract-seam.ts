@@ -1,7 +1,15 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ServerWebSocket } from "bun";
-import type { ActionResult, BackendFactory, BackendId, InteractionAnswer, JsonValue, SessionRef } from "../contract";
+import type {
+	ActionResult,
+	BackendFactory,
+	BackendId,
+	InteractionAnswer,
+	JsonValue,
+	SessionRef,
+	TerminalFacts,
+} from "../contract";
 import { BridgeCore, type CoreConnection, type CoreOptions } from "../core/core";
 import type {
 	ExternalInteractionOutcome,
@@ -62,6 +70,8 @@ export type ContractSeam = {
 	hold(session: SessionRef): Promise<ActionResult>;
 	/** Lets one `hold` of the session go. */
 	release(session: SessionRef): void;
+	/** The session a terminal's program runs, for the daemon's feed (`link_locate`); opens nothing. */
+	locate(facts: TerminalFacts): Promise<SessionRef | undefined>;
 	/** An ask the bridge raises on the session itself, for a tool the agent called; resolves once it ends. */
 	raiseExternalInteraction(
 		session: SessionRef,
@@ -114,6 +124,7 @@ export function createContractSeam(
 		answer: (session, answer) => core.answer(session, answer),
 		hold: (session) => core.hold(session),
 		release: (session) => core.release(session),
+		locate: (facts) => core.locate(facts),
 		raiseExternalInteraction: (session, spec, signal) => core.raiseExternalInteraction(session, spec, signal),
 		emitExternalNotice: (session, notice) => core.emitExternalNotice(session, notice),
 		start: () => {

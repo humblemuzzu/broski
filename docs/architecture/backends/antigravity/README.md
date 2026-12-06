@@ -781,6 +781,13 @@ controllable, with `resynced` and `session_replaced`; the phone's first action t
 takes the lock again before that, the view goes back to watching; an action that meets the terminal is refused
 `busy`. A hosted promoted session has `compact`; its queue's `cancelQueued` is the core's.
 
+`locate` (shared terminals plan §7.1) answers the conversation whose lock a terminal's program holds
+(`live/lock-holders.ts`): `/usr/sbin/lsof -Fpgn +d <presence folder>` lists every process with a lock file open, with its
+pid and process group, read at most once every 2 s and shared by the questions asked meanwhile (2 s timeout, 256 KiB of
+output), so asking about every terminal costs one `lsof`. A holder matches by its pid or by its process group's id,
+which is the pid of the group's leader a terminal names. Nothing is opened or locked for it: `lsof` only lists who has
+the files open (`locate.test.ts`, a real `flock` held by another process).
+
 ## 11. Failures
 
 - **Worker loss**: any request of a session answered `-32603` "… process serving this session exited unexpectedly" or
@@ -811,7 +818,7 @@ Google's rules for third-party ACP clients (above) come first; these are the res
 | Never write agy's settings, trust list, hooks or plugins: settings are per session, and a probe selects its starting model again | `live/settings.ts`, `catalog/probe.ts` |
 | One prompt in flight per session | `live/turns.ts` |
 | No retry loops: a failed job, prompt or setting is reported once | `jobs.ts`, `live/outcomes.ts` |
-| History only through ACP: the adapter reads no file of agy's and writes only `presence/*.lock` | `store/`, `live/lock.ts` |
+| History only through ACP: the adapter reads no file of agy's and writes only `presence/*.lock` (and `lsof` lists who holds them) | `store/`, `live/lock.ts`, `live/lock-holders.ts` |
 | No automatic answers | `live/asks.ts` |
 
 Outside the backend, the bridge reads Antigravity plan limits exclusively via official `agy usage --json`

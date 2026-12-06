@@ -16,6 +16,19 @@ enum class Channel(val id: String) {
 /** A session on a machine, as a notification refers to it: what a tap opens and a decision names. */
 data class SessionTarget(val machineId: String, val backend: String, val sessionId: String) {
     val key: SessionKey get() = SessionKey(machineId, backend, sessionId)
+
+    companion object {
+        /**
+         * The session a push's tag (`Alert.tag`) names. Machine ids, backend ids and request ids hold no `/`; a session id
+         * may, as a terminal's id does (`herdr-core:default/t1`), so it is whatever lies between them.
+         */
+        fun ofTag(tag: String): SessionTarget? {
+            val parts = tag.split('/', limit = 3)
+            if (parts.size != 3) return null
+            val session = parts[2].substringBeforeLast('/', missingDelimiterValue = "")
+            return SessionTarget(parts[0], parts[1], session).takeIf { session.isNotEmpty() }
+        }
+    }
 }
 
 /**

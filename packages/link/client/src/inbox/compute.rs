@@ -4,6 +4,7 @@
 use std::cmp::Reverse;
 
 use super::rows::{self, cached_row, live_row, MachineName};
+use super::terminals::{self, live_terminal, terminal_rows, TerminalRow};
 use super::{locked, Inbox, InboxRow, InboxState};
 use crate::machine::feed::Feed;
 
@@ -11,6 +12,7 @@ use crate::machine::feed::Feed;
 #[derive(Clone, PartialEq)]
 pub(super) struct Computed {
     pub(super) rows: Vec<InboxRow>,
+    pub(super) terminals: Vec<TerminalRow>,
     pub(super) has_more: bool,
 }
 
@@ -60,12 +62,18 @@ impl Inbox {
         let has_more = feeds.iter().any(|(_, feed)| feed.has_more);
         let tracker = locked(&self.tracker);
         let mut rows: Vec<InboxRow> = Vec::new();
+        let mut terminal_list: Vec<TerminalRow> = Vec::new();
         for (machine, feed) in feeds {
+            terminal_list.extend(terminal_rows(&machine, &feed.terminals));
+            let linked = |mut row: InboxRow| {
+                row.live_terminal = live_terminal(&feed.terminals, &row.session);
+                row
+            };
             let cached = tracker.cache.rows_of(&machine.id);
             if !machine.loaded && !cached.is_empty() {
                 for row in cached {
                     let mark = tracker.seen.get(&machine.id, &row.session);
-                    rows.push(cached_row(row, mark, now_ms));
+                    rows.push(linked(cached_row(row, mark, now_ms)));
                 }
                 continue;
             }
@@ -77,23 +85,33 @@ impl Inbox {
                 if !pinned && settled && edge.is_some_and(|edge| row.updated_at < edge) {
                     continue;
                 }
-                rows.push(row);
+                rows.push(linked(row));
             }
         }
-        rows.sort_by(|a, b| {
-            (
-                a.state,
-                Reverse(a.updated_at),
-                &a.machine_id,
-                &a.session.session_id,
-            )
-                .cmp(&(
-                    b.state,
-                    Reverse(b.updated_at),
-                    &b.machine_id,
-                    &b.session.session_id,
-                ))
-        });
-        Computed { rows, has_more }
+        terminals::sort(&mut terminal_list);
+        sort(&mut rows);
+        Computed {
+            rows,
+            terminals: terminal_list,
+            has_more,
+        }
     }
+}
+
+/// Needs you, then working, then done, then idle; newest first within each.
+fn sort(rows: &mut [InboxRow]) {
+    rows.sort_by(|a, b| {
+        (
+            a.state,
+            Reverse(a.updated_at),
+            &a.machine_id,
+            &a.session.session_id,
+        )
+            .cmp(&(
+                b.state,
+                Reverse(b.updated_at),
+                &b.machine_id,
+                &b.session.session_id,
+            ))
+    });
 }

@@ -15,6 +15,7 @@ export async function lockHolder(path: string) {
 	const first = new TextDecoder().decode((await child.stdout.getReader().read()).value).trim();
 	return {
 		first,
+		pid: child.pid,
 		quit: async () => {
 			child.stdin.end();
 			await child.exited;

@@ -10,28 +10,46 @@ use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
+use crate::terminals::ScriptedTerminals;
+
 /// A private daemon home that outlives one daemon, so a test can restart the machine on it.
 pub struct Home {
     dir: TempDir,
     pub path: PathBuf,
+    scripted: Option<Arc<ScriptedTerminals>>,
 }
 
 impl Home {
     pub fn new() -> Home {
         let dir = tempfile::tempdir().expect("temp home");
         let path = dir.path().join("link");
-        Home { dir, path }
+        Home {
+            dir,
+            path,
+            scripted: None,
+        }
+    }
+
+    /// A home whose daemons also have `scripted`'s terminals.
+    pub fn with_scripted(scripted: Arc<ScriptedTerminals>) -> Home {
+        Home {
+            scripted: Some(scripted),
+            ..Home::new()
+        }
     }
 
     pub fn bridge_socket(&self) -> PathBuf {
         self.path.join("bridge.sock")
     }
 
-    /// The daemon's only provider: Broski terminals, never a multiplexer the person runs.
-    pub fn broski_terminals(&self) -> Vec<Box<dyn Discovery>> {
-        vec![Box::new(Always(Arc::new(BroskiTerminals::new(
-            self.login_shell(),
-        ))))]
+    /// The daemon's providers: Broski terminals and the test's scripted ones, never a multiplexer
+    /// the person runs.
+    pub fn mux_sources(&self) -> Vec<Box<dyn Discovery>> {
+        let broski: Box<dyn Discovery> =
+            Box::new(Always(Arc::new(BroskiTerminals::new(self.login_shell()))));
+        std::iter::once(broski)
+            .chain(self.scripted.as_ref().map(ScriptedTerminals::source))
+            .collect()
     }
 
     /// What the daemon's terminals run: `/bin/sh`, with a HOME of their own.
@@ -81,7 +99,7 @@ impl TestDaemon {
             scan_interfaces: false,
             screen_port,
             watch_dialogs: false,
-            mux_sources: home.broski_terminals(),
+            mux_sources: home.mux_sources(),
             durations: Durations::default(),
         })
         .await

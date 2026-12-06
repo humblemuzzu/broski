@@ -42,6 +42,12 @@ export class TerminalRegistry implements TerminalPresence {
 		return this.byPath.get(sessionPath);
 	}
 
+	/** The session the linked terminal `pi` process `pid` has open. */
+	locate(pid: number): string | undefined {
+		for (const session of this.byPath.values()) if (session.pid === pid) return session.sessionId;
+		return undefined;
+	}
+
 	/** What a session list shows of the terminal session `sessionId`, if a terminal runs it. */
 	row(sessionId: string): LiveRow | undefined {
 		for (const session of this.byPath.values()) if (session.sessionId === sessionId) return session.feed.row();

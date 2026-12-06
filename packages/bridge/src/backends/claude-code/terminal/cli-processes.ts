@@ -82,8 +82,15 @@ function either(one: CliProcess, other: CliProcess): CliProcess {
 	return { ...urgent, attended: one.attended || other.attended };
 }
 
+/** What one read of the register found: the sessions other processes hold, and the session each live process runs. */
+interface Register {
+	readonly held: Map<SessionId, CliProcess>;
+	readonly sessions: Map<number, SessionId>;
+}
+
 export class CliProcesses {
 	private held = new Map<SessionId, CliProcess>();
+	private sessions = new Map<number, SessionId>();
 	/** `pid:procStart` → whether that process is the one running now, so `ps` runs once per process. */
 	private verified = new Map<string, boolean>();
 	private watcher: FSWatcher | undefined;
@@ -108,6 +115,14 @@ export class CliProcesses {
 		return this.held.get(sessionId);
 	}
 
+	/**
+	 * The session the live `claude` process `pid` runs, as the register last read (its watch, and the sweep for a process
+	 * killed before it could remove its entry); a hosted session counts, a holder's own process does not.
+	 */
+	session(pid: number): SessionId | undefined {
+		return this.sessions.get(pid);
+	}
+
 	/** What the list shows of `sessionId` while another process holds it, as last read; a session hosted since is not. */
 	row(sessionId: SessionId): LiveRow | undefined {
 		const status = this.hosted.session(sessionId) ? undefined : this.held.get(sessionId)?.status;
@@ -127,6 +142,7 @@ export class CliProcesses {
 		this.cancelSweep?.();
 		this.cancelSettle?.();
 		this.held = new Map();
+		this.sessions = new Map();
 		this.verified.clear();
 	}
 
@@ -161,11 +177,12 @@ export class CliProcesses {
 	private async scan(): Promise<void> {
 		this.watchDir();
 		const scan = ++this.scans;
-		const held = await this.read();
+		const { held, sessions } = await this.read();
 		if (scan < this.applied) return;
 		this.applied = scan;
 		const before = this.held;
 		this.held = held;
+		this.sessions = sessions;
 		if (this.stopped) return;
 		for (const sessionId of new Set([...before.keys(), ...held.keys()])) {
 			const was = before.get(sessionId);
@@ -176,27 +193,30 @@ export class CliProcesses {
 		}
 	}
 
-	private async read(): Promise<Map<SessionId, CliProcess>> {
+	private async read(): Promise<Register> {
 		let names: string[];
 		try {
 			names = (await readdir(this.dir)).filter((name) => RECORD_FILE.test(name)).slice(0, MAX_RECORDS);
 		} catch {
-			return new Map();
+			return { held: new Map(), sessions: new Map() };
 		}
 		const records = await Promise.all(names.map((name) => this.record(name)));
 		const seen = new Set<string>();
 		const held = new Map<SessionId, CliProcess>();
+		const sessions = new Map<number, SessionId>();
 		for (const record of records) {
-			if (record === undefined || this.hosted.session(record.sessionId) || this.hosted.process(record.pid)) continue;
+			if (record === undefined || this.hosted.process(record.pid)) continue;
 			const key = `${record.pid}:${record.procStart ?? ""}`;
 			seen.add(key);
 			if (!(await this.alive(record, key))) continue;
+			sessions.set(record.pid, record.sessionId);
+			if (this.hosted.session(record.sessionId)) continue;
 			const found = processOf(record);
 			const other = held.get(record.sessionId);
 			held.set(record.sessionId, other === undefined ? found : either(found, other));
 		}
 		for (const key of [...this.verified.keys()]) if (!seen.has(key)) this.verified.delete(key);
-		return held;
+		return { held, sessions };
 	}
 
 	private async record(name: string): Promise<Entry | undefined> {

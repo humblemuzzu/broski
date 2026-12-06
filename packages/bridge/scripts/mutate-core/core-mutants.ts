@@ -256,6 +256,28 @@ export const SESSION_MUTANTS: Mutant[] = [
 			replace: "return true ? this.hub.hold(reached.backend, ref)",
 		},
 		{ name: "core: a release does nothing", find: "\t\tthis.hub.release(ref);", replace: "" },
+		{
+			name: "core: locate asks no backend",
+			find: "return locateSession(this.registry.all(), facts, clock, log);",
+			replace: "return Promise.resolve(undefined);",
+		},
+	]),
+	...mutantsOf("core/locate.ts", [
+		{
+			name: "locate: the registry's order is not kept",
+			find: "answers.find((answer) => answer !== undefined)",
+			replace: "answers.findLast((answer) => answer !== undefined)",
+		},
+		{
+			name: "locate: a backend may name another backend's session",
+			find: "checked.success && checked.data.backend === backend.id",
+			replace: "checked.success",
+		},
+		{
+			name: "locate: a backend that never answers is waited for",
+			find: "within(clock, LOCATE_DEADLINE_MS, asked, () => undefined)",
+			replace: "within(clock, 1e15, asked, () => undefined)",
+		},
 	]),
 	...mutantsOf("core/session-sink.ts", [
 		{ name: "sink: early records are lost", find: "for (const record of held) this.emit(record);", replace: "" },

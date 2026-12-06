@@ -520,6 +520,8 @@ dependencies = [
  "broski-contract",
  "broski-link-core",
  "broski-link-daemon",
+ "broski-mux",
+ "broski-mux-proto",
  "broski-relay",
  "serde_json",
  "tempfile",

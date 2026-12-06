@@ -29,8 +29,17 @@ then shuts every provider down (Broski terminals end with the daemon).
   it reported; one found again is started again.
 - **State.** Providers in their order, groups and terminals in the order they first appeared, with
   ids scoped `<provider>/<native id>` by the hub (a connector only ever sees its own ids). Every string
-  is cut to its bound, control characters removed, and a record whose scoped id would pass
+  is cut to its bound, control characters removed (a status message keeps its lines' words apart: each
+  control character becomes a space, so it reads as one line), and a record whose scoped id would pass
   `MAX_LABEL_CHARS` is left out.
+- **Links** (plan §7.1): `MuxHub::set_link(terminal, linked, pid)` records the conversation the bridge
+  says the program `pid` in front of a terminal runs (`Terminal.linked`), or clears it, only while `pid`
+  is still in front, as one `terminal_upserted`. A provider never reports a link (`normalize` clears
+  one); the hub carries the record's link across every report of the provider while the same pid is
+  in front, snapshots included, and drops it the moment another program, or none, is.
+- **In the daemon** (`hub/terminals.rs`): `MuxHub::watch_terminals()` gives a task of the daemon itself
+  (the fusion tasks) the terminals now and then each change as the record before and after it, read
+  from the same log as the device sessions and resynchronised from the whole state when it lags.
 - **Events.** Every change is one `Event` (`providers_changed`, `groups_changed`, `terminal_upserted`,
   `terminal_removed`, `terminal_status`) carrying the `seq` it brings the state to, numbered without
   gaps and encoded once into a log of the last 1,024 that holds at most 4 MiB (an event can be as
@@ -138,6 +147,13 @@ automatic input, atomic send, create; no status, groups, undo, upload or screen 
   reaches a reaped pid. After it ends, the output is waited for until the terminal closed or 100 ms were
   quiet (1 s at most); then the end is reported once (`exited` with the code or signal, `closed` after
   `mux.close`). Close is SIGTERM, then SIGKILL after 300 ms (interactive shells ignore SIGTERM).
+- **What runs in front** (`foreground.rs`): the leader of the terminal's foreground process group,
+  read from the kernel through the shell (`process.rs`, which tmux shares: `proc_pidinfo` gives the
+  group in front of a process's terminal, and its leader's name), and reported as `foreground {pid,
+  name}` when it changes: read again 250 ms after output at most once in that time (a program starting
+  or ending prints) and every 2 s without (one that starts silently). The shell's pid is let go when
+  it is reaped, so a pid the system gave to another process is never read; an ended terminal has
+  no foreground. The fusion task links the terminal by this pid (plan §7.1).
 - **At most 20**: an ended terminal stays (its output can still be replayed) until it is closed or a new
   terminal takes the place of the oldest ended one; with 20 running, `create` answers `capacity`.
 - **Viewers** (`viewer.rs`): each attach reads the ring at its own offset, so a slow phone never holds
@@ -399,7 +415,8 @@ an attached pane's output, so its terminals carry none. No undo, no uploads, `re
   pane linked into several sessions is listed once). The title is the program's (OSC 2), else
   `pane_current_command`: tmux titles a pane with the host name until its program names it.
   `foreground` is `pane_current_command` with the pid of the pane's terminal foreground process
-  group (macOS `proc_pidinfo` of the pane's first process: its `e_tpgid`); `exited` comes from
+  group (macOS `proc_pidinfo` of the pane's first process: its `e_tpgid`, `process.rs`, which Broski
+  terminals share); `exited` comes from
   `pane_dead`; `agent` is never set. A pane whose window printed since the last listing
   (`window_activity`, whole seconds, so a window that printed within the last poll counts again) is
   reported `Printed`, and the hub reads its preview again, whether or not a channel watches it. At
@@ -569,8 +586,9 @@ terminals broski connected (2)  1 attached
   read, Ctrl+C, an upload Rex types the path of, close with undo and the undo. It prints counts only.
 - `mux/tests/broski.rs`: real `/bin/sh` on real PTYs with a temp HOME — echo, `stty size` following the
   leader, a passive attach that never resizes, an exit reported once after its output, SIGKILL after an
-  ignored SIGTERM, the 20-terminal cap, and a late viewer's replay of a scrolled ring that its RESET
-  counts exactly.
+  ignored SIGTERM, the 20-terminal cap, a late viewer's replay of a scrolled ring that its RESET
+  counts exactly, and `sleep` typed into the shell reported in front with its own pid (the one `ps`
+  names `sleep`), then the shell again once Ctrl+C ends it.
 - `daemon/tests/mux.rs`: answers, events and CLOSEs on the control stream, an over-deep and an
   oversized request (past 64 KiB and past 1 MiB) each answered `invalid` once.
 - `daemon/tests/terminals.rs`: a test phone over the real link, in phases — hello, subscribe, create with
@@ -579,6 +597,13 @@ terminals broski connected (2)  1 attached
   channels while the terminal runs on, a RESET whose count is exactly the replay that follows (a DA1
   query printed earlier inside it), and close with CLOSE. And a flood whose neighbour's echo stays
   prompt while the phone, acknowledging nothing, receives no more than the gate allows.
+- `daemon/tests/fusion.rs`: a scripted provider in the real daemon, a scripted bridge on its feed and a
+  phone over the real link — a terminal linked to the session the bridge names for its pid (with the
+  facts asked), the link kept through a provider's snapshot and dropped at once when another pid is
+  in front; asks, a second ask and a finish pushed once each through the real relay to a local APNs
+  with the episode as the collapse key and the sealed `terminal`; a linked terminal kept quiet while
+  and just after the bridge reports its session `observed`, and pushing past that memory or for a
+  session listed only from the catalog.
 - `mux/tests/tmux.rs`, `tmux_size.rs` and `tmux_previews.rs`: a real tmux server on a private socket
   (`-f /dev/null`, `/bin/sh`, a temp HOME, killed with the test), never the person's own, found
   by a `TmuxDiscovery` on its socket. What it lists (sessions, windows, panes with title, size and foreground)

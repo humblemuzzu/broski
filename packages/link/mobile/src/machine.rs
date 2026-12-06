@@ -78,6 +78,17 @@ impl Machine {
             .map(|workspace| Arc::new(MuxWorkspace(workspace)))
     }
 
+    /// The terminal whose program runs `session`, for a chat's "Open live terminal"; known while
+    /// the inbox follows the machine's terminals.
+    pub fn live_terminal(&self, session: SessionRef) -> Option<String> {
+        self.0.live_terminal(&session)
+    }
+
+    /// The conversation the program in `terminal` runs, for a terminal screen's "Reader".
+    pub fn linked_session(&self, terminal: String) -> Option<SessionRef> {
+        self.0.linked_session(&terminal)
+    }
+
     /// A live view of `terminal` at the phone's grid and cell size; `Passive` watches at the size
     /// another screen sets until `claim` or the first keystroke.
     pub fn attach_terminal(

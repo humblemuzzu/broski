@@ -80,14 +80,32 @@ async fn a_registered_phone_opens_what_the_machine_seals_for_it() {
         session: "s-1",
         request: Some("req-1"),
         at: 1_725_000_000_000,
+        terminal: None,
     };
-    let plaintext = seal::encode(&notification).expect("fits");
-    let sealed = seal::seal(&keys::notify(&key), record.id.as_bytes(), &plaintext).expect("sealed");
-    let opened = open_notification(&record, &URL_SAFE_NO_PAD.encode(sealed)).expect("opens");
+    let open = |notification: &seal::Notification<'_>| {
+        let plaintext = seal::encode(notification).expect("fits");
+        let sealed =
+            seal::seal(&keys::notify(&key), record.id.as_bytes(), &plaintext).expect("sealed");
+        open_notification(&record, &URL_SAFE_NO_PAD.encode(sealed)).expect("opens")
+    };
+    let opened = open(&notification);
     assert_eq!(opened.title, "Approve Bash");
     assert_eq!(opened.machine, record.name);
     assert_eq!(opened.request.as_deref(), Some("req-1"));
     assert_eq!(opened.at_ms, 1_725_000_000_000);
+    assert_eq!(opened.terminal, None);
+
+    let terminal = seal::Notification {
+        kind: "attention",
+        backend: "terminal",
+        session: "herdr-core:default/t1",
+        terminal: Some("herdr-core:default/t1"),
+        ..notification
+    };
+    assert_eq!(
+        open(&terminal).terminal.as_deref(),
+        Some("herdr-core:default/t1")
+    );
     bridge.stop();
     daemon.stop().await;
 }

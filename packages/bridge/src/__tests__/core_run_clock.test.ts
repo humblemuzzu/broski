@@ -75,4 +75,30 @@ describe("RunClock in BridgeCore", () => {
 
 		expect(emitted.at(-1)?.runs).toEqual([]);
 	});
+
+	test("a run the core observes is marked observed; one known only from the catalog is not, until the core opens it", async () => {
+		const emitted: LinkFeedRunsMessage[] = [];
+		const tracker = new LinkRunsTracker((message) => emitted.push(message));
+		const rig = await startCoreRig({
+			core: {
+				observer: {
+					observe: (event) => tracker.observe(event),
+					observeCatalog: (event) => tracker.observeCatalog(event),
+				},
+			},
+		});
+		const phone = await rig.client("a");
+		const session = rig.fake.fake.seed({ cwd: RIG_CWD, title: "From a terminal" });
+		rig.fake.fake.script(session, HOLD);
+		const summary = { session, updatedAt: 1, status: "running", origin: "external" } as const;
+		tracker.observeCatalog({ type: "session_updated", summary });
+		expect(emitted.at(-1)?.runs.map((run) => run.observed)).toEqual([false]);
+
+		await phone.ok("session.attach", { session });
+		await phone.ok("prompt", { session, input: promptInput("Go") });
+		await quiesce();
+		expect(emitted.at(-1)?.runs.map((run) => run.observed)).toEqual([true]);
+		rig.fake.fake.release(session);
+		await quiesce();
+	});
 });

@@ -187,6 +187,7 @@ mod tests {
             command: None,
             pending: None,
             cached: false,
+            live_terminal: None,
         }
     }
 

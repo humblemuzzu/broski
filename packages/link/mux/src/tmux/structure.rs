@@ -7,9 +7,9 @@ use std::collections::BTreeSet;
 use broski_mux_proto::limits::{MAX_GROUPS, MAX_TERMINALS};
 use broski_mux_proto::{Exit, Foreground, Group, Terminal};
 
-use super::foreground::foreground_pid;
 use super::protocol::id;
 use super::server::Cmd;
+use crate::process::foreground_pid;
 
 /// The title comes last, so a unit separator inside it stays inside it.
 const FIELDS: [&str; 18] = [
@@ -163,6 +163,7 @@ fn terminal(pane: &Pane) -> Terminal {
         owner: None,
         exited: pane.dead,
         undo_until_ms: None,
+        linked: None,
     }
 }
 

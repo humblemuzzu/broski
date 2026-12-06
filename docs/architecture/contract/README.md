@@ -130,6 +130,7 @@ interface AgentBackend {
   listModels(cwd, {includeUnavailable?}); listCommands({cwd?, session?}); listModes(cwd);
   open(target: {kind:"existing", session} | {kind:"new", options}, sink): Promise<OpenResult>;
   rename?(); delete?(); fork?(ref, at?);                      // absent = not supported
+  locate?(facts: {pid, cwd?, agent?}): Promise<SessionRef | undefined>;   // the session a terminal's program runs (rule 15)
   dispose();
 }
 type OpenResult = {status:"accepted", session: OpenSession, snapshot} | Rejected;
@@ -156,6 +157,14 @@ Every method that can fail resolves with `{status: "accepted", …} | Rejected` 
 12. The core opens at most one `OpenSession` per `SessionRef` at a time and fans its events out to phones. Adapters may assume this.
 13. The sink, the catalog sink, and every adapter callback into the core never throw.
 14. ✓ **Answering without control.** A session this bridge may watch but not control (`control` absent) may still take answers to its asks through `OpenSession.answer`: a `claude` in a terminal raises a permission prompt through the bridge's hook (CC D29), and a person answers it from the phone or the lock screen while the terminal keeps the session. `answer` follows `SessionControl.answer` in everything: checked by the core's desk and `answerProblem` first, `stale` once resolved, `closed` after `close`. A session with `control` has no `answer` of its own; its answers go through `control.answer` as ever, so there is one path per session. Prompting, steering, stopping and every setting stay out of reach of a session without `control`.
+
+15. **Recognising a terminal's program.** `locate(facts)` answers which of the backend's sessions the program in front of
+    one of the machine's terminals runs, by the pid of the terminal's foreground process group leader (and its folder
+    and agent when known), recognised the backend's own way: Claude Code by the CLI's register of running processes,
+    Pi by the pid its terminal link says hello with, Antigravity by the presence lock the process (or its process group)
+    holds. It is cheap and bounded (the daemon asks again whenever the program changes and every few seconds), opens
+    nothing, and answers only the backend's own sessions; absent, the backend recognises none. It is no wire request
+    and no capability: the core asks it for the daemon's feed (core README §26).
 
 **Catalog sink.** Backend-wide news: `session_updated{summary}`, `session_removed{session}`, `status_changed{status}`, `catalog_invalidated{scope: models|commands|modes}`. An adapter emits `session_updated` after its own create, rename, fork and first persist, whenever a row's status, title or model changes, and when a run ends. It emits `session_removed` after a delete. It relays external changes when the backend reports them. CC and Pi report nothing live, so their adapters watch the session directories (CC D7, D28, pi §11) and the configuration they list from. A session list is never broadcast whole. The core sends one `status_changed` of its own for each backend as it lands: backends start after the bridge listens, so a phone that listed the backends before may learn of one this way.
 
@@ -650,6 +659,7 @@ The brief names proposals and says to refine them. These are the places the cont
 | `Interaction.session` | dropped | The envelope already names the session. |
 | — | added `input_returned{texts}` | A terminal's Esc gives queued input back to the human, and the contract had no way to say so. |
 | — | added `OpenSession.answer` and `SessionCapabilities.answer` | A terminal's permission prompt reaches the bridge (CC D29) on a session the phone may only watch; giving that session a `control` would let the phone prompt and stop a session a terminal owns. The core refused every answer without `control`, so answering became its own optional method and its own capability. |
+| — | added `AgentBackend.locate` | The daemon links a Mac terminal to the conversation its program runs (shared terminals plan §7.1); only a backend can recognise its own processes, and the question needed no wire shape, so it is an optional method, not a request. |
 | — | added `session_replaced{session}` | CC continues a live session under a new id after `/clear` or a plan-exit context clear (`conversation_reset`, CC §5); without it the phone would keep watching a session that no longer receives anything. |
 
 ## 17. Not in the contract

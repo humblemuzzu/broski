@@ -203,7 +203,8 @@ the first is records, not a snapshot. The integration tests hold the same equali
 
 Each machine keeps, per backend, a list of its top-level sessions, newest first; the inbox joins every
 machine's. A row is `{machine_id, machine_name, session, title, cwd, state, updated_at, ask, command,
-pending, cached}`, the backend being the session's.
+pending, cached, live_terminal}`, the backend being the session's; `live_terminal` names the Mac terminal
+whose program runs the conversation, when one does (Terminals in the inbox, below).
 
 **Paging, search and pins** (`catalog/inbox_feed.rs`, `inbox/feed.rs`). Each inbox list loads its first
 `MAX_PAGE_LIMIT` rows; `inbox.load_more()` reads the next page of the list loaded least far down, on
@@ -223,8 +224,8 @@ names the pinned sessions: each shows however far down its lists it lies, read w
 no list holds it and kept current by the catalog's rows after that.
 
 **What wakes the inbox.** A machine pokes the inbox only when what the inbox reads of it changed: its
-lists' versions, its pins, its name, whether it ended, and per viewed session the live facts a row shows
-(`machine/feed.rs`, `FeedStamp`). A chat that streams costs the inbox nothing per event; rebuilding the
+lists' versions, its pins, its name, whether it ended, per viewed session the live facts a row shows, and
+its terminals' statuses and links (`machine/feed.rs`, `FeedStamp`). A chat that streams costs the inbox nothing per event; rebuilding the
 rows on every event cost a phone a share of a core per thousand rows. The one change time alone makes, a
 `Done` row passing `DONE_WINDOW_MS`, wakes it at that moment (`inbox/rows.rs`, `next_settle_ms`).
 
@@ -236,6 +237,19 @@ rows on every event cost a phone a share of a core per thousand rows. The one ch
 | `Idle` | otherwise |
 
 Rows sort by state in that order, then newest first.
+
+**Terminals in the inbox** (`inbox/terminals.rs`, plan §7.2). The inbox follows every machine's terminals
+over the link (one mux subscription per machine with `CAP_MUX`, no previews, made when the machine joins and
+kept for as long as the inbox runs, which is the phone's life). `InboxUpdate.terminals` lists a
+`TerminalRow {machine_id, machine_name, terminal, title, agent, provider, state, status, at}` for each
+terminal whose agent reports a status (OSC 7501) and that runs no conversation the bridge recognised, in the
+rows' order, `state` being the section the status means (`blocked` `NeedsYou`, `working` `Working`, `done`
+and `error` `Done`, `idle` `Idle`) so the apps merge both lists into the same sections. A terminal linked to a
+conversation (`Terminal.linked`) is that conversation's row, through its `live_terminal`. A terminal row has
+no seen marker and is never cached: the state is the agent's own live report, and one from before the app
+started says nothing true now. It shows while the machine's hub has answered in this link session.
+`machine.live_terminal(session)` and `machine.linked_session(terminal)` answer the same for a chat or a
+terminal screen.
 
 **Views the inbox holds.** The bridge's rows carry a status, not the interactions, so each machine keeps
 a view open, for the inbox, on its newest sessions whose row is `waiting_for_user`: at most 16
@@ -350,7 +364,9 @@ re-exported as `broski_client::broski_mux_proto`.
   (`Overloaded` past them), each awaited within the hub's `REQUEST_DEADLINE` (15 s) and the link's 15 s
   grace (`Timeout`), and exactly one outcome. A request past `MAX_CONTROL_BYTES` (a `send` text too long,
   a `create` whose argv passes its bounds) is refused `InvalidRequest` before it is sent. A link session
-  that starts over fails every caller still waiting with `LinkReset`; the hub kept nothing of it.
+  that starts over fails every caller still waiting with `LinkReset`; the hub kept nothing of it. The
+  first link session loses nothing (the link sends on it what was queued before it), so a request made
+  before the machine first saw the link connect is answered on it.
 - **One subscription per machine.** The first `watch_terminals` or `attach_terminal` makes it
   (`mux.subscribe`) and the link session keeps it; every workspace reads the same state, paced on its
   own (at most 30 snapshots a second, `BATCH_INTERVAL`, the first one at once), and `stop` only ends that
@@ -514,6 +530,11 @@ of the seen state, which is state and not an update.
   (the waiting one `NeedsYou` with its ask and command and no `pending`), the machine's own rows
   replace them once it is back, and `forget` drops them; a forgotten machine takes its cached rows,
   bytes of another version are refused and leave the restored rows in place.
+- `inbox_terminals.rs` — a scripted terminal provider in the real daemon (testkit's `ScriptedTerminals`) with
+  no Terminals screen open: a terminal's `blocked` status is a `TerminalRow` in `NeedsYou` with its fields, then
+  `Working`; once the real bridge's backend recognises the program's pid (the fake bridge's `terminal` command)
+  and the daemon links it, the row is gone and the conversation's row has `live_terminal`, as
+  `live_terminal`/`linked_session` say; a terminal removed takes both away.
 
 Unit tests: which sessions are held (the newest `MAX_HELD_SESSIONS`, the next one in when one stops waiting, a refused one
 not attached again, all let go; a screen's view outliving the hold; `machine/holds_tests.rs`), what a

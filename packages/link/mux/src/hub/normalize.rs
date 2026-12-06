@@ -4,7 +4,7 @@
 use broski_mux_proto::limits::{
     MAX_ARGS, MAX_LABEL_CHARS, MAX_PREVIEW_BYTES, MAX_TEXT_CHARS, PREVIEW_LINES,
 };
-use broski_mux_proto::{Group, Provider, Status, Terminal};
+use broski_mux_proto::{Group, LinkedSession, Provider, Status, Terminal};
 
 /// `<provider>/<native>`, or `None` when that id would be empty or past its bound: an id cannot be
 /// cut without naming something else.
@@ -19,6 +19,7 @@ pub(super) fn scoped(provider: &str, native: &str) -> Option<String> {
 pub(super) fn terminal(provider: &str, mut terminal: Terminal) -> Option<Terminal> {
     terminal.id = scoped(provider, &terminal.id)?;
     provider.clone_into(&mut terminal.provider);
+    terminal.linked = None;
     terminal.group = terminal.group.and_then(|group| scoped(provider, &group));
     clamp(&mut terminal.title, MAX_LABEL_CHARS);
     clamp_some(&mut terminal.cwd, MAX_TEXT_CHARS);
@@ -40,7 +41,11 @@ pub(super) fn status(status: &mut Status) {
     clamp_some(&mut status.kind, MAX_LABEL_CHARS);
     clamp_some(&mut status.app, MAX_LABEL_CHARS);
     clamp_some(&mut status.title, MAX_LABEL_CHARS);
-    clamp_some(&mut status.msg, MAX_TEXT_CHARS);
+    if let Some(msg) = &mut status.msg {
+        // One line, as it is drawn and pushed; the words of separate lines stay apart.
+        *msg = msg.replace(char::is_control, " ").trim().to_owned();
+        clamp(msg, MAX_TEXT_CHARS);
+    }
     status.progress = status.progress.map(|progress| progress.min(100));
 }
 
@@ -51,6 +56,15 @@ pub(super) fn group(provider: &str, mut group: Group) -> Option<Group> {
     clamp(&mut group.name, MAX_LABEL_CHARS);
     clamp_some(&mut group.cwd, MAX_TEXT_CHARS);
     Some(group)
+}
+
+/// A link names a session by ids, which cannot be cut without naming another: one past the bounds
+/// is no link.
+pub(super) fn linked(linked: LinkedSession) -> Option<LinkedSession> {
+    let fits = |id: &str| {
+        !id.is_empty() && id.chars().count() <= MAX_LABEL_CHARS && !id.chars().any(char::is_control)
+    };
+    (fits(&linked.backend) && fits(&linked.session_id)).then_some(linked)
 }
 
 pub(super) fn provider(provider: &mut Provider) {

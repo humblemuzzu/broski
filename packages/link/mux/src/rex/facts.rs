@@ -112,6 +112,7 @@ impl Facts {
             }),
             exited: self.exit.value,
             undo_until_ms: self.undo_until_ms,
+            linked: None,
         }
     }
 }

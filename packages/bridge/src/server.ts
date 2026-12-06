@@ -11,7 +11,7 @@ import { type ContractOptions, createContractSeam } from "./server/contract-seam
 import { createHookIngress, type HookHandler } from "./server/hook-ingress";
 import { createHttpFetch } from "./server/http";
 import { type BridgeLimits, createLimits } from "./server/limits";
-import { attachLinkDecisionPath } from "./server/link-feed/feed";
+import { attachLinkDecisionPath, attachLinkLocatePath } from "./server/link-feed/feed";
 import { startConfiguredLinkIngress } from "./server/link-start";
 import { createLeveledLogger, type LeveledLogger } from "./server/logger";
 import { serveLoopback } from "./server/loopback-listener";
@@ -69,6 +69,7 @@ export async function createBridgeServer(options: BridgeServerOptions): Promise<
 	options.claudeCode?.connect(contract);
 	options.mcp?.connect(contract);
 	attachLinkDecisionPath(contract.answer);
+	attachLinkLocatePath(contract.locate);
 	const connections = createConnections({ state, log, limits, contract });
 
 	state.linkIngress = await startConfiguredLinkIngress({

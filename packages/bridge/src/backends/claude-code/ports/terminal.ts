@@ -26,6 +26,8 @@ export interface TerminalWatch extends TerminalPresence {
 	finishExited(sessionId: SessionId): Promise<void>;
 	/** The status the CLI's register gives a session another process holds. */
 	row(sessionId: SessionId): LiveRow | undefined;
+	/** The session the live `claude` process `pid` runs, as the CLI's register last read; never a holder's own process. */
+	locate(pid: number): SessionId | undefined;
 	start(): Promise<void>;
 	dispose(): Promise<void>;
 }

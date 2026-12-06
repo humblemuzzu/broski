@@ -22,7 +22,11 @@ pub struct Mac {
 impl Mac {
     /// A machine the phone reaches over the LAN, through a forwarder.
     pub async fn on_lan() -> Mac {
-        let home = Home::new();
+        Mac::on_lan_in(Home::new()).await
+    }
+
+    /// As `on_lan`, on `home`.
+    pub async fn on_lan_in(home: Home) -> Mac {
         let daemon = TestDaemon::start(&home, None, true).await;
         let lan = Forwarder::start(daemon.lan()).await;
         Mac::serve(home, daemon, Some(lan), None).await

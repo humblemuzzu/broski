@@ -27,6 +27,7 @@ pub mod durations;
 mod error;
 mod feed;
 mod fsx;
+mod fusion;
 mod identity;
 mod lan;
 mod lan_peers;

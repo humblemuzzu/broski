@@ -6,6 +6,7 @@ mod broski;
 mod connector;
 mod herdr;
 mod hub;
+mod process;
 mod report;
 mod rex;
 mod ring;
@@ -22,6 +23,7 @@ pub use connector::{
 pub use herdr::{HerdrCore, HerdrSessions};
 pub use hub::{
     Attachment, HubStatus, MuxHub, Next, ProviderSink, ProviderStatus, Settings, Subscription,
+    TerminalChange, TerminalWatch,
 };
 pub use rex::RexDiscovery;
 pub use tmux::{TmuxDiscovery, TmuxServer};

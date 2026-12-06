@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use broski_mux_proto::limits::{MAX_LABEL_CHARS, MAX_PROVIDERS};
 use broski_mux_proto::{
-    Event, FullState, Group, GroupsChanged, Provider, ProviderCaps, ProviderKind, ProviderState,
-    ProvidersChanged, Status, Terminal, TerminalRemoved, TerminalStatus, TerminalUpserted,
+    Event, FullState, Group, GroupsChanged, LinkedSession, Provider, ProviderCaps, ProviderKind,
+    ProviderState, ProvidersChanged, Status, Terminal, TerminalRemoved, TerminalStatus,
+    TerminalUpserted,
 };
 use serde::Serialize;
 use tracing::warn;
@@ -282,11 +283,25 @@ impl State {
         }
     }
 
-    fn upsert(&mut self, terminal: Terminal) {
+    fn upsert(&mut self, mut terminal: Terminal) {
+        self.records.carry_link(&mut terminal);
         if let Some(terminal) = self.records.upsert_terminal(terminal) {
             self.previews.changed(&terminal.id);
             self.emit(|seq| Event::TerminalUpserted(Box::new(TerminalUpserted { seq, terminal })));
         }
+    }
+
+    /// Links `id` to the session the bridge says its program `pid` runs, or unlinks it with `None`;
+    /// false when nothing changed, `pid` no longer being in front included.
+    pub(super) fn set_link(&mut self, id: &str, linked: Option<LinkedSession>, pid: u32) -> bool {
+        let Some(terminal) = self
+            .records
+            .set_link(id, linked.and_then(normalize::linked), pid)
+        else {
+            return false;
+        };
+        self.emit(|seq| Event::TerminalUpserted(Box::new(TerminalUpserted { seq, terminal })));
+        true
     }
 
     fn remove(&mut self, id: &str) {

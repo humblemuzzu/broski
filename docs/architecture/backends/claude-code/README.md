@@ -691,6 +691,12 @@ ends it the same way (`terminal/missed_turn.test.ts`). A run otherwise ends wher
 end of each turn) or at an interruption; a watch opened while the process is not running a turn starts with no run,
 whatever the file left open.
 
+The same read answers `locate` (shared terminals plan §7.1): the session the live process `pid` runs, as the register
+last read it (its watch, and its 5 s sweep for a process killed before it removed its entry), each entry verified as
+above, so a reused pid names nothing. A session this bridge hosts counts (a terminal may write it beside the phone); a
+CLI its holders run does not, being no terminal's. No call reads the folder: `locate` is a lookup in what was read
+(`CliProcesses.session`, `terminal/locate.test.ts`).
+
 ### D29. Terminal permission prompts through a `PermissionRequest` hook
 
 With `claudeCode.terminalAsks` on (default), once the loopback listener is bound the bridge installs into the user's

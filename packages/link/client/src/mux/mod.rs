@@ -17,9 +17,11 @@ mod workspace;
 
 use std::sync::Arc;
 
+use broski_contract::SessionRef;
 use broski_mux_proto::{AttachMode, Resize};
 
 pub(crate) use self::incoming::{read, Incoming};
+pub(crate) use self::model::InboxTerminal;
 use self::model::Model;
 use self::requests::MuxRequests;
 pub use self::view::{MuxTerminalUpdate, MuxTerminalView};
@@ -36,6 +38,8 @@ pub(crate) struct Mux {
     instance: Option<String>,
     /// `mux.hello` went out since the link last connected.
     greeted: bool,
+    /// A link session connected before: one that starts over after it loses what was out.
+    linked: bool,
     /// A retry of what the link would not send is scheduled.
     retrying: bool,
     /// The sends the link refused in a row, which the pause before the next retry grows with.
@@ -45,9 +49,23 @@ pub(crate) struct Mux {
 }
 
 impl Mux {
-    /// A workspace or a view is open.
+    /// A workspace or a view is open, or the inbox keeps the subscription.
     fn in_use(&self) -> bool {
         self.model.wanted() || !self.views.is_empty()
+    }
+
+    pub(crate) fn inbox_terminals(&self) -> Vec<InboxTerminal> {
+        self.model.inbox_terminals()
+    }
+}
+
+impl crate::machine::state::Shared {
+    /// The inbox follows the machine's terminals for as long as it runs: their statuses are rows of
+    /// its own, and their links name the live terminal of a session's row.
+    pub(crate) fn keep_terminals(self: &Arc<Self>) {
+        let mut state = self.lock();
+        state.mux.model.keep();
+        self.mux_start(&mut state);
     }
 }
 
@@ -57,6 +75,27 @@ impl Machine {
     /// 0 before the first handshake. It is current from every `StatusChanged` on.
     pub fn caps(&self) -> u32 {
         self.shared().session().caps()
+    }
+
+    /// The terminal on the machine whose program runs `session`, as the machine's terminals last
+    /// said; known while the inbox (or a Terminals screen) follows them.
+    pub fn live_terminal(&self, session: &SessionRef) -> Option<String> {
+        let shared = self.shared();
+        let state = shared.lock();
+        let model = &state.mux.model;
+        let terminal = model.linked_terminal(&session.backend, &session.session_id)?;
+        Some(terminal.id.clone())
+    }
+
+    /// The conversation the program in `terminal` runs, as the bridge recognised it.
+    pub fn linked_session(&self, terminal: &str) -> Option<SessionRef> {
+        let shared = self.shared();
+        let state = shared.lock();
+        let linked = state.mux.model.linked_session(terminal)?.clone();
+        Some(SessionRef {
+            backend: linked.backend,
+            session_id: linked.session_id,
+        })
     }
 
     /// Every provider's terminals on the machine, kept current; its first change is the state now.

@@ -28,8 +28,9 @@ apps. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/architecture/`](docs/a
   survives: a daemon started by hand (tmux, an agent's command) would otherwise hand its starter's variables, such as a
   sub-agent's `PI_SUBAGENT_TOOLS`, to every agent. A compiled binary never takes `BROSKI_*`/`BUN_*` from a shell.
 - **broski-link daemon** (`packages/link/daemon/`, Rust) — a launchd (macOS) service installed by
-  `broski install`; supervises the bridge, terminates the Noise session with each paired phone, dials the relay.
-  Desktop host support is macOS-only (mobile is iOS + Android).
+  `broski install`; supervises the bridge, terminates the Noise session with each paired phone, dials the relay,
+  and links the Mac's terminals to the conversations the bridge recognises and pushes their agents' statuses
+  (`daemon/src/fusion/`, plan §7). Desktop host support is macOS-only (mobile is iOS + Android).
 - **Relay** (`packages/link/relay/`) — blind rendezvous both sides dial out to. It forwards encrypted frames and
   never sees plaintext.
 - **Link session** (`packages/link/session/`, crate `broski-link-session`) — the phone side of the link for the
@@ -42,9 +43,9 @@ apps. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/architecture/`](docs/a
   contract's Rust reducer and handed to the UI as a snapshot then bounded change records (at most 30 batches a
   second), each machine's catalog and session lists, the inbox across machines (with views it holds on waiting
   sessions so a row can offer the backend's own Approve/Deny, and its last known rows and what the person has
-  seen as plain data for the app to persist), terminal views that reattach from their last byte, and the
-  Mac's own terminals over streams 3 and 4 (`mux/`: one shared workspace subscription per machine, views with
-  bounded ordered queues that attach again by themselves).
+  seen as plain data for the app to persist, and the Mac terminals whose agents report a status), terminal
+  views that reattach from their last byte, and the Mac's own terminals over streams 3 and 4 (`mux/`: one
+  shared workspace subscription per machine, views with bounded ordered queues that attach again by themselves).
   UniFFI-shaped (owned values, `Arc` objects, pulled subscriptions) but with no UniFFI dependency: the facade
   `packages/link/mobile` exports it. Doc: [`docs/architecture/mobile-core.md`](docs/architecture/mobile-core.md).
 - **Rendering** (`packages/link/render/`, crate `broski-render`) — what both apps draw identically: the agent's
