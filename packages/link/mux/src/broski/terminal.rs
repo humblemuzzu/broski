@@ -19,7 +19,7 @@ use super::login::LoginShell;
 use super::pty::{self, Grid, Pty};
 use super::state::TermState;
 use super::writer::Writer;
-use crate::connector::{ProviderEvent, SendOutcome, SendRequest};
+use crate::connector::{ProviderEvent, SendOutcome, SendRequest, HUMAN_QUIET};
 use crate::report::{Reporter, Task};
 
 const READ_CHUNK: usize = 64 * 1024;
@@ -36,8 +36,6 @@ const KILL_GRACE: Duration = Duration::from_millis(300);
 const OUTPUT_QUIET: Duration = Duration::from_millis(100);
 const OUTPUT_QUIET_CAP: Duration = Duration::from_secs(1);
 const SETTLE_POLL: Duration = Duration::from_millis(10);
-/// Someone who typed this recently is still typing: `respect_human` waits for them.
-const HUMAN_QUIET: Duration = Duration::from_secs(3);
 const CTRL_C: u8 = 0x03;
 
 /// Signals reach the process only through the task that waits for it, so none is ever sent to a

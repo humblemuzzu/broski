@@ -1,7 +1,7 @@
 //! Rex, whose server keeps terminals running: its sessions and windows are groups, the terminal
 //! blocks in its windows are terminals. Broski watches and types into them over Rex's control
 //! WebSocket and one data stream per watched block, written against the installed server's own
-//! protocol reference (`/llms.txt`, API revision 24). Doc: `docs/architecture/terminals.md` §7.
+//! protocol reference (`/llms.txt`, API revision 24). Doc: `docs/architecture/terminals.md` §5.
 
 mod control;
 mod data;

@@ -42,7 +42,7 @@ port; `usage/` reads plan usage behind its `UsageReader` port.
 | `crypto`, `proto`, `core` | Sans-IO: the hybrid Noise IK handshake, identities and the QR offer; the reliability layer and its frames; the connection engine |
 | `power` | macOS power primitives (sleep and wake events, stay-awake assertions); the daemon decides the policy |
 | `daemon` (`broski-link`) | The Mac's service: pairing, LAN listener, relay client, bridge supervision, push |
-| `mux-proto`, `mux` | Shared terminals: the frames, control messages and model of streams 3 and 4; the daemon's terminal hub, its providers and Broski's own PTYs ([`terminals.md`](docs/architecture/terminals.md)) |
+| `mux-proto`, `mux` | Shared terminals: the frames, control messages and model of streams 3 and 4; the daemon's terminal hub, its providers, Broski's own PTYs and the tmux connector ([`terminals.md`](docs/architecture/terminals.md)) |
 | `relay` (`broski-relay`) | The blind rendezvous; self-hosting in [`relay/README.md`](packages/link/relay/README.md) |
 | `session` | The phone side of the link: pairing, LAN/relay race, resume, migration |
 | `client` | The phone's client over a session: requests, session views, inbox, terminals |

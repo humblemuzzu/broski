@@ -22,6 +22,8 @@ pub struct Options {
     /// phone should be told about.
     pub scan_interfaces: bool,
     pub durations: broski_link_daemon::durations::Durations,
+    /// The daemon's providers: Broski terminals alone unless a test brings its own.
+    pub mux_sources: Option<Vec<Box<dyn Discovery>>>,
 }
 
 impl Default for Options {
@@ -35,6 +37,7 @@ impl Default for Options {
             advertise: false,
             scan_interfaces: false,
             durations: broski_link_daemon::durations::Durations::default(),
+            mux_sources: None,
         }
     }
 }
@@ -85,7 +88,9 @@ impl TestDaemon {
             scan_interfaces: options.scan_interfaces,
             screen_port: 5900,
             watch_dialogs: false,
-            mux_sources: broski_terminals(temp.path()),
+            mux_sources: options
+                .mux_sources
+                .unwrap_or_else(|| broski_terminals(temp.path())),
             durations: options.durations,
         })
         .await

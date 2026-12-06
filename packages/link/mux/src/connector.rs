@@ -9,6 +9,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use broski_mux_proto::{
     AttachMode, Closed, Group, ProviderCaps, ProviderKind, ProviderState, ReplyError, Reset,
@@ -104,6 +105,12 @@ pub struct AttachRequest {
     /// The phone's display facts as JSON, as a FACTS frame carries them.
     pub facts: Option<Vec<u8>>,
 }
+
+/// Between a paste and its Enter, so a program that would read an Enter arriving with the paste
+/// as part of it sees the paste end first. herdr-core waits the same before its Enter.
+pub(crate) const PASTE_GAP: Duration = Duration::from_millis(200);
+/// Someone who typed this recently is still typing: `respect_human` waits for them.
+pub(crate) const HUMAN_QUIET: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SendRequest {

@@ -3,20 +3,17 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use broski_mux_proto::{ErrorKind, ReplyError};
 use tokio::sync::{mpsc, oneshot};
 use tracing::debug;
 
 use super::pty::Pty;
+use crate::connector::PASTE_GAP;
 use crate::report::Task;
 
 /// Input waiting for a program that is not reading; past it, more is refused.
 const MAX_QUEUED: usize = 1024 * 1024;
-/// Between a paste and its Enter, so a program that would read an Enter arriving with the paste
-/// as part of it sees the paste end first. herdr-core waits the same before its Enter.
-const PASTE_GAP: Duration = Duration::from_millis(200);
 
 enum Job {
     Bytes(Vec<u8>),

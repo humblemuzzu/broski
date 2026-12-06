@@ -75,6 +75,9 @@ jobs:
       - name: Bridge dependencies
         working-directory: packages/bridge
         run: bun install --frozen-lockfile
+      # The tmux connector's tests run a real tmux server on a private socket.
+      - name: tmux
+        run: brew install tmux
       - name: Test
         run: cargo test --workspace
 

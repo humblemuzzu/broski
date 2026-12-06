@@ -4,6 +4,7 @@ pub mod fake_herdr;
 pub mod fake_rex;
 pub mod rex_client;
 pub mod scripted;
+pub mod tmux;
 
 use std::collections::BTreeSet;
 use std::future::poll_fn;

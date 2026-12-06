@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "Shared terminals on the Mac: the terminal hub, the provider interface and Broski's own terminals"
+description = "Shared terminals on the Mac: the terminal hub, the provider interface, Broski's own terminals and the multiplexer connectors"
 
 [lib]
 doctest = false
@@ -13,7 +13,8 @@ doctest = false
 # broski-mux-proto — the normalized model, the request shapes and the bounds the hub enforces.
 broski-mux-proto = { path = "../mux-proto" }
 # tokio 1.54.1 — the daemon's pin: PTY reads and writes on AsyncFd and herdr-core's Unix socket
-# (net, io-util), the shell's process (process), timers and locks.
+# (net, io-util), the shell's and tmux's processes and their pipes (process, io-util), timers and
+# locks.
 tokio = { version = "1.54.1", features = ["rt", "macros", "net", "io-util", "process", "sync", "time"] }
 # serde 1.0.229 — the daemon's pin; the status the control socket reports.
 serde = { version = "1.0.229", features = ["derive"] }
@@ -21,7 +22,8 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 # tracing 0.1.44 — the daemon's pin; logs that never carry terminal bytes.
 tracing = "0.1.44"
-# libc 0.2.191 — the daemon's pin; openpty, ioctl, signals and the passwd entry.
+# libc 0.2.191 — the daemon's pin; openpty, ioctl, signals, the passwd entry and a tmux pane's
+# foreground process (proc_pidinfo).
 libc = "0.2.191"
 # getrandom 0.3.4 — the daemon's pin; Broski terminal ids and Rex upload refs.
 getrandom = "0.3.4"

@@ -2,6 +2,7 @@
 //! bridge and every phone, and end with the daemon.
 
 mod login;
+mod login_env;
 mod paste;
 mod pty;
 mod state;
@@ -22,6 +23,7 @@ use crate::connector::{
 };
 use crate::hub::ProviderSink;
 use crate::report::Reporter;
+pub(crate) use login::command_line;
 pub use login::LoginShell;
 use terminal::{Shared, Slot};
 

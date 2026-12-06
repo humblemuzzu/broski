@@ -10,6 +10,7 @@ mod report;
 mod rex;
 mod ring;
 mod socket;
+mod tmux;
 
 use std::sync::Arc;
 
@@ -23,12 +24,14 @@ pub use hub::{
     Attachment, HubStatus, MuxHub, Next, ProviderSink, ProviderStatus, Settings, Subscription,
 };
 pub use rex::RexDiscovery;
+pub use tmux::{TmuxDiscovery, TmuxServer};
 
 /// Every source of providers the machine looks at. A connector is registered by its one line here.
 pub fn sources(shell: LoginShell) -> Vec<Box<dyn Discovery>> {
     vec![
         Box::new(HerdrSessions::of_user(&shell.home)),
         Box::new(RexDiscovery::from_env()),
+        Box::new(TmuxDiscovery::new(shell.clone(), TmuxServer::Default)),
         Box::new(Always(Arc::new(BroskiTerminals::new(shell)))),
     ]
 }
