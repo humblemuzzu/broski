@@ -40,7 +40,7 @@ pub use crate::catalog::{SessionList, SessionListUpdate};
 pub use crate::error::{ClientError, LinkFailure};
 pub use crate::inbox::{
     AnswerOutcome, Inbox, InboxRow, InboxState, InboxUpdate, KeptSession, MachineHistory,
-    PendingAsk, SeenMarker, SeenState, UnreadSession,
+    PendingAsk, SeenMarker, SeenState, TerminalRow, UnreadSession,
 };
 pub use crate::machine::{ContractState, Machine, MachineEvent, MachineStatus};
 pub use crate::mux::{MuxSnapshot, MuxTerminalUpdate, MuxTerminalView, MuxWorkspace};

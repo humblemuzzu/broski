@@ -7,6 +7,7 @@ mod feed;
 mod pending;
 mod rows;
 mod seen;
+mod terminals;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
@@ -27,6 +28,7 @@ pub(crate) use self::pending::{ask_command, pending_ask};
 use self::rows::is_settled;
 use self::seen::Seen;
 pub use self::seen::{MachineHistory, SeenMarker, SeenState, UnreadSession};
+pub use self::terminals::TerminalRow;
 use crate::error::ClientError;
 use crate::machine::Machine;
 use crate::view::queue::BATCH_INTERVAL;
@@ -68,12 +70,17 @@ pub struct InboxRow {
     /// The row is the last known one, from the restored cache: the machine's lists have not loaded
     /// since the app started. It never has `pending`.
     pub cached: bool,
+    /// The machine's terminal whose program runs this conversation, which the app can open live.
+    pub live_terminal: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct InboxUpdate {
     /// Needs you, then working, then done, then idle; newest first within each.
     pub rows: Vec<InboxRow>,
+    /// The terminals whose agents report a status and run no conversation the bridge knows, in the
+    /// same order: the app shows them in the same sections as `rows`.
+    pub terminals: Vec<TerminalRow>,
     /// Older sessions are still to load: `load_more` reads the next page as the person nears the end.
     pub has_more: bool,
     /// What the person has seen, when it changed since the last update: the app persists it and hands
@@ -168,6 +175,7 @@ impl Inbox {
         drop(tracker);
         machine.shared().set_search(search);
         machine.shared().set_kept(kept);
+        machine.shared().keep_terminals();
         self.wake.notify_one();
     }
 
@@ -329,6 +337,7 @@ impl Tracker {
         };
         InboxUpdate {
             rows: computed.rows,
+            terminals: computed.terminals,
             has_more: computed.has_more,
             seen,
             cache,

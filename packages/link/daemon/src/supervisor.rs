@@ -192,15 +192,11 @@ async fn start(
     socket: &Path,
     key: &LinkKey,
 ) -> Result<Child, String> {
-    let mut child = Command::new(program)
-        .args(args)
+    let mut child = bridge_command(program, args)
         .arg("--link-socket")
         .arg(socket)
         .arg("--link-key-file")
         .arg(key.path())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
         .spawn()
         .map_err(|error| format!("cannot start {program}: {error}"))?;
     if let Some(stdout) = child.stdout.take() {
@@ -210,6 +206,24 @@ async fn start(
         forward(stderr);
     }
     Ok(child)
+}
+
+/// The bridge runs in a process group of its own, so no terminal's foreground group holds it (a
+/// daemon started from a shell is that shell's), and its stdin is no terminal, which a background
+/// group must not read. Signals reach it from the daemon alone: SIGTERM and SIGKILL by pid in
+/// `stop`, SIGKILL by `kill_on_drop`. A daemon gone without either (killed outright) leaves the
+/// bridge to notice its parent changed and stop itself (`serve/parent-watch.ts`), as no group
+/// signal of launchd's or the shell's reaches it any more.
+fn bridge_command(program: &str, args: &[String]) -> Command {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    command
 }
 
 fn forward<R: AsyncRead + Unpin + Send + 'static>(reader: R) {
@@ -238,11 +252,9 @@ mod tests {
         )
     }
 
+    /// A stand-in bridge, started as the bridge is.
     fn shell(script: &str) -> Child {
-        Command::new("/bin/sh")
-            .arg("-c")
-            .arg(script)
-            .kill_on_drop(true)
+        bridge_command("/bin/sh", &["-c".to_owned(), script.to_owned()])
             .spawn()
             .expect("sh starts")
     }
@@ -285,6 +297,18 @@ mod tests {
             started.elapsed() >= Duration::from_millis(300),
             "it had its grace first"
         );
+    }
+
+    #[tokio::test]
+    async fn the_bridge_leads_a_process_group_of_its_own_with_no_terminal_for_stdin() {
+        let mut child = shell("[ -t 0 ] && exit 3; sleep 0.3; read line; exit $?");
+        let pid = libc::pid_t::try_from(child.id().expect("running")).expect("a pid");
+        // SAFETY: `getpgid` and `getpgrp` only read the process table.
+        let (group, ours) = unsafe { (libc::getpgid(pid), libc::getpgrp()) };
+        assert_eq!(group, pid, "the bridge leads its own group");
+        assert_ne!(group, ours, "and is not in the daemon's");
+        let status = child.wait().await.expect("reaped");
+        assert_eq!(status.code(), Some(1), "its stdin is empty, not a terminal");
     }
 
     #[tokio::test]

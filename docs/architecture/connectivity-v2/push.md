@@ -45,6 +45,9 @@ nonce(12 random bytes) || ChaCha20-Poly1305-IETF(key = notify_key, nonce, plaint
 {"v":1,"kind":"approval","title":"…","body":"…","machine":"<machine name>","backend":"claude-code","session":"<id>","request":"<id>|null","at":1725000000000}
 ```
 
+A Mac terminal's own alert (below) adds a last field, `"terminal":"<terminal id>"`, which a session's alert leaves out,
+so its bytes are what they always were.
+
 `machine` is the machine's *name*; the relay's own `m` field on the APNs body is the machine *id*.
 The sealed payload is at most 3072 bytes because `body` is shortened on a character boundary until
 it fits; a payload that cannot be made to fit at all is not sent.
@@ -135,6 +138,21 @@ failure the relay reports.
 Nothing is pushed twice: a request by its id for 12 h (a feed that redials replays what is still pending), a finished or
 failed run by session and the moment it ended for 60 s. Two runs of one session that end close together are two pushes,
 and the second replaces the first on the lock screen.
+
+## Terminals
+
+The daemon also alerts from the agent statuses (OSC 7501) the Mac's terminals report
+(`docs/architecture/shared-terminals-architecture-plan.md` §7.2): a terminal entering `blocked` is `attention`, `done`
+is `done`, `error` is `failed`, and leaving `blocked` is `resolved` (Android only, and only for an ask it pushed). Each
+status a terminal enters is an episode whose id, `t-` and 32 hex digits, is an `attention`'s `request`, so its
+`resolved` replaces it and a later ask of the same terminal is never taken for one already pushed. Only an episode the
+daemon sees begin alerts: a terminal new to it (at the daemon's start, or its provider's) arrives in a status that
+began unseen and alerts nothing, and one its provider lost sight of and lists again alerts only for a status newer than
+the one it went in, so a restart or a provider's reconnect never repeats an alert. The push names the
+conversation the terminal is linked to as `backend` and `session`, else `backend: "terminal"` and the terminal's id as
+`session`, and always carries `terminal`. It goes through the policy above (the kind switches, a muted conversation),
+waits 2 s, and is not sent when the terminal is linked to a session the bridge itself alerts about: one `link_runs`
+marks `observed` now or did within the last 15 s.
 
 ## Live Activity
 

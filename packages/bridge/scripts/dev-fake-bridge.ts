@@ -13,14 +13,16 @@
  * so requests that name it are answered `unknown_backend` until the next restart), and
  * `fail{method, times, refusal?}` (the next `times` calls of the backend's `open` or `list`, or of any
  * session's `prompt`, are refused, across restarts: as a `backend_error`, or as the refusal named in
- * `dev-fake-bridge/scenarios.ts`). stdout answers each with one `FAKE-BRIDGE {...}` line, and says
- * `{ready}` and `{closed: session}` unprompted.
+ * `dev-fake-bridge/scenarios.ts`), and `terminal{group, session}` (from now on the backend's `locate`
+ * recognises a terminal whose process group in front is `group` as running `session`, across restarts).
+ * stdout answers each with one `FAKE-BRIDGE {...}` line, and says `{ready}` and `{closed: session}`
+ * unprompted.
  */
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isCompiledBinary } from "../src/compiled-binary";
-import type { BackendFactory, BackendHost, JsonValue, OpenSession, Rejected } from "../src/contract";
+import type { BackendFactory, BackendHost, JsonValue, OpenSession, Rejected, SessionRef } from "../src/contract";
 import { createFakeBackend, type FakeBackend } from "../src/contract/testing/fake-backend";
 import type { createBridgeServer } from "../src/server";
 import { type FakeCommand, type FakeFault, readCommand } from "./dev-fake-bridge/commands";
@@ -37,6 +39,9 @@ interface Bridge {
 
 /** The answers still to come to each method's next calls, in order, which outlive a restart. */
 const faults: Record<FakeFault, Rejected[]> = { open: [], list: [], prompt: [] };
+
+/** The session each terminal's process group runs, as the backend's `locate` recognises it. */
+const terminals = new Map<number, SessionRef>();
 
 /** The refusal the next call of `method` answers, if it is to be refused. */
 function faulted(method: FakeFault): Rejected | undefined {
@@ -94,6 +99,7 @@ function factory(
 				if (opened.status === "accepted") watched(opened.session);
 				return opened;
 			},
+			locate: async ({ group }) => terminals.get(group),
 		};
 	};
 }
@@ -193,6 +199,9 @@ function run(backend: FakeBackend, command: Exclude<FakeCommand, { cmd: "restart
 			return {};
 		case "run":
 			backend.fake.runExternally(command.session, "Run it", fakeScenario(command.scenario));
+			return {};
+		case "terminal":
+			terminals.set(command.group, command.session);
 			return {};
 	}
 }

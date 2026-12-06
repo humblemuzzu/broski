@@ -31,6 +31,8 @@ pub(super) struct TermState {
     /// The terminal is gone: every viewer is told at once.
     pub gone: Option<Closed>,
     pub record: Terminal,
+    /// Until it is reaped: a pid read after that may already be another process's.
+    pub shell_pid: Option<u32>,
 }
 
 pub(super) struct Viewer {
@@ -42,7 +44,7 @@ pub(super) struct Viewer {
 }
 
 impl TermState {
-    pub(super) fn new(grid: Grid, record: Terminal) -> TermState {
+    pub(super) fn new(grid: Grid, record: Terminal, shell_pid: Option<u32>) -> TermState {
         TermState {
             ring: Ring::new(RING_BYTES, grid.cols, grid.rows),
             viewers: BTreeMap::new(),
@@ -57,6 +59,7 @@ impl TermState {
             ended: None,
             gone: None,
             record,
+            shell_pid,
         }
     }
 

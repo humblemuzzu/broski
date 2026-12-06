@@ -6,10 +6,13 @@ mod broski;
 mod connector;
 mod herdr;
 mod hub;
+mod process;
 mod report;
 mod rex;
 mod ring;
 mod socket;
+#[cfg(feature = "test-support")]
+pub mod testing;
 mod tmux;
 
 use std::sync::Arc;
@@ -22,7 +25,9 @@ pub use connector::{
 pub use herdr::{HerdrCore, HerdrSessions};
 pub use hub::{
     Attachment, HubStatus, MuxHub, Next, ProviderSink, ProviderStatus, Settings, Subscription,
+    TerminalChange, TerminalWatch,
 };
+pub use process::process_group;
 pub use rex::RexDiscovery;
 pub use tmux::{TmuxDiscovery, TmuxServer};
 

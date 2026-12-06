@@ -51,6 +51,7 @@ pub(super) fn live_row(
         command,
         pending: if stale { None } else { pending },
         cached: stale,
+        live_terminal: None,
     }
 }
 
@@ -77,6 +78,7 @@ pub(super) fn cached_row(cached: &CachedRow, mark: Mark, now_ms: i64) -> InboxRo
         command: cached.command.clone(),
         pending: None,
         cached: true,
+        live_terminal: None,
     }
 }
 
@@ -174,6 +176,7 @@ mod tests {
             command: None,
             pending: None,
             cached: false,
+            live_terminal: None,
         };
         let rows = [
             row(InboxState::Done, now - 1_000),

@@ -139,6 +139,13 @@ impl FakeBridge {
             .await;
     }
 
+    /// From now on the backend recognises a terminal whose process group in front is `group` as
+    /// running `session`.
+    pub async fn terminal(&mut self, group: u32, session: &SessionRef) {
+        self.command(json!({"cmd": "terminal", "group": group, "session": session}))
+            .await;
+    }
+
     /// The bridge restarts in place: new streams, the same sessions, every run ended.
     pub async fn restart(&mut self) {
         self.command(json!({"cmd": "restart"})).await;

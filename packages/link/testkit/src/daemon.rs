@@ -5,6 +5,7 @@ use std::sync::Arc;
 use broski_link_core::crypto::PairingOffer;
 use broski_link_daemon::durations::Durations;
 use broski_link_daemon::{run, Always, BroskiTerminals, Discovery, Handle, LoginShell, RunOptions};
+use broski_mux::testing::Scripted;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -14,24 +15,40 @@ use tokio::net::UnixStream;
 pub struct Home {
     dir: TempDir,
     pub path: PathBuf,
+    scripted: Option<Arc<Scripted>>,
 }
 
 impl Home {
     pub fn new() -> Home {
         let dir = tempfile::tempdir().expect("temp home");
         let path = dir.path().join("link");
-        Home { dir, path }
+        Home {
+            dir,
+            path,
+            scripted: None,
+        }
+    }
+
+    /// A home whose daemons also have `scripted`'s terminals.
+    pub fn with_scripted(scripted: Arc<Scripted>) -> Home {
+        Home {
+            scripted: Some(scripted),
+            ..Home::new()
+        }
     }
 
     pub fn bridge_socket(&self) -> PathBuf {
         self.path.join("bridge.sock")
     }
 
-    /// The daemon's only provider: Broski terminals, never a multiplexer the person runs.
-    pub fn broski_terminals(&self) -> Vec<Box<dyn Discovery>> {
-        vec![Box::new(Always(Arc::new(BroskiTerminals::new(
-            self.login_shell(),
-        ))))]
+    /// The daemon's providers: Broski terminals and the test's scripted ones, never a multiplexer
+    /// the person runs.
+    pub fn mux_sources(&self) -> Vec<Box<dyn Discovery>> {
+        let broski: Box<dyn Discovery> =
+            Box::new(Always(Arc::new(BroskiTerminals::new(self.login_shell()))));
+        std::iter::once(broski)
+            .chain(self.scripted.as_ref().map(Scripted::source))
+            .collect()
     }
 
     /// The person's home: the HOME the daemon's terminals have, where one made with no folder
@@ -87,7 +104,7 @@ impl TestDaemon {
             scan_interfaces: false,
             screen_port,
             watch_dialogs: false,
-            mux_sources: home.broski_terminals(),
+            mux_sources: home.mux_sources(),
             mux_home: home.terminals_home(),
             durations: Durations::default(),
         })

@@ -82,6 +82,11 @@ export class BackendRegistry {
 		return this.backends.get(id);
 	}
 
+	/** Every backend registered now, in the order they were added. */
+	all(): AgentBackend[] {
+		return [...this.backends.values()];
+	}
+
 	descriptors(): BackendDescriptor[] {
 		return [...this.backends.values()].map(backendDescriptor);
 	}

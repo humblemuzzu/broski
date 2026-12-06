@@ -22,6 +22,12 @@ pub struct Durations {
     pub handshake_timeout: Duration,
     /// The unix connect plus the websocket upgrade, for the session socket and the feed.
     pub dial_timeout: Duration,
+    /// How long a terminal's alert waits before it goes, so the bridge's report of the same moment
+    /// (its `link_runs`) is in first.
+    pub terminal_alert_grace: Duration,
+    /// How long after the bridge stopped reporting a session a terminal still keeps quiet about
+    /// it: past the bridge's own `done`, which follows 5 s after the run ends.
+    pub reported_memory: Duration,
 }
 
 impl Default for Durations {
@@ -42,6 +48,8 @@ impl Default for Durations {
             sleep_grace: Duration::from_secs(2),
             handshake_timeout: Duration::from_secs(10),
             dial_timeout: Duration::from_secs(5),
+            terminal_alert_grace: Duration::from_secs(2),
+            reported_memory: Duration::from_secs(15),
         }
     }
 }

@@ -15,6 +15,10 @@ broski-contract = { path = "../contract" }
 broski-link-core = { path = "../core" }
 # broski-link-daemon — the real machine side every phone test talks to.
 broski-link-daemon = { path = "../daemon" }
+# broski-mux, broski-mux-proto — a terminal provider the test scripts (`test-support`), beside
+# Broski's own terminals.
+broski-mux = { path = "../mux", features = ["test-support"] }
+broski-mux-proto = { path = "../mux-proto" }
 # broski-relay — the real relay, in-process on a loopback port.
 broski-relay = { path = "../relay" }
 # tokio 1.54.1 — the daemon's control socket, the relay listener, the forwarder's sockets, the

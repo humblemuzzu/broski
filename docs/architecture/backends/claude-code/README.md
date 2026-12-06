@@ -691,6 +691,17 @@ ends it the same way (`terminal/missed_turn.test.ts`). A run otherwise ends wher
 end of each turn) or at an interruption; a watch opened while the process is not running a turn starts with no run,
 whatever the file left open.
 
+Each read of the register lists the live entries' processes with one `ps -o pid=,pgid=,lstart=` (`processIdentities`,
+1 s timeout): an entry counts only while its pid is still the process that wrote it (the start it noted), so a pid a
+killed CLI left behind and a later process took holds nothing, however long the entry stays; when `ps` fails, a pid that
+lives counts as before. The same read answers `locate` (shared terminals plan §7.1): the session a live `claude` in the
+terminal's foreground process group runs, the group's leader first, then a process a person sits at, so a `claude`
+a launcher started (`npx claude`, a wrapper script, a shell function) is found as well as one the shell runs itself.
+Of the processes the register last read (its watch, and its 5 s sweep), only those in that group are listed again, with
+one `ps`, when the daemon asks, so a pid reused since the last read never matches; `"unknown"` when `ps` fails. A
+session this bridge hosts counts (a terminal may write it beside the phone); a CLI its holders run does not, being no
+terminal's (`CliProcesses.locate`, `terminal/locate.test.ts`, `terminal/cli_processes.test.ts`).
+
 ### D29. Terminal permission prompts through a `PermissionRequest` hook
 
 With `claudeCode.terminalAsks` on (default), once the loopback listener is bound the bridge installs into the user's

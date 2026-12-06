@@ -162,6 +162,18 @@ class NotificationModelTest {
     }
 
     @Test
+    fun aTagNamesItsSessionBackAlsoWhenTheSessionIsATerminalWhoseIdHoldsASlash() {
+        val terminal = PushNotification(
+            kind = "attention", title = "release notes", body = "Allow Bash?", machine = "studio", backend = "terminal",
+            session = "herdr-core:default/t1", request = "t-0011", atMs = 1UL, terminal = "herdr-core:default/t1",
+        )
+        val tag = Alert.of(machine, PushKind.Attention, terminal).tag
+        assertEquals(SessionTarget(machine, "terminal", "herdr-core:default/t1"), SessionTarget.ofTag(tag))
+        assertEquals(SessionTarget(machine, BackendIds.PI, "s-1"), SessionTarget.ofTag("$machine/pi/s-1/done"))
+        assertNull(SessionTarget.ofTag("$machine/mac_dialog"))
+    }
+
+    @Test
     fun pushDedupSuppressesDuplicatesAndEvictsOldestBeyondCapacity() {
         val dedup = PushDedup(capacity = 3)
         assertTrue(dedup.record("a"))

@@ -12,6 +12,7 @@ use crate::control_socket::{self, Control};
 use crate::dialogs::{self, MacDialog};
 use crate::discovery::Advertisement;
 use crate::feed;
+use crate::fusion::{self, RecentRuns};
 use crate::lan::Lan;
 use crate::letters;
 use crate::link_key::LinkKey;
@@ -86,7 +87,9 @@ impl Tasks {
             supervisor,
             shutdown.clone(),
         ));
-        let feed = spawn_feed(options, &parts, shutdown.clone(), &mut joined_set);
+        let runs = Arc::new(RecentRuns::new(options.durations.reported_memory));
+        let feed = spawn_feed(options, &parts, &runs, shutdown.clone(), &mut joined_set);
+        spawn_fusion(options, &parts, &feed, runs, &shutdown, &mut joined_set);
         let letters = spawn_letters(options, &parts, feed, shutdown.clone(), &mut joined_set);
         joined_set.spawn(joined(spawn_power(options, &parts, shutdown.clone())));
         joined_set.spawn(parts.hub.clone().run(shutdown.clone()));
@@ -191,6 +194,7 @@ fn supervise(
 fn spawn_feed(
     options: &RunOptions,
     parts: &Parts,
+    runs: &Arc<RecentRuns>,
     shutdown: watch::Receiver<bool>,
     joined_set: &mut JoinSet<()>,
 ) -> feed::Handle {
@@ -204,12 +208,33 @@ fn spawn_feed(
             relay: parts.commands.clone(),
             busy: parts.busy.clone(),
             monitor: parts.monitor.clone(),
+            runs: Arc::clone(runs),
             durations: options.durations,
         },
         shutdown,
     );
     joined_set.spawn(joined(task));
     handle
+}
+
+fn spawn_fusion(
+    options: &RunOptions,
+    parts: &Parts,
+    feed: &feed::Handle,
+    runs: Arc<RecentRuns>,
+    shutdown: &watch::Receiver<bool>,
+    joined_set: &mut JoinSet<()>,
+) {
+    let deps = fusion::Deps {
+        hub: parts.hub.clone(),
+        feed: feed.clone(),
+        machine_id: parts.identity.public().id(),
+        store: parts.store.clone(),
+        relay: parts.commands.clone(),
+        runs,
+        durations: options.durations,
+    };
+    fusion::spawn(deps, shutdown, joined_set);
 }
 
 fn spawn_letters(

@@ -9,6 +9,7 @@ use broski_link_session::LinkState;
 use super::state::State;
 use super::InboxSource;
 use crate::catalog::lists::key;
+use crate::mux::InboxTerminal;
 use crate::view::stream::LiveInfo;
 
 /// One machine's part of the inbox.
@@ -23,6 +24,8 @@ pub(crate) struct Feed {
     pub(crate) frontier: Option<i64>,
     /// A list the inbox pages has more to load, and the machine can answer for it.
     pub(crate) has_more: bool,
+    /// The machine's terminals with an agent's status or a linked conversation.
+    pub(crate) terminals: Vec<InboxTerminal>,
 }
 
 /// What the inbox shows of a machine changes only with this: rebuilding it on every event of a chat
@@ -36,6 +39,8 @@ pub(crate) struct FeedStamp {
     ended: bool,
     serving: bool,
     live: Vec<(SessionRef, Option<LiveInfo>)>,
+    /// A terminal's status changing, or its link, changes rows; its output or size does not.
+    terminals: Vec<InboxTerminal>,
 }
 
 impl State {
@@ -75,6 +80,7 @@ impl State {
             sources,
             frontier,
             has_more,
+            terminals: self.mux.inbox_terminals(),
         }
     }
 
@@ -90,6 +96,7 @@ impl State {
             ended: self.ended.is_some(),
             serving: self.serving(),
             live: self.streams.live_fingerprint(),
+            terminals: self.mux.inbox_terminals(),
         }
     }
 

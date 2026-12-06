@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -18,6 +19,9 @@ use super::header;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+/// What the scripted bridge says each process group runs: a conversation, or that it cannot tell.
+type Locations = Arc<Mutex<HashMap<u32, Option<(String, String)>>>>;
+
 struct FeedSlot {
     id: u64,
     outbox: mpsc::UnboundedSender<String>,
@@ -30,6 +34,7 @@ pub struct FakeFeed {
     sessions: Arc<Mutex<Vec<Headers>>>,
     received: Arc<Mutex<Vec<String>>>,
     feed: Arc<Mutex<Option<FeedSlot>>>,
+    locations: Locations,
     task: JoinHandle<()>,
 }
 
@@ -39,19 +44,47 @@ impl FakeFeed {
         let sessions: Arc<Mutex<Vec<Headers>>> = Arc::new(Mutex::new(Vec::new()));
         let received: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let feed: Arc<Mutex<Option<FeedSlot>>> = Arc::new(Mutex::new(None));
+        let locations: Locations = Arc::default();
         let task = tokio::spawn(accept(
             listener,
             Arc::clone(&sessions),
             Arc::clone(&received),
             Arc::clone(&feed),
+            Arc::clone(&locations),
         ));
         FakeFeed {
             socket,
             sessions,
             received,
             feed,
+            locations,
             task,
         }
+    }
+
+    /// From now on `link_locate` for the process group `group` is answered with this session.
+    pub fn locate(&self, group: u32, backend: &str, session: &str) {
+        self.set_location(group, Some((backend.to_owned(), session.to_owned())));
+    }
+
+    /// From now on `link_locate` for `group` is answered that the bridge cannot tell.
+    pub fn cannot_tell(&self, group: u32) {
+        self.set_location(group, None);
+    }
+
+    /// From now on `link_locate` for `group` is answered with no session.
+    pub fn forget(&self, group: u32) {
+        self.locations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(&group);
+    }
+
+    fn set_location(&self, group: u32, location: Option<(String, String)>) {
+        self.locations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(group, location);
     }
 
     pub fn connections(&self) -> Vec<Headers> {
@@ -165,6 +198,7 @@ async fn accept(
     sessions: Arc<Mutex<Vec<Headers>>>,
     received: Arc<Mutex<Vec<String>>>,
     feed: Arc<Mutex<Option<FeedSlot>>>,
+    locations: Locations,
 ) {
     // Dropping the set when `stop` aborts this task closes every connection with it.
     let mut connections = tokio::task::JoinSet::new();
@@ -172,7 +206,8 @@ async fn accept(
         let sessions = Arc::clone(&sessions);
         let received = Arc::clone(&received);
         let feed = Arc::clone(&feed);
-        connections.spawn(async move { serve(stream, sessions, received, feed).await });
+        let locations = Arc::clone(&locations);
+        connections.spawn(async move { serve(stream, sessions, received, feed, locations).await });
     }
 }
 
@@ -185,6 +220,7 @@ async fn serve(
     sessions: Arc<Mutex<Vec<Headers>>>,
     received: Arc<Mutex<Vec<String>>>,
     feed: Arc<Mutex<Option<FeedSlot>>>,
+    locations: Locations,
 ) {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let Some((captured, socket)) = upgrade(stream).await else {
@@ -218,7 +254,7 @@ async fn serve(
         }
     };
     tokio::select! {
-        () = drain(&mut source, &received, &tx) => {}
+        () = drain(&mut source, &received, &tx, &locations) => {}
         () = writer => {}
     }
     if is_feed {
@@ -233,6 +269,7 @@ async fn drain(
     source: &mut SplitStream<WebSocketStream<UnixStream>>,
     received: &Mutex<Vec<String>>,
     replies: &mpsc::UnboundedSender<String>,
+    locations: &Locations,
 ) {
     while let Some(message) = source.next().await {
         let Ok(message) = message else {
@@ -248,7 +285,7 @@ async fn drain(
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .push(text.clone());
-        if let Some(reply) = reply(&text) {
+        if let Some(reply) = reply(&text, locations) {
             if replies.send(reply.to_string()).is_err() {
                 break;
             }
@@ -285,7 +322,7 @@ async fn upgrade(stream: UnixStream) -> Option<(Arc<Mutex<Headers>>, WebSocketSt
     Some((captured, socket))
 }
 
-fn reply(text: &str) -> Option<Value> {
+fn reply(text: &str, locations: &Locations) -> Option<Value> {
     let value: Value = serde_json::from_str(text).ok()?;
     match value.get("type").and_then(Value::as_str)? {
         "link_feed_ping" => Some(json!({"type": "link_feed_pong"})),
@@ -295,6 +332,24 @@ fn reply(text: &str) -> Option<Value> {
             "ok": true,
             "error": Value::Null,
         })),
+        "link_locate" => {
+            let group = u32::try_from(value.get("group")?.as_u64()?).ok()?;
+            let located = locations
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(&group)
+                .cloned();
+            let mut answer =
+                json!({"type": "link_locate_result", "request": value.get("request")?});
+            match located {
+                Some(Some((backend, session))) => {
+                    answer["session"] = json!({"backend": backend, "sessionId": session});
+                }
+                Some(None) => answer["unknown"] = json!(true),
+                None => {}
+            }
+            Some(answer)
+        }
         _ => None,
     }
 }

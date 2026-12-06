@@ -20,6 +20,7 @@ import type { AgyInstall } from "./install";
 import { ShortJobs } from "./jobs";
 import { DEFAULT_MAX_SESSIONS } from "./live/cap";
 import { AgyHosts } from "./live/hosts";
+import { PresenceHolders } from "./live/lock-holders";
 import { deleteSession, forkSession, type MutationsDeps } from "./live/mutations";
 import { PhonePrompts } from "./live/phone-prompts";
 import type { AgyMcpServers } from "./live/session-params";
@@ -64,6 +65,7 @@ interface Parts {
 	readonly prompts: PhonePrompts;
 	readonly hosts: AgyHosts;
 	readonly mutations: MutationsDeps;
+	readonly holders: PresenceHolders;
 }
 
 export function antigravityBackendOf(options: AntigravityBackendOptions, host: BackendHost): AgentBackend {
@@ -85,6 +87,10 @@ export function antigravityBackendOf(options: AntigravityBackendOptions, host: B
 		},
 		fork: (ref, at) => forkSession(parts.mutations, ref, at),
 		delete: (ref) => deleteSession(parts.mutations, ref),
+		locate: async ({ group }) => {
+			const sessionId = await parts.holders.locate(group);
+			return sessionId === undefined || sessionId === "unknown" ? sessionId : { backend: "antigravity", sessionId };
+		},
 		dispose: async () => {
 			await hosts.dispose();
 			await jobs.dispose();
@@ -142,7 +148,8 @@ function partsOf(options: AntigravityBackendOptions, host: BackendHost): Parts {
 		now,
 		cleaner,
 	};
-	return { install, jobs, catalogs, sessions, transcripts, prompts, hosts, mutations };
+	const holders = new PresenceHolders(install.presenceDir, now);
+	return { install, jobs, catalogs, sessions, transcripts, prompts, hosts, mutations, holders };
 }
 
 /** What agy stored, each session the bridge hosts by its host's row. */

@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
-use tracing::warn;
 
 use crate::clock;
 use crate::device::short;
-use crate::push::{keys, seal, Kind};
-use crate::relay::{PushRequest, RelayCommand};
+use crate::push::send::{Alert, Pusher};
+use crate::push::{seal, Kind};
+use crate::relay::RelayCommand;
 use crate::store::Store;
 
 use super::{scan_on_screen, MacDialog};
@@ -127,33 +127,20 @@ async fn push_dialog(deps: &Deps, dialog: &MacDialog, count: usize) {
         session: "",
         request: None,
         at: clock::unix_ms(),
+        terminal: None,
     };
     let Some(plaintext) = seal::encode(&notification) else {
         return;
     };
-    let collapse = format!("mac-dialog-{}", short(&deps.machine_id));
-    for device in targets {
-        let Some(registration) = device.push.as_ref() else {
-            continue;
-        };
-        let Some(secret) = keys::decode(&registration.key) else {
-            warn!(device = short(&device.id), "push key is malformed");
-            continue;
-        };
-        let notify = keys::notify(&secret);
-        let Some(data) = seal::seal(&notify, deps.machine_id.as_bytes(), &plaintext) else {
-            continue;
-        };
-        let request = RelayCommand::Push(PushRequest {
-            platform: registration.platform.clone(),
-            token: registration.token.clone(),
-            kind: "attention",
-            data: crate::codec::b64url(&data),
-            collapse: Some(collapse.clone()),
-            priority: "high",
-        });
-        if deps.relay.try_send(request).is_err() {
-            warn!(device = short(&device.id), "mac dialog push not queued");
-        }
-    }
+    let pusher = Pusher {
+        machine_id: &deps.machine_id,
+        store: &deps.store,
+        relay: &deps.relay,
+    };
+    let alert = Alert {
+        kind: "attention",
+        collapse: format!("mac-dialog-{}", short(&deps.machine_id)),
+        priority: "high",
+    };
+    pusher.sealed(targets, &plaintext, &alert);
 }

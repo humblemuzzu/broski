@@ -8,6 +8,7 @@ it, so it works with the app killed ([push.md](connectivity-v2/push.md) § Polic
 | Source | Where | Raises |
 |---|---|---|
 | Daemon push (APNs / FCM, needs the relay) | `server/link-feed/contract-tap.ts` ← the core's observer → `broski-link` | `approval` and `attention` per request id, `done` or `failed` after a session's run ends and the session stays idle 5 s; from a run's start and end (`run_finished` `completed` → `done`, `error` and `limit` → `failed`; not `aborted`) and from pending interactions (a `tool_permission` with a plain Allow and Deny → `approval`, every other kind → `attention`) ([bridge-feed.md](connectivity-v2/bridge-feed.md), [push.md](connectivity-v2/push.md)) |
+| Daemon push from a Mac terminal | the terminal hub's agent statuses (OSC 7501) → `daemon/src/fusion/pushes.rs` | `attention` per status episode a terminal enters as `blocked`, `done` and `failed` for `done` and `error`; none while the terminal is linked to a session the bridge alerts about itself, so one moment is never two notifications ([push.md](connectivity-v2/push.md) § Terminals, [the plan](shared-terminals-architecture-plan.md) §7.2) |
 
 When a run wrote no text, the push body names its newest top-level call and a failing exit code instead of an answer line (`server/link-feed/contract-format.ts`).
 
@@ -21,6 +22,9 @@ Mac.`. The session's name is its title, else its folder's, else its agent's. Mar
 backticks or fences), a command is its first line, a path inside the session's folder is relative to it, and an MCP
 tool reads `github create_issue`, not `mcp__github__create_issue`. Allow and Deny are on an `approval` only: a request
 that needs a closer look is an `attention` that opens the app.
+
+A terminal's alert reads `<terminal title, else its agent>` over the agent's own status message (one line), else
+`Waiting for you in the terminal`, `Finished` or `Stopped with an error`.
 
 ## What the person can switch off
 
@@ -76,6 +80,10 @@ conversation:
   one for a machine no longer paired is dropped. It then waits until the backends are known, from the bridge or from the
   list saved for that machine, so a tap made offline opens what was saved. A tap the app cannot act on within 30 s is
   let go, so it never opens long after, out of nowhere.
+- **A terminal's push** carries `terminal` (the terminal's id, which may hold `/`; Android reads its tags from both
+  ends for that). One about a linked terminal names its conversation and opens it as any other; routing a tap to the
+  terminal itself, and one about a terminal with no conversation (`backend` `terminal`), is Phase 6b's
+  ([the plan](shared-terminals-architecture-plan.md) §8).
 
 ## Pi's own extensions
 

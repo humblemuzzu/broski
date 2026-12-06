@@ -352,6 +352,12 @@ them, and one started with `--agent-dir` (1.7.0+, `docs/cli.md:100-101`) reads a
 neither the link extension nor the sessions the bridge lists. A hosted session in a folder Pi does not trust warns
 as it opens (§15); a terminal `pi` deals with trust itself, by its own prompt or warning.
 
+`locate` (shared terminals plan §7.1) answers the session a linked terminal `pi` in the terminal's foreground process
+group has open (`TerminalRegistry.locate`), the group's leader first: the group of the pid its link said hello with is
+read once with `ps` (`processIdentities`) and kept while the link lives, which holds the pid, so a `pi` a launcher
+started is found as well as one the shell runs itself; `"unknown"` when `ps` fails for a terminal whose group is not yet
+read. A terminal that quit or switched sessions is gone from the registry (`terminal_locate.test.ts`).
+
 ## 12. Capabilities
 
 `traits.ts`: text and thinking streams, start/steer/queue, images, commands, the queue, `tool_permission`,

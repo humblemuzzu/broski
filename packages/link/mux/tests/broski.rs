@@ -11,7 +11,7 @@ use broski_mux::{
     MuxHub, Subscription, Upstream,
 };
 use broski_mux_proto::{
-    AttachMode, ErrorKind, Event, Resize, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
+    AttachMode, ErrorKind, Event, Foreground, Resize, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
 };
 use common::{next_event, next_item, read_until, MemorySettings, WAIT};
 use tempfile::TempDir;
@@ -224,6 +224,56 @@ async fn an_exit_is_reported_once_after_its_output() {
         .send(typed("ls\r"))
         .expect_err("an ended terminal takes no input");
     assert_eq!(refused.kind, ErrorKind::Finished);
+}
+
+/// The next report of `id` whose program in front passes `wanted`.
+async fn foreground_where(
+    events: &mut Subscription,
+    id: &str,
+    wanted: impl Fn(&Foreground) -> bool,
+) -> Foreground {
+    let deadline = Instant::now() + WAIT;
+    loop {
+        assert!(
+            Instant::now() < deadline,
+            "{id} never showed the program awaited"
+        );
+        let Event::TerminalUpserted(upserted) = next_event(events).await else {
+            continue;
+        };
+        if upserted.terminal.id != id {
+            continue;
+        }
+        if let Some(foreground) = upserted.terminal.foreground.filter(&wanted) {
+            return foreground;
+        }
+    }
+}
+
+/// The name `ps` gives the process `pid`, to check the terminal's word against the system's.
+fn command_of(pid: u32) -> String {
+    let out = std::process::Command::new("ps")
+        .args(["-o", "comm=", "-p", &pid.to_string()])
+        .output()
+        .expect("ps runs");
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_program_in_front_is_reported_with_its_pid_and_the_shell_again_once_it_ends() {
+    let machine = machine().await;
+    let (_, mut events) = machine.hub.subscribe();
+    let id = machine.create(None).await;
+    let shell = foreground_where(&mut events, &id, |_| true).await.pid;
+    let active = machine.attach(&id, AttachMode::Active, 80, 24).await;
+    active.input.send(typed("sleep 30\r")).expect("typed");
+    let sleep = foreground_where(&mut events, &id, |front| front.name == "sleep").await;
+    let pid = sleep.pid.expect("a Broski terminal knows the pid in front");
+    assert_ne!(Some(pid), shell, "the program leads a group of its own");
+    assert_eq!(command_of(pid), "sleep");
+
+    machine.hub.interrupt(&id).await.expect("interrupted");
+    foreground_where(&mut events, &id, |front| front.pid == shell).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

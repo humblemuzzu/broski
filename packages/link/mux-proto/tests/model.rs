@@ -1,6 +1,6 @@
 use broski_mux_proto::{
-    Exit, Foreground, FullState, Group, HelloAnswer, Owner, Provider, ProviderCaps, ProviderKind,
-    ProviderState, Status, StatusState, Terminal,
+    Exit, Foreground, FullState, Group, HelloAnswer, LinkedSession, Owner, Provider, ProviderCaps,
+    ProviderKind, ProviderState, Status, StatusState, Terminal,
 };
 use serde_json::{json, Value};
 
@@ -55,6 +55,10 @@ fn state() -> FullState {
             owner: Some(Owner::AnotherScreen),
             exited: None,
             undo_until_ms: None,
+            linked: Some(LinkedSession {
+                backend: "pi".into(),
+                session_id: "s-1".into(),
+            }),
         }],
     }
 }
@@ -107,7 +111,8 @@ fn the_full_state_has_the_planned_json_shape() {
                 "msg": "Allow edit?",
                 "at_ms": 1_800_000_000_000u64
             },
-            "owner": "another_screen"
+            "owner": "another_screen",
+            "linked": {"backend": "pi", "session_id": "s-1"}
         }]
     });
     let state = state();
@@ -151,7 +156,7 @@ fn an_exited_terminal_and_unknown_fields() {
         }
     );
     let mut terminal = serde_json::to_value(&state().terminals[0]).expect("json");
-    terminal["linked"] = json!("later");
+    terminal["pinned"] = json!(true);
     assert!(
         serde_json::from_value::<Terminal>(terminal).is_err(),
         "a field off the model is refused, never ignored"

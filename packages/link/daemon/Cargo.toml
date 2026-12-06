@@ -90,6 +90,8 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 ] }
 
 [dev-dependencies]
+# broski-mux with `test-support` — the scripted terminal provider the fusion tests drive.
+broski-mux = { path = "../mux", features = ["test-support"] }
 # tokio 1.54.1 — spawning the real binary for the cli test, and a paused clock for the
 # debounce tests.
 tokio = { version = "1.54.1", features = ["process", "test-util"] }

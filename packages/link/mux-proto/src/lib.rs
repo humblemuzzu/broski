@@ -25,8 +25,8 @@ pub use frame::{
     CLOSE_PROVIDER_GONE, CLOSE_UNSUPPORTED, CONTROL_CHANNEL, HEADER_LEN,
 };
 pub use model::{
-    Exit, Foreground, FullState, Group, HelloAnswer, Owner, Provider, ProviderCaps, ProviderKind,
-    ProviderState, Status, StatusState, Terminal,
+    Exit, Foreground, FullState, Group, HelloAnswer, LinkedSession, Owner, Provider, ProviderCaps,
+    ProviderKind, ProviderState, Status, StatusState, Terminal,
 };
 pub use request::{
     AttachAnswer, AttachMode, AttachParams, ChannelParams, ClaimParams, CloseParams, CreateAnswer,

@@ -60,7 +60,7 @@ class Notifier(private val context: Context) {
     fun cancelSession(session: SessionTarget) {
         val group = "${session.machineId}/${session.backend}/${session.sessionId}"
         for (tag in alertTags()) {
-            if (tag.startsWith("$group/") || tag == SUMMARY_PREFIX + group) cancel(tag)
+            if (SessionTarget.ofTag(tag) == session || tag == SUMMARY_PREFIX + group) cancel(tag)
         }
     }
 
@@ -74,8 +74,7 @@ class Notifier(private val context: Context) {
             val tag = active.tag ?: continue
             if (active.id != ID || active.notification.channelId != Channel.NeedsYou.id) continue
             if (active.notification.extras.getBoolean(DECIDED)) continue
-            val (machine, backend, session) = tag.split('/').takeIf { it.size == 4 } ?: continue
-            val target = SessionTarget(machine, backend, session)
+            val target = SessionTarget.ofTag(tag) ?: continue
             if (target in known && target !in waiting) cancel(tag)
         }
     }

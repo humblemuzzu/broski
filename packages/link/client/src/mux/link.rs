@@ -21,11 +21,14 @@ use crate::machine::state::{Shared, State};
 impl Shared {
     /// The link connected. The machine keeps nothing of a link session that started over, so every
     /// view attaches again and the subscription is made again; a resumed one keeps everything, and
-    /// only `mux.hello` asks whether the terminal hub is still the one the channels live on.
+    /// only `mux.hello` asks whether the terminal hub is still the one the channels live on. The
+    /// first link session loses nothing: what was sent before it, or before this machine saw it
+    /// connect, goes out on it.
     pub(crate) fn mux_connected(self: &Arc<Self>, state: &mut State, fresh: bool) {
-        if fresh {
+        if fresh && state.mux.linked {
             mux_lost(&mut state.mux);
         }
+        state.mux.linked = true;
         state.mux.greeted = false;
         self.mux_start(state);
     }

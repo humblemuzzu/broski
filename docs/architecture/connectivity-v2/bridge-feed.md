@@ -19,8 +19,8 @@ own) and answers **403** for a missing or wrong key, logging the rejection and n
 bridge started without a key file is the dev case: it keeps the old unkeyed behaviour and says so
 once. The feed is no device — out of `state.sockets`, no broadcasts, not counted
 against `linkMaxClients`, no bridge requests — and everything it writes is ignored except
-`{"type":"link_feed_ping"}` → `{"type":"link_feed_pong"}` and `link_decision`. One at a time: a new
-feed closes the old with **4001**.
+`{"type":"link_feed_ping"}` → `{"type":"link_feed_pong"}`, `link_decision` and `link_locate` (Terminals,
+below), none of them longer than 1024 bytes. One at a time: a new feed closes the old with **4001**.
 
 ## Messages
 
@@ -145,11 +145,44 @@ pending` (the backend had already dropped it), or the handler's own message.
 **Unsupported.** A backend the feed does not know is refused with `unknown backend`; `unsupported` is
 a request that needs an *answer* rather than a decision — an `attention` alert, such as a question.
 
+## Terminals
+
+The daemon asks which conversation the program in front of one of the Mac's terminals runs, so it can link the
+terminal to its chat (`docs/architecture/shared-terminals-architecture-plan.md` §7.1):
+
+```json
+{"type":"link_locate","request":"l-7","group":4242,"cwd":"/Users/me/src","agent":"claude"}
+{"type":"link_locate_result","request":"l-7","session":{"backend":"claude-code","sessionId":"<id>"}}
+{"type":"link_locate_result","request":"l-8","unknown":true}
+```
+
+`group` is the terminal's foreground process group (a positive `pid_t`): the daemon reads the group of the pid the
+terminal's provider names in front, so the question is the same whether the provider names the group's leader (Broski
+terminals, tmux) or a member of it (herdr-core and Rex may), and a backend matches any process of its own in that group,
+an agent a launcher (`npx`, a wrapper script, a shell function) started as a child included. `request` is the daemon's
+own id (at most 64 characters), echoed by the answer, which it matches as it matches a `link_decision_result`. `cwd` and
+`agent` are what the terminal's provider knows; the daemon cuts the agent to 64 characters and leaves the folder out
+when the frame would pass 1024 bytes. A frame that is no such question is not answered.
+
+The answer names a `session`, or has none when no backend recognises the program, or says `unknown: true` when none
+named a session and at least one could not tell: it said so (a process listing that failed or ran out of time), threw,
+took longer than 5 s, or named what is no session of its own. The daemon unlinks a terminal only on a definite none; an
+unknown answer, like no answer, leaves the link it has. The question goes to `ContractSeam.locate` (`BridgeCore.locate`,
+core README §26), which asks every backend's `AgentBackend.locate` at once and opens nothing: a backend recognises its
+own programs (Claude Code by the CLI's register, Pi by its terminal link, Antigravity by the presence lock a process
+holds, never the bridge's own).
+
+Every `link_runs` entry says whether the core has the session open (`observed: true`), so the feed itself alerts about
+its asks and its end, or knows its run only from the catalog (a terminal's run nobody opened, `observed: false`), which
+the feed pushes nothing for. The daemon keeps a terminal's own alert quiet only for a session `observed` now or within
+the last moments, never for one the list names from its catalog alone.
+
 ## Tap points
 
 Contract sessions: `contractFeedObserver` (`server/link-feed/feed.ts`), handed to `BridgeCore` by
 `server/contract-seam.ts` as its `observer`; the core calls it from the hub, after an event has reached every viewer
-(core README §19). The seam's `answer` is passed to `attachLinkDecisionPath` by `server.ts`.
+(core README §19). The seam's `answer` is passed to `attachLinkDecisionPath` and its `locate` to `attachLinkLocatePath`
+by `server.ts`.
 
 ## Known gaps
 

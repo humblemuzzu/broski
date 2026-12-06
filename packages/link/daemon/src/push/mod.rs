@@ -2,6 +2,7 @@ pub mod keys;
 pub mod live_activity;
 pub mod policy;
 pub mod seal;
+pub mod send;
 
 use std::time::Duration;
 
@@ -87,6 +88,8 @@ pub struct Event<'a> {
     pub body: &'a str,
     pub at: u64,
     pub request: Option<&'a str>,
+    /// The Mac terminal the alert is about, for a terminal's own alert.
+    pub terminal: Option<&'a str>,
 }
 
 impl Event<'_> {
@@ -126,6 +129,7 @@ impl Event<'_> {
             session: self.session,
             request: self.request,
             at: self.at,
+            terminal: self.terminal,
         }
     }
 }
@@ -149,6 +153,7 @@ pub struct Resolved<'a> {
     pub session: &'a str,
     pub request: &'a str,
     pub at: u64,
+    pub terminal: Option<&'a str>,
 }
 
 impl Resolved<'_> {
@@ -169,6 +174,7 @@ impl Resolved<'_> {
             session: self.session,
             request: Some(self.request),
             at: self.at,
+            terminal: self.terminal,
         }
     }
 }
@@ -181,6 +187,7 @@ pub fn resolved(value: &Value) -> Option<Resolved<'_>> {
         session: text("session")?,
         request: text("request")?,
         at: value.get("at").and_then(Value::as_u64).unwrap_or_default(),
+        terminal: None,
     })
 }
 
@@ -210,5 +217,6 @@ pub fn event(value: &Value) -> Option<Event<'_>> {
             .unwrap_or_default(),
         at: value.get("at").and_then(Value::as_u64).unwrap_or_default(),
         request: value.get("request").and_then(Value::as_str),
+        terminal: None,
     })
 }

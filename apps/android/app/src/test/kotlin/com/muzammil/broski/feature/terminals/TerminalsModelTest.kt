@@ -50,5 +50,5 @@ class TerminalsModelTest {
     )
 
     private fun terminal(id: String, provider: String, group: String?, undoUntilMs: ULong? = null) =
-        MuxTerminal(id, provider, group, id, null, 80u, 24u, null, null, null, null, null, undoUntilMs)
+        MuxTerminal(id, provider, group, id, null, 80u, 24u, null, null, null, null, null, undoUntilMs, null)
 }

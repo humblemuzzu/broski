@@ -442,7 +442,8 @@ Terminal ids are `<provider_id>/<native id>` strings; all strings, lists and map
 - `Group {id, provider, name, cwd?, parent?, order}` — herdr-app space and tab, Rex session and window, tmux session
   and window; terminals point at their innermost group.
 - `Terminal {id, provider, group?, title, cwd?, cols, rows, agent?, foreground? {pid?, name, argv?}, status?,
-  owner? (who sizes it: this phone / another screen / none), exited?, undo_until_ms?}`
+  owner? (who sizes it: this phone / another screen / none), exited?, undo_until_ms?, linked? {backend, session_id}}`
+  (`linked` from Phase 6, §7.1)
 - `Status (OSC 7501) {state: idle|working|blocked|done|error, kind?, progress?, app?, title?, msg?, at_ms}`
 
 ---
@@ -649,20 +650,105 @@ keystroke; `take: false` makes it passive again; an observing channel forwards o
 
 ### 7.1 Correlation lives in the bridge
 
-The bridge already knows how to recognise each agent's terminal conversation (Claude's `sessions/<pid>.json`, agy's
-presence locks, Pi's terminal link). The daemon passes each terminal's foreground facts (pid, argv, cwd, agent) to the
-bridge over the existing feed socket; the bridge answers `SessionRef` or nothing; the daemon publishes it as
-`Terminal.linked`. The exact frames and the bridge module are designed in that phase's check, inside the adapter
-boundaries (`check:layers`).
+Settled in Phase 6 (corrected from the sketch this section held before it):
+
+- **Pids everywhere a provider can give one.** herdr-core's `foreground.pid` is optional (the foreground group's leader:
+  the program, not the shell); Rex's `process.foreground.pid` is always there; tmux and Broski terminals read the
+  terminal's foreground process group from the kernel through one shared module (`mux/src/process.rs`,
+  `proc_pidinfo` of a process on the terminal, whose `e_tpgid` is the group in front and its leader's pid): tmux asks it
+  of the pane's first process, a Broski terminal of its shell, which gives the same fact `tcgetpgrp` on the master would
+  without a second way of reading it. A Broski terminal reads it again at most every 250 ms after output (a program
+  starting or ending prints) and every 2 s without (one that starts silently), and reports `foreground {pid, name}`;
+  an ended terminal has none.
+- **The question is the process group in front.** A launcher that forks (`npx claude`, a wrapper script, a shell
+  function) leaves the agent as a child in the terminal's foreground group, not its leader, so the daemon asks about
+  the group (`broski_mux::process_group`, the `pbi_pgid` of the pid the provider names: the group itself for Broski
+  terminals and tmux, the group of the member herdr-core or Rex may name), and a backend matches any process of its own
+  in it, the group's leader first.
+- **The contract carries the question, not the wire.** `AgentBackend.locate?(facts: {group, cwd?, agent?})` →
+  `Located = SessionRef | "unknown" | undefined` (`contract/backend.ts`): an optional TypeScript member, no schema, so
+  `contract:check` stays clean. Each adapter answers its own way, cheaply: Claude Code from the CLI's register
+  (`sessions/<pid>.json`), each read listing the live entries' processes with one `ps -o pid=,pgid=,lstart=` (an entry
+  counts only while its pid is the process that wrote it), and the processes of the asked group listed again when the
+  daemon asks, so a pid a killed CLI left to a later process never matches; a session this bridge hosts counts, a
+  holder's own CLI does not. Pi from the terminal link's registry (the group of the pid each terminal `pi` says hello
+  with, read once per link). Antigravity from the presence locks: one `lsof -Fpgn +d <presence folder>` lists every
+  process with a lock file open, served for 2 s to every question asked meanwhile, so asking about every terminal costs
+  one `lsof`, not one per terminal; a holder matches by its process group, never when it is the bridge, which holds the
+  lock of every session it hosts. A backend that could not tell (a `ps` or `lsof` that failed or ran out of time, never
+  kept as an empty listing) answers `"unknown"`. `BridgeCore.locate` asks every backend at once and takes the first
+  session in the registry's order, waits 5 s at most for each (`LOCATE_DEADLINE_MS`), and refuses a backend naming
+  another backend's session; with no session, it answers `"unknown"` when any backend could not tell, threw, ran late or
+  was refused, and none only when all recognised nothing. `ContractSeam.locate` is the seam (core README §26).
+- **The bridge is in no terminal's group.** The daemon starts it in a process group of its own with no terminal for
+  stdin (`supervisor.rs`), so even a daemon run from a shell never puts the bridge or its children in that terminal's
+  foreground group. Signals reach it from the daemon alone, by pid (SIGTERM, then SIGKILL after 10 s; `kill_on_drop`),
+  and a daemon killed outright, which no group signal of launchd's or the shell's now carries to it, leaves the bridge
+  to notice its parent changed and stop itself (`serve/parent-watch.ts`, within 1 s).
+- **Daemon ↔ bridge.** The feed carries `link_locate {request, group, cwd?, agent?}` (the agent cut to 64 characters,
+  the folder left out when the frame would pass the bridge's 1024-byte bound) and answers
+  `link_locate_result {request, session?, unknown?}` through the daemon's existing request/answer table, as
+  `link_decision` does ([bridge-feed.md](connectivity-v2/bridge-feed.md#terminals)).
+- **The daemon's link task** (`daemon/src/fusion/links.rs`) watches the hub's terminals in-process
+  (`MuxHub::watch_terminals`, the events every device session reads) and asks about a terminal 500 ms after its pid,
+  agent or status state changes (a program starting, a new conversation in the same one, a turn starting), and every
+  terminal with a pid every 10 s, at most four questions out at once. Only a definite none unlinks: an `unknown`
+  answer, like no answer (no feed, an old bridge), changes nothing. It links with `MuxHub::set_link(terminal, Option<LinkedSession>, pid)`, which holds only while `pid` is still
+  in front. The link is kept in the hub's stored record and carried across every report of the provider while the same
+  pid is in front, so a provider's snapshot, which replaces whole records, never wipes it; the moment another program
+  (or none) is in front the hub drops it itself. Keeping it in the record rather than a side map overlaid at each read
+  lets the state's byte budget and every event see it with no second lookup.
+- **`Terminal.linked: Option<LinkedSession {backend, session_id}>`** (`MuxLinkedSession` in the facade); a provider
+  never sets it (`normalize` clears it). `deny_unknown_fields` stays, so a phone built before Phase 6 cannot decode a
+  linked terminal: allowed, since nothing has shipped (AGENTS.md: one protocol, no minors).
 
 ### 7.2 Inbox and pushes
 
-- Inbox: the core keeps `InboxRow` unchanged and adds a `TerminalRow` list (machine, terminal id, title, agent,
-  status, at) for terminals with an OSC 7501 status and no linked session; the apps merge the two lists into the same
-  sections (Needs you, Working, Done, Idle). A linked terminal adds a live-terminal link to its session's row.
-- Pushes: the daemon turns terminal status transitions into pushes (`blocked` → Attention, `done` → Done, `error` →
-  Failed, leaving `blocked` → Resolved on Android) through the existing `push::policy` + seal + relay path, from a
-  task next to `spawn_feed`, unless the terminal is linked to a session the bridge already reports.
+- **Inbox** (`client/src/inbox/terminals.rs`): `InboxRow` keeps its key and gains `live_terminal` (the terminal whose
+  program runs the conversation, for "Open live terminal"); `InboxUpdate.terminals` lists a `TerminalRow {machine_id,
+  machine_name, terminal, title, agent?, provider, state, status, at}` for each terminal with an OSC 7501 status and no
+  link, in the rows' order. `state` is the section the status means (`blocked` needs you, `working` works, `done` and
+  `error` are done, `idle` is idle), so the apps merge the two lists without reading the status themselves. A terminal
+  row has no seen marker and is never cached: its state is the agent's own live report, and a status from before the
+  app started says nothing true about the terminal now. The machine's `FeedStamp` includes the terminals' status and
+  link projection, so a status transition re-reads the inbox and output or a resize does not. The inbox keeps each
+  machine's mux subscription (no previews) for as long as it runs, on a machine with `CAP_MUX`: one full state per
+  fresh link session (bounded by `MAX_MACHINE_CONTROL_BYTES`, a few KiB on a real Mac) and each terminal change after
+  it, which is what reading statuses costs. `Machine.live_terminal(session)` and `Machine.linked_session(terminal)`
+  serve the chat and terminal screens from the same state.
+- **Pushes** (`daemon/src/fusion/pushes.rs`, `episodes.rs`), through the push path the bridge's alerts use
+  (`push::send::Pusher`, which the feed client and the dialog watcher now share): entering `blocked` is Attention,
+  `done` Done, `error` Failed; leaving `blocked` (another status, another episode, the terminal gone) is Resolved, sent
+  only for an ask that was pushed and, as for the bridge's, to FCM devices only. Each status a terminal enters is an
+  episode named `t-` + 32 hex digits of SHA-256(terminal id, state, `at_ms`), within the relay's 40-byte collapse key;
+  an Attention carries it as its `request`, so its Resolved replaces it and the 12 h request memory never swallows a
+  later episode. Words are made in the daemon: title the terminal's title (else its agent, else `Terminal`), body the
+  status message (one line, as the hub keeps it; else what the status means), cut to 80 and 200 characters. A terminal
+  with a link names its conversation as `backend`/`session` (so muting the conversation mutes its terminal, and a tap
+  opens the chat before Phase 6b); one without names `backend: "terminal"`, `session: <terminal id>`. Either way the
+  sealed payload carries `terminal` (left out of a session's alert, whose bytes are unchanged), which Phase 6b routes
+  on. The kind switches apply; a per-terminal mute is not built (no phone can set one yet; the `terminal`/id pair is
+  what it would name).
+- **Only a status the daemon sees begin.** A terminal new to the daemon (at its start, at its provider's: switched on,
+  or found again by its source) arrives in a status that began unseen, and herdr-core and Rex date a status from their
+  own history, so it alerts nothing, or every restart would push "Finished" for idle terminals and ask again for one
+  still waiting. A provider that is not connected lists nothing (herdr-core while its core restarts, its terminals
+  living on in their holders): the hub's terminal watch (`hub/terminals.rs`) keeps what such a provider lost sight of,
+  and when it lists a terminal again reports the change from the record it went with, so a terminal back in the episode
+  it went in alerts nothing and one whose status began meanwhile (newer than the one seen last) alerts once. What a
+  provider lost sight of is forgotten when it is switched off, found gone, or loses sight again.
+- **Dedup.** An alert waits 2 s (`terminal_alert_grace`) so the bridge's report of the same moment arrives first, goes
+  only if the terminal is still in that episode, and stays quiet when the terminal is linked to a session the bridge
+  alerts about itself: one its `link_runs` names `observed` now or named within the last 15 s (`reported_memory`, past
+  the bridge's 5 s `done`). `observed` is new in Phase 6: `link_runs` also lists runs it knows only from its catalog
+  (a terminal's run nobody opened), for which the bridge pushes nothing, so "linked" or "listed" alone never silences a
+  terminal. The memory is the daemon's (`fusion/runs.rs`), fed by each `link_runs`; a feed that closes leaves what it
+  reported recent, not live.
+- **Android** parses a notification's tag (`machine/backend/session/request-or-kind`) from both ends
+  (`SessionTarget.ofTag`), so a terminal id with `/` in it takes down the right notification.
+- **Limits.** A program that switches conversation without a status change is linked anew within 10 s; an alert that
+  arrives within its grace of the bridge learning of the same session can still be doubled; Broski terminals and tmux
+  report no status, so their programs get links but no alerts of their own.
 - Chat: `WatchingBar` / `WatchOnly` gain "Open live terminal" when the session is linked to a terminal; the terminal
   screen gains "Reader" when it is linked to a session. Sending from the chat into a linked terminal goes through
   `mux.send` with `require_idle`, else opens the terminal with the draft in the prompt bar. No automatic answers.
@@ -689,7 +775,8 @@ Each phase leaves the branch building and green, and is verified on the real ser
 | **3 — herdr-core, Rex, tmux (three connectors in parallel)** | Each connector against the Phase 2 trait: herdr-core — shipped ([terminals.md §4](terminals.md#4-herdr-core); a scripted core on a real socket for every path, and `BROSKI_TEST_HERDR_CORE=1` against the Mac's real core: list, an observing attach that leaves the grid as it was, and typing, resizing, sending, reading, interrupting and closing only in a terminal it creates), Rex (from the live server's own schemas and `/llms.txt`; fake-server tests + an opt-in live test with a session it creates), tmux (tests against a throwaway server on a private socket). Rex shipped ([terminals.md §5](terminals.md#5-rex)): `socket::check_owned` before every dial, the hub handing `mux.create`'s group to its provider in the provider's own ids, the ring shared with Broski terminals, the daemon's sources passed in `RunOptions.mux_sources` so test daemons keep to Broski terminals and never reach the person's Rex; proof: `mux/tests/rex.rs` and `rex_calls.rs` against a fake Rex (snapshot skipped, passive never owning, writes one at a time in order, resume and start-over, undo, upload, reconnect) and `rex_live.rs` on the Mac's Rex (a passive watch of the person's terminal that changes nothing, then create, type, send, read, interrupt, upload, close and undo in the test's own session). tmux shipped ([terminals.md §6](terminals.md#6-tmux)): `TmuxDiscovery` in `broski_mux::sources()` on the person's server, a test's own on a private socket; proof: connector tests on a private server, each guard shown to fail without it, and a test phone over the real link driving a tmux pane through the daemon ([terminals.md §9](terminals.md#9-tests)). |
 | **4 — BroskiCore** — shipped | `broski-client` mux workspace and terminal view (views get title/status from the workspace state; bounded per-view queues with SizeControl/Reset as ordered elements), `Machine::caps`, the hub's preview poller and `previews` events, `broski-mobile` facade, client tests on the in-process daemon with real Broski terminals; both mobile builds. |
 | **5 — Apps** | Terminals tab, terminal screen on `MuxTerminalView`, passive/active size, atomic prompt send, Files entry, provider switches, on iOS and Android; unit tests and e2e screenshots. iOS shipped ([apps/ios/README.md](../../apps/ios/README.md)): `AppTab.terminals` with rows built like the inbox's and previews only while the list shows; one `TerminalScreen` on `TerminalTransport` (`MuxTerminalTransport`, and `BridgeTerminalTransport` kept until Phase 8 but no longer opened); a provider without `automatic_input` gets every byte through `receiveReplay`, so Ghostty answers nothing there, and elsewhere a passive view's emulator bytes go as automatic input until the first interaction sends the phone's grid and the claim; the host's grid drawn by sizing the surface in its own cells and scaling it to fit; `mux.send` with `respect_human`, then `require_idle` where the provider has no human gate, the draft kept until taken; Files' Open Terminal Here and folder list on the hub; the providers' switches under Machines. Proof: `MuxTerminalTests`, `TerminalsTabTests`, and `TerminalsEndToEndTests` / `WorkspaceEndToEndTests` against the test machine's Broski terminals. Android shipped ([apps/android/README.md](../../apps/android/README.md#terminals)): one terminal screen over a `TerminalTransport` with two adapters (`ContractTransport` over the contract's `TerminalView` until Phase 8, `MuxTransport` over `MuxTerminalView`); a terminal opens passive and is drawn at the host's grid scaled to fit, focus, a keystroke, a prompt or Fit to This Phone takes the size (resize, then claim or the first keystroke), Give Size Back hands it back, leaving detaches; a reset's history is fed unanswered, answers go as automatic input only to a provider whose caps take them; the prompt goes through `mux.send` behind the provider's human-typing gate with the draft kept until taken (typed as paste and Enter where the provider has no such gate); the Terminals tab (provider then group, previews while shown, New Terminal, swipe to close with Undo where offered, "Update Broski on this Mac"); Files' Open Terminal Here and folder terminals on the link when the Mac serves them; Settings › Machines' provider switches and rescan; proof: `TerminalViewModelTest`, `MuxTransportTest`, `TerminalsModelTest` and `RealMachineTest` (f) and (x) on the real daemon's Broski terminals. |
-| **6 — Inbox, pushes, links to chat** | Bridge correlation, `Terminal.linked`, terminal inbox rows, daemon terminal pushes with dedup, Reader / Open live terminal / chat send into a linked terminal. |
+| **6 — Fusion below the apps** — shipped | §7.1–7.2: Broski terminals' foreground pid (the foreground lookup shared with tmux), `AgentBackend.locate` in each adapter and `BridgeCore.locate`, `link_locate`/`link_locate_result` on the feed, `observed` in `link_runs`, the daemon's link task and `MuxHub::set_link`, `Terminal.linked`, terminal pushes with episodes, Resolved and dedup, the sealed `terminal` field through to both facades, Android's tag parsing, terminal inbox rows, `InboxRow.live_terminal` and the facade's link helpers. Proof: each adapter's `locate` on real fixtures (a live process in Claude's register, a terminal `pi` linked through the real extension, a real `flock` seen by `lsof`), the core's locate and the feed round trip through the real bridge, the daemon's link and pushes through a scripted provider, the real relay and a local APNs, and a phone whose inbox shows a terminal's status and then, once the real bridge recognises the program, the conversation's live terminal. |
+| **6b — Fusion in the apps** | Terminal rows merged into the inbox's sections, a terminal push routed by `terminal`, Reader / Open live terminal / chat send into a linked terminal, on iOS and Android. |
 | **7 — Clipboard, uploads, handoff** | OSC 52 both ways, uploads per provider, "Continue in a terminal". |
 | **8 — Remove the old terminal path** | Delete the bridge PTYs and sidecar, `term.*` from the contract (regenerated), `client/src/terminal`, the outbox and Android send/deliver; keep a PTY helper for the Claude Code REPL tests; docs; doctor checks for the providers. |
 

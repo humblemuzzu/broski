@@ -63,6 +63,7 @@ fn the_push_ciphertext_and_its_field_order_are_pinned() {
         session: "s-1",
         request: Some("req-1"),
         at: AT,
+        terminal: None,
     };
     let plaintext = serde_json::to_vec(&notification).expect("the notification encodes");
     assert_eq!(

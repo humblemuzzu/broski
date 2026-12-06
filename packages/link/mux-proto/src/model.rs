@@ -164,6 +164,21 @@ pub struct Status {
     pub at_ms: u64,
 }
 
+/// The conversation the bridge knows a terminal's foreground program to be running: the backend's id
+/// and its session id, as the contract names them. The daemon sets it from the bridge's answer and
+/// drops it when the foreground process changes; a provider never reports it.
+#[cfg_attr(
+    feature = "uniffi",
+    derive(uniffi::Record),
+    uniffi(name = "MuxLinkedSession")
+)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkedSession {
+    pub backend: String,
+    pub session_id: String,
+}
+
 #[cfg_attr(
     feature = "uniffi",
     derive(uniffi::Record),
@@ -195,6 +210,17 @@ pub struct Terminal {
     /// Until when a close can still be undone, in unix milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo_until_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linked: Option<LinkedSession>,
+}
+
+impl Terminal {
+    /// The pid of the process group in front, when the provider knows it.
+    pub fn foreground_pid(&self) -> Option<u32> {
+        self.foreground
+            .as_ref()
+            .and_then(|foreground| foreground.pid)
+    }
 }
 
 /// The answer to `mux.hello`. A new `instance_id` means a new daemon: every channel is gone.

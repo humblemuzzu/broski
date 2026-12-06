@@ -26,6 +26,11 @@ export interface TerminalWatch extends TerminalPresence {
 	finishExited(sessionId: SessionId): Promise<void>;
 	/** The status the CLI's register gives a session another process holds. */
 	row(sessionId: SessionId): LiveRow | undefined;
+	/**
+	 * The session a live `claude` in the process group `group` runs, as the CLI's register names it and the processes
+	 * read again now; never a holder's own process. `"unknown"` when the processes could not be listed.
+	 */
+	locate(group: number): Promise<SessionId | "unknown" | undefined>;
 	start(): Promise<void>;
 	dispose(): Promise<void>;
 }

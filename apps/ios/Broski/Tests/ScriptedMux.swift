@@ -122,7 +122,7 @@ extension MuxTerminal {
     ) -> MuxTerminal {
         MuxTerminal(
             id: id, provider: provider, group: group, title: title, cwd: cwd, cols: 80, rows: 24, agent: agent,
-            foreground: nil, status: status, owner: nil, exited: nil, undoUntilMs: undoUntilMs)
+            foreground: nil, status: status, owner: nil, exited: nil, undoUntilMs: undoUntilMs, linked: nil)
     }
 }
 

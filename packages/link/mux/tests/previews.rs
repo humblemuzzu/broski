@@ -11,9 +11,10 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
+use broski_mux::testing::Scripted;
 use broski_mux::{MuxHub, Next, ProviderEvent, Subscription};
 use broski_mux_proto::{Event, ProviderCaps, ProviderState};
-use common::scripted::{hub_with, terminal, Scripted};
+use common::scripted::{hub_with, terminal};
 use common::{decode, next_previews, MemorySettings};
 use tokio::sync::watch;
 use tokio::time::sleep;

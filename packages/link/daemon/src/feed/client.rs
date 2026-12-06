@@ -11,12 +11,10 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
-use tracing::warn;
 
 use crate::backoff::{self, Backoff};
-use crate::device::{short, DeviceRecord};
-use crate::push::{self, keys, live_activity::LiveActivityFeed, policy, seal};
-use crate::relay::{PushRequest, RelayCommand};
+use crate::push::send::Pusher;
+use crate::push::{self, live_activity::LiveActivityFeed, policy};
 
 use super::pending::{Pending, UNGROUPED};
 use super::Deps;
@@ -64,6 +62,7 @@ async fn run(
             )
             .await;
             deps.monitor.closed();
+            deps.runs.forget(Instant::now());
             if backoff::healthy(opened, HEALTHY) {
                 backoff.reset();
             }
@@ -124,6 +123,10 @@ async fn session(
 
 async fn forward(sink: &mut Sink, request: Request, pending: &mut Pending) -> bool {
     pending.sweep(Instant::now());
+    // Its asker stopped waiting while the feed was down: the bridge is not asked for nobody.
+    if request.reply.is_closed() {
+        return true;
+    }
     let group = match request.message.get("request") {
         Some(group) if !group.is_null() => group.to_string(),
         _ => UNGROUPED.to_owned(),
@@ -164,10 +167,22 @@ async fn handle(
                 }
             });
         }
-        Some("link_event") => alert(deps, &value, debounce).await,
-        Some("link_resolved") => resolved(deps, &value).await,
-        Some("link_runs") => live_activity.handle(deps, &value).await,
-        Some("link_decision_result") => {
+        Some("link_event") => {
+            if let Some(event) = push::event(&value) {
+                let finished = deps.durations.push_debounce;
+                pusher(deps).alert(&event, debounce, finished).await;
+            }
+        }
+        Some("link_resolved") => {
+            if let Some(resolved) = push::resolved(&value) {
+                pusher(deps).resolved(&resolved).await;
+            }
+        }
+        Some("link_runs") => {
+            deps.runs.observe(&value, Instant::now());
+            live_activity.handle(deps, &value).await;
+        }
+        Some("link_decision_result" | "link_locate_result") => {
             let group = match value.get("request") {
                 Some(group) if !group.is_null() => group.to_string(),
                 _ => UNGROUPED.to_owned(),
@@ -180,80 +195,11 @@ async fn handle(
     }
 }
 
-async fn alert(deps: &Deps, value: &Value, debounce: &mut policy::Debounce) {
-    let Some(event) = push::event(value) else {
-        return;
-    };
-    let targets = policy::targets(deps.store.devices().await, &event);
-    let (key, window) = event.debounce(deps.durations.push_debounce);
-    if targets.is_empty() || !debounce.allow(key, window, Instant::now()) {
-        return;
-    }
-    let machine = deps.store.name().to_owned();
-    let Some(plaintext) = seal::encode(&event.notification(&machine)) else {
-        warn!(kind = event.kind.as_str(), "push payload does not fit");
-        return;
-    };
-    let alert = Alert {
-        kind: event.kind.relay_kind(),
-        collapse: event.collapse(),
-        priority: event.kind.priority(),
-    };
-    send_sealed(deps, targets, &plaintext, &alert);
-}
-
-/// A request that is over: the phones that can drop its notification quietly are told to.
-async fn resolved(deps: &Deps, value: &Value) {
-    let Some(resolved) = push::resolved(value) else {
-        return;
-    };
-    let targets = policy::resolved_targets(deps.store.devices().await);
-    if targets.is_empty() {
-        return;
-    }
-    let machine = deps.store.name().to_owned();
-    let Some(plaintext) = seal::encode(&resolved.notification(&machine)) else {
-        return;
-    };
-    let alert = Alert {
-        kind: "done",
-        collapse: resolved.collapse(),
-        priority: "high",
-    };
-    send_sealed(deps, targets, &plaintext, &alert);
-}
-
-/// How a push is labelled for the relay.
-struct Alert {
-    kind: &'static str,
-    collapse: String,
-    priority: &'static str,
-}
-
-fn send_sealed(deps: &Deps, targets: Vec<DeviceRecord>, plaintext: &[u8], alert: &Alert) {
-    for device in targets {
-        let Some(registration) = device.push.as_ref() else {
-            continue;
-        };
-        let Some(secret) = keys::decode(&registration.key) else {
-            warn!(device = short(&device.id), "push key is malformed");
-            continue;
-        };
-        let notify = keys::notify(&secret);
-        let Some(data) = seal::seal(&notify, deps.machine_id.as_bytes(), plaintext) else {
-            continue;
-        };
-        let request = RelayCommand::Push(PushRequest {
-            platform: registration.platform.clone(),
-            token: registration.token.clone(),
-            kind: alert.kind,
-            data: crate::codec::b64url(&data),
-            collapse: Some(alert.collapse.clone()),
-            priority: alert.priority,
-        });
-        if deps.relay.try_send(request).is_err() {
-            warn!(device = short(&device.id), "push not queued");
-        }
+fn pusher(deps: &Deps) -> Pusher<'_> {
+    Pusher {
+        machine_id: &deps.machine_id,
+        store: &deps.store,
+        relay: &deps.relay,
     }
 }
 

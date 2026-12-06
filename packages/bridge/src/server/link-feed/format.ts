@@ -17,6 +17,8 @@ export type LinkRunEntry = {
 	title: string;
 	phase: "working" | "needsYou";
 	startedAt: number;
+	/** The core has the session open, so the feed itself alerts about its asks and its end. */
+	observed: boolean;
 };
 
 export type LinkFeedRunsMessage = {

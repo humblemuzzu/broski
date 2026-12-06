@@ -256,6 +256,48 @@ export const SESSION_MUTANTS: Mutant[] = [
 			replace: "return true ? this.hub.hold(reached.backend, ref)",
 		},
 		{ name: "core: a release does nothing", find: "\t\tthis.hub.release(ref);", replace: "" },
+		{
+			name: "core: locate asks no backend",
+			find: "return locateSession(this.registry.all(), facts, clock, log);",
+			replace: "return Promise.resolve(undefined);",
+		},
+	]),
+	...mutantsOf("core/locate.ts", [
+		{
+			name: "locate: the registry's order is not kept",
+			find: 'answers.find((answer) => answer !== undefined && answer !== "unknown")',
+			replace: 'answers.findLast((answer) => answer !== undefined && answer !== "unknown")',
+		},
+		{
+			name: "locate: a backend that could not tell reads as none",
+			find: 'return answers.includes("unknown") ? "unknown" : undefined;',
+			replace: "return undefined;",
+		},
+		{
+			name: "locate: a backend that never answers reads as none",
+			find: 'if (outcome === undefined) return "unknown";',
+			replace: "if (outcome === undefined) return undefined;",
+		},
+		{
+			name: "locate: a backend that throws reads as none",
+			find: '\t\treturn "unknown";\n\t}\n\tif (outcome.value === undefined',
+			replace: "\t\treturn undefined;\n\t}\n\tif (outcome.value === undefined",
+		},
+		{
+			name: "locate: a backend that names another's session reads as none",
+			find: '\treturn "unknown";\n}',
+			replace: "\treturn undefined;\n}",
+		},
+		{
+			name: "locate: a backend may name another backend's session",
+			find: "checked.success && checked.data.backend === backend.id",
+			replace: "checked.success",
+		},
+		{
+			name: "locate: a backend that never answers is waited for",
+			find: "within(clock, LOCATE_DEADLINE_MS, asked, () => undefined)",
+			replace: "within(clock, 1e15, asked, () => undefined)",
+		},
 	]),
 	...mutantsOf("core/session-sink.ts", [
 		{ name: "sink: early records are lost", find: "for (const record of held) this.emit(record);", replace: "" },

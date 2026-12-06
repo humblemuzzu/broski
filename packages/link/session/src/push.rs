@@ -33,9 +33,13 @@ pub struct Notification {
     pub machine: String,
     pub backend: String,
     pub session: String,
-    /// The interaction a decision on this alert must echo.
+    /// The interaction a decision on this alert must echo; for a terminal's ask, the episode its
+    /// resolve names.
     pub request: Option<String>,
     pub at_ms: u64,
+    /// The Mac terminal the alert is about, which a tap opens; for a terminal no conversation is
+    /// linked to, `backend` is `terminal` and `session` this id.
+    pub terminal: Option<String>,
 }
 
 /// A lock-screen answer to an `approval` alert.
@@ -83,6 +87,10 @@ fn notification(value: &Value) -> Option<Notification> {
         session: text("session")?,
         request,
         at_ms: value.get("at")?.as_u64()?,
+        terminal: match value.get("terminal") {
+            None => None,
+            Some(terminal) => Some(terminal.as_str()?.to_owned()),
+        },
     })
 }
 
@@ -259,8 +267,29 @@ mod tests {
                 session: "s-1".into(),
                 request: Some("req-1".into()),
                 at_ms: 1_725_000_000_000,
+                terminal: None,
             }
         );
+    }
+
+    #[test]
+    fn a_terminals_push_names_its_terminal_and_a_sessions_names_none() {
+        let mut value = json!({
+            "v": 1, "kind": "attention", "title": "release notes", "body": "Allow Bash?",
+            "machine": "studio", "backend": "terminal", "session": "herdr-core:default/t1",
+            "request": "t-00112233445566778899aabbccddeeff", "at": 1, "terminal": "herdr-core:default/t1",
+        });
+        let terminal = notification(&value).expect("a terminal's push opens");
+        assert_eq!(terminal.terminal.as_deref(), Some("herdr-core:default/t1"));
+        value.as_object_mut().expect("an object").remove("terminal");
+        assert_eq!(
+            notification(&value)
+                .expect("a session's push opens")
+                .terminal,
+            None
+        );
+        value["terminal"] = json!(7);
+        assert_eq!(notification(&value), None, "a terminal is named by text");
     }
 
     #[test]

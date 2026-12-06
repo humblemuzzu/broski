@@ -6,7 +6,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use broski_mux_proto::{Event, FullState, Group, Preview, Provider, ProviderState, Terminal};
+use broski_mux_proto::{
+    Event, FullState, Group, LinkedSession, Preview, Provider, ProviderState, Status, Terminal,
+};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
@@ -46,10 +48,23 @@ pub(crate) enum TakeSnapshot {
     Stopped,
 }
 
+/// What the inbox reads of a terminal: one with an agent's status, or linked to a conversation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct InboxTerminal {
+    pub(crate) id: String,
+    pub(crate) provider: String,
+    pub(crate) title: String,
+    pub(crate) agent: Option<String>,
+    pub(crate) status: Option<Status>,
+    pub(crate) linked: Option<LinkedSession>,
+}
+
 #[derive(Default)]
 pub(crate) struct Model {
     /// A workspace or a view needs the subscription.
     wanted: bool,
+    /// The inbox keeps the subscription for as long as it runs.
+    kept: bool,
     phase: Phase,
     /// The machine answered a subscription in this link session.
     live: bool,
@@ -116,6 +131,11 @@ impl Model {
         self.wanted = true;
     }
 
+    pub(crate) fn keep(&mut self) {
+        self.kept = true;
+        self.wanted = true;
+    }
+
     pub(crate) fn needs_subscribe(&self) -> bool {
         self.wanted && self.phase == Phase::Idle
     }
@@ -148,12 +168,46 @@ impl Model {
     pub(crate) fn lost(&mut self, views: bool) {
         self.phase = Phase::Idle;
         self.live = false;
-        self.wanted = views || !self.watchers.is_empty();
+        self.wanted = self.kept || views || !self.watchers.is_empty();
         self.changed();
     }
 
     pub(crate) fn terminal(&self, id: &str) -> Option<&Terminal> {
         self.terminals.iter().find(|terminal| terminal.id == id)
+    }
+
+    /// The terminal whose program runs the session, while the machine answers in this link session.
+    pub(crate) fn linked_terminal(&self, backend: &str, session_id: &str) -> Option<&Terminal> {
+        let runs =
+            |linked: &LinkedSession| linked.backend == backend && linked.session_id == session_id;
+        (self.terminals.iter())
+            .filter(|_| self.live)
+            .find(|terminal| terminal.linked.as_ref().is_some_and(runs))
+    }
+
+    /// The conversation the program in `terminal` runs, while the machine answers in this link session.
+    pub(crate) fn linked_session(&self, terminal: &str) -> Option<&LinkedSession> {
+        self.terminal(terminal)
+            .filter(|_| self.live)
+            .and_then(|terminal| terminal.linked.as_ref())
+    }
+
+    /// The terminals the inbox shows or links from, while the machine answers in this link session.
+    pub(crate) fn inbox_terminals(&self) -> Vec<InboxTerminal> {
+        if !self.live {
+            return Vec::new();
+        }
+        (self.terminals.iter())
+            .filter(|terminal| terminal.status.is_some() || terminal.linked.is_some())
+            .map(|terminal| InboxTerminal {
+                id: terminal.id.clone(),
+                provider: terminal.provider.clone(),
+                title: terminal.title.clone(),
+                agent: terminal.agent.clone(),
+                status: terminal.status.clone(),
+                linked: terminal.linked.clone(),
+            })
+            .collect()
     }
 
     /// The hub, as last heard in this link session, runs the provider `terminal` belongs to.

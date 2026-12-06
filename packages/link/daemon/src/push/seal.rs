@@ -5,7 +5,8 @@ use serde::Serialize;
 /// The decoded size the relay accepts in a push `data` field.
 pub const MAX_DATA: usize = 3072;
 
-/// The plaintext the phone decrypts; field order is the pinned wire order.
+/// The plaintext the phone decrypts; field order is the pinned wire order. `terminal` is left out
+/// when absent, so every alert about a session reads as it always has.
 #[derive(Serialize, Clone, Copy)]
 pub struct Notification<'a> {
     pub v: u8,
@@ -17,6 +18,8 @@ pub struct Notification<'a> {
     pub session: &'a str,
     pub request: Option<&'a str>,
     pub at: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<&'a str>,
 }
 
 /// `nonce(12) || ChaCha20-Poly1305-IETF(key, nonce, plaintext, aad)` with a random nonce.

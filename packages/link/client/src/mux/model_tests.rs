@@ -19,6 +19,7 @@ fn terminal(id: &str, title: &str) -> Terminal {
         owner: None,
         exited: None,
         undo_until_ms: None,
+        linked: None,
     }
 }
 

@@ -5,7 +5,9 @@ import type {
 	BackendId,
 	InteractionAnswer,
 	JsonValue,
+	Located,
 	SessionRef,
+	TerminalFacts,
 } from "../contract";
 import { BackendRegistry } from "./backend-registry";
 import { answerFromBridge } from "./bridge-answer";
@@ -24,6 +26,7 @@ import {
 import { CoreFallbacks, type FallbackOptions } from "./fallbacks";
 import { InteractionDesk } from "./interaction-desk";
 import { DEFAULT_IDLE_CLOSE_MS } from "./keep-open";
+import { locateSession } from "./locate";
 import { type CoreObserver, Observation } from "./observer";
 import type {
 	ClientLink,
@@ -190,6 +193,12 @@ export class BridgeCore {
 	/** Lets one `hold` of the session go. */
 	release(ref: SessionRef): void {
 		this.hub.release(ref);
+	}
+
+	/** The session a terminal's program on the machine runs, when a backend recognises it; opens nothing. */
+	locate(facts: TerminalFacts): Promise<Located> {
+		const { clock, log } = this.options;
+		return locateSession(this.registry.all(), facts, clock, log);
 	}
 
 	/**

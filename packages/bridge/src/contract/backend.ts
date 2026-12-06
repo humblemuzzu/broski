@@ -57,6 +57,25 @@ export type BackendTraits = Omit<Capabilities, "fork" | "rename" | "delete">;
 export type OpenTarget = { kind: "existing"; session: SessionRef } | { kind: "new"; options: NewSessionOptions };
 
 /**
+ * What a terminal on the machine says of the program in front of it: the id of its foreground process group, and,
+ * when its provider knows them, its folder and the agent it reports. The group holds the program the person started
+ * and every process that program started without leaving it, so an agent started through a launcher (`npx`, a
+ * wrapper script, a shell function) is in it as a child of the group's leader.
+ */
+export interface TerminalFacts {
+	readonly group: number;
+	readonly cwd?: string;
+	readonly agent?: string;
+}
+
+/**
+ * A backend's answer about a terminal's program: the session of its own the program runs, `undefined` when it runs
+ * none, or `"unknown"` when the backend could not tell (a process listing that failed or ran out of time), which
+ * leaves a link the daemon has as it is.
+ */
+export type Located = SessionRef | "unknown" | undefined;
+
+/**
  * `snapshot` is the live state at the moment `open` resolves. Nothing is emitted into the sink
  * before that moment, and everything emitted after it applies on top of `snapshot`.
  */
@@ -85,6 +104,12 @@ export interface AgentBackend {
 	rename?(session: SessionRef, title: string): Promise<ActionResult>;
 	delete?(session: SessionRef): Promise<ActionResult>;
 	fork?(session: SessionRef, at: ForkPoint | undefined): Promise<NewSessionResult>;
+	/**
+	 * The session of this backend a process of the terminal's foreground group runs, recognised the backend's own way
+	 * (its register of running processes, a link from the program, a lock it holds), never one of the bridge's own
+	 * processes. Cheap and bounded: the daemon asks again whenever the program in front changes and every few seconds.
+	 */
+	locate?(facts: TerminalFacts): Promise<Located>;
 	/** Closes every open session; nothing is emitted afterwards. */
 	dispose(): Promise<void>;
 }

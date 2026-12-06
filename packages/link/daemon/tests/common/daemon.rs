@@ -54,6 +54,36 @@ pub fn terminals_home(dir: &Path) -> PathBuf {
     dir.join("home")
 }
 
+async fn launch(home: &Path, temp: &Path, options: &mut Options) -> Handle {
+    run(RunOptions {
+        home: home.to_owned(),
+        relay: options.relay.clone(),
+        relay_register_token: None,
+        lan_port: 0,
+        lan: options.lan,
+        bridge_socket: options.bridge_socket.clone().expect("a bridge socket"),
+        bridge_cmd: options.bridge_cmd.clone(),
+        advertise: options.advertise,
+        scan_interfaces: options.scan_interfaces,
+        screen_port: 5900,
+        watch_dialogs: false,
+        mux_sources: options
+            .mux_sources
+            .take()
+            .unwrap_or_else(|| broski_terminals(temp)),
+        mux_home: terminals_home(temp),
+        durations: options.durations,
+    })
+    .await
+    .expect("the daemon starts")
+}
+
+fn lan_of(handle: &Handle) -> Option<SocketAddr> {
+    handle
+        .lan_port
+        .map(|port| SocketAddr::from(([127, 0, 0, 1], port)))
+}
+
 /// What a test daemon's terminals run: `/bin/sh`, with a HOME of their own under `dir`.
 fn login_shell(dir: &Path) -> LoginShell {
     let home = terminals_home(dir);
@@ -70,47 +100,41 @@ pub struct TestDaemon {
     pub bridge_socket: PathBuf,
     pub lan: Option<SocketAddr>,
     handle: Option<Handle>,
+    /// What `restart` starts the daemon with again, with the sources it is given.
+    options: Options,
     temp: TempDir,
 }
 
 impl TestDaemon {
-    pub async fn start(options: Options) -> TestDaemon {
+    pub async fn start(mut options: Options) -> TestDaemon {
         super::init_logs();
         let temp = tempfile::tempdir().expect("temp home");
         let home = temp.path().join("link");
         let bridge_socket = options
             .bridge_socket
-            .unwrap_or_else(|| home.join("bridge.sock"));
-        let handle = run(RunOptions {
-            home: home.clone(),
-            relay: options.relay,
-            relay_register_token: None,
-            lan_port: 0,
-            lan: options.lan,
-            bridge_socket: bridge_socket.clone(),
-            bridge_cmd: options.bridge_cmd,
-            advertise: options.advertise,
-            scan_interfaces: options.scan_interfaces,
-            screen_port: 5900,
-            watch_dialogs: false,
-            mux_sources: options
-                .mux_sources
-                .unwrap_or_else(|| broski_terminals(temp.path())),
-            mux_home: terminals_home(temp.path()),
-            durations: options.durations,
-        })
-        .await
-        .expect("the daemon starts");
-        let lan = handle
-            .lan_port
-            .map(|port| SocketAddr::from(([127, 0, 0, 1], port)));
+            .get_or_insert_with(|| home.join("bridge.sock"))
+            .clone();
+        let handle = launch(&home, temp.path(), &mut options).await;
         TestDaemon {
             home,
             bridge_socket,
-            lan,
+            lan: lan_of(&handle),
             handle: Some(handle),
+            options,
             temp,
         }
+    }
+
+    /// Stops the daemon and starts it again on the same home, finding `mux_sources`, as the
+    /// machine does after a crash or an update.
+    pub async fn restart(&mut self, mux_sources: Vec<Box<dyn Discovery>>) {
+        if let Some(handle) = self.handle.take() {
+            handle.stop().await;
+        }
+        self.options.mux_sources = Some(mux_sources);
+        let handle = launch(&self.home, self.temp.path(), &mut self.options).await;
+        self.lan = lan_of(&handle);
+        self.handle = Some(handle);
     }
 
     pub fn lan(&self) -> SocketAddr {
