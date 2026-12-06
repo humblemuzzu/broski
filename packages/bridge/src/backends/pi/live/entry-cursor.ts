@@ -1,6 +1,6 @@
 /**
  * The session's entries as the host learns them over RPC. Pi names no entry in its message events, but persists a
- * message right after it writes its `message_end` (pi-coding-agent 1.5.2 `dist/core/agent-session.js:810-829`), so a
+ * message right after it writes its `message_end` (pi-coding-agent 1.8.0 `dist/core/agent-session.js:827-846`), so a
  * `get_entries` sent then finds it: the entries after the newest one known (`docs/rpc-commands.md:689-717`). A message
  * is matched to its entry by role and timestamp, a tool result by its call too.
  */

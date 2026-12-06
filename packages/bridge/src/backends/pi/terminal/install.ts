@@ -1,7 +1,7 @@
 /**
  * The Broski link extension in the user's Pi agent directory. Pi loads every `*.ts` or `*.js` file and every
- * `<dir>/index.ts` under `<agentDir>/extensions/` (pi-coding-agent `src/core/package-manager.ts:599-651`,
- * `addAutoDiscoveredResources`, `:2537-2544`), unless that folder is itself one extension (an `index.ts`/`index.js`
+ * `<dir>/index.ts` under `<agentDir>/extensions/` (pi-coding-agent 1.8.0 `dist/core/package-manager.js:396-474`,
+ * `addAutoDiscoveredResources`, `:2230`), unless that folder is itself one extension (an `index.ts`/`index.js`
  * or a `package.json` with `pi.extensions` at its top), when Pi loads only that. The bridge owns the folder
  * `extensions/broski-link/`: it writes the files of `./extension/` there, and rewrites them when they differ. A folder
  * of that name whose `index.ts` does not begin with `MARKER` is somebody else's, and is left alone.

@@ -1,6 +1,6 @@
 /**
  * The adapter's own queue: the steer and queue input it handed Pi, with ids it minted, kept in step with Pi's
- * `queue_update`, which carries text only (pi-coding-agent 1.5.2 `docs/json.md:117-121`).
+ * `queue_update`, which carries text only (pi-coding-agent 1.8.0 `docs/json.md:117-121`).
  */
 
 import type { LiveState } from "../../../adapter-kit/live-state";
@@ -62,7 +62,7 @@ export class QueueMirror {
 
 	/**
 	 * Drops the items Pi no longer holds into the delivery list. Pi removes the first text-equal entry
-	 * (pi-coding-agent 1.5.2 `dist/core/agent-session.js:786-802`), so of equal texts the newest survive.
+	 * (pi-coding-agent 1.8.0 `dist/core/agent-session.js:803-819`), so of equal texts the newest survive.
 	 */
 	reconcile(pi: PiQueue): void {
 		this.pi = pi;

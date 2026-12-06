@@ -40,6 +40,19 @@ describe("notices", () => {
 		expect(map(bash({ truncated: true, fullOutputPath: "/tmp/full" }))[1]).toMatchObject({
 			result: { content: [{ kind: "text", text: "file\n[Output truncated. Full output: /tmp/full]" }] },
 		});
+		expect(map(bash({ truncated: true, fullOutputError: "ENOSPC: no space left on device" }))[1]).toMatchObject({
+			result: {
+				content: [
+					{
+						kind: "text",
+						text: "file\n[Output truncated. Could not save the full output: ENOSPC: no space left on device]",
+					},
+				],
+			},
+		});
+		expect(map(bash({ truncated: true }))[1]).toMatchObject({
+			result: { content: [{ kind: "text", text: "file\n[Output truncated]" }] },
+		});
 		expect(map(bash({ excludeFromContext: true }))[0]).toMatchObject({
 			input: { command: "ls", excludeFromContext: true },
 		});

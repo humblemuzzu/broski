@@ -3,13 +3,22 @@
  * byte span, migration in memory, and the branch to a leaf walked with a visited set.
  */
 
+import type { Stats } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { MAX_ID_CHARS } from "../../../contract";
-import { type EntryRecords, readEntryRecord } from "../broski-entries";
+import type { EntryRecords } from "../broski-entries";
 import { isUsableEntryId } from "../ids";
 import { CURRENT_SESSION_VERSION, type SessionEntry, type SessionHeader } from "./entries";
-import { asRecord, type LineKind, lineKind, parseJson, stringOf } from "./entry-line";
-import { type LineVisitor, readText, type ScannedLine, type ScanSignal, scanLines } from "./line-scanner";
+import { asRecord, type LineKind, parseJson, stringOf } from "./entry-line";
+import { IndexMemo, type LineFacts, lineFacts } from "./index-memo";
+import {
+	type LineReader,
+	type LineVisitor,
+	readText,
+	type ScannedLine,
+	type ScanSignal,
+	scanLines,
+} from "./line-scanner";
 import { isSessionEntry, positionalId, toCurrentVersion } from "./migration";
 import { openRegularFile } from "./open-file";
 
@@ -63,16 +72,17 @@ export interface SessionFileIndex {
  */
 export const MAX_INDEXED_ENTRIES = 1_000_000;
 
-/** Pi stops looking for a header after this many bytes (`MAX_SESSION_HEADER_SCAN_BYTES`, pi-coding-agent `src/core/session-manager.ts:607`). */
-const MAX_HEADER_SCAN_BYTES = 1024 * 1024;
-
 /**
- * The header a line holds, as Pi's discovery reads it (`parseSessionHeaderCandidate`, `:677-683`):
- * undefined for a blank or malformed line (skipped), null for a first entry that is not a session header.
+ * The header a line holds, as Pi reads it (`parseSessionEntryLine` and `parseSessionHeaderCandidate`, pi-coding-agent
+ * 1.8.0 `dist/core/session-manager.js:316-326, 379-389`): undefined for a line Pi skips, one that is blank, malformed
+ * or a JSON value that is false (`null`, `0`, `""`); null for a first entry that is not a session header, which ends
+ * the search.
  */
 function parseHeader(text: string): SessionHeader | null | undefined {
-	const record = asRecord(parseJson(text));
-	if (record === undefined) return undefined;
+	const value = parseJson(text);
+	if (!value) return undefined;
+	const record = asRecord(value);
+	if (record === undefined) return null;
 	const id = stringOf(record.id);
 	if (record.type !== "session" || id === undefined || id.length === 0 || id.length > MAX_ID_CHARS) return null;
 	return {
@@ -87,7 +97,7 @@ function parseHeader(text: string): SessionHeader | null | undefined {
 
 /**
  * The version Pi's migration acts on. It compares the header's value with `<` and `>=` (`migrateToCurrentVersion`,
- * pi-coding-agent `src/core/session-manager.ts:337-347`), which convert it as `Number()` does: `"2"` is 2, and a
+ * pi-coding-agent 1.8.0 `dist/core/session-manager.js:75-85`), which convert it as `Number()` does: `"2"` is 2, and a
  * value that converts to no number passes neither test, so nothing is migrated, as for the current version.
  */
 function versionOf(value: unknown): { version?: number } {
@@ -96,10 +106,15 @@ function versionOf(value: unknown): { version?: number } {
 	return { version: Number.isNaN(version) ? CURRENT_SESSION_VERSION : version };
 }
 
-/** The header of the file open as `handle`; undefined when the file is not a Pi session. */
+/**
+ * The header of the file open as `handle`; undefined when the file is not a Pi session. It is the first line Pi does not
+ * skip, wherever it lies, as Pi's session list (`buildSessionInfo`, `:497-521`) and its open (`:1367-1384`, which
+ * falls back to the whole file past its 1 MiB bounded scan) find it; only `findById` and `findMostRecentSession` give up
+ * at `MAX_SESSION_HEADER_SCAN_BYTES` (`:309, 432-441`), and the bridge finds a session as the list does.
+ */
 export async function readHeader(handle: FileHandle, size: number): Promise<SessionHeader | undefined> {
 	let found: SessionHeader | undefined;
-	await scanLines(handle, 0, Math.min(size, MAX_HEADER_SCAN_BYTES), async (line) => {
+	await scanLines(handle, 0, size, async (line) => {
 		const parsed = await headerOfLine(handle, line);
 		if (parsed === undefined) return undefined;
 		found = parsed ?? undefined;
@@ -109,8 +124,12 @@ export async function readHeader(handle: FileHandle, size: number): Promise<Sess
 }
 
 /** `parseHeader` of a line; null for a line too long to read, which is no header. */
-async function headerOfLine(handle: FileHandle, line: ScannedLine): Promise<SessionHeader | null | undefined> {
-	const text = await readText(handle, line.offset, line.length);
+async function headerOfLine(
+	handle: FileHandle,
+	line: ScannedLine,
+	read: LineReader = readText,
+): Promise<SessionHeader | null | undefined> {
+	const text = await read(handle, line.offset, line.length);
 	return text === undefined ? null : parseHeader(text);
 }
 
@@ -121,39 +140,51 @@ class SpanIndexer {
 	readonly entries: EntrySpan[] = [];
 	readonly records = new Map<string, EntryRecords>();
 	tooMany = false;
+	/** The last entry, when its whole line was parsed. */
+	parsedLast: EntrySpan | undefined;
 	private ordinal = 0;
 
-	constructor(private readonly handle: FileHandle) {}
+	constructor(
+		private readonly handle: FileHandle,
+		private readonly path: string,
+		private readonly stats: Stats,
+		private readonly memo: IndexMemo,
+	) {}
 
 	readonly visit: LineVisitor = async (line) => {
 		if (this.header === undefined) return this.visitHeader(line);
-		const kind = await lineKind(this.handle, line);
+		const { kind, found, json } = await this.factsOf(line);
 		if (kind === undefined) return undefined;
 		this.ordinal += 1;
 		const span = this.spanOf(kind, line);
-		if (span !== undefined) this.entries.push(span);
-		if (kind.type === "custom") await this.noteRecord(kind, line);
+		if (span !== undefined) {
+			this.entries.push(span);
+			this.parsedLast = json ? span : undefined;
+		}
+		if (found !== undefined) this.records.set(found.entryId, { ...this.records.get(found.entryId), ...found.records });
 		if (this.entries.length <= MAX_INDEXED_ENTRIES) return undefined;
 		this.tooMany = true;
 		return "stop";
 	};
 
+	private factsOf(line: ScannedLine): Promise<LineFacts> {
+		const find = () => lineFacts(this.handle, line, this.memo.read);
+		if (line.terminated) return find();
+		return this.memo.unterminated.value(this.handle, this.path, this.stats, line, find);
+	}
+
 	private async visitHeader(line: ScannedLine): Promise<ScanSignal> {
-		if (line.offset >= MAX_HEADER_SCAN_BYTES) return "stop";
-		const parsed = await headerOfLine(this.handle, line);
+		const parsed = await (line.terminated
+			? headerOfLine(this.handle, line)
+			: this.memo.headers.value(this.handle, this.path, this.stats, line, () =>
+					headerOfLine(this.handle, line, this.memo.read),
+				));
 		if (parsed === null) return "stop";
 		if (parsed === undefined) return undefined;
 		this.header = parsed;
 		this.headerEnd = line.offset + line.length;
 		this.version = parsed.version ?? 1;
 		return undefined;
-	}
-
-	private async noteRecord(kind: LineKind, line: ScannedLine): Promise<void> {
-		const record = kind.record ?? asRecord(parseJson((await readText(this.handle, line.offset, line.length)) ?? ""));
-		const found = record === undefined ? undefined : readEntryRecord({ ...record, type: kind.type });
-		if (found === undefined) return;
-		this.records.set(found.entryId, { ...this.records.get(found.entryId), ...found.records });
 	}
 
 	private spanOf(kind: LineKind, line: ScannedLine): EntrySpan | undefined {
@@ -177,17 +208,22 @@ class SpanIndexer {
 /**
  * Undefined for a missing file, an empty one, or one whose first line is not a Pi session header; `too_large` past
  * `MAX_INDEXED_ENTRIES`. A last line with no `\n` is an entry only when it is complete JSON, so a writer mid-append
- * never shows a torn entry.
+ * never shows a torn entry; nor does a last line a crash tore and Pi later ended with `\n` (`torn-tail.ts`). `memo`
+ * keeps what such last lines were found to be across builds (`index-memo.ts`).
  */
-export async function indexSessionFile(path: string): Promise<SessionFileIndex | "too_large" | undefined> {
+export async function indexSessionFile(
+	path: string,
+	memo = new IndexMemo(),
+): Promise<SessionFileIndex | "too_large" | undefined> {
 	const handle = await openRegularFile(path);
 	if (handle === undefined) return undefined;
 	try {
 		const stats = await handle.stat();
 		if (stats.size === 0) return undefined;
-		const indexer = new SpanIndexer(handle);
+		const indexer = new SpanIndexer(handle, path, stats, memo);
 		await scanLines(handle, 0, stats.size, indexer.visit);
 		if (indexer.tooMany) return "too_large";
+		await memo.tails.drop(handle, path, stats, indexer.entries, indexer.parsedLast);
 		return indexer.header === undefined ? undefined : fileIndex(path, stats, indexer, indexer.header);
 	} finally {
 		await handle.close();

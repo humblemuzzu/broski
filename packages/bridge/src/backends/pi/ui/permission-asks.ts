@@ -40,6 +40,7 @@ export async function askPermission(ask: PermissionAsk, host: PermissionHost): P
 		origin: permissionOrigin(ask, run?.tools),
 		...(run !== undefined && { run }),
 		replyProblem: editProblem,
+		endsWithRun: true,
 	});
 	host.reply(verdictOf(ask, outcome, run, host));
 }

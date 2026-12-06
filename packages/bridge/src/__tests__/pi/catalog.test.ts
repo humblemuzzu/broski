@@ -7,12 +7,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { compareVersions } from "../../adapter-kit/cli-version";
 import { createPiParts, piBackendOf } from "../../backends/pi/backend";
 import { probeCatalog } from "../../backends/pi/catalog/probe";
-import { MIN_PI_VERSION } from "../../backends/pi/pi-install";
-import { BackendStatus, type CommandSummary, type ModelSummary } from "../../contract";
+import { managedToolsProblem } from "../../backends/pi/managed-tools";
+import { CHECKED_PI_VERSION, MIN_PI_VERSION } from "../../backends/pi/pi-install";
+import { BackendStatus, type CommandSummary, type ModelSummary, type StatusIssue } from "../../contract";
 import { LiveRig } from "./helpers/live-rig";
-import { HOLDER_COMMAND, MODELS, PI_BIN, wireIdOf } from "./helpers/pi-world";
+import { HOLDER_COMMAND, MODELS, PI_BIN, piBinIsAtLeast, wireIdOf } from "./helpers/pi-world";
 import { useWatchdog } from "./helpers/use-watchdog";
 import { until } from "./host_rig";
 
@@ -121,7 +123,7 @@ describe("the cache", () => {
 });
 
 describe("reading the catalog", () => {
-	// Any `pi` writes an empty `auth.json` and `models-store.json` at its first start (pi-coding-agent 1.5.2).
+	// Any `pi` writes an empty `auth.json` and `models-store.json` at its first start (pi-coding-agent 1.8.0, as this test shows).
 	test("models, status and commands leave the project as they found it, and the agent directory but for Pi's own first files", async () => {
 		t = await LiveRig.create();
 		const { agentDir } = t.world.env;
@@ -140,8 +142,15 @@ describe("the status", () => {
 	test("with a model to run, Pi is installed, signed in and usable, with its version and nothing to report", async () => {
 		t = await LiveRig.create();
 		const status = await t.backend.status();
-		expect(status).toMatchObject({ installed: true, auth: "signed_in", usable: true, issues: [] });
+		expect(status).toMatchObject({ installed: true, auth: "signed_in", usable: true });
 		expect(status.version).toMatch(/^\d+\.\d+\.\d+/);
+		const newer = compareVersions(status.version ?? "", CHECKED_PI_VERSION) > 0;
+		const { agentDir } = t.world.env;
+		const tools = managedToolsProblem({ cli: { found: true, path: PI_BIN }, env: t.world.env.env(), agentDir });
+		const expected: StatusIssue[] = [];
+		if (newer) expected.push({ severity: "warning", message: expect.stringContaining("newer than") });
+		if (tools !== undefined) expected.push({ severity: "warning", message: tools });
+		expect(status.issues).toEqual(expected);
 	});
 
 	test("with no model to run, Pi is signed out and not usable, and says what to do", async () => {
@@ -152,28 +161,93 @@ describe("the status", () => {
 		expect(status.issues.map((issue) => issue.message).join("\n")).toContain("/login");
 	});
 
-	test("a pi older than the oldest this bridge runs as intended is a warning naming both versions", async () => {
-		t = await LiveRig.create();
-		const old = join(t.world.env.root, "old-pi");
-		writeFileSync(old, "#!/bin/sh\necho 1.4.0\n");
-		chmodSync(old, 0o755);
+	test.skipIf(!piBinIsAtLeast("1.7.0"))(
+		"a models.json Pi cannot read is reported in Pi's own words, not as a missing sign-in",
+		async () => {
+			t = await LiveRig.create();
+			const path = join(t.world.env.agentDir, "models.json");
+			const config = JSON.parse(readFileSync(path, "utf8"));
+			for (const provider of Object.values<{ models: object[] }>(config.providers)) {
+				provider.models = provider.models.map((model) => ({ ...model, contextWindow: "32000" }));
+			}
+			writeFileSync(path, JSON.stringify(config));
+			const status = await t.backend.status();
+			expect(status).toMatchObject({ installed: true, auth: "signed_out", usable: false });
+			const errors = status.issues.filter((issue) => issue.severity === "error").map((issue) => issue.message);
+			expect(errors).toHaveLength(1);
+			expect(errors[0]).toContain("models.json error: Invalid models.json schema:");
+			expect(errors[0]).toContain("contextWindow: must be number");
+			expect(errors[0]).toContain(`File: ${path}`);
+			expect(errors[0]).not.toContain("/login");
+
+			const auth = { anthropic: { type: "api_key", key: "sk-test" } };
+			writeFileSync(join(t.world.env.agentDir, "auth.json"), JSON.stringify(auth));
+			const signedIn = await t.backend.status();
+			expect(signedIn).toMatchObject({ auth: "signed_in", usable: true });
+			expect(signedIn.issues.filter((issue) => issue.message.includes("models.json"))).toEqual([
+				{ severity: "warning", message: expect.stringContaining("contextWindow: must be number") },
+			]);
+		},
+	);
+
+	test.skipIf(!piBinIsAtLeast("1.7.0"))(
+		"Pi's models.json message ends with Pi's own lines: what an extension prints after it is not part of it",
+		async () => {
+			t = await LiveRig.create();
+			const { agentDir } = t.world.env;
+			writeFileSync(join(agentDir, "models.json"), "{ not json");
+			writeFileSync(join(agentDir, "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: "sk-test" } }));
+			const extensions = join(agentDir, "extensions");
+			mkdirSync(extensions, { recursive: true });
+			writeFileSync(
+				join(extensions, "says-hello.ts"),
+				'export default function (pi) { pi.on("session_start", () => console.error("says-hello is ready")); }\n',
+			);
+			const status = await t.backend.status();
+			const warnings = status.issues.filter((issue) => issue.message.includes("models.json"));
+			expect(warnings).toHaveLength(1);
+			expect(warnings[0]?.message).toStartWith("models.json error: Failed to parse models.json:");
+			expect(warnings[0]?.message).toEndWith(`File: ${join(agentDir, "models.json")}`);
+		},
+	);
+
+	/** The status of a backend whose `pi` only prints `version`. */
+	async function statusOfPiPrinting(rig: LiveRig, version: string): Promise<BackendStatus> {
+		const pi = join(rig.world.env.root, `pi-${version}`);
+		writeFileSync(pi, `#!/bin/sh\necho ${version}\n`);
+		chmodSync(pi, 0o755);
 		const parts = createPiParts(
 			{ catalog: { emit: () => {} } },
 			{
-				install: { cli: { found: true, path: old }, env: t.world.env.env(), agentDir: t.world.env.agentDir },
-				hostDir: join(t.world.env.root, "old-host"),
-				holders: { root: t.world.holdersRoot, command: HOLDER_COMMAND },
+				install: { cli: { found: true, path: pi }, env: rig.world.env.env(), agentDir: rig.world.env.agentDir },
+				hostDir: join(rig.world.env.root, `host-${version}`),
+				holders: { root: rig.world.holdersRoot, command: HOLDER_COMMAND },
 			},
 		);
 		const backend = piBackendOf(parts);
 		try {
-			const status = await backend.status();
-			const warning = status.issues.find((issue) => issue.message.includes("1.4.0"));
-			expect(warning).toMatchObject({ severity: "warning" });
-			expect(warning?.message).toContain(MIN_PI_VERSION);
+			return await backend.status();
 		} finally {
 			await backend.dispose();
 		}
+	}
+
+	test("a pi older than the oldest this bridge runs as intended is a warning naming both versions", async () => {
+		t = await LiveRig.create();
+		const status = await statusOfPiPrinting(t, "1.4.0");
+		const warning = status.issues.find((issue) => issue.message.includes("1.4.0"));
+		expect(warning).toMatchObject({ severity: "warning" });
+		expect(warning?.message).toContain(MIN_PI_VERSION);
+	});
+
+	test("a pi newer than the one this bridge was checked against is a warning naming both versions", async () => {
+		t = await LiveRig.create();
+		const status = await statusOfPiPrinting(t, "99.0.0");
+		const warning = status.issues.find((issue) => issue.message.includes("99.0.0"));
+		expect(warning).toMatchObject({ severity: "warning" });
+		expect(warning?.message).toContain(CHECKED_PI_VERSION);
+		const checked = await statusOfPiPrinting(t, CHECKED_PI_VERSION);
+		expect(checked.issues.some((issue) => issue.message.includes("newer than"))).toBe(false);
 	});
 
 	test("a pi that cannot be found is not installed, and says how to point the bridge at it", async () => {

@@ -53,6 +53,31 @@ All notable changes to Broski are documented here.
 - **`broski_notify` never breaks a session**: under managed settings that refuse launches bringing their own MCP
   servers, sessions start without it and the backend status says why.
 
+### Pi 1.8.0
+
+- **Checked against Pi 1.8.0**: the Pi adapter and its notes were checked against Pi 1.8.0; Pi 1.5.1 stays the
+  oldest it supports. The backend status warns when your `pi` is newer than the one Broski was checked against.
+- **The cache countdown stays right**: usage an extension records for a subagent no longer restarts the prompt cache
+  countdown of the session that ran it; only Pi's own cache warming does. The subagent's cost still counts.
+- **`/tree` in the terminal moves the phone too**: the phone follows the branch you moved to, and an idle compaction
+  in the terminal no longer shows the wrong part of the conversation while it runs.
+- **Prompts sent from the phone show once**: a template, skill or extension command you send to a terminal session
+  shows once, as Pi expanded it, instead of twice, also after Pi dropped an earlier prompt (no key for the model, an
+  extension that took it).
+- **A `broski_ask` card ends with its run**: when the run that asked ends, the card is withdrawn instead of waiting
+  for an answer nothing can read.
+- **Clearer setup problems**: a `models.json` Pi cannot read is reported in Pi's own words instead of a sign-in hint;
+  a session in a folder Pi does not trust says that the folder's own settings, extensions and skills were skipped and
+  how to trust it; and the status warns when Pi's find or grep tool cannot run in phone sessions because fd or rg is
+  missing.
+- **Forks stay with their session**: a fork of a session in a folder reached through a symlink is written next to the
+  session it came from, so it shows in the same list.
+- **A Pi that shuts down slowly is let finish**: a Pi that is still saving a refreshed sign-in when it stops is given the
+  time to finish when nobody waits on it, and a bridge that reaches a session while its Pi shuts down waits for it
+  instead of starting a second one.
+- **Terminals with unusual setups still link**: a terminal whose extensions lock Pi's dialog API still shows live on
+  the phone, which says that its questions must be answered in the terminal.
+
 ### Updates that always finish
 
 - **`broski update` runs the new release's own installer.** The update code no longer lives in the installed binary,

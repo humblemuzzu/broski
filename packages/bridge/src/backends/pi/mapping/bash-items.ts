@@ -15,7 +15,7 @@ import { clipStart } from "../bounds";
 import { entryItemId, storedToolCallId } from "../ids";
 import { phoneText } from "../phone-text";
 
-/** The parts of Pi's `BashExecutionMessage` (pi-coding-agent `src/core/messages.ts`) a card shows. */
+/** The parts of Pi's `BashExecutionMessage` (pi-coding-agent 1.8.0 `dist/core/messages.d.ts:16-29`) a card shows. */
 export interface BashRecord {
 	readonly command: string;
 	readonly output: string;
@@ -23,6 +23,8 @@ export interface BashRecord {
 	readonly cancelled: boolean;
 	readonly truncated: boolean;
 	readonly fullOutputPath?: string;
+	/** Why the truncated output could not be saved (1.6.1+). */
+	readonly fullOutputError?: string;
 	readonly excludeFromContext?: boolean;
 }
 
@@ -38,10 +40,16 @@ function bashOutcome(record: Pick<BashRecord, "cancelled" | "exitCode">): ToolOu
 	return typeof record.exitCode === "number" && record.exitCode !== 0 ? "failed" : "completed";
 }
 
+/** Pi's own words for it (pi-coding-agent 1.8.0 `dist/core/messages.js:40-46`, `bashTruncationNote`). */
+function truncationNote(record: BashRecord): string {
+	if (record.fullOutputPath) return `Output truncated. Full output: ${record.fullOutputPath}`;
+	if (record.fullOutputError) return `Output truncated. Could not save the full output: ${record.fullOutputError}`;
+	return "Output truncated";
+}
+
 function bashResult(record: BashRecord): ToolResult {
 	const lines = [record.output];
-	if (record.truncated && record.fullOutputPath)
-		lines.push(`[Output truncated. Full output: ${record.fullOutputPath}]`);
+	if (record.truncated) lines.push(`[${truncationNote(record)}]`);
 	const text = phoneText(lines.join("\n"));
 	const failed = bashOutcome(record) === "failed";
 	return {

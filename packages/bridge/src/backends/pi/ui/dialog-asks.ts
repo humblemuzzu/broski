@@ -40,7 +40,9 @@ export function raisedAs(dialog: DialogSpec): Raised<DialogAnswer> | undefined {
 		case "input": {
 			if (!isQuestionsAsk(dialog.title)) return textAsk(dialog.title, false, dialog.placeholder, undefined);
 			const asked = questionsAskOf(dialog.title);
-			return asked && questionsRaised(asked.title, asked.questions, (answers) => JSON.stringify(answers));
+			if (asked === undefined) return undefined;
+			const raised = questionsRaised(asked.title, asked.questions, (answers) => JSON.stringify(answers));
+			return asked.run === true ? { ...raised, spec: { ...raised.spec, endsWithRun: true } } : raised;
 		}
 		case "editor":
 			return textAsk(dialog.title, true, undefined, dialog.prefill);

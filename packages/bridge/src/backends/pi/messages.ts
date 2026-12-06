@@ -1,6 +1,6 @@
 /**
  * Pi's messages and their content blocks as the adapter reads them, from `pi --mode rpc` frames (validated by
- * `rpc/frames.ts`) and from session files (`store/`): only the fields it uses, named as pi-coding-agent 1.5.2
+ * `rpc/frames.ts`) and from session files (`store/`): only the fields it uses, named as pi-coding-agent 1.8.0
  * `docs/message-types.md` names them. A content block of a type Pi adds later is `UnsupportedContent`, so it keeps
  * its place: an image is named by its index in the message (`ids.ts`, `entryAttachmentId`).
  */
@@ -92,6 +92,7 @@ export interface BashExecutionMessage {
 	readonly cancelled: boolean;
 	readonly truncated: boolean;
 	readonly fullOutputPath?: string | undefined;
+	readonly fullOutputError?: string | undefined;
 	readonly excludeFromContext?: boolean | undefined;
 	readonly timestamp: number;
 }

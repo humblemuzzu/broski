@@ -2,7 +2,7 @@
  * Per-session scripts for the scripted endpoint, and what the driver's extension in each `pi` tells the test. Each
  * request names its session (`x-session-id`), so each test session gets its own turns, its own gates and its own record
  * of what reached the model. A compaction's summary request is answered on the side, by its system prompt
- * (pi-coding-agent 1.5.2 `dist/core/compaction/utils.js:146`), and never takes a turn of the session's script.
+ * (pi-coding-agent 1.8.0 `dist/core/compaction/utils.js:146`), and never takes a turn of the session's script.
  */
 
 import type { ScriptedRequest, ScriptedTurn } from "../../helpers/scripted-openai-server";
@@ -46,6 +46,7 @@ export class PiRouter {
 	private readonly gates = new Map<string, Gate>();
 	private readonly seen = new Map<string, ScriptedRequest[]>();
 	private readonly watchers = new Set<() => void>();
+	private summaryHold: (ArmedGate & { readonly released: Promise<void> }) | undefined;
 	private gateCount = 0;
 
 	/** Appends to the session's script; a session with none left is answered `Done.`. */
@@ -70,6 +71,14 @@ export class PiRouter {
 		const released = Promise.withResolvers<void>();
 		const gate = { entered: Promise.withResolvers<void>(), released: released.promise, open: () => released.resolve() };
 		this.armed.set(name, gate);
+		return gate;
+	}
+
+	/** Every compaction's summary waits from now on, its compaction under way, until the gate is opened. */
+	holdSummaries(): ArmedGate {
+		const released = Promise.withResolvers<void>();
+		const gate = { entered: Promise.withResolvers<void>(), released: released.promise, open: () => released.resolve() };
+		this.summaryHold = gate;
 		return gate;
 	}
 
@@ -112,6 +121,11 @@ export class PiRouter {
 	/** Resolves with the dialog's record once the extension has the answer to `tag`. */
 	answered(tag: string): Promise<AskRecord> {
 		return this.until(() => this.asks.find((ask) => ask.tag === tag));
+	}
+
+	/** Resolves once an extension's `input` handler noted `text`. */
+	inputNoted(text: string): Promise<void> {
+		return this.until(() => (this.inputs.includes(text) ? true : undefined)).then(() => undefined);
 	}
 
 	/** Resolves once `/drv-ping` has run `count` times. */
@@ -157,7 +171,10 @@ export class PiRouter {
 	};
 
 	readonly route = (request: ScriptedRequest): ScriptedTurn => {
-		if (isSummary(request)) return { text: [SUMMARY_TEXT] };
+		if (isSummary(request)) {
+			this.summaryHold?.entered.resolve();
+			return { text: [SUMMARY_TEXT], ...(this.summaryHold && { hold: this.summaryHold.released }) };
+		}
 		const { sessionId } = request;
 		if (sessionId === undefined) return DEFAULT_TURN;
 		this.seen.set(sessionId, [...this.requests(sessionId), request]);

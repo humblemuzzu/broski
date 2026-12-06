@@ -15,7 +15,7 @@ afterEach(async () => {
 	t = undefined;
 });
 
-// Pi answers a prompt sent while it settles a run once it has settled, and runs it then (pi-coding-agent 1.5.2).
+// Pi answers a prompt sent while it settles a run once it has settled, and runs it then (pi-coding-agent 1.8.0, as this test shows).
 test("a prompt queued while Pi settles the run waits for the settle and runs on its own; nothing is left queued", async () => {
 	t = await HostRig.create();
 	const live = await t.rig.rig.openNew();

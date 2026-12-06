@@ -131,7 +131,7 @@ describe("commands and text that looks like one", () => {
 		expect((await live.waitFor("run_finished")).outcome.kind).toBe("completed");
 	});
 
-	// A prompt is sent as the terminal sends what is typed (pi-coding-agent 1.5.2 `docs/rpc-commands.md:31-33`).
+	// A prompt is sent as the terminal sends what is typed (pi-coding-agent 1.8.0 `docs/rpc-commands.md:31-33`).
 	test("typed text that starts with a slash is what Pi makes of it: a command runs, a template expands, the rest is text", async () => {
 		t = await LiveRig.create();
 		await commandId(t, "ext:drv-ping");

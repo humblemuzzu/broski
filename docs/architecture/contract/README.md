@@ -5,7 +5,7 @@ Status: protocol **1.0** (§12.4). The bridge core speaks it to every attached p
 This document is the spec. The code is the definition: `packages/bridge/src/contract/` (zod schemas, interfaces, reducer, answer checker) and `packages/bridge/src/contract/testing/` (fake backend, conformance suite). Every backend fact below cites its source:
 
 - `CC Dn`, `CC §n`: decision n or section n of the [Claude Code adapter README](../backends/claude-code/README.md), Claude Agent SDK 0.3.325.
-- `pi §n`: the Pi adapter's notes, [`backends/pi/README.md`](../backends/pi/README.md), Pi 1.5.2 over `pi --mode rpc`.
+- `pi §n`: the Pi adapter's notes, [`backends/pi/README.md`](../backends/pi/README.md), Pi 1.8.0 over `pi --mode rpc`.
 
 Where this document and an adapter README disagree about a backend fact, the adapter README wins unless the disagreement is listed under [Errata](#19-errata), which records what the SDK source says.
 
@@ -622,7 +622,7 @@ What each backend cannot carry through the contract, and what is lost on the way
 **Pi**
 
 - Unsupported: `planProposals`; `form`, `plan_approval`; per-item queue cancel (only `clearQueue`, pi §6); file attachments; a session another client made cannot be driven (watch-only).
-- Lost: `custom()` TUI dialogs, which RPC mode never sends (`ui.custom` returns undefined, pi-coding-agent 1.5.2 `rpc-mode.js:156-159`); fire-and-forget extension UI (`setStatus` but the bridge's own `broski:tasks` key, `setWidget`, `setTitle`); confirm's cancel-vs-false distinction (pi §8.3); `summarization_retry_*` (compaction-internal retries); `entry_appended` custom entries; error strings carry no class, so most errors are `unknown` (pi §13).
+- Lost: `custom()` TUI dialogs, which RPC mode never sends (`ui.custom` returns undefined, pi-coding-agent 1.8.0 `dist/modes/rpc/rpc-mode.js:157-160`); fire-and-forget extension UI (`setStatus` but the bridge's own `broski:tasks` key, `setWidget`, `setTitle`); confirm's cancel-vs-false distinction (pi §8.3); `summarization_retry_*` (compaction-internal retries); `entry_appended` custom entries; error strings carry no class, so most errors are `unknown` (pi §13).
 
 ## 16. Refinements of the brief
 

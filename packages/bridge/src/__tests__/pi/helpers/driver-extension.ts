@@ -5,8 +5,14 @@
  *   `driver_hold`      parks inside the run until the test opens its gate or the run is aborted;
  *   `ask_human`        opens one of Pi's dialogs, or asks on `broski:questions`, and returns the answer;
  *   `driver_subagent`  runs a subagent whose conversation it returns in its details, as a user's Task tool does.
- * `/drv-ping` notes that it ran, `/drv-ask` asks a confirmation outside any run. With `ask-on-shutdown` in the agent
- * dir, `session_shutdown` asks a confirmation too.
+ * `/drv-ping` notes that it ran, `/drv-say` sends its arguments as a user message (`pi.sendUserMessage`), `/drv-ask`
+ * asks a confirmation outside any run, `/drv-abort` aborts the run as an extension can (`ctx.abort()`), `/drv-usage`
+ * records a subagent's usage on the session's model with `pi.appendUsage` (Pi 1.8.0+): `SUBAGENT_USAGE`. With
+ * `ask-on-shutdown` in the agent dir, `session_shutdown` asks a confirmation too; with `freeze-ui`, `session_start`
+ * freezes the `ctx.ui` every extension shares, before the extensions found in the agent dir start (Pi loads the
+ * settings' extensions first). Its `input` handler, which runs before those of the agent dir's extensions, handles an
+ * extension's message ending in ` drv-drop`, so Pi starts no run for it (noted as an input), and holds one ending in
+ * ` drv-gate` at the gate `rig:prompt-hook` first.
  */
 
 import { existsSync } from "node:fs";
@@ -22,6 +28,7 @@ async function gate(name: string, signal: AbortSignal | undefined): Promise<stri
 type Note =
 	| { readonly kind: "start" | "shutdown"; readonly sessionId: string }
 	| { readonly kind: "ask"; readonly tag: string; readonly answer: string | boolean | null }
+	| { readonly kind: "input"; readonly text: string }
 	| { readonly kind: "command"; readonly args: string };
 
 async function note(body: Note): Promise<void> {
@@ -30,7 +37,18 @@ async function note(body: Note): Promise<void> {
 
 export default function driverExtension(pi: ExtensionAPI): void {
 	pi.on("session_start", async (_event, ctx) => {
+		if (existsSync(join(process.env.PI_CODING_AGENT_DIR ?? "", "freeze-ui"))) Object.freeze(ctx.ui);
 		await note({ kind: "start", sessionId: ctx.sessionManager.getSessionId() });
+	});
+
+	pi.on("input", async (event) => {
+		if (event.source !== "extension") return { action: "continue" };
+		if (event.text.endsWith(" drv-drop")) {
+			await note({ kind: "input", text: event.text });
+			return { action: "handled" };
+		}
+		if (event.text.endsWith(" drv-gate")) await gate("rig:prompt-hook", undefined);
+		return { action: "continue" };
 	});
 
 	pi.on("session_shutdown", async (_event, ctx) => {
@@ -105,6 +123,29 @@ export default function driverExtension(pi: ExtensionAPI): void {
 		},
 	});
 
+	pi.registerCommand("drv-say", {
+		description: "Sends its arguments as a user message.",
+		handler: async (args) => {
+			pi.sendUserMessage(args);
+		},
+	});
+
+	pi.registerCommand("drv-abort", {
+		description: "Aborts the run.",
+		handler: async (_args, ctx) => {
+			ctx.abort();
+		},
+	});
+
+	pi.registerCommand("drv-usage", {
+		description: "Records a subagent's usage.",
+		handler: async (_args, ctx) => {
+			const model = ctx.model;
+			if (model === undefined) throw new Error("drv-usage needs a model");
+			pi.appendUsage({ kind: "subagent", provider: model.provider, model: model.id, usage: SUBAGENT_USAGE });
+		},
+	});
+
 	pi.registerCommand("drv-ask", {
 		description: "Asks a confirmation outside any run.",
 		handler: async (_args, ctx) => {
@@ -113,6 +154,16 @@ export default function driverExtension(pi: ExtensionAPI): void {
 		},
 	});
 }
+
+/** A cache write of 500 tokens for $0.25. */
+export const SUBAGENT_USAGE = {
+	input: 0,
+	output: 0,
+	cacheRead: 0,
+	cacheWrite: 500,
+	totalTokens: 500,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0.25, total: 0.25 },
+};
 
 const ASSISTANT = { api: "openai-completions", provider: "scripted", model: "scripted-1", timestamp: 1 };
 

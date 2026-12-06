@@ -1,6 +1,6 @@
 /**
  * The records `pi --mode rpc` writes on stdout, checked before anything reads them: command responses, session
- * events and extension UI requests (pi-coding-agent 1.5.2 `docs/rpc.md:22-33`, `docs/json.md`,
+ * events and extension UI requests (pi-coding-agent 1.8.0 `docs/rpc.md:22-33`, `docs/json.md`,
  * `docs/rpc-extension-ui.md`, `dist/modes/rpc/rpc-types.d.ts`, `dist/core/agent-session.d.ts:49-111`). Each schema
  * holds the fields the adapter reads and nothing else; an event or UI method it has no use for is `ignored`.
  */
@@ -36,7 +36,9 @@ const ResultContent = blocks(z.union([TextBlock, ImageBlock]));
 
 const STOP_REASONS = ["pending", "stop", "length", "toolUse", "error", "aborted", "deferred"] as const;
 
-/** The request's own tokens (pi-ai 1.5.2 `dist/types.d.ts:292-320`); one Pi reports oddly costs only the cache window. */
+/**
+ * The request's own tokens (pi-ai 1.8.0 `dist/types.d.ts:303-337`); one Pi reports oddly costs only the cache window.
+ */
 const RequestUsage = z
 	.object({ input: z.number(), cacheRead: z.number(), cacheWrite: z.number(), cacheWrite1h: z.number().optional() })
 	.optional()
@@ -159,7 +161,10 @@ const EVENTS = {
 	auto_retry_end: z.object({ type: z.literal("auto_retry_end"), success: z.boolean() }),
 	thinking_level_changed: z.object({ type: z.literal("thinking_level_changed"), level: z.string() }),
 	session_info_changed: z.object({ type: z.literal("session_info_changed"), name: optionalString }),
-	/** A `usage` entry is a request Pi sent itself, as its cache warming does (`dist/core/cache-warmer.js:188-189`). */
+	/**
+	 * A `usage` entry is usage no message carries: Pi's cache warming (`kind: "cache_warm"`,
+	 * `dist/core/cache-warmer.js:188-189`) or an extension's `pi.appendUsage` (1.8.0+, `dist/core/agent-session.js:2926-2928`).
+	 */
 	entry_appended: z.object({
 		type: z.literal("entry_appended"),
 		entry: z.object({

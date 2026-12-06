@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/** `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR` (pi-coding-agent 1.5.2 `docs/environment-variables.md:81-82`). */
+/** `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR` (pi-coding-agent 1.8.0 `docs/environment-variables.md:81-82`). */
 const AGENT_DIR_ENV = "PI_CODING_AGENT_DIR";
 const SESSION_DIR_ENV = "PI_CODING_AGENT_SESSION_DIR";
 

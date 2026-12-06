@@ -37,11 +37,16 @@ export interface ExitFrame {
 	readonly stderr: string;
 }
 
+/**
+ * `stopping` answers a bridge that connects while the holder stops its agent, in place of `hello`; a bridge of before
+ * the frame reads the closed connection as a holder that does not greet, and refuses the session as for one.
+ */
 export type HolderFrame =
 	| Omit<HelloFrame, "frame">
 	| ExitFrame
 	| { readonly holder: "live" }
 	| { readonly holder: "replaced" }
+	| { readonly holder: "stopping" }
 	| { readonly holder: "oversized"; readonly bytes: number };
 
 /**

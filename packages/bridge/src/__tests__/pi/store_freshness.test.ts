@@ -124,6 +124,7 @@ describe("an id no file holds", () => {
 		let scans = 0;
 		const dirs: SessionDirs = {
 			forCwd: (cwd) => real.forCwd(cwd),
+			ofHeaderCwd: (cwd) => real.ofHeaderCwd(cwd),
 			toScan: (cwd) => {
 				scans += 1;
 				return real.toScan(cwd);

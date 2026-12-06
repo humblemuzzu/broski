@@ -253,10 +253,10 @@ describe("nothing but a human, the extension or the host ends an ask", () => {
 		rig.desk.expireAll();
 	});
 
-	test("the end of a run withdraws its permission asks and raises any other of its asks again on its own", async () => {
+	test("the end of a run withdraws its asks that end with it and raises any other of its asks again on its own", async () => {
 		const { desk, live, log, setRun } = deskRig();
 		setRun("run-1");
-		const permission = desk.ask({ title: "Allow read?", request: PERMISSION });
+		const permission = desk.ask({ title: "Allow read?", request: PERMISSION, endsWithRun: true });
 		const dialog = desk.ask({ title: "From a timer", request: CONFIRM });
 		await Promise.all([log.next("interaction_requested"), log.next("interaction_requested")]);
 

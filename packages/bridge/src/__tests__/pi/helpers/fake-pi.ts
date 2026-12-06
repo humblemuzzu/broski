@@ -3,7 +3,10 @@
  * then for each stdin line `{"type":"emit","lines":[...]}` prints those records, `{"type":"flood","count","bytes"}`
  * prints that many records of that size, then `{"type":"flooded"}` and `$FAKE_PI_DIR/flooded`, `{"type":"big","record","bytes"}`
  * prints one record of type `record` with that many bytes of filler then `{"type":"big_done"}`, and echoes any other line as
- * `{"type":"echo","line"}`. At stdin's end it writes `$FAKE_PI_DIR/eof` and exits. Its pid is in `$FAKE_PI_DIR/pid` once the start records are out.
+ * `{"type":"echo","line"}`. At stdin's end it writes `$FAKE_PI_DIR/eof` and exits; with `$FAKE_PI_SHUTDOWN_MS` it takes that
+ * long to, as Pi does while it waits for an OAuth refresh to be saved, writes `$FAKE_PI_DIR/shut` and exits 0, and like
+ * Pi only a second SIGTERM ends that shutdown (pi-coding-agent 1.8.0 `dist/modes/rpc/rpc-mode.js:286-304`). Its pid is
+ * in `$FAKE_PI_DIR/pid` once the start records are out.
  */
 
 import { writeFileSync } from "node:fs";
@@ -53,7 +56,16 @@ process.stdin.on("data", (chunk: string) => {
 		else out({ type: "echo", line });
 	}
 });
+const shutdownMs = Number(process.env.FAKE_PI_SHUTDOWN_MS ?? 0);
 process.stdin.on("end", () => {
 	writeFileSync(join(dir, "eof"), "");
-	process.exit(0);
+	if (shutdownMs === 0) process.exit(0);
+	let terms = 0;
+	process.on("SIGTERM", () => {
+		if (++terms > 1) process.exit(143);
+	});
+	setTimeout(() => {
+		writeFileSync(join(dir, "shut"), "");
+		process.exit(0);
+	}, shutdownMs);
 });

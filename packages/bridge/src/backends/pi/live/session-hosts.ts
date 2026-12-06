@@ -30,12 +30,12 @@ import type { TerminalRegistry } from "../terminal/registry";
 import { BusyReport } from "./busy-report";
 import { defaultHostedSessions, makeRoom } from "./host-capacity";
 import type { HostEnvironment, HostStart } from "./host-environment";
-import { adoptedStart, attachHolder, launchedStart, type Target } from "./host-starts";
+import { adoptedStart, attachHolder, launchedStart, type Target, type WhileStopping } from "./host-starts";
 import { factsOf } from "./hosted-session";
 import type { LiveImageCache } from "./image-cache";
 import { type NewSessionRegistry, openNewSession } from "./open-new";
 import { openSessionView } from "./open-session";
-import { RECONNECTING, reattachLost } from "./reattach";
+import { type Adoption, RECONNECTING, reattachLost } from "./reattach";
 import { SessionHost } from "./session-host";
 import { SessionLocks } from "./session-lock";
 import { type HostedPart, rereadSession, SessionView, type SessionViewDeps, type ViewStart } from "./session-view";
@@ -299,7 +299,7 @@ export class SessionHosts implements LiveOverlay {
 		facts: HostStart["facts"],
 	): Promise<SessionHost | Rejected> {
 		if (this.disposing) return CLOSED;
-		const adopted = await this.adoptHolder(target.sessionId);
+		const adopted = await this.adoptHolder(target.sessionId, "wait");
 		if (adopted !== undefined) return adopted;
 		if (!this.deps.install.cli.found) return rejected("backend_error", this.deps.install.cli.reason);
 		const crowded = await makeRoom(this.hosts, this.locks, this.deps.maxHosted ?? defaultHostedSessions());
@@ -334,7 +334,7 @@ export class SessionHosts implements LiveOverlay {
 
 	/** A holder's session, taken over and shown in the list; its view, if it has one, follows the new host. */
 	private async adoptAgain(sessionId: SessionId): Promise<void> {
-		const host = await this.locks.run(sessionId, () => this.adoptAnnounced(sessionId));
+		const host = await this.locks.run(sessionId, () => this.adoptAnnounced(sessionId, "skip"));
 		if (host !== undefined && !("status" in host)) this.views.get(sessionId)?.resume();
 	}
 
@@ -344,7 +344,7 @@ export class SessionHosts implements LiveOverlay {
 		this.reattaching.set(sessionId, lost);
 		this.busy.review(sessionId);
 		void reattachLost(lost, {
-			attempt: () => this.locks.run(sessionId, () => this.adoptAnnounced(sessionId)),
+			attempt: () => this.locks.run(sessionId, () => this.adoptAnnounced(sessionId, "wait")),
 			settled: () => {
 				if (this.reattaching.get(sessionId) === lost) this.reattaching.delete(sessionId);
 				this.busy.review(sessionId);
@@ -354,8 +354,8 @@ export class SessionHosts implements LiveOverlay {
 	}
 
 	/** Under the session lock: `adoptHolder`, and a host newly taken over is ready and shown in the list. */
-	private async adoptAnnounced(sessionId: SessionId): Promise<SessionHost | Rejected | undefined> {
-		const host = await this.adoptHolder(sessionId);
+	private async adoptAnnounced(sessionId: SessionId, whileStopping: WhileStopping): Promise<Adoption> {
+		const host = await this.adoptHolder(sessionId, whileStopping);
 		if (host === undefined || "status" in host || host.isReady) return host;
 		host.markReady();
 		this.deps.catalog.emit({ type: "session_updated", summary: host.summary() });
@@ -363,11 +363,11 @@ export class SessionHosts implements LiveOverlay {
 	}
 
 	/** Under the session lock: the host this bridge has, else the session's holder taken over, else undefined. */
-	private async adoptHolder(sessionId: SessionId): Promise<SessionHost | Rejected | undefined> {
+	private async adoptHolder(sessionId: SessionId, whileStopping: WhileStopping): Promise<Adoption> {
 		if (this.disposing) return CLOSED;
 		const existing = this.hosts.get(sessionId);
 		if (existing !== undefined && !existing.ended) return existing;
-		const attached = await attachHolder(this.deps.holders, sessionId);
+		const attached = await attachHolder(this.deps.holders, sessionId, whileStopping);
 		if (attached === undefined || "status" in attached) return attached;
 		const start = this.disposing ? CLOSED : await adoptedStart(this.deps, sessionId, attached);
 		if ("status" in start) {

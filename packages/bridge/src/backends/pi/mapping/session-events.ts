@@ -40,7 +40,7 @@ export function compactionFinished(event: PiEventOf<"compaction_end"> | Compacti
 
 /**
  * `aborted` first, then `errorMessage`, else it completed: a `compaction_end` without either carries a result
- * (pi-coding-agent 1.5.2 `docs/json.md:138-157`), whose counts are kept.
+ * (pi-coding-agent 1.8.0 `docs/json.md:138-157`), whose counts are kept.
  */
 function compactionOutcome(event: PiEventOf<"compaction_end"> | CompactionEnd): CompactionOutcome {
 	if (event.aborted) return { kind: "aborted" };
@@ -63,7 +63,7 @@ export function compactionRunOutcome(event: PiEventOf<"compaction_end"> | Compac
 
 /**
  * `retryAt` is `now + delayMs`; a delay too long to be a time leaves it out. `attempt` and `maxAttempts` are positive,
- * as Pi counts them (pi-coding-agent 1.5.2 `docs/json.md:161-170`).
+ * as Pi counts them (pi-coding-agent 1.8.0 `docs/json.md:161-170`).
  */
 export function retryScheduled(event: PiEventOf<"auto_retry_start">, now: number): RetryScheduledEvent {
 	const retryAt = Math.round(now + event.delayMs);

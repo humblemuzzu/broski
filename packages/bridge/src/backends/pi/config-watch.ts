@@ -1,7 +1,8 @@
 /**
- * Pi's configuration files in the agent dir, watched so that a `/login` or a `models.json` edit made in a terminal
- * reaches the phones as `catalog_invalidated{models}` and a fresh `status_changed` (contract README §5, catalog sink).
- * A missed event costs a stale list until the next one: the status and model list re-read the files when asked.
+ * Pi's configuration and resources in the agent dir, watched so that a `/login`, a `models.json` edit, or a template,
+ * skill or extension added in a terminal reaches the phones as `catalog_invalidated` (and, for the models, a fresh
+ * `status_changed`: contract README §5, catalog sink). A missed event costs a stale list until the next one: the status
+ * and the catalogs re-read Pi's sources when asked (`catalog/`).
  */
 
 import { type FSWatcher, watch } from "node:fs";
@@ -10,12 +11,25 @@ import type { CatalogFeed } from "./catalog-feed";
 import { isDirectory } from "./is-directory";
 import { isFileSystemError } from "./store/open-file";
 
-/** What the model list and the status read (`models/model-runtime.ts`, `status.ts`); the settings name commands too. */
+const BOTH: readonly CatalogScope[] = ["models", "commands"];
+
+/**
+ * What each entry of the agent dir changes. Pi reads its models and sign-ins from the first three, which the model list
+ * and the status ask it for (`catalog/catalogs.ts`, `status.ts`); the settings and `trust.json` decide which extensions,
+ * skills and templates load, and an extension may register a provider; Pi finds skills in `skills/` at any depth but
+ * templates only among the direct `.md` children of `prompts/`, so a change deeper there invalidates the commands for
+ * nothing (pi-coding-agent 1.8.0 `dist/core/package-manager.js:282, 324-359, 2186-2191, 2229-2240`,
+ * `dist/core/trust-manager.js:180`, `docs/prompt-templates.md:55`, `docs/skills.md:59`).
+ */
 const SCOPES: ReadonlyMap<string, readonly CatalogScope[]> = new Map([
 	["auth.json", ["models"]],
 	["models.json", ["models"]],
 	["models-store.json", ["models"]],
-	["settings.json", ["models", "commands"]],
+	["settings.json", BOTH],
+	["trust.json", BOTH],
+	["extensions", BOTH],
+	["prompts", ["commands"]],
+	["skills", ["commands"]],
 ]);
 const DEBOUNCE_MS = 300;
 
@@ -35,8 +49,9 @@ export class ConfigWatch {
 	attach(): void {
 		if (this.stopped || this.watcher !== undefined || !isDirectory(this.agentDir)) return;
 		try {
-			const watcher = watch(this.agentDir, { persistent: false }, (_event, filename) => {
-				const scopes = filename === null ? (["models", "commands"] as const) : SCOPES.get(filename);
+			// Recursive, so a file inside `prompts/` or `skills/` is seen: on macOS one FSEvents stream, not a descriptor per file.
+			const watcher = watch(this.agentDir, { persistent: false, recursive: true }, (_event, filename) => {
+				const scopes = filename === null ? BOTH : scopesOf(filename);
 				if (scopes !== undefined) this.schedule(scopes);
 			});
 			watcher.on("error", () => {
@@ -74,4 +89,14 @@ export class ConfigWatch {
 		const status = await this.status();
 		if (!this.stopped) this.catalog.emit({ type: "status_changed", status });
 	}
+}
+
+/**
+ * What a change at `filename`, a path in the agent dir, invalidates: what its first entry holds, and nothing under a
+ * hidden entry or `node_modules`, which Pi's discovery skips (`dist/core/package-manager.js:333-336, 438-441`).
+ */
+function scopesOf(filename: string): readonly CatalogScope[] | undefined {
+	const [top = "", ...below] = filename.split("/");
+	if (below.some((name) => name.startsWith(".") || name === "node_modules")) return undefined;
+	return SCOPES.get(top);
 }

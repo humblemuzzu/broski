@@ -1,14 +1,15 @@
 /**
- * The store's reading of a session file against the pinned SDK's own: `SessionManager.list` (pi-coding-agent
- * `src/core/session-manager.ts:799-882`) over the same directory. Title (the first prompt's line, cut where every
+ * The store's reading of a session file against the pinned SDK's own: `SessionManager.list` (pi-coding-agent 1.8.0
+ * `dist/core/session-manager.js:497-580, 1495-1505`) over the same directory. Title (the first prompt's line, cut where every
  * listing cuts it), creation and modification time, cwd and parent are compared field by field; the files avoid U+2028/U+2029, which the SDK's `readline` splits on.
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { utimesSync } from "node:fs";
+import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { TITLE_CHARS } from "../../backends/pi/mapping/prompt-title";
+import { branchTo, indexSessionFile, lastEntryId } from "../../backends/pi/store/jsonl-reader";
 import { piSessionDirs } from "../../backends/pi/store/session-dir";
 import { SessionIndex } from "../../backends/pi/store/session-index";
 import { createPiTestEnv, type PiTestEnv } from "./helpers/pi-test-env";
@@ -137,4 +138,80 @@ test("the SDK's own manager reads a rename, and a cleared name, as the store doe
 	const row = head === undefined ? undefined : await index.complete(head);
 
 	expect(row?.name).toBe(SessionManager.open(path, env.sessionDir).getSessionName());
+});
+
+/** "open": the line is cut off; "repaired": Pi ended it with the `\n` it adds when it opens such a file; "followed": entries were written after it. */
+function tornSession(ending: "open" | "repaired" | "followed"): string {
+	const builder = new SessionBuilder({ id: `torn-${ending}`, cwd: env.cwd, version: 3, createdAt: 1_000 });
+	builder.user("hello", 2_000);
+	const reply = builder.assistant([textBlock("hi")], 3_000);
+	const path = writeSession(env.sessionDir, builder);
+	const message = (id: string, content: string, at: number) =>
+		JSON.stringify({ type: "message", id, parentId: reply, timestamp: iso(at), message: { role: "user", content } });
+	const torn = message("torn0001", "never finished", 4_000);
+	appendFileSync(path, `${torn.slice(0, -12)}${ending === "open" ? "" : "\n"}`);
+	if (ending === "followed") appendFileSync(path, `${message("after001", "written after", 5_000)}\n`);
+	return path;
+}
+
+test.each(["open", "repaired", "followed"] as const)(
+	"a line torn mid-write (%s) is skipped as Pi's own manager skips it: the same leaf and branch",
+	async (ending) => {
+		const path = tornSession(ending);
+		const index = await indexSessionFile(path);
+		if (index === undefined || index === "too_large") throw new Error("the file was not indexed");
+		const leaf = lastEntryId(index);
+		const ours = { leaf, branch: branchTo(index, leaf).map((span) => span.entryId) };
+
+		const pi = SessionManager.open(path, env.sessionDir);
+		expect(ours).toEqual({ leaf: pi.getLeafId(), branch: pi.getBranch().map((entry) => entry.id) });
+	},
+);
+
+/** A header line of exactly `bytes` bytes, padded by a field Pi and the store both ignore. */
+function headerOf(id: string, bytes: number): string {
+	const bare = { type: "session", version: 3, id, timestamp: iso(1_000), cwd: env.cwd, pad: "" };
+	const pad = "x".repeat(bytes - Buffer.byteLength(JSON.stringify(bare)));
+	return JSON.stringify({ ...bare, pad });
+}
+
+test("a header around Pi's 1 MiB bounded scan, after 1 MiB of lines Pi skips, or after a JSON scalar, is listed and opened as Pi does", async () => {
+	const MiB = 1024 * 1024;
+	const entry = `${JSON.stringify({ type: "message", id: "m1", parentId: null, timestamp: iso(2_000), message: { role: "user", content: "hi" } })}\n`;
+	const skipped = `\nnull\n${`${"x".repeat(1023)}\n`.repeat(1024)}`;
+	const files: Record<string, string> = {
+		under: `${headerOf("under", MiB - 1)}\n${entry}`,
+		"at-limit": `${headerOf("at-limit", MiB)}\n${entry}`,
+		"at-eof": headerOf("at-eof", MiB),
+		past: `${headerOf("past", MiB + 1)}\n${entry}`,
+		"after-skipped": `${skipped}${headerOf("after-skipped", 200)}\n${entry}`,
+	};
+	const copies = join(env.root, "copies");
+	mkdirSync(copies);
+	for (const [name, text] of Object.entries(files)) {
+		writeFileSync(join(env.sessionDir, `${name}.jsonl`), text);
+		writeFileSync(join(copies, `${name}.jsonl`), text);
+	}
+
+	const theirs = await SessionManager.list(env.cwd, env.sessionDir);
+	const ours = await new SessionIndex(piSessionDirs(env.agentDir)).scan(env.cwd);
+	expect(ours.map((head) => head.sessionId).sort()).toEqual(theirs.map((info) => info.id).sort());
+	expect(ours).toHaveLength(Object.keys(files).length);
+
+	writeFileSync(join(env.sessionDir, "scalar-first.jsonl"), `5\n${headerOf("scalar-first", 200)}\n${entry}`);
+	writeFileSync(join(copies, "scalar-first.jsonl"), `5\n${headerOf("scalar-first", 200)}\n${entry}`);
+	const listedAgain = await SessionManager.list(env.cwd, env.sessionDir);
+	expect(listedAgain.map((info) => info.id)).not.toContain("scalar-first");
+	expect(
+		(await new SessionIndex(piSessionDirs(env.agentDir)).scan(env.cwd)).map((head) => head.sessionId),
+	).not.toContain("scalar-first");
+	expect(await indexSessionFile(join(env.sessionDir, "scalar-first.jsonl"))).toBeUndefined();
+	expect(() => SessionManager.open(join(copies, "scalar-first.jsonl"), copies)).toThrow(/not a valid/);
+
+	for (const name of Object.keys(files)) {
+		const index = await indexSessionFile(join(env.sessionDir, `${name}.jsonl`));
+		const opened = typeof index === "object" ? { id: index.header.id, leaf: lastEntryId(index) } : undefined;
+		const pi = SessionManager.open(join(copies, `${name}.jsonl`), copies);
+		expect<unknown>(opened).toEqual({ id: pi.getHeader()?.id, leaf: pi.getLeafId() });
+	}
 });

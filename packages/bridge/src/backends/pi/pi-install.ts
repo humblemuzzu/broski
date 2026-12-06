@@ -10,11 +10,14 @@ export const PI_INSTALL_FIX = `Install Pi (${PI_INSTALL_COMMAND}), or set "pi": 
 export const PI_UPDATE_FIX = `Update Pi: ${PI_INSTALL_COMMAND}`;
 
 /**
- * 1.5.1 made a shutdown that stdin's end began survive the SIGTERM that follows it (pi-coding-agent 1.5.2
- * `CHANGELOG.md:69`), which the adapter's shutdown relies on (`rpc/child.ts`); the RPC features it uses are older:
- * prompt dispositions 0.99.0 (`:698`), `agent_settled.aborted` 1.1.0 (`:434`).
+ * 1.5.1 made a shutdown that stdin's end began survive the SIGTERM that follows it (pi-coding-agent 1.8.0
+ * `CHANGELOG.md:325`), which the adapter's shutdown relies on (`rpc/child.ts`); the RPC features it uses are older:
+ * prompt dispositions 0.99.0 (`:954`), `agent_settled.aborted` 1.1.0 (`:690`).
  */
 export const MIN_PI_VERSION = "1.5.1";
+
+/** The Pi the adapter's facts and tests were checked against: the devDependency's version (`pi_cli.test.ts` holds them equal). */
+export const CHECKED_PI_VERSION = "1.8.0";
 
 export type PiCli =
 	| { readonly found: true; readonly path: string }
@@ -30,7 +33,10 @@ export interface PiInstall {
 	readonly appendSystemPrompt?: string;
 }
 
-/** `$PI_CODING_AGENT_DIR` with `~` expanded, else `~/.pi/agent` (pi-coding-agent 1.5.2 `dist/config.js:495-516`). */
+/**
+ * `$PI_CODING_AGENT_DIR` with `~` expanded, else `~/.pi/agent` (pi-coding-agent 1.8.0
+ * `dist/config.js:495-499, 517-531`).
+ */
 export function agentDirOf(env: Readonly<Record<string, string | undefined>>): string {
 	const home = env.HOME || homedir();
 	const configured = env.PI_CODING_AGENT_DIR;
@@ -39,9 +45,10 @@ export function agentDirOf(env: Readonly<Record<string, string | undefined>>): s
 
 /**
  * The environment of a `pi` the adapter starts: the bridge's, with Pi's automatic network activity off unless the user
- * set `PI_OFFLINE` themselves. Started with it on, Pi installs no missing npm or git package and refreshes no model
- * catalog from the network while it starts under a phone's request (pi-coding-agent 1.5.2
- * `docs/environment-variables.md:84`, `dist/core/package-manager.js`); `pi` run in a terminal still installs them.
+ * set `PI_OFFLINE` themselves. Started with it on, Pi installs no missing npm or git package, downloads no fd or rg
+ * (`managed-tools.ts`) and makes no startup request to pi.dev, such as a model catalog refresh, while it starts under a
+ * phone's request (pi-coding-agent 1.8.0 `dist/core/package-manager.js:52-58`, `docs/environment-variables.md:84`);
+ * a `pi` the user runs in a terminal still does all three.
  */
 export function childEnv(install: PiInstall): Readonly<Record<string, string>> {
 	return install.env.PI_OFFLINE === undefined ? { ...install.env, PI_OFFLINE: "1" } : install.env;

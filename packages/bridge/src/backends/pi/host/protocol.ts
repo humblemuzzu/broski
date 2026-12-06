@@ -1,7 +1,7 @@
 /**
  * What the bridge and its extension in a hosted `pi` (`./extension/index.ts`) say to each other, over Pi's own RPC:
  * the extension's permission request is an `input` dialog whose title holds the call as JSON, answered with the
- * human's verdict as JSON text (pi-coding-agent 1.5.2 `docs/rpc-extension-ui.md:65-79, 176-180`); the questions another
+ * human's verdict as JSON text (pi-coding-agent 1.8.0 `docs/rpc-extension-ui.md:65-79, 176-180`); the questions another
  * extension asks on `broski:questions` travel the same way, answered with the answers as JSON text; a record reaches
  * the extension as its command, sent as a prompt, which Pi runs at once even mid-run (`docs/rpc-commands.md:31`).
  */
@@ -41,7 +41,8 @@ export function permissionAskOf(title: string): PermissionAsk | undefined {
 
 const QUESTIONS_PREFIX = "broski-questions:";
 
-const QuestionsAsk = z.object({ title: z.string().optional(), questions: AskedQuestions });
+/** `run`: the dialog is bound to its tool call's signal, so Pi ends it with the run (`extension/ask.ts`). */
+const QuestionsAsk = z.object({ title: z.string().optional(), questions: AskedQuestions, run: z.boolean().optional() });
 export type QuestionsAsk = z.output<typeof QuestionsAsk>;
 
 /** An `input` dialog the bridge's extension opened for questions, whether or not they can be read. */

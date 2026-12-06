@@ -1,6 +1,6 @@
 /**
  * A `pi` nobody has signed in to a provider has no model, and says so by holding a placeholder whose id, provider and
- * api are all "unknown" (pi-agent-core 1.5.2 `dist/agent.js:18-29`). The real `pi` runs here in an agent dir with no
+ * api are all "unknown" (pi-agent-core 1.8.0 `dist/agent.js:18-29`). The real `pi` runs here in an agent dir with no
  * models: the session must show no model, and refuse what needs one as `no_model`, not run a model called
  * "unknown/unknown".
  */

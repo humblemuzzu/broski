@@ -1,7 +1,8 @@
 /**
  * Where Pi keeps a cwd's sessions, resolved as the `pi` command resolves it, without creating
  * anything: `PI_CODING_AGENT_SESSION_DIR` > the `sessionDir` setting > `<agentDir>/sessions/--<cwd>--`
- * (pi-coding-agent `src/main.ts:691-695`). An explicit directory holds every cwd's files, flat.
+ * (pi-coding-agent 1.8.0 `dist/main.js:606-609`), after a `--session-dir` given to `pi`, which the bridge cannot see.
+ * An explicit directory holds every cwd's files, flat.
  *
  * A relative explicit path, from the variable, the global setting or the project setting alike, means
  * the working directory the settings were read for: `main.ts` never changes directory and `normalizePath`
@@ -26,15 +27,21 @@ export interface SessionRoot {
 	readonly nested: boolean;
 	/**
 	 * False for a directory only an untrusted project's own `.pi/settings.json` names. Pi uses it as the terminal
-	 * would (its startup settings read the project file whatever the trust, `src/main.ts:672, 691-695`), so it is
+	 * would (its startup settings read the project file whatever the trust, `dist/main.js:590, 606-609`,
+	 * `dist/core/settings-manager.js:238`), so it is
 	 * listed and watched; but a file there is never deleted or appended to, since the project chose where it lies.
 	 */
 	readonly trusted: boolean;
 }
 
 export interface SessionDirs {
-	/** The directory a new session of `cwd` is written to. */
+	/** The directory a new session of `cwd` is written to: under its real path, as a terminal there writes it. */
 	forCwd(cwd: string): string;
+	/**
+	 * The directory Pi keeps a session in whose header names `cwd`, and writes its forks to: the cwd resolved but not
+	 * followed through symlinks (pi-coding-agent 1.8.0 `dist/core/session-manager.js:293-298, 665, 1385`).
+	 */
+	ofHeaderCwd(cwd: string): string;
 	/** The directories a listing reads, every cwd's when `cwd` is undefined; missing ones are skipped. */
 	toScan(cwd: string | undefined): string[];
 	/** The global root and the own directory of each project the store knows. */
@@ -62,6 +69,10 @@ class ResolvedSessionDirs implements SessionDirs {
 
 	forCwd(cwd: string): string {
 		return this.explicitFor(cwd) ?? defaultDirOf(this.defaultRoot, canonicalCwd(cwd));
+	}
+
+	ofHeaderCwd(cwd: string): string {
+		return this.explicitFor(cwd) ?? defaultDirOf(this.defaultRoot, resolve(cwd));
 	}
 
 	toScan(cwd: string | undefined): string[] {
@@ -138,7 +149,10 @@ export function canonicalCwd(cwd: string): string {
 	}
 }
 
-/** `getDefaultSessionDirPath` (pi-coding-agent `src/core/session-manager.ts:589-594`), which `getDefaultSessionDir` wraps in a `mkdir`. */
+/**
+ * `getDefaultSessionDirPath` (pi-coding-agent 1.8.0 `dist/core/session-manager.js:293-298`), which
+ * `getDefaultSessionDir` wraps in a `mkdir`.
+ */
 function defaultDirOf(sessionsRoot: string, cwd: string): string {
 	return join(sessionsRoot, `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`);
 }
@@ -152,8 +166,8 @@ interface CachedSettings {
 /**
  * The settings the store reads, as the CLI's startup settings merge them: the project file's `sessionDir` replaces the
  * global one's whenever it is present, and the project file counts whether or not the project is trusted
- * (pi-coding-agent 1.5.2 `docs/security.md:31`); `defaultProjectTrust` is read from the global file only
- * (`docs/settings.md:36`). The files are parsed here: a read must not write into the user's agent directory or project,
+ * (pi-coding-agent 1.8.0 `docs/security.md:31`); `defaultProjectTrust` is read from the global file only
+ * (`docs/settings.md:39`). The files are parsed here: a read must not write into the user's agent directory or project,
  * and Pi's own settings storage locks each file it reads by creating a `.lock` directory beside it.
  */
 class SettingsDirs {

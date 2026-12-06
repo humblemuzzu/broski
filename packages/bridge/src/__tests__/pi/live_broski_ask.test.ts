@@ -142,6 +142,27 @@ describe("broski_ask in a hosted pi", () => {
 		});
 		expect((await live.waitFor("run_finished")).outcome.kind).toBe("completed");
 	});
+
+	// Pi ends a dialog bound to an aborted signal itself and tells no client (`dist/modes/rpc/rpc-mode.js:52-84`).
+	test("a run an extension aborts takes its card with it, and the host can end", async () => {
+		t = await LiveRig.create();
+		const { live, interaction } = await asking(t);
+		const aborted = await live.control.prompt({
+			clientRequestId: crypto.randomUUID(),
+			mode: "steer",
+			text: "/drv-abort",
+			attachments: [],
+		});
+		expect(aborted).toEqual({ status: "accepted", disposition: "handled" });
+		expect((await live.waitFor("run_finished")).outcome.kind).toBe("aborted");
+		const resolved = live
+			.events()
+			.find((event) => event.type === "interaction_resolved" && event.interactionId === interaction.id);
+		expect(resolved).toMatchObject({ reason: "withdrawn" });
+		expect(live.events().filter((event) => event.type === "interaction_requested")).toHaveLength(1);
+		expect(live.reduced().interactions).toEqual([]);
+		expect(t.world.parts.hosts.host(live.ref.sessionId)?.idle()).toBe(true);
+	});
 });
 
 describe("which sessions have broski_ask", () => {

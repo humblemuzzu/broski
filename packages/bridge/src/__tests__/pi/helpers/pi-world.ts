@@ -5,8 +5,10 @@
  * new backend over the same directories, as a restarted bridge would.
  */
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { compareVersions } from "../../../adapter-kit/cli-version";
 import { stopHolders } from "../../../adapter-kit/holder/holders";
 import { createPiParts, type PiParts, piBackendOf } from "../../../backends/pi/backend";
 import { HOLDER_SUBCOMMAND } from "../../../backends/pi/holder/protocol";
@@ -18,8 +20,44 @@ import { PiRouter } from "./pi-router";
 import { createPiTestEnv, type PiTestEnv } from "./pi-test-env";
 import { PROVIDER } from "./scenarios";
 
-/** The `pi` of the devDependency, run as the user's own would be: the executable `bin` npm and bun install. */
-export const PI_BIN = resolve(import.meta.dir, "../../../../node_modules/.bin/pi");
+const DEV_DEPENDENCY_PI = resolve(import.meta.dir, "../../../../node_modules/.bin/pi");
+const CHOSEN_PI = process.env.BROSKI_TEST_PI;
+
+/**
+ * The `pi` the tests run: the devDependency's, as the executable `bin` npm and bun install, so every machine and CI run
+ * the same Pi. `BROSKI_TEST_PI` names another, such as the `pi` a user installed. Tests that import Pi's packages (the
+ * terminal rigs, the store's parity checks) still use the devDependency's.
+ */
+export const PI_BIN = CHOSEN_PI !== undefined && CHOSEN_PI !== "" ? resolve(CHOSEN_PI) : DEV_DEPENDENCY_PI;
+
+/**
+ * Whether the terminal rigs, which run the devDependency's Pi in process, run the same Pi as the hosted sessions. Each
+ * Pi writes where it is installed into its system prompt, so two installs never send the same one.
+ */
+export const TERMINALS_RUN_PI_BIN = PI_BIN === DEV_DEPENDENCY_PI;
+
+let piBinVersionRead: string | undefined;
+
+/** What `PI_BIN --version` prints, read once in a throwaway home. */
+export function piBinVersion(): string {
+	if (piBinVersionRead !== undefined) return piBinVersionRead;
+	const home = mkdtempSync(join(tmpdir(), "broski-pi-version-"));
+	try {
+		const env = { PATH: process.env.PATH ?? "", HOME: home, PI_CODING_AGENT_DIR: join(home, "agent") };
+		const ran = Bun.spawnSync([PI_BIN, "--version"], { env, timeout: 10_000 });
+		const version = /\d+\.\d+\.\d+/.exec(ran.stdout.toString())?.[0];
+		if (version === undefined) throw new Error(`${PI_BIN} --version printed no version: ${ran.stderr.toString()}`);
+		piBinVersionRead = version;
+		return version;
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+	}
+}
+
+/** Whether `PI_BIN` is `version` or newer, for a test of what an older Pi does not have. */
+export function piBinIsAtLeast(version: string): boolean {
+	return compareVersions(piBinVersion(), version) >= 0;
+}
 
 /** A holder as the bridge starts one from source (`server/holder-command.ts`). */
 export const HOLDER_COMMAND: readonly string[] = [

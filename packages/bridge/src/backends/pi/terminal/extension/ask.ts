@@ -3,11 +3,11 @@
 // gets it. The questions show in the terminal and on the phone, and the first answer wins.
 //
 // The bridge's own `pi` loads this extension beside the bridge's `broski_ask`, and Pi stops at startup when two
-// extensions register one tool name as they load (pi-coding-agent 1.5.2 `core/resource-loader.js:599-608`,
-// `main.js:767, 803-808`). So the tool is registered at session start, in the terminal only; a session's recorded
-// tool that registers late is still activated (`core/agent-session.js:1471-1474, 3047`). Registering never activates
-// it (`defaultActive: false`), so a branch whose recorded tools leave it out goes without it, and the tools Pi restored
-// for that branch stay as they are (`core/agent-session.js:1178-1185, 1469`).
+// extensions register one tool name as they load (pi-coding-agent 1.8.0 `dist/core/resource-loader.js:604-610`,
+// `dist/main.js:801, 837-842`). So the tool is registered at session start, in the terminal only; a session's recorded
+// tool that registers late is still activated (`dist/core/agent-session.js:1493-1495, 3091`). Registering never
+// activates it (`defaultActive: false`, `:3100-3102`), so a branch whose recorded tools leave it out goes without it,
+// and the tools Pi restored for that branch stay as they are (`:1195-1206, 1490`).
 import { getCurrentTools, type JsonObject } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { LocalDialogs, RemoteDialogs } from "./dialogs";
@@ -82,8 +82,8 @@ export class AskHandoff {
 
 	/**
 	 * At each session start and move in the session's tree: the tool is active only where the branch declared it. A
-	 * branch that records no tools keeps whatever was active (`core/agent-session.js:1460-1462`), so only there is it
-	 * taken away, with no restored tool pending to lose.
+	 * branch that records no tools keeps whatever was active (pi-coding-agent 1.8.0
+	 * `dist/core/agent-session.js:1481-1483`), so only there is it taken away, with no restored tool pending to lose.
 	 */
 	sync(ctx: ExtensionContext): void {
 		const keep = ctx.mode === "tui" && declaresAsk(ctx);

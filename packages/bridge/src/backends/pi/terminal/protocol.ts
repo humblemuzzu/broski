@@ -1,16 +1,15 @@
 /**
  * What a terminal `pi` and the bridge say to each other over the link socket, one JSON object per line. The terminal's
- * side is the extension (`extension/`), which sends only what Pi's extension events carry
- * (pi-coding-agent 1.5.2 `docs/extensions.md:305-1160`): the run, its text, thinking and tools, compactions, the model and
- * the thinking level, the session's name, and the background tasks other extensions announce on Pi's event bus
- * (`broski:tasks`). Pi hands extensions no event for its queue or its automatic retries, so the link carries neither.
- * The dialogs the terminal shows (Pi's select, confirm and input, and the questions on `broski:questions`) are
- * mirrored, and the phone's answer goes back as a command. Every frame is checked here, strictly and within bounds,
- * before anything reads it.
+ * side is the extension (`extension/`), which sends only what Pi's extension events carry (pi-coding-agent 1.8.0
+ * `docs/extensions.md:305-1161`): the run, its text, thinking and tools, compactions, the model and the thinking level,
+ * the session's name, and the background tasks other extensions announce on Pi's event bus (`broski:tasks`). Pi hands
+ * extensions no event for its queue or its automatic retries, so the link carries neither. The dialogs the terminal
+ * shows (Pi's select, confirm and input, and the questions on `broski:questions`) are mirrored, and the phone's answer
+ * goes back as a command. Every frame is checked here, strictly and within bounds, before anything reads it.
  */
 
 import { z } from "zod";
-import type { JsonValue } from "../../../contract";
+import { ClientRequestId, type JsonValue } from "../../../contract";
 import { AskedQuestions, QuestionAnswers } from "../ui/questions-dialog";
 
 /**
@@ -119,7 +118,8 @@ export const DialogReply = z.union([
 export type DialogReply = z.infer<typeof DialogReply>;
 
 export const TerminalEvent = z.discriminatedUnion("e", [
-	z.strictObject({ e: z.literal("agent_start"), leafId: Id.nullable() }),
+	/** `clientRequestId` (v11+): the phone's prompt this run starts from, as far as the extension can tell. */
+	z.strictObject({ e: z.literal("agent_start"), leafId: Id.nullable(), clientRequestId: ClientRequestId.optional() }),
 	z.strictObject({ e: z.literal("agent_settled"), aborted: z.boolean() }),
 	z.strictObject({ e: z.literal("message_start"), role: z.enum(["user", "assistant", "toolResult", "other"]) }),
 	z.strictObject({ e: z.literal("stream"), ev: StreamEvent }),
@@ -150,7 +150,12 @@ export const TerminalEvent = z.discriminatedUnion("e", [
 	z.strictObject({ e: z.literal("model"), provider: Name, id: Name }),
 	z.strictObject({ e: z.literal("thinking"), level: Name }),
 	z.strictObject({ e: z.literal("name") }),
-	z.strictObject({ e: z.literal("compaction_start"), reason: z.enum(["manual", "threshold", "overflow"]) }),
+	/** `leafId` (v11+): the leaf Pi compacts at, which its compaction entry is appended to. */
+	z.strictObject({
+		e: z.literal("compaction_start"),
+		reason: z.enum(["manual", "threshold", "overflow"]),
+		leafId: Id.nullable().optional(),
+	}),
 	z.strictObject({
 		e: z.literal("compaction_end"),
 		reason: z.enum(["manual", "threshold", "overflow"]),
@@ -168,6 +173,10 @@ export const TerminalEvent = z.discriminatedUnion("e", [
 	z.strictObject({ e: z.literal("dialog_open"), id: Id, dialog: Dialog }),
 	/** Answered in the terminal, or ended by the extension that asked. */
 	z.strictObject({ e: z.literal("dialog_close"), id: Id }),
+	/** `/tree` moved the leaf (v11+), which Pi does not write: `lastEntryId` is the file's last entry then. */
+	z.strictObject({ e: z.literal("leaf"), leafId: Id.nullable(), lastEntryId: Id.nullable() }),
+	/** The extension (v11+) could not wrap Pi's `ctx.ui`: the terminal's dialogs are not mirrored. */
+	z.strictObject({ e: z.literal("dialogs_unmirrored") }),
 ]);
 export type TerminalEvent = z.infer<typeof TerminalEvent>;
 
@@ -176,6 +185,8 @@ export const TerminalState = z.strictObject({
 	running: z.boolean(),
 	runStartedAt: z.int().nonnegative().optional(),
 	leafId: Id.nullable(),
+	/** The file's last entry (v11+), which differs from `leafId` after a `/tree` move. */
+	lastEntryId: Id.nullable().optional(),
 	model: z.strictObject({ provider: Name, id: Name, images: z.boolean() }).optional(),
 	thinking: Name.optional(),
 	blocks: z.array(z.strictObject({ index: Count, kind: z.enum(["text", "thinking"]), text: Text })).max(1_000),
@@ -195,7 +206,8 @@ const FailureCode = z.enum(["busy", "no_model", "invalid_input", "not_found", "a
 export const CommandAnswer = z.discriminatedUnion("ok", [
 	z.strictObject({
 		ok: z.literal(true),
-		disposition: z.enum(["started", "steered", "queued", "stopped", "answered", "applied", "compacted"]),
+		/** `handled` (v11+): the prompt named an extension command, which Pi ran instead. */
+		disposition: z.enum(["started", "steered", "queued", "handled", "stopped", "answered", "applied", "compacted"]),
 	}),
 	z.strictObject({ ok: z.literal(false), code: FailureCode, message: Text }),
 ]);
@@ -224,6 +236,8 @@ export const Command = z.discriminatedUnion("kind", [
 		text: Text,
 		/** Dispatches a `/command` and expands a template or skill, which a plain message must not. */
 		expand: z.boolean(),
+		/** The phone's own id, which an extension (v11+) names the run with that the prompt starts. */
+		clientRequestId: ClientRequestId,
 		images: z.array(z.strictObject({ mimeType: Name, data: z.string().max(6_000_000) })).max(100),
 	}),
 	z.strictObject({ kind: z.literal("abort") }),

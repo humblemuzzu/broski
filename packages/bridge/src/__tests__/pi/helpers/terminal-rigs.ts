@@ -22,7 +22,10 @@ export interface Watched extends TerminalRigs {
 }
 
 /** Call once at the top of a test file. */
-export function useTerminalRigs(): { start(): Promise<TerminalRigs>; watched(): Promise<Watched> } {
+export function useTerminalRigs(): {
+	start(): Promise<TerminalRigs>;
+	watched(prepare?: (t: LiveRig) => void): Promise<Watched>;
+} {
 	let started: TerminalRigs | undefined;
 	afterEach(async () => {
 		await started?.terminals.quit();
@@ -34,9 +37,13 @@ export function useTerminalRigs(): { start(): Promise<TerminalRigs>; watched(): 
 		started = { t, terminals: new TerminalRig(t) };
 		return started;
 	};
-	/** A terminal session with one finished exchange, so its file exists, and the phone looking at it. */
-	const watched = async (): Promise<Watched> => {
+	/**
+	 * A terminal session with one finished exchange, so its file exists, and the phone looking at it; `prepare` changes
+	 * the world before the terminal starts.
+	 */
+	const watched = async (prepare?: (t: LiveRig) => void): Promise<Watched> => {
 		const { t, terminals } = await start();
+		prepare?.(t);
 		const terminal = await terminals.open();
 		const id = terminal.session.sessionManager.getSessionId();
 		await terminals.connected(terminal.file);

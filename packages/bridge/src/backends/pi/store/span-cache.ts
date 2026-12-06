@@ -5,6 +5,7 @@
  */
 
 import { statStamp } from "./dir-listing";
+import { IndexMemo } from "./index-memo";
 import {
 	type FileStamp,
 	indexSessionFile,
@@ -22,6 +23,7 @@ const MAX_CACHED_FILES = 3;
 export class SpanCache {
 	private readonly files = new Map<string, SessionFileIndex>();
 	private readonly builds = new Map<string, { readonly stamp: FileStamp; readonly work: Promise<Built> }>();
+	private readonly memo = new IndexMemo();
 
 	/** The span index of the file at `path` as it is now at the latest. */
 	async fileIndex(path: string): Promise<Built> {
@@ -49,7 +51,7 @@ export class SpanCache {
 	private build(path: string, stamp: FileStamp): Promise<Built> {
 		const running = this.builds.get(path);
 		if (running !== undefined && sameStamp(running.stamp, stamp)) return running.work;
-		const work = indexSessionFile(path);
+		const work = indexSessionFile(path, this.memo);
 		const entry = { stamp, work };
 		this.builds.set(path, entry);
 		const done = () => {

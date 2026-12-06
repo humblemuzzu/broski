@@ -1,8 +1,8 @@
 /**
  * The bridge's own extension (`./extension/`) as files in a directory the bridge owns, whose entry point every `pi` the
- * bridge starts loads with `-e` (pi-coding-agent 1.5.2 `docs/cli.md`, `--extension`). It is never put where Pi looks
- * for extensions by itself, so a `pi` the user starts never loads it. Each file is written whole (a temporary file
- * renamed over it) and written again whenever it differs from what this bridge carries.
+ * bridge starts loads with `-e` (pi-coding-agent 1.8.0 `docs/cli.md:198`, `--extension`). It is never put where Pi
+ * looks for extensions by itself, so a `pi` the user starts never loads it. Each file is written whole (a temporary
+ * file renamed over it) and written again whenever it differs from what this bridge carries.
  */
 
 import { createHash } from "node:crypto";

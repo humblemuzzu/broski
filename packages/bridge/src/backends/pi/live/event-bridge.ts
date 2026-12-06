@@ -1,7 +1,7 @@
 /**
  * What a hosted session's `pi` reports, one record at a time and in its order (`rpc/client.ts`), into the live state
  * through `mapping/`. Pi's RPC events are its session events with each `message_update` reduced to its delta
- * (pi-coding-agent 1.5.2 `docs/json.md:31-196`). A user message or a tool result is read once Pi has said which entry
+ * (pi-coding-agent 1.8.0 `docs/json.md:31-196`). A user message or a tool result is read once Pi has said which entry
  * holds it (`entry-cursor.ts`), so the live ids and the image references are the transcript's.
  */
 
@@ -208,7 +208,7 @@ export class EventBridge {
 				return;
 			case "entry_appended":
 				this.deps.cursor.appended(event.entry);
-				if (event.entry.type === "usage" && !this.replaying) this.requestedByPi(event.entry);
+				if (event.entry.type === "usage" && !this.replaying) this.usageAppended(event.entry);
 				return;
 			case "extension_error":
 				live.emit(noticeEvent("error", `${event.extensionPath} ${event.event}: ${event.error}`));
@@ -216,7 +216,15 @@ export class EventBridge {
 		}
 	}
 
-	private requestedByPi({ timestamp, provider, usage }: PiEventOf<"entry_appended">["entry"]): void {
+	/**
+	 * Only Pi's cache warmer sends this session's own context (pi-coding-agent 1.8.0 `dist/core/cache-warmer.js:188`);
+	 * any other kind, such as a subagent's an extension records with `pi.appendUsage`, was another context's request.
+	 */
+	private usageAppended({ timestamp, kind, provider, usage }: PiEventOf<"entry_appended">["entry"]): void {
+		if (kind !== "cache_warm") {
+			this.deps.usage.refresh();
+			return;
+		}
 		const at = timestamp === undefined ? Number.NaN : Date.parse(timestamp);
 		this.deps.usage.requested({ timestamp: Number.isNaN(at) ? this.deps.now() : at, provider, usage });
 	}

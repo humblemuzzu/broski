@@ -8,8 +8,8 @@ import type { Rejected } from "../../../contract";
 const NO_MODEL_SELECTED = "No API key found for the selected model";
 
 /**
- * Why Pi refused a prompt, from the error its `prompt` answers with (pi-coding-agent 1.5.2
- * `dist/core/agent-session.js:1712-1776`, `dist/core/auth-guidance.js:14-20`). Those messages end in advice for a
+ * Why Pi refused a prompt, from the error its `prompt` answers with (pi-coding-agent 1.8.0
+ * `dist/core/agent-session.js:1718-1804`, `dist/core/auth-guidance.js:14-20`). Those messages end in advice for a
  * terminal, which a phone cannot follow.
  */
 export function promptRejection(message: string): Rejected {

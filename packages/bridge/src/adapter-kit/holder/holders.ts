@@ -76,9 +76,9 @@ export async function adoptLeftHolders<Meta>(
 
 /**
  * The holder in `dir`, attached; undefined when none runs there. A directory nothing listens in is left over and goes;
- * a holder that accepts but does not greet may still run its agent (`silent`), so its session is refused rather than
- * started a second time; one whose hello `accepts` refuses (another version, another session) is asked to stop, since
- * this bridge cannot take it over.
+ * a holder that accepts but does not greet may still run its agent (`silent`), and one ending its agent (`stopping`)
+ * runs it until it has: both are returned, so the caller never starts the agent a second time; one whose hello
+ * `accepts` refuses (another version, another session) is asked to stop, since this bridge cannot take it over.
  */
 export async function attachHolder(
 	dir: string,
@@ -90,17 +90,31 @@ export async function attachHolder(
 		removeStale(dir);
 		return undefined;
 	}
-	if (attached === "silent" || accepts(attached.hello)) return attached;
+	if (attached === "silent" || attached === "stopping" || accepts(attached.hello)) return attached;
 	await attached.link.stop();
 	return undefined;
 }
 
-/** Asks every holder under `root` to stop its agent, whatever version it is, and waits until each has; how many did. */
+/** Resolves true once the holder in `dir` has ended and removed its directory, false if it is still there after `ms`. */
+export async function holderGone(dir: string, ms: number): Promise<boolean> {
+	const until = Date.now() + ms;
+	while (existsSync(dir)) {
+		if (Date.now() >= until) return false;
+		await new Promise((resolve) => setTimeout(resolve, 50).unref());
+	}
+	return true;
+}
+
+/**
+ * Asks every holder under `root` to stop its agent, whatever version it is, and waits until each has; how many did. One
+ * already stopping its agent is counted and left to finish.
+ */
 export async function stopHolders(root: string): Promise<number> {
 	const stopped = await Promise.all(
 		holderDirs(root).map(async (dir) => {
 			const attached = await HolderLink.connect(dir);
 			if (attached === "absent") removeStale(dir);
+			if (attached === "stopping") return true;
 			if (typeof attached === "string") return false;
 			await attached.link.stop();
 			return true;

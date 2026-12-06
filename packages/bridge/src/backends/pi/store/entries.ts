@@ -1,5 +1,5 @@
 /**
- * A Pi session file's lines as the store reads them (pi-coding-agent 1.5.2 `docs/session-format.md:49-207`): the
+ * A Pi session file's lines as the store reads them (pi-coding-agent 1.8.0 `docs/session-format.md:49-207`): the
  * header, then entries chained by `id`/`parentId`. Only the fields the store and the mapping read.
  */
 

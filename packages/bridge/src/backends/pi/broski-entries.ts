@@ -1,6 +1,6 @@
 /**
  * The `custom` entries this bridge keeps in a Pi session file, and how they read back. Pi keeps `custom` entries out of
- * the model's context (pi-coding-agent 1.5.2 `docs/session-format.md:164-172`). A hosted session's file is written by
+ * the model's context (pi-coding-agent 1.8.0 `docs/session-format.md:164-172`). A hosted session's file is written by
  * its `pi` alone, so these reach it through the bridge's own extension in that `pi` (`host/extension/`), which appends
  * them wherever the session's leaf is then: a record names the entry it is about, never its neighbour.
  */

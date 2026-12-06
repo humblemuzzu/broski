@@ -44,8 +44,9 @@ describe("an abort while a prompt is being decided", () => {
 		live.assertSettled();
 	});
 
-	// Pi answers `started` before its `before_agent_start` handlers run, and an abort while they run finds no agent
-	// to stop yet (pi-coding-agent 1.5.2 `dist/core/agent-session.js:1544-1552, 1726`): its first request may go out.
+	// Pi answers `started` once its `before_agent_start` handlers have run, and an abort while they run finds no agent to
+	// stop yet: Pi marks the run, and aborts it at its `agent_start`, before its first request (pi-coding-agent 1.8.0
+	// `dist/core/agent-session.js:1509-1527, 781-785, 2112-2115`).
 	test("in a before_agent_start handler: the run the prompt then starts ends aborted, and none of its tools run", async () => {
 		t = await HostRig.create();
 		const gate = t.gate("beforeStartGate");

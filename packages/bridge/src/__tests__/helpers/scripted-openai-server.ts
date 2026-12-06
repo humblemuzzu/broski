@@ -3,8 +3,8 @@
  * `reasoning_content` deltas, text, then tool calls whose JSON arguments arrive in fragments. A real `pi` talks to it
  * through a custom provider in a throwaway `models.json` (`writeScriptedModels`), so the whole agent path runs for real
  * and deterministically. Each request is answered by `route`, which sees the session it came from: Pi sends its session
- * id with every request when the provider asks for session affinity (`x-session-id`, pi-ai 1.5.2
- * `dist/api/openai-completions.js:516-541`). A turn can hold its stream open until a promise settles. For an extension
+ * id with every request when the provider asks for session affinity (`x-session-id`, pi-ai 1.8.0
+ * `dist/api/openai-completions.js:482-492`). A turn can hold its stream open until a promise settles. For an extension
  * running in that `pi`, `GET /gate/<name>` answers once the test opens that gate and `POST /note` hands the test a line
  * of text. Any other path is an escape.
  */
@@ -248,7 +248,7 @@ export interface ScriptedModel {
 
 /**
  * Registers the endpoint as a custom provider with a literal key, the way a user's `models.json` does
- * (pi-coding-agent 1.5.2 `docs/models-configuration.md`), asking Pi to send its session id with every request.
+ * (pi-coding-agent 1.8.0 `docs/models-configuration.md:140`), asking Pi to send its session id with every request.
  */
 export function writeScriptedModels(
 	agentDir: string,

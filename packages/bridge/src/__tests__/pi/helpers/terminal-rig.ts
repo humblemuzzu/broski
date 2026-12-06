@@ -2,8 +2,8 @@
  * A terminal `pi` for the tests: Pi's own interactive session code (the devDependency, in this process) on the world's
  * scripted models, extensions bound the way the interactive
  * mode binds them (for the first session and after every switch, `setRebindSession`; `mode: "tui"`; `abortHandler` doing
- * what the Esc key does: the queue back to the editor, then the abort, pi-coding-agent
- * `src/modes/interactive/interactive-mode.ts:1978-1981, 4711-4725`). Its Broski link extension is the one the bridge
+ * what the Esc key does: the queue back to the editor, then the abort, pi-coding-agent 1.8.0
+ * `dist/modes/interactive/interactive-mode.js:1636-1643, 4131-4150`). Its Broski link extension is the one the bridge
  * installed and Pi's own loader found, and it connects to the world's real link socket.
  */
 
@@ -49,6 +49,8 @@ export class TerminalRig {
 	readonly shown: ShownDialog[] = [];
 	/** What Esc put back into the terminal's editor, one entry per queued message. */
 	readonly restored: string[] = [];
+	/** What the terminal reported of extensions' errors, as `<event>: <error>` (a dropped `sendUserMessage` among them). */
+	readonly errors: string[] = [];
 	private readonly runtimes: AgentSessionRuntime[] = [];
 
 	constructor(private readonly t: { readonly world: PiWorld }) {}
@@ -87,6 +89,7 @@ export class TerminalRig {
 					this.restored.push(...queued.steering, ...queued.followUp);
 					void bound.abort();
 				},
+				onError: (error) => this.errors.push(`${error.event}: ${error.error}`),
 			});
 		runtime.setRebindSession(bind);
 		const { session } = runtime;
@@ -94,6 +97,11 @@ export class TerminalRig {
 		const path = session.sessionManager.getSessionFile();
 		if (path === undefined) throw new Error("the terminal session has no file");
 		return { session, runtime, file: path };
+	}
+
+	/** Resolves once the terminal has reported an extension's error. */
+	async failed(): Promise<void> {
+		while (this.errors.length === 0) await new Promise<void>((resolve) => setImmediate(resolve));
 	}
 
 	/** Resolves once the terminal's UI has been told something. */

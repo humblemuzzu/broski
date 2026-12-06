@@ -2,7 +2,8 @@
  * An extension's message (`pi.sendMessage({ customType, content, display, details })`) as an activity. An extension
  * that wants a card of its own says what it shows in `details.broski`, in the contract's own `Activity` shape
  * (`docs/architecture/backends/pi/extension-hints.md`). Any other message reads as Pi's terminal shows one with no
- * renderer: its `customType` over its text (pi-coding-agent 1.5.2 `dist/modes/interactive/components/custom-message.js:72-93`).
+ * renderer: its `customType` over its text (pi-coding-agent 1.8.0
+ * `dist/modes/interactive/components/custom-message.js:72-93`).
  */
 
 import { isRecord } from "../../../adapter-kit/bounded-json";

@@ -12,6 +12,7 @@ import { PHONE_WRITING } from "../../server/phone-writing";
 import type { ScriptedRequest } from "../helpers/scripted-openai-server";
 import { LiveRig } from "./helpers/live-rig";
 import { textOf } from "./helpers/pi-router";
+import { TERMINALS_RUN_PI_BIN } from "./helpers/pi-world";
 import { say } from "./helpers/scenarios";
 import { TerminalRig } from "./helpers/terminal-rig";
 import { useWatchdog } from "./helpers/use-watchdog";
@@ -67,54 +68,60 @@ describe("the note on writing for the phone", () => {
 		expect(await systemPromptOf(t)).not.toContain("Writing for the phone");
 	});
 
-	test("reaches the phone's fork of a terminal's session once, as a hidden message, and leaves its system prompt as it was", async () => {
-		t = await LiveRig.create({ appendSystemPrompt: PHONE_WRITING });
-		terminals = new TerminalRig(t);
-		const terminal = await terminals.open();
-		const id = terminal.session.sessionManager.getSessionId();
-		t.router.script(id, [say("pong")]);
-		await terminal.session.prompt("ping");
-		await terminals.quit();
+	test.skipIf(!TERMINALS_RUN_PI_BIN)(
+		"reaches the phone's fork of a terminal's session once, as a hidden message, and leaves its system prompt as it was",
+		async () => {
+			t = await LiveRig.create({ appendSystemPrompt: PHONE_WRITING });
+			terminals = new TerminalRig(t);
+			const terminal = await terminals.open();
+			const id = terminal.session.sessionManager.getSessionId();
+			t.router.script(id, [say("pong")]);
+			await terminal.session.prompt("ping");
+			await terminals.quit();
 
-		const forked = await t.backend.fork?.({ backend: "pi", sessionId: id }, undefined);
-		if (forked?.status !== "accepted") throw new Error("the fork was refused");
-		const live = await t.rig.open(forked.session);
-		const fork = forked.session.sessionId;
-		t.router.script(fork, [say("first"), say("second")]);
-		await live.run("from the phone");
-		await live.run("again from the phone");
-		const [desk] = t.router.requests(id);
-		const [phone, again] = t.router.requests(fork);
-		expect(systemOf(desk)).not.toContain(NOTE_TITLE);
-		expect(systemOf(phone)).toBe(systemOf(desk));
-		expect(systemOf(again)).toBe(systemOf(desk));
-		expect(notesIn(desk)).toBe(0);
-		expect(notesIn(phone)).toBe(1);
-		expect(notesIn(again)).toBe(1);
-		expect(JSON.stringify(live.events())).not.toContain(NOTE_TITLE);
-		await live.close();
-	});
+			const forked = await t.backend.fork?.({ backend: "pi", sessionId: id }, undefined);
+			if (forked?.status !== "accepted") throw new Error("the fork was refused");
+			const live = await t.rig.open(forked.session);
+			const fork = forked.session.sessionId;
+			t.router.script(fork, [say("first"), say("second")]);
+			await live.run("from the phone");
+			await live.run("again from the phone");
+			const [desk] = t.router.requests(id);
+			const [phone, again] = t.router.requests(fork);
+			expect(systemOf(desk)).not.toContain(NOTE_TITLE);
+			expect(systemOf(phone)).toBe(systemOf(desk));
+			expect(systemOf(again)).toBe(systemOf(desk));
+			expect(notesIn(desk)).toBe(0);
+			expect(notesIn(phone)).toBe(1);
+			expect(notesIn(again)).toBe(1);
+			expect(JSON.stringify(live.events())).not.toContain(NOTE_TITLE);
+			await live.close();
+		},
+	);
 
-	test("stays in the system prompt of a session begun on the phone when a terminal goes on with it", async () => {
-		t = await LiveRig.create({ link: true, appendSystemPrompt: PHONE_WRITING });
-		terminals = new TerminalRig(t);
-		const hosted = await t.rig.openNew({});
-		const id = hosted.ref.sessionId;
-		t.router.script(id, [say("hosted reply")]);
-		await hosted.run("from the phone");
-		await t.driver.quiesce();
+	test.skipIf(!TERMINALS_RUN_PI_BIN)(
+		"stays in the system prompt of a session begun on the phone when a terminal goes on with it",
+		async () => {
+			t = await LiveRig.create({ link: true, appendSystemPrompt: PHONE_WRITING });
+			terminals = new TerminalRig(t);
+			const hosted = await t.rig.openNew({});
+			const id = hosted.ref.sessionId;
+			t.router.script(id, [say("hosted reply")]);
+			await hosted.run("from the phone");
+			await t.driver.quiesce();
 
-		const file = t.fileOf(hosted.ref);
-		const sinceTerminal = hosted.recorder.items.length;
-		const opened = await terminals.open(file);
-		await terminals.connected(file);
-		await hosted.waitFor("session_replaced", () => true, sinceTerminal);
-		t.router.script(id, [say("terminal reply")]);
-		await opened.session.prompt("from the terminal");
-		const [phone, desk] = t.router.requests(id);
-		expect(systemOf(phone)).toContain(NOTE_TITLE);
-		expect(systemOf(desk)).toBe(systemOf(phone));
-		expect(notesIn(desk)).toBe(0);
-		await hosted.close();
-	});
+			const file = t.fileOf(hosted.ref);
+			const sinceTerminal = hosted.recorder.items.length;
+			const opened = await terminals.open(file);
+			await terminals.connected(file);
+			await hosted.waitFor("session_replaced", () => true, sinceTerminal);
+			t.router.script(id, [say("terminal reply")]);
+			await opened.session.prompt("from the terminal");
+			const [phone, desk] = t.router.requests(id);
+			expect(systemOf(phone)).toContain(NOTE_TITLE);
+			expect(systemOf(desk)).toBe(systemOf(phone));
+			expect(notesIn(desk)).toBe(0);
+			await hosted.close();
+		},
+	);
 });

@@ -5,7 +5,7 @@ import type { PiChild } from "./pi-child";
 
 /**
  * Takes the steering and follow-up input out of Pi's queue and hands it back to the person, steering first, as the
- * terminal's Esc does: `clear_queue` before `abort` (pi-coding-agent 1.5.2 `docs/rpc-commands.md:107-128`).
+ * terminal's Esc does: `clear_queue` before `abort` (pi-coding-agent 1.8.0 `docs/rpc-commands.md:107-128`).
  */
 export async function returnQueuedInput(child: PiChild, live: LiveState): Promise<void> {
 	const answer = await child.clearQueue();
