@@ -174,6 +174,7 @@ class ChatViewModel(
                 health = state?.health,
                 reconnecting = reconnecting,
                 inboxState = row?.state,
+                terminalsReachable = state?.terminalsReachable == true,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, ChatHeader(null, phone.machines.value.agent(machineId, route.backend), null, "", null))
 

@@ -65,8 +65,11 @@ fun rememberChatCopier(snackbar: SnackbarHostState): ChatCopier {
     return remember(clipboard, haptics, snackbar, resources, scope) { ChatCopier(clipboard, haptics, snackbar, resources, scope) }
 }
 
-/** Where the overflow leads in the session's folder; `null` while the session names no folder. */
-class FolderLinks(val files: () -> Unit, val changes: () -> Unit, val terminal: () -> Unit)
+/**
+ * Where the overflow leads in the session's folder; `null` while the session names no folder, and no
+ * [terminal] while the Mac's terminal hub is out of reach.
+ */
+class FolderLinks(val files: () -> Unit, val changes: () -> Unit, val terminal: (() -> Unit)?)
 
 /** The overflow's actions for the chat's session, each wired to what does it. */
 @Composable

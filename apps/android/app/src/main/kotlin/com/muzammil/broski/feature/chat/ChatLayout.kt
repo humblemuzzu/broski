@@ -202,7 +202,7 @@ private fun Header(model: ChatViewModel, context: FeatureContext, dialogs: ChatD
     var modelOpen by rememberSaveable { mutableStateOf(false) }
     var infoOpen by rememberSaveable { mutableStateOf(false) }
     val copier = rememberChatCopier(snackbar)
-    val actions = sessionMenuActions(model, dialogs, snackbar, copier, folderLinks(model, context, header.cwd, snackbar), context.navigate, { modelOpen = true }) { infoOpen = true }
+    val actions = sessionMenuActions(model, dialogs, snackbar, copier, folderLinks(model, context, header, snackbar), context.navigate, { modelOpen = true }) { infoOpen = true }
     ChatTopBar(
         header = header,
         contextPercent = percent,
@@ -248,18 +248,18 @@ private fun Header(model: ChatViewModel, context: FeatureContext, dialogs: ChatD
 
 /** The session's folder, its repository and a new terminal in it, from the overflow; `null` without a folder. */
 @Composable
-private fun folderLinks(model: ChatViewModel, context: FeatureContext, cwd: String?, snackbar: SnackbarHostState): FolderLinks? {
+private fun folderLinks(model: ChatViewModel, context: FeatureContext, header: ChatHeader, snackbar: SnackbarHostState): FolderLinks? {
     val machine = context.phone.machine(model.machineId) ?: return null
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val openTerminal = rememberTerminalOpener(machine, model.machineId, context.navigate) { failure ->
         scope.launch { snackbar.showSnackbar(failure.sentence(resources)) }
     }
-    cwd ?: return null
+    val cwd = header.cwd ?: return null
     return FolderLinks(
         files = { context.navigate(FilesRoute(model.machineId, cwd)) },
         changes = { context.navigate(GitRoute(model.machineId, cwd)) },
-        terminal = { openTerminal(cwd) },
+        terminal = { openTerminal(cwd) }.takeIf { header.terminalsReachable },
     )
 }
 

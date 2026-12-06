@@ -26,6 +26,8 @@ data class ChatHeader(
     val reconnecting: Boolean = false,
     /** Where the inbox lists the session; `null` while it does not. */
     val inboxState: InboxState? = null,
+    /** The Mac's terminal hub can be reached now, so a terminal can open in the session's folder. */
+    val terminalsReachable: Boolean = false,
 ) {
     /** Whether what the chat shows follows the session now. */
     val online: Boolean get() = health?.isOnline != false && !reconnecting
