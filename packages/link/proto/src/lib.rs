@@ -18,6 +18,7 @@ mod hello;
 mod keepalive;
 mod reassembly;
 mod session;
+mod unacked;
 
 pub use config::Config;
 pub use error::Error;

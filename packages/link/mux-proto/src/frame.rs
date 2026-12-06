@@ -9,6 +9,7 @@ pub const CONTROL_CHANNEL: u32 = 0;
 const RESIZE_LEN: usize = 8;
 const FOCUS_LEN: usize = 1;
 const SIZE_CONTROL_LEN: usize = 5;
+const RESET_LEN: usize = 0;
 /// The reason a CLOSE carries for a channel this machine never opened.
 pub const CLOSE_UNSUPPORTED: &str = "unsupported";
 
@@ -44,17 +45,24 @@ impl Kind {
         })
     }
 
-    fn max_payload(self, channel: u32) -> usize {
+    /// CLOSE is bounded, not fixed: one decoder reads both directions, and only the machine's
+    /// carries a reason.
+    fn payload_len(self, channel: u32) -> PayloadLen {
         match self {
-            Kind::Data if channel == CONTROL_CHANNEL => MAX_CONTROL_BYTES,
-            Kind::Data | Kind::AutomaticInput => MAX_DATA_BYTES,
-            Kind::Close | Kind::Facts => MAX_CONTROL_BYTES,
-            Kind::Resize => RESIZE_LEN,
-            Kind::Focus => FOCUS_LEN,
-            Kind::SizeControl => SIZE_CONTROL_LEN,
-            Kind::Reset => 0,
+            Kind::Data if channel == CONTROL_CHANNEL => PayloadLen::AtMost(MAX_CONTROL_BYTES),
+            Kind::Data | Kind::AutomaticInput => PayloadLen::AtMost(MAX_DATA_BYTES),
+            Kind::Close | Kind::Facts => PayloadLen::AtMost(MAX_CONTROL_BYTES),
+            Kind::Resize => PayloadLen::Exactly(RESIZE_LEN),
+            Kind::Focus => PayloadLen::Exactly(FOCUS_LEN),
+            Kind::SizeControl => PayloadLen::Exactly(SIZE_CONTROL_LEN),
+            Kind::Reset => PayloadLen::Exactly(RESET_LEN),
         }
     }
+}
+
+enum PayloadLen {
+    AtMost(usize),
+    Exactly(usize),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -100,13 +108,19 @@ impl<'a> Frame<'a> {
         if channel == CONTROL_CHANNEL && kind != Kind::Data {
             return Err(FrameError::ControlChannel(kind));
         }
-        let max = kind.max_payload(channel);
-        if payload.len() > max {
-            return Err(FrameError::Oversize {
-                kind,
-                len: payload.len(),
-                max,
-            });
+        let len = payload.len();
+        match kind.payload_len(channel) {
+            PayloadLen::AtMost(max) if len > max => {
+                return Err(FrameError::Oversize { kind, len, max })
+            }
+            PayloadLen::Exactly(expected) if len != expected => {
+                return Err(FrameError::Length {
+                    kind,
+                    len,
+                    expected,
+                })
+            }
+            PayloadLen::AtMost(_) | PayloadLen::Exactly(_) => {}
         }
         Ok(Frame {
             channel,

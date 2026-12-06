@@ -86,10 +86,8 @@ fn payloads_past_their_bound_are_refused() {
         (0, Kind::Data, MAX_CONTROL_BYTES),
         (3, Kind::Data, MAX_DATA_BYTES),
         (3, Kind::Close, MAX_CONTROL_BYTES),
-        (3, Kind::Resize, 8),
-        (3, Kind::Focus, 1),
-        (3, Kind::SizeControl, 5),
-        (3, Kind::Reset, 0),
+        (3, Kind::Facts, MAX_CONTROL_BYTES),
+        (3, Kind::AutomaticInput, MAX_DATA_BYTES),
     ];
     for (channel, kind, max) in cases {
         assert!(Frame::decode(&frame(channel, kind, &vec![0; max])).is_ok());
@@ -101,6 +99,30 @@ fn payloads_past_their_bound_are_refused() {
                 max
             })
         );
+    }
+}
+
+#[test]
+fn a_fixed_kind_of_any_other_length_is_refused() {
+    let cases = [
+        (Kind::Resize, 8),
+        (Kind::Focus, 1),
+        (Kind::SizeControl, 5),
+        (Kind::Reset, 0),
+    ];
+    for (kind, expected) in cases {
+        assert!(Frame::decode(&frame(3, kind, &vec![0; expected])).is_ok());
+        for len in (0..=expected + 1).filter(|len| *len != expected) {
+            assert_eq!(
+                Frame::decode(&frame(3, kind, &vec![0; len])),
+                Err(FrameError::Length {
+                    kind,
+                    len,
+                    expected
+                }),
+                "{kind:?} of {len} bytes"
+            );
+        }
     }
 }
 

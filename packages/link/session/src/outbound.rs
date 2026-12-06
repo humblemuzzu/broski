@@ -2,7 +2,9 @@ use std::collections::VecDeque;
 
 use broski_link_core::proto;
 use broski_link_core::Error as LinkError;
-use broski_link_core::{STREAM_CONTROL, STREAM_MUX_CTRL};
+use broski_link_core::{
+    STREAM_BRIDGE, STREAM_CONTROL, STREAM_MUX_CTRL, STREAM_MUX_DATA, STREAM_SCREEN,
+};
 
 /// Bytes the bulk tier (bridge, screen and mux data) holds before it refuses a send.
 ///
@@ -16,11 +18,15 @@ pub const OUTBOUND_QUEUE_MAX: usize = 8 * 1024 * 1024;
 /// backlog can never make a keystroke `QueueFull`.
 const PRIORITY_QUEUE_MAX: usize = 1024 * 1024;
 
-/// Unacked bytes bulk may keep in the link. Whatever was sent before a keystroke and is not yet
-/// acknowledged is ahead of it on the wire, so this bounds the bulk a keystroke waits behind, and
-/// keeps most of the 16 MiB window free for it; bulk moves at most this much per round trip. A
-/// bulk message larger than this goes alone, once everything before it is acknowledged.
+/// Unacked bytes the bulk streams may keep in the link. Whatever was sent before a keystroke and
+/// is not yet acknowledged is ahead of it on the wire, so this bounds the bulk a keystroke waits
+/// behind, and keeps most of the 16 MiB window free for it; bulk moves at most this much per round
+/// trip. A bulk message larger than this goes alone, once no bulk is in flight. Control and
+/// keystrokes in flight never hold bulk back: typing keeps some unacked over every round trip.
 const BULK_WINDOW: usize = 1024 * 1024;
+
+/// Every stream the session sends on besides control and interactive.
+const BULK_STREAMS: [u32; 3] = [STREAM_BRIDGE, STREAM_MUX_DATA, STREAM_SCREEN];
 
 /// Why the session did not send a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -75,8 +81,22 @@ impl Tier {
 
 /// `len` is the message before the link compresses and frames it: a few header bytes per 64 KiB
 /// either way, nothing against the window.
-fn takes_bulk(unacked: usize, len: usize) -> bool {
-    unacked == 0 || unacked + len <= BULK_WINDOW
+fn takes_bulk(in_flight: usize, len: usize) -> bool {
+    in_flight == 0 || in_flight + len <= BULK_WINDOW
+}
+
+/// The link as the queue pumps into it.
+pub(crate) trait Sink {
+    fn send(&mut self, stream: u32, bytes: &[u8]) -> Result<(), LinkError>;
+    /// Bytes of `stream` in the link, sent and not yet acknowledged.
+    fn unacked_on(&self, stream: u32) -> usize;
+}
+
+fn bulk_in_flight(sink: &impl Sink) -> usize {
+    BULK_STREAMS
+        .iter()
+        .map(|stream| sink.unacked_on(*stream))
+        .sum()
 }
 
 struct Queued {
@@ -92,10 +112,10 @@ struct Queued {
 /// a resume retransmits the link's unacked frames in seq order.
 ///
 /// A message the link cannot take yet stays at its tier's head and is retried on every pump (an
-/// ACK frees the window), so a burst survives backpressure. Bulk waits, unreported, while the link
-/// holds `BULK_WINDOW` unacked. While no handshake has completed nothing leaves at all: a message
-/// handed to a detached link would sit in its session, which a new session drops without a word,
-/// while this queue reports what it drops.
+/// ACK frees the window), so a burst survives backpressure. Bulk waits, unreported, while the bulk
+/// streams hold `BULK_WINDOW` unacked. While no handshake has completed nothing leaves at all: a
+/// message handed to a detached link would sit in its session, which a new session drops without a
+/// word, while this queue reports what it drops.
 #[derive(Default)]
 pub(crate) struct OutboundQueue {
     tiers: [VecDeque<Queued>; 3],
@@ -115,6 +135,7 @@ impl OutboundQueue {
             return Err(SendFailure::Closed);
         }
         let tier = Tier::of(stream);
+        debug_assert!(tier != Tier::Bulk || BULK_STREAMS.contains(&stream));
         if bytes.len() > tier.budget() {
             return Err(SendFailure::TooLarge);
         }
@@ -146,19 +167,14 @@ impl OutboundQueue {
         self.tiers.iter().all(VecDeque::is_empty)
     }
 
-    /// Sends until no tier's head can move, always from the highest tier that can. `unacked` is
-    /// the link's now; `send` hands one message to the link and returns its unacked bytes after
-    /// it. Returns the tags of the messages the link refused outright.
-    pub(crate) fn pump(
-        &mut self,
-        mut unacked: usize,
-        mut send: impl FnMut(u32, &[u8]) -> Result<usize, LinkError>,
-    ) -> Vec<Option<String>> {
+    /// Sends until no tier's head can move, always from the highest tier that can. Returns the
+    /// tags of the messages the link refused outright.
+    pub(crate) fn pump(&mut self, sink: &mut impl Sink) -> Vec<Option<String>> {
         let mut rejected = Vec::new();
         while self.ready {
             let moved = TIERS
                 .into_iter()
-                .any(|tier| self.send_head(tier, &mut unacked, &mut send, &mut rejected));
+                .any(|tier| self.send_head(tier, sink, &mut rejected));
             if !moved {
                 break;
             }
@@ -188,19 +204,17 @@ impl OutboundQueue {
     fn send_head(
         &mut self,
         tier: Tier,
-        unacked: &mut usize,
-        send: &mut impl FnMut(u32, &[u8]) -> Result<usize, LinkError>,
+        sink: &mut impl Sink,
         rejected: &mut Vec<Option<String>>,
     ) -> bool {
         let Some(head) = self.tiers[tier as usize].front() else {
             return false;
         };
-        if tier == Tier::Bulk && !takes_bulk(*unacked, head.bytes.len()) {
+        if tier == Tier::Bulk && !takes_bulk(bulk_in_flight(sink), head.bytes.len()) {
             return false;
         }
-        match send(head.stream, &head.bytes) {
-            Ok(after) => {
-                *unacked = after;
+        match sink.send(head.stream, &head.bytes) {
+            Ok(()) => {
                 self.release(tier);
                 true
             }

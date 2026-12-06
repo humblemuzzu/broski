@@ -1,4 +1,4 @@
-use broski_mux_proto::limits::MAX_CONTROL_BYTES;
+use broski_mux_proto::limits::{MAX_CONTROL_BYTES, MAX_JSON_DEPTH};
 use broski_mux_proto::{
     control_frame, ControlError, ErrorKind, Frame, FromMachine, Kind, Outcome, Reply, Request,
     ServerEvent,
@@ -123,5 +123,51 @@ fn a_control_message_past_its_bound_is_refused_unread() {
             len: bytes.len(),
             max: MAX_CONTROL_BYTES
         })
+    );
+}
+
+/// A request whose params are `levels` objects, one inside the next.
+fn nested_request(id: Option<u64>, levels: usize) -> String {
+    let params = format!("{}1{}", r#"{"a":"#.repeat(levels), "}".repeat(levels));
+    match id {
+        Some(id) => format!(r#"{{"id":{id},"method":"mux.hello","params":{params}}}"#),
+        None => format!(r#"{{"method":"mux.hello","params":{params}}}"#),
+    }
+}
+
+#[test]
+fn a_request_nested_past_its_depth_bound_is_refused_with_its_id() {
+    let at_bound = nested_request(Some(9), MAX_JSON_DEPTH - 1);
+    assert!(Request::decode(at_bound.as_bytes()).is_ok());
+    let over = nested_request(Some(9), MAX_JSON_DEPTH);
+    assert!(matches!(
+        Request::decode(over.as_bytes()),
+        Err(ControlError::Malformed { id: Some(9), .. })
+    ));
+    let past_the_parser = nested_request(Some(9), 1_000);
+    assert!(past_the_parser.len() < MAX_CONTROL_BYTES);
+    assert!(matches!(
+        Request::decode(past_the_parser.as_bytes()),
+        Err(ControlError::Malformed { id: Some(9), .. })
+    ));
+    assert!(matches!(
+        Request::decode(nested_request(None, 1_000).as_bytes()),
+        Err(ControlError::Malformed { id: None, .. })
+    ));
+    let unclosed = format!(r#"{{"id":9,"params":{}"#, "[".repeat(1_000));
+    assert!(matches!(
+        Request::decode(unclosed.as_bytes()),
+        Err(ControlError::Malformed { id: None, .. })
+    ));
+}
+
+#[test]
+fn brackets_inside_strings_do_not_count_toward_depth() {
+    let text = format!(r#"\"{}\\"#, "[{".repeat(MAX_JSON_DEPTH));
+    let request = format!(r#"{{"id":9,"method":"mux.hello","params":{{"text":"{text}"}}}}"#);
+    let decoded = Request::decode(request.as_bytes()).expect("a shallow request");
+    assert_eq!(
+        decoded.params["text"],
+        format!(r#""{}\"#, "[{".repeat(MAX_JSON_DEPTH))
     );
 }

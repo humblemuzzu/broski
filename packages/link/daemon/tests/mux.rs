@@ -111,6 +111,12 @@ async fn the_machine_answers_mux_control_from_an_empty_model() {
         "a request with a readable id is answered even when malformed: {invalid:?}"
     );
 
+    let short_resize = Frame {
+        channel: 8,
+        kind: Kind::Resize,
+        payload: &[80, 0, 24],
+    };
+    phone.send(STREAM_MUX_CTRL, &short_resize.encode()).await;
     let typed = Frame {
         channel: 7,
         kind: Kind::Data,
@@ -119,7 +125,11 @@ async fn the_machine_answers_mux_control_from_an_empty_model() {
     phone.send(STREAM_MUX_DATA, &typed.encode()).await;
     let closed = next_mux(&mut phone, &mut 0).await;
     let closed = Frame::decode(&closed).expect("frame");
-    assert_eq!((closed.channel, closed.kind), (7, Kind::Close));
+    assert_eq!(
+        (closed.channel, closed.kind),
+        (7, Kind::Close),
+        "a RESIZE of the wrong length is dropped, not answered"
+    );
     assert_eq!(
         Closed::decode(closed.payload)
             .expect("a close reason")
@@ -195,6 +205,34 @@ async fn mux_answers_interleave_with_a_bridge_flood() {
     );
 
     bridge.stop();
+    daemon.stop().await;
+}
+
+/// Nested far past the JSON parser's own recursion limit, and still a few KiB: the request names
+/// its id, so it is answered `invalid` once; the same nesting with no id is dropped unanswered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_over_deep_request_is_answered_invalid_once() {
+    let daemon = TestDaemon::start(Options::default()).await;
+    let mut phone = pair_lan_phone(&daemon).await;
+    let nested = format!("{}1{}", r#"{"a":"#.repeat(200), "}".repeat(200));
+    let with_id = format!(r#"{{"id":9,"method":"mux.hello","params":{nested}}}"#);
+    let without_id = format!(r#"{{"method":"mux.hello","params":{nested}}}"#);
+    phone
+        .send(STREAM_MUX_CTRL, &control_frame(with_id.as_bytes()))
+        .await;
+    phone
+        .send(STREAM_MUX_CTRL, &control_frame(without_id.as_bytes()))
+        .await;
+
+    let refused = next_mux(&mut phone, &mut 0).await;
+    let refused = FromMachine::decode(Frame::decode(&refused).expect("frame").payload);
+    assert!(
+        matches!(&refused, Ok(FromMachine::Reply(Reply { id: 9, outcome: Outcome::Error(error) })) if error.kind == ErrorKind::Invalid),
+        "{refused:?}"
+    );
+    let next = ask(&mut phone, 10, "mux.hello").await;
+    assert!(matches!(next.outcome, Outcome::Result(_)), "{next:?}");
+
     daemon.stop().await;
 }
 

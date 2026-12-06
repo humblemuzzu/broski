@@ -7,6 +7,7 @@ pub const FLAG_DEFLATE: u8 = 0x02;
 pub(crate) const CLOSE_PAYLOAD_LEN: usize = 2;
 
 const FLAGS_KNOWN: u8 = FLAG_MORE | FLAG_DEFLATE;
+const STREAM_RANGE: std::ops::Range<usize> = 2..6;
 const ACK_RANGE: std::ops::Range<usize> = HEADER_LEN - 8..HEADER_LEN;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,4 +110,13 @@ pub(crate) fn patch_ack(frame: &mut [u8], ack: u64) {
     if let Some(slot) = frame.get_mut(ACK_RANGE) {
         slot.copy_from_slice(&ack.to_be_bytes());
     }
+}
+
+/// The stream of a frame `Frame::encode` wrote.
+pub(crate) fn stream_of(frame: &[u8]) -> u32 {
+    let stream = frame
+        .get(STREAM_RANGE)
+        .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
+        .expect("an encoded frame holds a whole header");
+    u32::from_be_bytes(stream)
 }

@@ -230,6 +230,12 @@ impl Link {
         self.session.as_ref().map_or(0, Session::unacked_bytes)
     }
 
+    pub fn unacked_bytes_on(&self, stream: u32) -> usize {
+        self.session
+            .as_ref()
+            .map_or(0, |session| session.unacked_bytes_on(stream))
+    }
+
     /// The capabilities both sides sent in the last handshake (`CAP_*`); 0 before the first.
     pub fn negotiated_caps(&self) -> u32 {
         self.negotiated_caps

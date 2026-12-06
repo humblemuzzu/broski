@@ -78,6 +78,9 @@ connection delivers frames in order — a gap is a bug or an attack.
   and counts as acking — a frame sent while a delayed ack is pending releases it.
 - An ack drops every unacked frame below it from both the retransmit buffer and the send queue; an
   ack past what was ever sent is clamped to `next_seq`.
+- The retransmit buffer counts its bytes in total (`unacked_bytes`) and per stream
+  (`unacked_bytes_on`, read from each frame's header). Frames leave it only from the front, through
+  one path that an ack and `attach` share, so the two counts always agree.
 
 ## Keepalive
 

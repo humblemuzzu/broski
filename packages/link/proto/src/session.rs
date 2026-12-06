@@ -9,6 +9,7 @@ use crate::event::Event;
 use crate::frame::{self, Frame, Kind, CLOSE_PAYLOAD_LEN, FLAG_DEFLATE, FLAG_MORE, HEADER_LEN};
 use crate::keepalive::{Action, Keepalive};
 use crate::reassembly::Reassembly;
+use crate::unacked::Unacked;
 
 /// Control frames the session will queue behind its data. A peer that floods PING while the data
 /// queue is backed up must not grow `out` without bound; anything past this many control frames is
@@ -24,8 +25,7 @@ pub struct Session {
     /// `base_seq` (oldest unacked) .. `next_seq` (next to assign).
     next_seq: u64,
     base_seq: u64,
-    unacked: VecDeque<Vec<u8>>,
-    unacked_bytes: usize,
+    unacked: Unacked,
     out: VecDeque<Out>,
     next_expected: u64,
     sent_ack: u64,
@@ -52,8 +52,7 @@ impl Session {
             attached: false,
             next_seq: 0,
             base_seq: 0,
-            unacked: VecDeque::new(),
-            unacked_bytes: 0,
+            unacked: Unacked::default(),
             out: VecDeque::new(),
             next_expected: 0,
             sent_ack: 0,
@@ -75,7 +74,12 @@ impl Session {
     }
 
     pub fn unacked_bytes(&self) -> usize {
-        self.unacked_bytes
+        self.unacked.bytes()
+    }
+
+    /// The part of `unacked_bytes` that `stream`'s frames hold.
+    pub fn unacked_bytes_on(&self, stream: u32) -> usize {
+        self.unacked.bytes_on(stream)
     }
 
     /// Splits `message` across one or more DATA frames and queues them. Fails
@@ -85,11 +89,9 @@ impl Session {
         self.now_ms = now_ms;
         let limit = self.config.max_unacked_bytes;
         // Not even a header fits, so reject before compressing the whole message again.
-        if self.unacked_bytes + HEADER_LEN > limit {
-            return Err(Error::Backpressure {
-                pending: self.unacked_bytes,
-                limit,
-            });
+        let pending = self.unacked.bytes();
+        if pending + HEADER_LEN > limit {
+            return Err(Error::Backpressure { pending, limit });
         }
         let capacity = self.payload_capacity()?;
         let compressed = codec::deflate_if_smaller(message, self.config.compress_threshold);
@@ -99,11 +101,8 @@ impl Session {
         };
         let fragments = payload.len().div_ceil(capacity).max(1);
         let total = payload.len() + fragments * HEADER_LEN;
-        if self.unacked_bytes + total > limit {
-            return Err(Error::Backpressure {
-                pending: self.unacked_bytes,
-                limit,
-            });
+        if pending + total > limit {
+            return Err(Error::Backpressure { pending, limit });
         }
         for index in 0..fragments {
             let start = index * capacity;
@@ -117,9 +116,7 @@ impl Session {
                 ack: self.next_expected,
                 payload: &payload[start..end],
             };
-            let encoded = frame.encode();
-            self.unacked_bytes += encoded.len();
-            self.unacked.push_back(encoded);
+            self.unacked.push(frame.encode());
             self.out.push_back(Out::Data(self.next_seq));
             self.next_seq += 1;
         }
@@ -224,12 +221,7 @@ impl Session {
                 sent: self.next_seq,
             });
         }
-        let drop_count = peer_next_expected - self.base_seq;
-        for _ in 0..drop_count {
-            if let Some(frame) = self.unacked.pop_front() {
-                self.unacked_bytes -= frame.len();
-            }
-        }
+        self.unacked.drop_oldest(peer_next_expected - self.base_seq);
         self.base_seq = peer_next_expected;
         self.out.clear();
         for seq in self.base_seq..self.next_seq {
@@ -293,15 +285,7 @@ impl Session {
 
     fn on_ack(&mut self, ack: u64) {
         let ack = ack.min(self.next_seq);
-        let drop_count = ack
-            .saturating_sub(self.base_seq)
-            .min(self.unacked.len() as u64);
-        for _ in 0..drop_count {
-            if let Some(frame) = self.unacked.pop_front() {
-                self.unacked_bytes -= frame.len();
-            }
-        }
-        self.base_seq += drop_count;
+        self.base_seq += self.unacked.drop_oldest(ack.saturating_sub(self.base_seq));
         self.out
             .retain(|out| !matches!(out, Out::Data(seq) if *seq < ack));
     }

@@ -2,7 +2,8 @@
 //! app (`link_session_io.dart`).
 
 use broski_link_core::{
-    LinkEvent, STREAM_BRIDGE, STREAM_CONTROL, STREAM_MUX_CTRL, STREAM_MUX_DATA, STREAM_SCREEN,
+    Error as LinkError, Link, LinkEvent, STREAM_BRIDGE, STREAM_CONTROL, STREAM_MUX_CTRL,
+    STREAM_MUX_DATA, STREAM_SCREEN,
 };
 use tokio::sync::mpsc::error::TrySendError;
 use tracing::debug;
@@ -10,7 +11,7 @@ use tracing::debug;
 use super::{Engine, Handshake, LiveActivityIntent, PushIntent};
 use crate::control::{self, FromMachine, Malformed};
 use crate::events::{locked, Event};
-use crate::outbound::SendFailure;
+use crate::outbound::{SendFailure, Sink};
 use crate::status::LinkState;
 use crate::transport::Socket;
 
@@ -131,13 +132,11 @@ impl Engine {
     /// frame to the current socket's writer.
     pub(super) fn flush(&mut self) {
         if self.link.is_connected() {
-            let now = self.now_ms();
-            let link = &mut self.link;
-            let unacked = link.unacked_bytes();
-            let rejected = locked(&self.shared.outbound).pump(unacked, |stream, bytes| {
-                link.send(stream, bytes, now)?;
-                Ok(link.unacked_bytes())
-            });
+            let mut sink = LinkSink {
+                now_ms: self.now_ms(),
+                link: &mut self.link,
+            };
+            let rejected = locked(&self.shared.outbound).pump(&mut sink);
             for tag in rejected {
                 self.emit_failure(tag, SendFailure::Rejected);
             }
@@ -186,5 +185,20 @@ impl Engine {
 
     pub(super) fn emit_failure(&self, tag: Option<String>, reason: SendFailure) {
         self.shared.emit(Event::SendFailed { tag, reason });
+    }
+}
+
+struct LinkSink<'a> {
+    link: &'a mut Link,
+    now_ms: u64,
+}
+
+impl Sink for LinkSink<'_> {
+    fn send(&mut self, stream: u32, bytes: &[u8]) -> Result<(), LinkError> {
+        self.link.send(stream, bytes, self.now_ms)
+    }
+
+    fn unacked_on(&self, stream: u32) -> usize {
+        self.link.unacked_bytes_on(stream)
     }
 }

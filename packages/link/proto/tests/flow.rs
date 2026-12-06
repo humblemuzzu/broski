@@ -142,3 +142,54 @@ fn peer_acks_beyond_what_was_sent_are_clamped() {
     session.handle_frame(&ack, T0).expect("ack again");
     assert_eq!(session.unacked_bytes(), 0);
 }
+
+/// Asserts each stream's unacked bytes, and that they add up to the total.
+fn assert_unacked(session: &Session, expected: &[(u32, usize)]) {
+    for (stream, bytes) in expected {
+        assert_eq!(session.unacked_bytes_on(*stream), *bytes, "stream {stream}");
+    }
+    let sum: usize = expected.iter().map(|(_, bytes)| bytes).sum();
+    assert_eq!(session.unacked_bytes(), sum, "the total is the sum");
+}
+
+#[test]
+fn unacked_bytes_are_counted_per_stream_through_acks_and_resumes() {
+    const HEADER: usize = broski_link_proto::HEADER_LEN;
+    let config = Config {
+        max_frame: 1_000,
+        ..Config::default()
+    };
+    let mut sender = Session::new([1; 16], config);
+    sender.attach(0, T0).expect("attach");
+    let mut rng = Rng::new(7);
+    sender
+        .send(1, &random_bytes(&mut rng, 500), T0)
+        .expect("send");
+    sender
+        .send(3, &random_bytes(&mut rng, 2_500), T0)
+        .expect("three frames");
+    assert_eq!(take(&mut sender).len(), 4);
+    let fragments = [1_000, 1_000, 2_500 - 2 * (1_000 - HEADER) + HEADER];
+    assert_unacked(
+        &sender,
+        &[(1, 500 + HEADER), (3, fragments.iter().sum()), (4, 0)],
+    );
+
+    let ack_below = |seq| Frame::control(Kind::Ack, seq, &[]).encode();
+    sender.handle_frame(&ack_below(2), T0).expect("ack");
+    assert_unacked(&sender, &[(1, 0), (3, fragments[1] + fragments[2])]);
+
+    sender.detach();
+    sender
+        .attach(3, T0 + 1)
+        .expect("resume past one more fragment");
+    assert_unacked(&sender, &[(1, 0), (3, fragments[2])]);
+    assert_eq!(
+        take(&mut sender).len(),
+        1,
+        "only the last fragment is resent"
+    );
+
+    sender.handle_frame(&ack_below(4), T0 + 2).expect("ack");
+    assert_unacked(&sender, &[(1, 0), (3, 0)]);
+}

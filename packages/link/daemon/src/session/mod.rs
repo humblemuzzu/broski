@@ -22,6 +22,7 @@ use crate::store::Store;
 use crate::supervisor::Supervisor;
 
 mod actor;
+mod attach;
 mod bridge;
 mod close_codes;
 mod flow;

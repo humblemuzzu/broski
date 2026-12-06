@@ -156,7 +156,7 @@ string (unknown values become `BridgeState::Unknown`) and a non-negative integer
 |---|---|---|
 | outbound queue, bulk tier | 8 MiB (`OUTBOUND_QUEUE_MAX`) | `TooLarge` / `QueueFull` from `send_bridge`, `send_screen`, `send_mux_data` |
 | outbound queue, control and interactive tiers | 1 MiB together | `TooLarge` / `QueueFull` from `send_mux_ctrl` |
-| bulk in the link | 1 MiB unacked (`BULK_WINDOW`) | the bulk head waits for acks, unreported |
+| bulk in the link | 1 MiB unacked on streams 1, 2 and 4 (`BULK_WINDOW`) | the bulk head waits for acks, unreported |
 | sealed frames per socket writer | 64 | the next sealed frame waits in the engine, nothing is read past it |
 | frames from all sockets to the engine | 64 | the socket readers wait, TCP pushes back |
 | unread events | 8 MiB of bridge, screen and mux frames, or 1024 events | the engine stops reading sockets until the app is under half of both |
@@ -172,10 +172,14 @@ completed, so a new session can never silently drop what the app sent (link-core
 outbound queue). `reset` reports every dropped tag, control first, then interactive, then bulk.
 
 Priority is decided where a message enters the link, and what the link has taken goes out in seq
-order, so bulk may keep only `BULK_WINDOW` (1 MiB) unacked in it: everything sent before a keystroke
-and not yet acknowledged crosses ahead of it, so that is the most bulk a keystroke waits behind, and
-the rest of the 16 MiB window stays free for it. Bulk then moves at most 1 MiB per round trip; a
-bulk message larger than that goes alone once everything before it is acknowledged. The tiers order
+order, so bulk may keep only `BULK_WINDOW` (1 MiB) unacked in it, counted on the bulk streams alone
+(`Link::unacked_bytes_on`): everything sent before a keystroke and not yet acknowledged crosses ahead
+of it, so that is the most bulk a keystroke waits behind, and the rest of the 16 MiB window stays
+free for it. Bulk then moves at most 1 MiB per round trip; a bulk message larger than that goes
+alone once no bulk is in flight. Control and keystrokes in flight never hold bulk back: someone
+typing over a slow route always has a keystroke unacked, and a bulk message larger than the window
+(an image on the bridge) would otherwise never leave — `tests/mux.rs` types every 20 ms over a
+200 ms round trip and the 2 MiB message reaches the bridge in about 0.16 s. The tiers order
 first sends only: a resume retransmits the unacked frames in seq order. Measured in a debug build
 (`tests/mux.rs`): with the phone's bulk tier kept full of 16 KiB mux data frames, 20 mux questions
 asked one after another were answered in at most 0.41 s; a single queue took 3.3 s, and holding

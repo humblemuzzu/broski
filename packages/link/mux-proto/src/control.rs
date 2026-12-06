@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 
 use crate::frame::{Frame, Kind, CONTROL_CHANNEL};
-use crate::limits::MAX_CONTROL_BYTES;
+use crate::limits::{MAX_CONTROL_BYTES, MAX_JSON_DEPTH};
 
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,9 +118,7 @@ impl From<Reply> for WireReply {
 
 impl Request {
     pub fn decode(bytes: &[u8]) -> Result<Request, ControlError> {
-        let value = parse(bytes)?;
-        let id = value.get("id").and_then(Value::as_u64);
-        typed(value, id)
+        typed(parse(bytes)?, || named_id(bytes))
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -159,10 +157,9 @@ impl FromMachine {
     pub fn decode(bytes: &[u8]) -> Result<FromMachine, ControlError> {
         let value = parse(bytes)?;
         if value.get("event").is_some() {
-            return typed(value, None).map(FromMachine::Event);
+            return typed(value, || None).map(FromMachine::Event);
         }
-        let id = value.get("id").and_then(Value::as_u64);
-        typed(value, id).map(FromMachine::Reply)
+        typed(value, || named_id(bytes)).map(FromMachine::Reply)
     }
 }
 
@@ -183,17 +180,66 @@ fn parse(bytes: &[u8]) -> Result<Value, ControlError> {
             max: MAX_CONTROL_BYTES,
         });
     }
+    if nests_deeper_than(bytes, MAX_JSON_DEPTH) {
+        return Err(ControlError::Malformed {
+            id: named_id(bytes),
+            detail: format!("nested deeper than {MAX_JSON_DEPTH} levels"),
+        });
+    }
     serde_json::from_slice(bytes).map_err(|error| ControlError::Malformed {
         id: None,
         detail: error.to_string(),
     })
 }
 
-fn typed<T: for<'de> Deserialize<'de>>(value: Value, id: Option<u64>) -> Result<T, ControlError> {
+fn typed<T: for<'de> Deserialize<'de>>(
+    value: Value,
+    id: impl FnOnce() -> Option<u64>,
+) -> Result<T, ControlError> {
     serde_json::from_value(value).map_err(|error| ControlError::Malformed {
-        id,
+        id: id(),
         detail: error.to_string(),
     })
+}
+
+/// The `id` of a message that is valid JSON with an object outermost, however deep or misshapen
+/// the rest: serde_json skips an ignored value without recursing, so its depth limit never applies.
+/// `None` for anything else, a repeated `id` included.
+fn named_id(bytes: &[u8]) -> Option<u64> {
+    #[derive(Deserialize)]
+    struct Named {
+        id: Option<u64>,
+    }
+    serde_json::from_slice::<Named>(bytes).ok()?.id
+}
+
+/// Counts brackets outside strings without parsing, so it costs one pass and no stack.
+fn nests_deeper_than(bytes: &[u8], max: usize) -> bool {
+    let mut depth = 0usize;
+    let (mut in_string, mut escaped) = (false, false);
+    for &byte in bytes {
+        if in_string {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match byte {
+            b'"' => in_string = true,
+            b'{' | b'[' => {
+                depth += 1;
+                if depth > max {
+                    return true;
+                }
+            }
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    false
 }
 
 fn json<T: Serialize>(message: &T) -> Vec<u8> {

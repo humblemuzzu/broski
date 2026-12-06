@@ -71,7 +71,7 @@ impl Shared {
                 }
             }
             Event::MuxCtrl(_) | Event::MuxData(_) => {
-                tracing::debug!("a mux frame arrived, and nothing on this phone reads them yet");
+                tracing::debug!("mux frame ignored: the client sends no mux frames");
             }
             Event::MacDialogs(dialogs) => {
                 let mut state = self.lock();

@@ -1,15 +1,15 @@
-use broski_link_core::{STREAM_BRIDGE, STREAM_MUX_DATA, STREAM_SCREEN};
+use std::collections::BTreeMap;
 
 use super::*;
 
 const KEYS: u32 = STREAM_MUX_CTRL;
 const WINDOW: usize = 16 * 1024 * 1024;
 
-/// A link with a real unacked window that also pushes back on demand, is not up yet, or refuses
-/// one message.
+/// A link with a real unacked window, counted per stream, that also pushes back on demand, is not
+/// up yet, or refuses one message.
 struct FakeLink {
     delivered: Vec<(u32, String)>,
-    unacked: usize,
+    unacked: BTreeMap<u32, usize>,
     limit: usize,
     window_closed: bool,
     refuse: Option<u32>,
@@ -21,7 +21,7 @@ impl Default for FakeLink {
     fn default() -> FakeLink {
         FakeLink {
             delivered: Vec::new(),
-            unacked: 0,
+            unacked: BTreeMap::new(),
             limit: WINDOW,
             window_closed: false,
             refuse: None,
@@ -31,37 +31,40 @@ impl Default for FakeLink {
     }
 }
 
-impl FakeLink {
-    fn send(&mut self, stream: u32, bytes: &[u8]) -> Result<usize, LinkError> {
+impl Sink for FakeLink {
+    fn send(&mut self, stream: u32, bytes: &[u8]) -> Result<(), LinkError> {
         if std::mem::take(&mut self.poison) {
             return Err(LinkError::Closed);
         }
         if self.not_ready {
             return Err(LinkError::NoSession);
         }
-        let full = self.unacked + bytes.len() > self.limit;
+        let pending = self.unacked.values().sum();
+        let full = pending + bytes.len() > self.limit;
         if self.window_closed || full || self.refuse == Some(stream) {
             return Err(LinkError::Proto(proto::Error::Backpressure {
-                pending: self.unacked,
+                pending,
                 limit: self.limit,
             }));
         }
-        self.unacked += bytes.len();
+        *self.unacked.entry(stream).or_default() += bytes.len();
         let text = String::from_utf8_lossy(&bytes[..bytes.len().min(16)]).into_owned();
         self.delivered.push((stream, text));
-        Ok(self.unacked)
+        Ok(())
     }
 
+    fn unacked_on(&self, stream: u32) -> usize {
+        self.unacked.get(&stream).copied().unwrap_or(0)
+    }
+}
+
+impl FakeLink {
     fn texts(&self) -> Vec<&str> {
         self.delivered
             .iter()
             .map(|(_, text)| text.as_str())
             .collect()
     }
-}
-
-fn pump(queue: &mut OutboundQueue, link: &mut FakeLink) -> Vec<Option<String>> {
-    queue.pump(link.unacked, |stream, bytes| link.send(stream, bytes))
 }
 
 fn ready() -> OutboundQueue {
@@ -84,13 +87,13 @@ fn a_closed_window_keeps_every_message_in_order_until_it_opens() {
     link.window_closed = true;
     for text in ["one", "two", "three"] {
         queue.push(1, text.into(), None).expect("queued");
-        assert!(pump(&mut queue, &mut link).is_empty(), "nothing was shed");
+        assert!(queue.pump(&mut link).is_empty(), "nothing was shed");
     }
     assert!(link.delivered.is_empty());
     assert_eq!(len(&queue), 3);
 
     link.window_closed = false;
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     assert_eq!(link.texts(), ["one", "two", "three"]);
     assert_eq!(bytes(&queue), 0);
 }
@@ -101,10 +104,10 @@ fn a_message_sent_while_the_window_is_closed_waits_behind_the_others() {
     link.window_closed = true;
     queue.push(1, "first".into(), None).expect("queued");
     queue.push(1, "second".into(), None).expect("queued");
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     link.window_closed = false;
     queue.push(1, "third".into(), None).expect("queued");
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     assert_eq!(link.texts(), ["first", "second", "third"]);
 }
 
@@ -113,10 +116,10 @@ fn nothing_leaves_before_a_session_is_ready() {
     let (mut queue, mut link) = (OutboundQueue::default(), FakeLink::default());
     queue.push(1, "early".into(), None).expect("queued");
     queue.push(KEYS, "key".into(), None).expect("queued");
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     assert!(link.delivered.is_empty());
     queue.set_ready(true);
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     assert_eq!(link.texts(), ["key", "early"]);
 }
 
@@ -155,7 +158,7 @@ fn a_refused_message_is_dropped_alone_with_its_tag_not_as_a_barrier() {
         .push(1, "poisoned".into(), Some("req_9".into()))
         .expect("queued");
     queue.push(1, "after".into(), None).expect("queued");
-    assert_eq!(pump(&mut queue, &mut link), [Some("req_9".to_owned())]);
+    assert_eq!(queue.pump(&mut link), [Some("req_9".to_owned())]);
     assert_eq!(link.texts(), ["after"]);
     assert_eq!(bytes(&queue), 0);
 }
@@ -165,10 +168,10 @@ fn a_link_that_is_not_up_yet_holds_messages_instead_of_refusing_them() {
     let (mut queue, mut link) = (ready(), FakeLink::default());
     link.not_ready = true;
     queue.push(1, "waits".into(), None).expect("queued");
-    assert!(pump(&mut queue, &mut link).is_empty());
+    assert!(queue.pump(&mut link).is_empty());
     assert_eq!(len(&queue), 1);
     link.not_ready = false;
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     assert_eq!(link.texts(), ["waits"]);
 }
 
@@ -196,7 +199,7 @@ fn control_goes_first_and_a_reset_reports_every_dropped_message_by_tier() {
     queue.push_front(0, "push".into());
     queue.push_front(0, "hello".into());
     queue.set_ready(true);
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     assert_eq!(link.texts(), ["hello", "push", "notify", "bridge"]);
 }
 
@@ -211,9 +214,9 @@ fn a_keystroke_goes_before_a_bulk_backlog() {
         .push(STREAM_MUX_DATA, "upload".into(), None)
         .expect("queued");
     queue.push(KEYS, "key".into(), None).expect("queued");
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     link.window_closed = false;
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     assert_eq!(link.texts(), ["key", "bridge", "upload"]);
 }
 
@@ -226,28 +229,28 @@ fn a_blocked_tier_does_not_hold_up_the_others() {
     queue
         .push(STREAM_BRIDGE, "bridge".into(), None)
         .expect("queued");
-    assert!(pump(&mut queue, &mut link).is_empty());
+    assert!(queue.pump(&mut link).is_empty());
     assert_eq!(link.texts(), ["control", "bridge"]);
 
     link.refuse = None;
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     assert_eq!(link.texts(), ["control", "bridge", "key"]);
 }
 
 #[test]
 fn bulk_waits_unreported_at_its_window_while_keystrokes_still_go() {
     let (mut queue, mut link) = (ready(), FakeLink::default());
-    link.unacked = BULK_WINDOW - 10;
+    link.unacked.insert(STREAM_BRIDGE, BULK_WINDOW - 10);
     queue
         .push(STREAM_SCREEN, vec![b's'; 11], None)
         .expect("queued");
     queue.push(KEYS, "key".into(), None).expect("queued");
-    assert!(pump(&mut queue, &mut link).is_empty(), "nothing is refused");
+    assert!(queue.pump(&mut link).is_empty(), "nothing is refused");
     assert_eq!(link.texts(), ["key"]);
     assert_eq!(len(&queue), 1, "the bulk message is still queued");
 
-    link.unacked = 0;
-    pump(&mut queue, &mut link);
+    link.unacked.clear();
+    queue.pump(&mut link);
     assert_eq!(link.texts(), ["key", "sssssssssss"]);
 }
 
@@ -264,13 +267,14 @@ fn a_bulk_flood_neither_refuses_a_keystroke_nor_holds_it_back() {
         .push(KEYS, "key".into(), None)
         .expect("a full bulk tier refuses no keystroke");
 
-    assert!(pump(&mut queue, &mut link).is_empty());
+    assert!(queue.pump(&mut link).is_empty());
     assert_eq!(link.texts()[0], "key", "the keystroke left first");
-    assert!(link.unacked <= BULK_WINDOW && link.unacked + chunk > BULK_WINDOW);
+    let bulk = link.unacked_on(STREAM_MUX_DATA);
+    assert!(bulk <= BULK_WINDOW && bulk + chunk > BULK_WINDOW);
     assert!(len(&queue) > 0, "the rest of the bulk waits for acks");
 
     queue.push(KEYS, "next".into(), None).expect("queued");
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     assert_eq!(
         link.texts().last(),
         Some(&"next"),
@@ -281,29 +285,45 @@ fn a_bulk_flood_neither_refuses_a_keystroke_nor_holds_it_back() {
 #[test]
 fn a_bulk_message_larger_than_its_window_goes_alone() {
     let (mut queue, mut link) = (ready(), FakeLink::default());
-    link.unacked = 10;
+    link.unacked.insert(STREAM_SCREEN, 10);
     queue
         .push(STREAM_BRIDGE, vec![b'l'; 2 * BULK_WINDOW], None)
         .expect("queued");
     queue
         .push(STREAM_BRIDGE, "small".into(), None)
         .expect("queued");
-    assert!(pump(&mut queue, &mut link).is_empty());
+    assert!(queue.pump(&mut link).is_empty());
     assert!(
         link.delivered.is_empty(),
-        "it waits for everything before it"
+        "it waits for every bulk message before it"
     );
 
-    link.unacked = 0;
-    pump(&mut queue, &mut link);
+    link.unacked.clear();
+    queue.pump(&mut link);
     assert_eq!(
         link.delivered.len(),
         1,
         "nothing follows it into the window"
     );
-    link.unacked = 0;
-    pump(&mut queue, &mut link);
+    link.unacked.clear();
+    queue.pump(&mut link);
     assert_eq!(link.texts().last(), Some(&"small"));
+}
+
+/// Typing keeps a keystroke unacked over every round trip, so the link is never empty; bulk is
+/// gated on bulk alone, or a message larger than its window would never leave.
+#[test]
+fn keystrokes_in_flight_never_hold_back_a_bulk_message_larger_than_its_window() {
+    let (mut queue, mut link) = (ready(), FakeLink::default());
+    link.unacked.insert(KEYS, 10);
+    link.unacked.insert(STREAM_CONTROL, 200);
+    queue
+        .push(STREAM_BRIDGE, vec![b'l'; 2 * BULK_WINDOW], None)
+        .expect("queued");
+    queue.push(KEYS, "key".into(), None).expect("queued");
+    assert!(queue.pump(&mut link).is_empty());
+    assert_eq!(link.texts(), ["key", "llllllllllllllll"]);
+    assert_eq!(len(&queue), 0);
 }
 
 #[test]
@@ -322,8 +342,8 @@ fn every_stream_keeps_its_order_inside_its_tier() {
     for (stream, text) in sends {
         queue.push(stream, text.into(), None).expect("queued");
     }
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     link.window_closed = false;
-    pump(&mut queue, &mut link);
+    queue.pump(&mut link);
     assert_eq!(link.texts(), ["k1", "k2", "b1", "d1", "s1", "b2", "d2"]);
 }
