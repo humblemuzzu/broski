@@ -152,6 +152,10 @@ impl Machine {
         self.live_link().map_or(0, Link::unacked_bytes)
     }
 
+    pub fn negotiated_caps(&self) -> u32 {
+        self.live_link().map_or(0, Link::negotiated_caps)
+    }
+
     pub fn is_connected(&self) -> bool {
         self.live_link().is_some_and(Link::is_connected)
     }
@@ -350,6 +354,13 @@ impl Harness {
             steps += 1;
             assert!(steps < MAX_PUMP_STEPS, "the wire never drained");
         }
+    }
+
+    /// What both sides negotiated, which must always be the same value.
+    pub fn negotiated_caps(&self) -> u32 {
+        let phone = self.phone.link.negotiated_caps();
+        assert_eq!(phone, self.machine.negotiated_caps(), "both sides agree");
+        phone
     }
 
     pub fn advance(&mut self, ms: u64) {

@@ -31,6 +31,8 @@ pub struct Link {
     migration: Option<Initiator>,
     events: VecDeque<LinkEvent>,
     closed: bool,
+    /// What both sides of the current handshake sent; set again by every handshake.
+    negotiated_caps: u32,
 }
 
 impl Link {
@@ -43,6 +45,7 @@ impl Link {
             migration: None,
             events: VecDeque::new(),
             closed: false,
+            negotiated_caps: 0,
         }
     }
 
@@ -59,6 +62,7 @@ impl Link {
             peer,
             mode,
             resume: hello.resume,
+            caps: hello.caps,
         })
     }
 
@@ -76,8 +80,10 @@ impl Link {
             session_id: session.session_id(),
             next_expected: session.next_expected(),
         });
-        // `caps` is reserved: both sides send 0 until a capability is negotiated.
-        let hello = Hello { resume, caps: 0 };
+        let hello = Hello {
+            resume,
+            caps: self.config.caps,
+        };
         let (initiator, msg1) = Initiator::start(identity, server, mode, &hello.encode())?;
         self.initiator = Some(initiator);
         Ok(msg1)
@@ -100,7 +106,7 @@ impl Link {
                 session_id: session.session_id(),
                 next_expected: session.next_expected(),
             }),
-            caps: 0,
+            caps: self.config.caps,
         };
         let (initiator, msg1) =
             Initiator::start(identity, server, HandshakeMode::Connect, &hello.encode())?;
@@ -224,6 +230,11 @@ impl Link {
         self.session.as_ref().map_or(0, Session::unacked_bytes)
     }
 
+    /// The capabilities both sides sent in the last handshake (`CAP_*`); 0 before the first.
+    pub fn negotiated_caps(&self) -> u32 {
+        self.negotiated_caps
+    }
+
     fn handle_sealed(&mut self, bytes: &[u8], now_ms: u64) -> Result<()> {
         if self.closed {
             return Err(Error::Closed);
@@ -261,6 +272,7 @@ impl Link {
             self.session = Some(session);
         }
         self.transport = Some(transport);
+        self.negotiated_caps = self.config.caps & welcome.caps;
         self.events.push_back(LinkEvent::Connected { resumed });
         Ok(())
     }
@@ -289,6 +301,8 @@ pub struct Accepted {
     pub peer: PublicBundle,
     pub mode: HandshakeModeKind,
     pub resume: Option<Resume>,
+    /// The capability bits the peer sent.
+    pub caps: u32,
 }
 
 impl Accepted {
@@ -306,9 +320,9 @@ impl Accepted {
             session_id: resume.session_id,
             resumed: true,
             next_expected: session.next_expected(),
-            caps: 0,
+            caps: link.config.caps,
         };
-        Self::answer(self.responder.take(), &welcome, link, true)
+        self.answer(&welcome, link, true)
     }
 
     /// Starts the session `session_id` (16 random bytes from the caller) and
@@ -325,7 +339,7 @@ impl Accepted {
             session_id,
             resumed: false,
             next_expected: session.next_expected(),
-            caps: 0,
+            caps: config.caps,
         };
         let mut link = Link {
             config,
@@ -335,21 +349,21 @@ impl Accepted {
             migration: None,
             events: VecDeque::new(),
             closed: false,
+            negotiated_caps: 0,
         };
-        let msg2 = Self::answer(self.responder.take(), &welcome, &mut link, false)?;
+        let msg2 = self.answer(&welcome, &mut link, false)?;
         Ok((link, msg2))
     }
 
-    fn answer(
-        responder: Option<Responder>,
-        welcome: &Welcome,
-        link: &mut Link,
-        resumed: bool,
-    ) -> Result<Vec<u8>> {
-        let (transport, msg2) = responder
+    /// Every handshake negotiates afresh, so a resume from an upgraded phone gains what it added.
+    fn answer(&mut self, welcome: &Welcome, link: &mut Link, resumed: bool) -> Result<Vec<u8>> {
+        let (transport, msg2) = self
+            .responder
+            .take()
             .ok_or(Error::HandshakeConsumed)?
             .reply(&welcome.encode())?;
         link.transport = Some(transport);
+        link.negotiated_caps = self.caps & link.config.caps;
         link.events.push_back(LinkEvent::Connected { resumed });
         Ok(msg2)
     }

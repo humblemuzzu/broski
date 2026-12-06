@@ -1,7 +1,7 @@
 mod common;
 
 use broski_link_core::crypto::{HandshakeMode, HandshakeModeKind, StaticIdentity};
-use broski_link_core::{Error, Link, CONFIG, STREAM_BRIDGE, STREAM_CONTROL};
+use broski_link_core::{Error, Link, CAP_MUX, CONFIG, STREAM_BRIDGE, STREAM_CONTROL};
 use common::rand::random_bytes;
 use common::{Delivered, Harness};
 
@@ -16,6 +16,7 @@ fn pair_then_resume_carries_every_size_on_both_streams() {
     assert_eq!(h.machine.resumed, [false]);
     assert_eq!(h.phone.link.session_id(), h.machine.session_id());
     assert_eq!(h.phone.link.unacked_bytes(), 0);
+    assert_eq!(h.negotiated_caps(), CAP_MUX);
 
     let (first_up, first_down) = exchange(&mut h, 1);
     h.drop_route();
@@ -23,6 +24,7 @@ fn pair_then_resume_carries_every_size_on_both_streams() {
     assert_eq!(h.phone.resumed, [false, true]);
     assert_eq!(h.machine.resumed, [false, true]);
     assert_eq!(h.phone.link.session_id(), h.machine.session_id());
+    assert_eq!(h.negotiated_caps(), CAP_MUX);
     let (second_up, second_down) = exchange(&mut h, 2);
 
     let mut up = first_up;

@@ -1,6 +1,6 @@
 mod common;
 
-use broski_link_core::{Error, Link, CONFIG};
+use broski_link_core::{Error, Link, CAP_MUX, CONFIG};
 use common::rand::random_bytes;
 use common::Harness;
 
@@ -67,6 +67,7 @@ fn a_migration_moves_the_session_onto_the_new_connection_without_loss() {
     h.pump().expect("pump on the new connection");
     assert_eq!(h.phone.resumed, [false, true]);
     assert_eq!(h.machine.resumed, [false, true]);
+    assert_eq!(h.negotiated_caps(), CAP_MUX, "a migration keeps the caps");
     assert_eq!(
         delivered(&mut h.machine.inbox),
         up,

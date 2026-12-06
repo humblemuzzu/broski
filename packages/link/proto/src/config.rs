@@ -13,6 +13,9 @@ pub struct Config {
     pub ack_every_bytes: usize,
     pub ping_idle_ms: u64,
     pub dead_after_ms: u64,
+    /// The capability bits this side sends in `Hello`/`Welcome`; a capability is on only when
+    /// both sides send it.
+    pub caps: u32,
 }
 
 impl Config {
@@ -27,7 +30,12 @@ impl Config {
             ack_every_bytes: 64 * 1024,
             ping_idle_ms: 15_000,
             dead_after_ms: 45_000,
+            caps: 0,
         }
+    }
+
+    pub const fn with_caps(self, caps: u32) -> Self {
+        Self { caps, ..self }
     }
 }
 
