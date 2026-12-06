@@ -16,6 +16,13 @@ use super::bridge::BridgePump;
 use super::screen::{ScreenIn, ScreenPump};
 use super::{close_codes, Actor, Backlog, Input, MuxPump, SessionCommand, SessionDeps};
 
+/// Which of the session's sources may be read this turn.
+struct Gates {
+    bridge: bool,
+    screen: bool,
+    mux: super::mux::MuxGates,
+}
+
 /// How long the session keeps trying to hand its CLOSE frame to a connection whose out queue is
 /// full, and how long it then waits for the phone to acknowledge it.
 const CLOSE_FLUSH: Duration = Duration::from_secs(1);
@@ -32,12 +39,6 @@ impl Actor {
         deps: Arc<SessionDeps>,
         commands: mpsc::Receiver<SessionCommand>,
     ) -> Actor {
-        let status_rx = deps.monitor.subscribe();
-        let routes_rx = deps.routes.subscribe();
-        let dialogs_rx = deps.dialogs.clone();
-        let shutdown = deps.shutdown.clone();
-        let screen = ScreenPump::new(deps.screen_port);
-        let mux = MuxPump::new(deps.instance_id.clone());
         let bridge = BridgePump::new(
             deps.bridge_socket.clone(),
             deps.link_key.clone(),
@@ -46,33 +47,36 @@ impl Actor {
             device.name.clone(),
             deps.dial_timeout,
         );
+        // `device` and `deps` go last: the fields before them are made from them.
         Actor {
-            device,
             state,
-            deps,
             commands,
-            status_rx,
-            routes_rx,
-            dialogs_rx,
-            shutdown,
+            status_rx: deps.monitor.subscribe(),
+            routes_rx: deps.routes.subscribe(),
+            dialogs_rx: deps.dialogs.clone(),
+            shutdown: deps.shutdown.clone(),
             link: Link::client(CONFIG),
             sender: None,
             paired: None,
             pairing_revoke: None,
             pending_revoke: None,
             bridge,
-            screen,
-            mux,
+            screen: ScreenPump::new(deps.screen_port),
+            mux: MuxPump::new(deps.instance_id.clone(), deps.hub.clone()),
             last_bridge: None,
             pending_device: None,
             pending_screen: None,
             pending_control: Backlog::new(STREAM_CONTROL),
             pending_mux_ctrl: Backlog::new(STREAM_MUX_CTRL),
+            pending_mux_data: None,
             read_open: true,
             screen_read_open: true,
+            mux_read_open: true,
             pending_out: None,
             detached_at: Some(Instant::now()),
             close: None,
+            device,
+            deps,
         }
     }
 
@@ -94,6 +98,7 @@ impl Actor {
                 Input::Bridge(BridgeIn::Closed { unsent }) => self.bridge_closed(unsent),
                 Input::Screen(ScreenIn::Message(bytes)) => self.queue_screen_for_device(bytes),
                 Input::Screen(ScreenIn::Ended(id)) => self.screen.ended(id),
+                Input::Mux(input) => self.on_mux(input),
                 Input::BridgeStatus => self.send_bridge_status(false),
                 Input::Routes => self.send_routes(),
                 Input::Dialogs => self.send_dialogs(),
@@ -192,26 +197,30 @@ impl Actor {
 
     async fn next(&mut self) -> Input {
         let deadline = self.deadline();
-        let read_open = self.gate_open();
-        let screen_open = self.screen_gate_open();
+        let gates = Gates {
+            bridge: self.gate_open(),
+            screen: self.screen_gate_open(),
+            mux: self.mux_gates(),
+        };
         // Shutdown is the one arm that keeps its priority; the rest are polled in a random order,
         // so a phone that never stops sending cannot starve the bridge's direction.
         let mut shutdown = self.shutdown.clone();
         tokio::select! {
             biased;
             _ = shutdown.wait_for(|stopped| *stopped) => Input::Shutdown,
-            input = self.wait(deadline, read_open, screen_open) => input,
+            input = self.wait(deadline, gates) => input,
         }
     }
 
-    async fn wait(&mut self, deadline: Instant, read_open: bool, screen_open: bool) -> Input {
+    async fn wait(&mut self, deadline: Instant, gates: Gates) -> Input {
         tokio::select! {
             command = self.commands.recv() => match command {
                 Some(command) => Input::Command(command),
                 None => Input::Shutdown,
             },
-            incoming = super::bridge::input(&mut self.bridge, read_open) => incoming,
-            screen = super::screen::input(&mut self.screen, screen_open) => screen,
+            incoming = super::bridge::input(&mut self.bridge, gates.bridge) => incoming,
+            screen = super::screen::input(&mut self.screen, gates.screen) => screen,
+            mux = super::mux::input(&mut self.mux, gates.mux) => mux,
             _ = self.status_rx.changed() => Input::BridgeStatus,
             _ = self.routes_rx.changed() => Input::Routes,
             _ = watch_changed(&mut self.dialogs_rx) => Input::Dialogs,

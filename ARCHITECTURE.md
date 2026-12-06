@@ -42,6 +42,7 @@ port; `usage/` reads plan usage behind its `UsageReader` port.
 | `crypto`, `proto`, `core` | Sans-IO: the hybrid Noise IK handshake, identities and the QR offer; the reliability layer and its frames; the connection engine |
 | `power` | macOS power primitives (sleep and wake events, stay-awake assertions); the daemon decides the policy |
 | `daemon` (`broski-link`) | The Mac's service: pairing, LAN listener, relay client, bridge supervision, push |
+| `mux-proto`, `mux` | Shared terminals: the frames, control messages and model of streams 3 and 4; the daemon's terminal hub, its providers and Broski's own PTYs ([`terminals.md`](docs/architecture/terminals.md)) |
 | `relay` (`broski-relay`) | The blind rendezvous; self-hosting in [`relay/README.md`](packages/link/relay/README.md) |
 | `session` | The phone side of the link: pairing, LAN/relay race, resume, migration |
 | `client` | The phone's client over a session: requests, session views, inbox, terminals |
@@ -67,6 +68,7 @@ Neither app branches on the agent: only on capabilities and the shape of the dat
 | The bridge core | [`docs/architecture/core/README.md`](docs/architecture/core/README.md) |
 | Claude Code, Pi and Antigravity adapters | [`docs/architecture/backends/`](docs/architecture/backends/) |
 | Link, daemon, relay, push | [`docs/architecture/connectivity-v2/`](docs/architecture/connectivity-v2/) |
+| Shared terminals on the Mac | [`docs/architecture/terminals.md`](docs/architecture/terminals.md) |
 | Mobile core and packaging | [`docs/architecture/mobile-core.md`](docs/architecture/mobile-core.md), [`docs/architecture/mobile-packaging.md`](docs/architecture/mobile-packaging.md) |
 | Rendering and formatting | [`docs/architecture/rendering.md`](docs/architecture/rendering.md), [`docs/architecture/formatting.md`](docs/architecture/formatting.md) |
 | Dictation, notifications | [`docs/architecture/dictation.md`](docs/architecture/dictation.md), [`docs/architecture/notifications.md`](docs/architecture/notifications.md) |

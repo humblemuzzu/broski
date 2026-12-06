@@ -18,3 +18,8 @@ pub(crate) const BRIDGE_PENDING_BYTES: usize = CONFIG.max_unacked_bytes;
 /// never starve `STREAM_BRIDGE` (8 MiB) or trip the relay's 4 MiB slow-device limit.
 pub(crate) const SCREEN_READ_HIGH: usize = 2 * 1024 * 1024;
 pub(crate) const SCREEN_READ_LOW: usize = 1024 * 1024;
+
+/// The session stops reading terminal output above this much unacked on `STREAM_MUX_DATA`, so a
+/// keystroke's echo waits behind at most this much output already in the link.
+pub(crate) const MUX_DATA_READ_HIGH: usize = 512 * 1024;
+pub(crate) const MUX_DATA_READ_LOW: usize = 256 * 1024;

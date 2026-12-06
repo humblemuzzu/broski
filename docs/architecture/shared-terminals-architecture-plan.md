@@ -229,22 +229,29 @@ link workspace already uses (tokio, serde, serde_json, tokio-tungstenite if alre
 ### 3.2 The `Connector` trait (in `broski-mux`)
 
 One small interface every provider implements; the hub and the phone never branch on the provider except through
-declared capabilities.
+declared capabilities. Settled in Phase 2 (`mux/src/connector.rs`; [terminals.md §2](terminals.md#2-the-provider-interface)):
 
-- identity: `ProviderId` (`herdr-core:default`, `rex:default`, `tmux:default`, `broski`), kind, label.
+- A trait object (`Arc<dyn Connector>`, async methods returning a boxed future): each connector is its own module,
+  registered by one line in `broski_mux::sources()`, where a closed enum would make every new provider edit shared
+  match arms. A `Discovery` returns the connectors it finds now (`Always` for a provider that is always there).
+- identity: `id()` (`herdr-core:default`, `rex:default`, `tmux:default`, `broski`; never containing `/`), `kind()`,
+  `label()`.
 - `caps() -> ProviderCaps`: `passive_attach`, `size_control`, `automatic_input`, `atomic_send`, `undo_close`,
-  `native_upload`, `status` (OSC 7501), `groups` (has spaces/sessions), `create`.
-- `snapshot()` → groups + terminals; a stream of `ProviderEvent` (terminal added/changed/removed, status, groups
-  changed, clipboard, provider state).
-- `attach(terminal, AttachMode {Active|Passive|Observe}, size, facts)` → an attached channel: an `mpsc` of
-  `Downstream { Output(bytes), SizeControl{cols,rows,leads}, Reset, Closed(reason) }` and a handle accepting
-  `Upstream { Input, AutomaticInput, Resize, Focus, Facts, Claim(take|release) }`. Flow control is by the reader: the
-  pump reads `Downstream` only while the device's mux data gate is open; a connector that must credit its upstream
-  (herdr-core) does so as items are taken.
-- `send_atomic(terminal, text, submit, SendGate {RespectHuman, RequireIdle})` → `Sent | HumanTyping | Busy | Blocked |
+  `native_upload`, `status` (OSC 7501), `groups` (has spaces/sessions), `create`. Read again whenever the provider
+  reports its state, so a connector that finds a method missing turns its capability off.
+- `start(ProviderSink)`, `stop()`, `shutdown()` instead of a pulled snapshot: the connector reports its state, what
+  it has (`ProviderEvent::Snapshot`, or one `Upserted` per terminal), then every change (upserted, removed, status,
+  groups), always with its own ids; the hub scopes them as `<provider>/<native>`. `stop` ends every channel attached
+  through it.
+- `attach(terminal, AttachRequest {mode: Active|Passive|Observe, size, facts})` → `Attached {cols, rows, leads,
+  feed, input}`: `Feed::poll_next` yields `Downstream { Output(≤ 16 KiB), SizeControl, Reset, Closed }` in byte order
+  and `UpstreamHandle::send` takes `Upstream { Input, AutomaticInput, Resize, Focus, Facts, Claim(take) }`; dropping it
+  detaches. Flow control is by the reader: the pump polls a feed only while the device's mux data gate is open; a
+  connector that must credit its upstream (herdr-core) does so as items are taken.
+- `send(terminal, SendRequest {text, submit, gate: RespectHuman|RequireIdle})` → `Sent | HumanTyping | Busy | Blocked |
   Unsupported`.
-- `read_screen(terminal, lines)` → text; `interrupt`; `create(cwd, argv?)`; `close(terminal, undo_secs)`;
-  `undo_close`; `upload(terminal, name, bytes)` → host path (pasted or not).
+- `read_screen(terminal, lines)` → text; `interrupt`; `create(cwd, argv?, group?)` → the new terminal's id;
+  `close(terminal, undo_secs)`; `undo_close`; `upload(terminal, name, bytes)` → host path (pasted or not).
 
 ### 3.3 Discovery
 
@@ -252,9 +259,11 @@ At start and on `mux.rescan`, plus a 5 s watch of the socket paths: herdr-core (
 runtime/state dirs that answers `hello` within 500 ms), Rex (`REX_SERVER` or the default socket, answering the control
 hello), tmux (the `tmux` binary found on the login shell's PATH, resolved once by running the login shell, and a running
 server). Broski terminals are always available. Each provider can be switched off per Mac from the phone; the choice
-is stored in a new `~/.broski/link/mux.json` written with the daemon's `fsx` helpers (`config.json` is read-only and
-hand-edited). Before dialing any socket the hub checks it is owned by the daemon's uid and its directory is not
-group/world-writable.
+is stored in `<daemon home>/mux.json` (the ids switched off), written with the daemon's `fsx` helpers behind the hub's
+`Settings` port (`config.json` is read-only and hand-edited). Before dialing any socket the hub checks it is owned by
+the daemon's uid and its directory is not group/world-writable. Phase 2 ships the sources, `mux.rescan`, the 5 s
+re-scan and the switches with Broski terminals as the only source; the socket check arrives with the first connector
+that dials one (Phase 3).
 
 ---
 
@@ -301,11 +310,13 @@ field, which would change the UniFFI restatement). Without it neither side sends
 - Per-stream unacked accounting ships in Phase 1: `proto::Session` counts its retransmit buffer per stream as well as
   in total, maintained on send, ack and resume through one drop path, and `Link::unacked_bytes_on(stream)` exposes it.
   Its first consumer is the phone's bulk gate above; the daemon's mux data gate reuses it in Phase 2.
-- Daemon, Phase 2 (with the hub, the first producer of output): `pending_mux_data` after the bridge; a mux data gate on
-  the unacked bytes of stream 4 alone (`Link::unacked_bytes_on(STREAM_MUX_DATA)`) with
+- Daemon, Phase 2 (shipped with the hub, the first producer of output): `pending_mux_data` after the bridge; a mux data
+  gate on the unacked bytes of stream 4 alone (`Link::unacked_bytes_on(STREAM_MUX_DATA)`) with
   `MUX_DATA_READ_HIGH = 512 KiB`, `MUX_DATA_READ_LOW = 256 KiB`, also closed while the whole window is
   above `BRIDGE_READ_HIGH`. Each mux data message carries at most 16 KiB of payload, and the pump round-robins attached
-  channels so one busy terminal cannot starve another. These pieces do not ship before they have a producer.
+  channels so one busy terminal cannot starve another. Task answers, events and CLOSEs are read only while the mux
+  control backlog is empty. Measured in a debug build (`daemon/tests/terminals.rs`): behind a terminal printing without end, a neighbour's
+  echo took at most 0.3 s, and a phone acknowledging nothing was sent about 525 KiB of stream 4, not the 16 MiB window.
 - Phone backlog accounting (`session/src/events.rs`) counts mux events like bridge and screen events.
 
 ### 4.3 Mux frames
@@ -327,7 +338,7 @@ the daemon per device session.
 
 Kind 1 is reserved (herdr-core's CREDIT never crosses the link). A frame shorter than its 5-byte header, a reserved or
 unknown kind, a kind other than DATA on channel 0, a payload past its bound (64 KiB for DATA and AUTOMATIC_INPUT,
-`MAX_CONTROL_BYTES` for channel 0, CLOSE and FACTS), or a fixed kind of any other length (RESIZE 8, FOCUS 1,
+`MAX_MACHINE_CONTROL_BYTES` for channel 0, `MAX_CONTROL_BYTES` for CLOSE and FACTS), or a fixed kind of any other length (RESIZE 8, FOCUS 1,
 SIZE_CONTROL 5, RESET 0) is a decode error and the frame is dropped. CLOSE is bounded rather than fixed because one
 decoder reads both directions; the Mac treats any CLOSE from the phone as a detach. DATA, RESIZE, FOCUS, FACTS or
 AUTOMATIC_INPUT for a channel that is not open is answered with a CLOSE `{reason: "unsupported"}`; a CLOSE for one, or
@@ -338,23 +349,32 @@ a kind only the Mac sends, is dropped.
 Requests `{"id": u64, "method": "...", "params": {...}}`, answers `{"id", "result"}` or `{"id", "error":{"kind",
 "message"}}` with `kind` from: `not_found, provider_offline, finished, human_typing, agent_busy, agent_blocked,
 unsupported, invalid, capacity, conflict`, and events `{"event": "...", "data": {...}}`. Every request gets exactly
-one answer, within a deadline the daemon owns; a request whose `id` can be read but whose shape is wrong is answered
-`invalid`, and only a message with no readable `id` is dropped. One control message is at most `MAX_CONTROL_BYTES`
-(64 KiB): a full state of many terminals can pass it, so Phase 2 either splits a full state across several
-messages or gives answers from the Mac a larger bound. It nests at most `MAX_JSON_DEPTH` (32) objects and arrays, the
+one answer, within a deadline the daemon owns (15 s; at most 64 in flight per device session); a request whose `id` can
+be read but whose shape is wrong is answered `invalid`, and only a message with no readable `id` is dropped. A request
+is at most `MAX_CONTROL_BYTES` (64 KiB); an answer or event from the Mac at most `MAX_MACHINE_CONTROL_BYTES` (1 MiB),
+because a full state travels as one message: the hub admits groups and terminals only while the whole state still fits
+it, keeping 64 KiB for the providers and the envelope ([terminals.md §1](terminals.md#1-the-hub)). The frame decoder
+gives channel 0 the larger bound in both directions; `Request::decode` applies the smaller one. A message nests at most `MAX_JSON_DEPTH` (32) objects and arrays, the
 outermost counted, checked by a bracket scan before the JSON parser runs (whose own limit of 128 would fail the
 message before its `id` is read); a deeper message that is valid JSON with an object outermost still has its top-level
 `id` read and is answered `invalid`.
 
 - `mux.hello {client, features}` → `{instance_id, providers}` (a new `instance_id` means a new daemon: drop every
   channel).
-- `mux.subscribe {previews}` → full state `{seq, providers, groups, terminals}`; then events `providers_changed`,
-  `groups_changed`, `terminal_upserted`, `terminal_removed`, `terminal_status`, `previews` (text, throttled ≤ 1/s per
-  terminal, only while asked for), `clipboard`, `resync` (full state after a gap).
+- `mux.subscribe {previews}` → full state `{seq, providers, groups, terminals}`; then events `providers_changed
+  {seq, providers}`, `groups_changed {seq, provider, groups}`, `terminal_upserted {seq, terminal}`, `terminal_removed
+  {seq, terminal}`, `terminal_status {seq, terminal, status?}`, `previews` (text, throttled ≤ 1/s per terminal, only
+  while asked for), `clipboard`, `resync` (full state, sent by the Mac when the phone fell behind). Each event carries
+  the `seq` it brings the state to: one more than the last applied is the next, anything else is a gap the phone closes
+  with `mux.subscribe`. Until previews ship, `previews: true` is answered `unsupported`.
 - `mux.provider_set {provider, enabled}`, `mux.rescan`.
 - `mux.attach {terminal, mode: active|passive|observe, cols, rows, cell_w, cell_h, facts?}` → `{channel, cols, rows,
   leads}`; `mux.detach {channel}`; `mux.claim {channel, take}`.
-- `mux.send {terminal, text, submit, gate: respect_human|require_idle}` → `{outcome}`.
+- `mux.send {terminal, text, submit, gate: respect_human|require_idle}` → `{}`, or an error `human_typing`,
+  `agent_busy`, `agent_blocked` or `unsupported` saying why it was not sent.
+- `mux.create` → `{terminal}`; `mux.read` → `{text}`; `mux.detach`, `mux.claim`, `mux.interrupt`, `mux.close`,
+  `mux.undo_close`, `mux.provider_set`, `mux.rescan` → `{}`. A CLOSE from the Mac gives `reason` `exited` (with
+  `exit_code` or `signal`), `closed` (closed on purpose), `provider_gone` or `unsupported`.
 - `mux.interrupt {terminal}`, `mux.read {terminal, lines}`, `mux.create {provider?, cwd, argv?, group?}`,
   `mux.close {terminal, undo_secs}`, `mux.undo_close {terminal}`.
 - Later phases: `mux.upload_begin/finish/abort` (chunks as DATA on stream 4 for a negotiated upload channel),
@@ -436,7 +456,15 @@ size from cell size), cwd falling back to HOME, resize = `TIOCSWINSZ` + `SIGWINC
 terminals, everything read whether or not anyone watches. A 512 KiB output ring with absolute offsets; attach sends
 RESET + the ring. They outlive bridge restarts and die with the daemon.
 They replace the bridge's PTYs in Phase 8. The phone's "New terminal" goes to the person's chosen provider (default:
-herdr-core if running, else Rex, else tmux, else Broski).
+herdr-core if running, else Rex, else tmux, else Broski; `mux.create` with no provider picks the same way).
+
+Settled in Phase 2 ([terminals.md §3](terminals.md#3-broski-terminals)): each attach reads the ring at its own offset
+(a viewer that falls behind gets RESET and the ring again; size changes are kept between the ring's bytes and replayed
+in order); the active channel that last typed, resized, focused or claimed leads and the terminal takes its grid;
+emulator replies are written from the leader only (else the first viewer that may type); nobody leads an ended
+terminal. `mux.send` pastes bracketed only when the program's output switched bracketed paste on, then Enter after
+herdr-core's 200 ms gap, as one writer job; `respect_human` refuses within 3 s of a keystroke and `require_idle` is
+`unsupported` (no status). The shell and HOME come from `RunOptions.login_shell`, which tests set.
 
 ---
 
@@ -474,7 +502,9 @@ typing takes the size (`claim take`, RESIZE with the phone grid) and the program
 it (detach; on Rex also `disown_block`), and on herdr-core the Mac takes it back by itself as soon as the person types
 there. A passive channel sends no FOCUS, RESIZE or input upstream (herdr-core treats any of them as a claim); the first
 keystroke or an explicit take turns it active. Every SIZE_CONTROL from the Mac is applied before the bytes that
-follow it.
+follow it. The daemon's pump enforces this whatever the phone sends (Phase 2): a passive channel's RESIZE is kept and
+its FOCUS dropped; its first keystroke or `mux.claim {take: true}` sends the kept RESIZE, then the claim, then the
+keystroke; `take: false` makes it passive again; an observing channel forwards only FACTS.
 
 ---
 
@@ -518,7 +548,7 @@ Each phase leaves the branch building and green, and is verified on the real ser
 | Phase | Ships |
 |---|---|
 | **1 — Link + mux-proto** | `CAP_MUX` negotiation end to end (fresh, resume, migration); streams 3/4 routed on both sides with phone backlog accounting; the tiered phone queue with bulk gated on the bulk streams' unacked bytes; per-stream unacked accounting in `proto::Session` (`Link::unacked_bytes_on`); daemon `pending_mux_ctrl` ahead of the bridge; the `broski-mux-proto` crate (frames, control messages, model, limits, tests); a daemon `MuxPump` that answers `mux.hello`/`mux.subscribe` from an empty model with a per-process `instance_id`, answers other methods `unsupported`, and closes unknown channels. Tests: caps in every handshake case, per-stream accounting through acks and resumes, tiers with a fake link, daemon answers interleaving with a bridge flood, a caps-0 phone getting no mux traffic, an over-deep request answered `invalid`, session-level priority through a real daemon, and a large bridge message crossing while the phone types over a 200 ms round trip. |
-| **2 — Hub, Broski terminals, daemon wiring (the end-to-end slice)** | `broski-mux` with `MuxHub`, `Connector`, discovery skeleton and `mux.json`; Broski terminals; `MuxPump` fed by the hub (channels per device session with one provider attach each, `pending_mux_data` and the mux data gate on Phase 1's per-stream unacked accounting, fresh-session teardown, the methods of §4.4 that Broski terminals support); `mux` in `control.sock`'s status and `broski-link status`. Proof: a test phone over the real link lists, creates, attaches, types into and resizes a Broski terminal and reads its output. |
+| **2 — Hub, Broski terminals, daemon wiring (the end-to-end slice)** — shipped | `broski-mux` with `MuxHub`, the `Connector` trait object, `Discovery` sources (`broski_mux::sources()`, Broski only) with `mux.rescan`, the 5 s re-scan and the `mux.json` switches; the state bound settled as `MAX_MACHINE_CONTROL_BYTES` for answers and events; Broski terminals; `MuxPump` fed by the hub (channels per device session with one provider attach each, `pending_mux_data` and the mux data gate on Phase 1's per-stream unacked accounting, round-robin channels, fresh-session teardown, every method of §4.4 routed, Broski terminals answering what they cannot do `unsupported`); `mux` in `control.sock`'s status and `broski-link status`. Proof: hub tests against a scripted provider, Broski terminals on real PTYs, and a test phone over the real link that lists, creates, attaches active and passive, types into, resizes, sends to, interrupts, re-attaches after a fresh session and closes a Broski terminal, plus a flood test of echo latency and the data gate ([terminals.md §6](terminals.md#6-tests)). |
 | **3 — herdr-core, Rex, tmux (three connectors in parallel)** | Each connector against the Phase 2 trait: herdr-core (fake-server tests + an opt-in live test that attaches passively/observe on the Mac's real core and never types or resizes a terminal it did not create), Rex (from the live server's own schemas and `/llms.txt`; fake-server tests + an opt-in live test with a session it creates), tmux (tests against a throwaway server on a private socket). |
 | **4 — BroskiCore** | `broski-client` mux workspace and terminal view, `broski-mobile` facade, client tests on the in-process daemon with the herdr-core fake; both mobile builds. |
 | **5 — Apps** | Terminals tab, terminal screen on `MuxTerminalView`, passive/active size, atomic prompt send, Files entry, provider switches, on iOS and Android; unit tests and e2e screenshots. |

@@ -33,6 +33,7 @@ mod lan_peers;
 pub mod letters;
 mod limits;
 mod link_key;
+mod mux_settings;
 mod offers;
 pub mod pairing;
 mod power_policy;
@@ -54,6 +55,7 @@ use crate::relay::RelayCommand;
 use crate::store::Store;
 use crate::tasks::{Parts, Tasks};
 
+pub use broski_mux::LoginShell;
 pub use config::{DEFAULT_BRIDGE_SOCKET, DEFAULT_LAN_PORT};
 pub use error::{Error, Result};
 
@@ -77,6 +79,8 @@ pub struct RunOptions {
     pub screen_port: u16,
     /// Watch for on-screen macOS system dialogs (`SecurityAgent`, `Problem Reporter`, etc.).
     pub watch_dialogs: bool,
+    /// What Broski terminals run: the person's login shell and home.
+    pub login_shell: LoginShell,
     pub durations: Durations,
 }
 
@@ -163,6 +167,11 @@ async fn parts(
         None
     };
     let mdns_host = advertisement.as_ref().map(|ad| ad.hostname());
+    let hub = broski_mux::MuxHub::start(
+        Box::new(mux_settings::MuxSettings::new(&options.home)),
+        broski_mux::sources(options.login_shell.clone()),
+    )
+    .await;
     let parts = Parts {
         identity,
         instance_id: codec::hex(&clock::bytes::<16>()?),
@@ -179,6 +188,7 @@ async fn parts(
         commands,
         seen,
         advertisement,
+        hub,
     };
     parts.refresh_routes(lan_port);
     Ok((parts, command_rx, busy_signal))

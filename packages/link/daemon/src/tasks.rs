@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use broski_link_core::crypto::StaticIdentity;
+use broski_mux::MuxHub;
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio::task::{JoinHandle, JoinSet};
@@ -43,6 +44,7 @@ pub struct Parts {
     pub commands: mpsc::Sender<RelayCommand>,
     pub seen: Arc<letters::replay::Seen>,
     pub advertisement: Option<Arc<Advertisement>>,
+    pub hub: MuxHub,
 }
 
 impl Parts {
@@ -87,6 +89,7 @@ impl Tasks {
         let feed = spawn_feed(options, &parts, shutdown.clone(), &mut joined_set);
         let letters = spawn_letters(options, &parts, feed, shutdown.clone(), &mut joined_set);
         joined_set.spawn(joined(spawn_power(options, &parts, shutdown.clone())));
+        joined_set.spawn(parts.hub.clone().run(shutdown.clone()));
         if options.watch_dialogs {
             joined_set.spawn(joined(dialogs::watcher::spawn(
                 dialogs::watcher::Deps {
@@ -143,6 +146,7 @@ fn session_deps(
         dialogs: parts.dialogs.subscribe(),
         screen_enabled: parts.screen_enabled.clone(),
         screen_port: options.screen_port,
+        hub: parts.hub.clone(),
         shutdown,
         idle_limit: options.durations.session_idle,
         dial_timeout: options.durations.dial_timeout,
@@ -270,6 +274,7 @@ async fn spawn_control(
         registry: parts.registry.clone(),
         relay: parts.relay.clone(),
         screen_enabled: parts.screen_enabled.clone(),
+        hub: parts.hub.clone(),
     });
     control_socket::spawn(control, shutdown)
 }

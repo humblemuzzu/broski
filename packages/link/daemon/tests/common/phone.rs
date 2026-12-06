@@ -317,6 +317,26 @@ impl Phone {
         self.flush().await;
     }
 
+    /// Reads whatever arrives until nothing has for `quiet`, acknowledging none of it, and returns
+    /// the size of each sealed frame read: what the machine sent meanwhile is all it holds
+    /// unacknowledged, since the link retransmits only on a resume.
+    pub async fn read_without_acks(&mut self, quiet: Duration) -> Vec<usize> {
+        let mut frames = Vec::new();
+        while let Some(socket) = self.socket.as_mut() {
+            match tokio::time::timeout(quiet, socket.next()).await {
+                Ok(Some(Ok(Message::Binary(bytes)))) => {
+                    frames.push(bytes.len());
+                    let _ = self.link.handle_wire(&bytes, now_ms());
+                }
+                Ok(Some(Ok(_))) => {}
+                Ok(Some(Err(_)) | None) => self.socket = None,
+                Err(_) => break,
+            }
+        }
+        self.collect();
+        frames
+    }
+
     pub async fn flush(&mut self) {
         loop {
             let frame = match self.link.poll_transmit() {

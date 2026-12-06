@@ -52,6 +52,7 @@ pub struct Provider {
     pub kind: ProviderKind,
     pub label: String,
     pub state: ProviderState,
+    /// A short reason for the state, such as why the provider is in error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
     pub enabled: bool,
@@ -173,7 +174,7 @@ pub struct HelloAnswer {
 }
 
 /// Everything the machine reports, as of event `seq`: the answer to `mux.subscribe` and the data
-/// of a `resync`.
+/// of a `resync`. Its message never passes `MAX_MACHINE_CONTROL_BYTES`.
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

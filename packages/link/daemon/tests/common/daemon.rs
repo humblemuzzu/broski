@@ -1,8 +1,8 @@
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use broski_link_core::crypto::PairingOffer;
-use broski_link_daemon::{run, Handle, RunOptions};
+use broski_link_daemon::{run, Handle, LoginShell, RunOptions};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -38,6 +38,16 @@ impl Default for Options {
     }
 }
 
+/// What a test daemon's terminals run: `/bin/sh`, with a HOME of their own under `dir`.
+pub fn login_shell(dir: &Path) -> LoginShell {
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).expect("the terminals' home");
+    LoginShell {
+        program: PathBuf::from("/bin/sh"),
+        home,
+    }
+}
+
 /// The daemon running in-process on a private home, reachable through its real socket.
 pub struct TestDaemon {
     pub home: PathBuf,
@@ -67,6 +77,7 @@ impl TestDaemon {
             scan_interfaces: options.scan_interfaces,
             screen_port: 5900,
             watch_dialogs: false,
+            login_shell: login_shell(temp.path()),
             durations: options.durations,
         })
         .await

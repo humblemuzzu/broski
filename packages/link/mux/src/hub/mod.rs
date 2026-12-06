@@ -1,0 +1,308 @@
+//! `MuxHub`: one per daemon. It owns the providers its sources find, keeps their merged state,
+//! fans its events out to every device session, and routes each call to the provider a terminal
+//! id names. It never calls a connector while it holds its own lock, so a connector may report
+//! from inside any call.
+
+mod log;
+mod normalize;
+mod records;
+mod state;
+
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use broski_mux_proto::{Event, FullState, Provider, ReplyError};
+use serde::Serialize;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+
+use crate::connector::{
+    AttachRequest, Attached, Connector, CreateRequest, Discovery, ProviderEvent, SendOutcome,
+    SendRequest,
+};
+pub use log::Next;
+pub use state::ProviderStatus;
+use state::{State, Switch};
+
+/// How often the sources are asked again, beside `mux.rescan`.
+const DISCOVERY_INTERVAL: Duration = Duration::from_secs(5);
+
+/// Where the providers switched off on this machine are kept.
+pub trait Settings: Send + Sync {
+    fn load(&self) -> BTreeSet<String>;
+    /// Reports its own failures: the switch holds for this run either way.
+    fn save(&self, disabled: &BTreeSet<String>);
+}
+
+#[derive(Clone)]
+pub struct MuxHub {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    state: Mutex<State>,
+    settings: Box<dyn Settings>,
+    sources: Vec<Box<dyn Discovery>>,
+    /// One scan at a time, so two cannot register the same provider twice.
+    scanning: tokio::sync::Mutex<()>,
+    /// One save at a time, so an older choice never lands after a newer one.
+    saving: Mutex<()>,
+    channels: Arc<AtomicUsize>,
+}
+
+/// How a connector reports. It holds the hub weakly: a connector the hub dropped reports nowhere.
+#[derive(Clone)]
+pub struct ProviderSink {
+    hub: Weak<Inner>,
+    provider: Arc<str>,
+    epoch: u64,
+}
+
+impl ProviderSink {
+    pub fn emit(&self, event: ProviderEvent) {
+        if let Some(inner) = self.hub.upgrade() {
+            inner.lock().apply(&self.provider, self.epoch, event);
+        }
+    }
+}
+
+/// A device session's place in the hub's events.
+pub struct Subscription {
+    hub: Arc<Inner>,
+    next: u64,
+}
+
+impl Subscription {
+    pub fn poll_next(&mut self, cx: &mut Context<'_>) -> Poll<Next> {
+        let next = self.hub.lock().log.poll(self.next, cx);
+        if let Poll::Ready(Next::Event(_)) = next {
+            self.next += 1;
+        }
+        next
+    }
+
+    /// The `resync` event for a subscription that lagged, encoded; it reads on from there.
+    pub fn resync(&mut self) -> Vec<u8> {
+        let state = self.hub.lock().full();
+        self.next = state.seq + 1;
+        Event::Resync(state).encode()
+    }
+}
+
+/// An attach the hub counts while it lives.
+pub struct Attachment {
+    pub attached: Attached,
+    _counted: Counted,
+}
+
+struct Counted(Arc<AtomicUsize>);
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct HubStatus {
+    pub providers: Vec<ProviderStatus>,
+    /// Terminal channels attached across every device session.
+    pub channels: usize,
+}
+
+impl MuxHub {
+    /// Scans every source once before it returns, so the first phone already sees what is there.
+    pub async fn start(settings: Box<dyn Settings>, sources: Vec<Box<dyn Discovery>>) -> MuxHub {
+        let state = State::new(settings.load());
+        let hub = MuxHub {
+            inner: Arc::new(Inner {
+                state: Mutex::new(state),
+                settings,
+                sources,
+                scanning: tokio::sync::Mutex::new(()),
+                saving: Mutex::new(()),
+                channels: Arc::new(AtomicUsize::new(0)),
+            }),
+        };
+        hub.rescan().await;
+        hub
+    }
+
+    /// Asks the sources again every `DISCOVERY_INTERVAL` until shutdown, then shuts every provider
+    /// down.
+    pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
+        loop {
+            let stopped = tokio::select! {
+                _ = shutdown.wait_for(|stopped| *stopped) => true,
+                () = tokio::time::sleep(DISCOVERY_INTERVAL) => false,
+            };
+            if stopped {
+                break;
+            }
+            self.rescan().await;
+        }
+        self.shutdown().await;
+    }
+
+    pub async fn rescan(&self) {
+        let _scan = self.inner.scanning.lock().await;
+        for (source, discovery) in self.inner.sources.iter().enumerate() {
+            let found = discovery.discover().await;
+            self.reconcile(source, found);
+        }
+    }
+
+    pub fn providers(&self) -> Vec<Provider> {
+        self.inner.lock().providers()
+    }
+
+    /// The state now, and the subscription that reads every event after it.
+    pub fn subscribe(&self) -> (FullState, Subscription) {
+        let state = self.inner.lock().full();
+        let subscription = Subscription {
+            hub: Arc::clone(&self.inner),
+            next: state.seq + 1,
+        };
+        (state, subscription)
+    }
+
+    pub fn set_enabled(&self, provider: &str, enabled: bool) -> Result<(), ReplyError> {
+        let _save = self
+            .inner
+            .saving
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let (switch, disabled) = {
+            let mut state = self.inner.lock();
+            let switch = state.set_enabled(provider, enabled)?;
+            (switch, state.disabled())
+        };
+        match switch {
+            Switch::Same => return Ok(()),
+            Switch::Stop(connector) => connector.stop(),
+            Switch::Start(connector, epoch) => connector.start(self.sink(connector.id(), epoch)),
+        }
+        self.inner.settings.save(&disabled);
+        Ok(())
+    }
+
+    pub async fn attach(
+        &self,
+        terminal: &str,
+        request: AttachRequest,
+    ) -> Result<Attachment, ReplyError> {
+        let (connector, native) = self.inner.lock().route(terminal)?;
+        let attached = connector.attach(&native, request).await?;
+        self.inner.channels.fetch_add(1, Ordering::Relaxed);
+        Ok(Attachment {
+            attached,
+            _counted: Counted(Arc::clone(&self.inner.channels)),
+        })
+    }
+
+    pub async fn send(
+        &self,
+        terminal: &str,
+        request: SendRequest,
+    ) -> Result<SendOutcome, ReplyError> {
+        let (connector, native) = self.inner.lock().route(terminal)?;
+        connector.send(&native, request).await
+    }
+
+    pub async fn interrupt(&self, terminal: &str) -> Result<(), ReplyError> {
+        let (connector, native) = self.inner.lock().route(terminal)?;
+        connector.interrupt(&native).await
+    }
+
+    pub async fn read_screen(&self, terminal: &str, lines: u32) -> Result<String, ReplyError> {
+        let (connector, native) = self.inner.lock().route(terminal)?;
+        connector.read_screen(&native, lines).await
+    }
+
+    /// The new terminal's id.
+    pub async fn create(
+        &self,
+        provider: Option<&str>,
+        request: CreateRequest,
+    ) -> Result<String, ReplyError> {
+        let connector = self.inner.lock().creator(provider)?;
+        let native = connector.create(request).await?;
+        Ok(format!("{}/{native}", connector.id()))
+    }
+
+    pub async fn close(&self, terminal: &str, undo_secs: u32) -> Result<(), ReplyError> {
+        let (connector, native) = self.inner.lock().route(terminal)?;
+        connector.close(&native, undo_secs).await
+    }
+
+    pub async fn undo_close(&self, terminal: &str) -> Result<(), ReplyError> {
+        let (connector, native) = self.inner.lock().route(terminal)?;
+        connector.undo_close(&native).await
+    }
+
+    pub fn status(&self) -> HubStatus {
+        HubStatus {
+            providers: self.inner.lock().status(),
+            channels: self.inner.channels.load(Ordering::Relaxed),
+        }
+    }
+
+    /// Ends everything every provider runs for the daemon.
+    pub async fn shutdown(&self) {
+        let connectors: Vec<Arc<dyn Connector>> = {
+            let mut state = self.inner.lock();
+            let ids: Vec<String> = state
+                .providers()
+                .into_iter()
+                .map(|provider| provider.id)
+                .collect();
+            ids.iter().filter_map(|id| state.unregister(id)).collect()
+        };
+        let mut stopping = JoinSet::new();
+        for connector in connectors {
+            stopping.spawn(async move { connector.shutdown().await });
+        }
+        while stopping.join_next().await.is_some() {}
+    }
+
+    fn reconcile(&self, source: usize, found: Vec<Arc<dyn Connector>>) {
+        let (gone, new) = {
+            let mut state = self.inner.lock();
+            let gone: Vec<Arc<dyn Connector>> = state
+                .found_by(source)
+                .iter()
+                .filter(|id| !found.iter().any(|connector| connector.id() == id.as_str()))
+                .filter_map(|id| state.unregister(id))
+                .collect();
+            let new: Vec<(Arc<dyn Connector>, u64)> = found
+                .into_iter()
+                .filter_map(|connector| {
+                    let epoch = state.register(Arc::clone(&connector), source)?;
+                    Some((connector, epoch))
+                })
+                .collect();
+            (gone, new)
+        };
+        gone.iter().for_each(|connector| connector.stop());
+        for (connector, epoch) in new {
+            connector.start(self.sink(connector.id(), epoch));
+        }
+    }
+
+    fn sink(&self, provider: &str, epoch: u64) -> ProviderSink {
+        ProviderSink {
+            hub: Arc::downgrade(&self.inner),
+            provider: provider.into(),
+            epoch,
+        }
+    }
+}
+
+impl Inner {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}

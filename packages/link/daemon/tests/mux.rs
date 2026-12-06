@@ -5,27 +5,19 @@ use std::time::Duration;
 use broski_link_core::{STREAM_BRIDGE, STREAM_MUX_CTRL, STREAM_MUX_DATA};
 use broski_mux_proto::{
     control_frame, Closed, ErrorKind, Frame, FromMachine, FullState, HelloAnswer, Kind, Outcome,
-    Reply, Request, CLOSE_UNSUPPORTED,
+    ProviderState, Reply, CLOSE_UNSUPPORTED,
 };
 use common::daemon::{Options, TestDaemon};
+use common::mux::{ask, refusal, request, result};
 use common::phone::Phone;
 use common::scenario::{pair_lan_phone, pair_lan_phone_with_caps};
 use common::scripted::ScriptedBridge;
-use serde_json::Map;
+use serde_json::json;
 use tokio::time::Instant;
 
 const WAIT: Duration = Duration::from_secs(10);
 const KIB: usize = 1024;
 const MIB: usize = 1024 * KIB;
-
-fn request(id: u64, method: &str) -> Vec<u8> {
-    let request = Request {
-        id,
-        method: method.to_owned(),
-        params: Map::new(),
-    };
-    control_frame(&request.encode())
-}
 
 /// Steps until a mux frame arrives, counting and dropping the bridge messages met on the way.
 async fn next_mux(phone: &mut Phone, bridge_bytes: &mut usize) -> Vec<u8> {
@@ -47,56 +39,27 @@ async fn next_mux(phone: &mut Phone, bridge_bytes: &mut usize) -> Vec<u8> {
     }
 }
 
-async fn ask(phone: &mut Phone, id: u64, method: &str) -> Reply {
-    phone.send(STREAM_MUX_CTRL, &request(id, method)).await;
-    let bytes = next_mux(phone, &mut 0).await;
-    let frame = Frame::decode(&bytes).expect("a mux frame");
-    assert_eq!((frame.channel, frame.kind), (0, Kind::Data));
-    match FromMachine::decode(frame.payload).expect("a control message") {
-        FromMachine::Reply(reply) => {
-            assert_eq!(reply.id, id, "the answer names its request");
-            reply
-        }
-        FromMachine::Event(event) => panic!("an event instead of an answer: {event:?}"),
-    }
-}
-
-fn result<T: serde::de::DeserializeOwned>(reply: Reply) -> T {
-    match reply.outcome {
-        Outcome::Result(value) => serde_json::from_value(value).expect("the answer's shape"),
-        Outcome::Error(error) => panic!("refused: {error:?}"),
-    }
-}
-
 async fn instance_id(phone: &mut Phone) -> String {
-    result::<HelloAnswer>(ask(phone, 1, "mux.hello").await).instance_id
+    result::<HelloAnswer>(ask(phone, 1, "mux.hello", json!({})).await).instance_id
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_machine_answers_mux_control_from_an_empty_model() {
+async fn the_machine_answers_mux_control_with_its_providers() {
     let daemon = TestDaemon::start(Options::default()).await;
     let mut phone = pair_lan_phone(&daemon).await;
 
-    let hello: HelloAnswer = result(ask(&mut phone, 1, "mux.hello").await);
+    let hello: HelloAnswer = result(ask(&mut phone, 1, "mux.hello", json!({})).await);
     assert_eq!(hello.instance_id.len(), 32, "16 random bytes in hex");
-    assert!(hello.providers.is_empty());
+    assert_eq!(hello.providers.len(), 1);
+    assert_eq!(hello.providers[0].id, "broski");
+    assert_eq!(hello.providers[0].state, ProviderState::Connected);
 
-    let state: FullState = result(ask(&mut phone, 2, "mux.subscribe").await);
-    assert_eq!(
-        state,
-        FullState {
-            seq: 0,
-            providers: Vec::new(),
-            groups: Vec::new(),
-            terminals: Vec::new(),
-        }
-    );
+    let state: FullState = result(ask(&mut phone, 2, "mux.subscribe", json!({})).await);
+    assert_eq!(state.providers, hello.providers);
+    assert!(state.groups.is_empty() && state.terminals.is_empty());
 
-    let refused = ask(&mut phone, 3, "mux.attach").await;
-    assert!(
-        matches!(&refused.outcome, Outcome::Error(error) if error.kind == ErrorKind::Unsupported),
-        "{refused:?}"
-    );
+    let refused = ask(&mut phone, 3, "mux.clipboard_set", json!({})).await;
+    assert_eq!(refusal(&refused), ErrorKind::Unsupported);
 
     phone
         .send(
@@ -169,7 +132,9 @@ async fn mux_answers_interleave_with_a_bridge_flood() {
     let started = Instant::now();
     for id in 1..=QUESTIONS {
         let asked = Instant::now();
-        phone.send(STREAM_MUX_CTRL, &request(id, "mux.hello")).await;
+        phone
+            .send(STREAM_MUX_CTRL, &request(id, "mux.hello", json!({})))
+            .await;
         let answer = next_mux(&mut phone, &mut bridge_bytes).await;
         slowest = slowest.max(asked.elapsed());
         let frame = Frame::decode(&answer).expect("frame");
@@ -230,7 +195,7 @@ async fn an_over_deep_request_is_answered_invalid_once() {
         matches!(&refused, Ok(FromMachine::Reply(Reply { id: 9, outcome: Outcome::Error(error) })) if error.kind == ErrorKind::Invalid),
         "{refused:?}"
     );
-    let next = ask(&mut phone, 10, "mux.hello").await;
+    let next = ask(&mut phone, 10, "mux.hello", json!({})).await;
     assert!(matches!(next.outcome, Outcome::Result(_)), "{next:?}");
 
     daemon.stop().await;
@@ -244,7 +209,9 @@ async fn a_phone_without_cap_mux_gets_no_mux_traffic_and_keeps_its_bridge() {
     let mut phone = pair_lan_phone_with_caps(&daemon, 0).await;
     assert_eq!(phone.link.negotiated_caps(), 0);
 
-    phone.send(STREAM_MUX_CTRL, &request(1, "mux.hello")).await;
+    phone
+        .send(STREAM_MUX_CTRL, &request(1, "mux.hello", json!({})))
+        .await;
     phone.send(STREAM_BRIDGE, b"after the mux request").await;
     let (stream, bytes) = phone.next_message(WAIT).await;
     assert_eq!(

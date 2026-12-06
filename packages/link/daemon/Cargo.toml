@@ -76,6 +76,8 @@ broski-link-power = { path = "../power" }
 broski-screen = { path = "../screen" }
 # broski-mux-proto — the mux frames and control messages of STREAM_MUX_CTRL and STREAM_MUX_DATA.
 broski-mux-proto = { path = "../mux-proto" }
+# broski-mux — the terminal hub, its providers and Broski's own terminals.
+broski-mux = { path = "../mux" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # CoreFoundation containers for CGWindowListCopyWindowInfo in the macOS dialog watcher.

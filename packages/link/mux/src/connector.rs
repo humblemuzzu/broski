@@ -1,0 +1,187 @@
+//! What every terminal provider implements. The hub and the phone never branch on the provider,
+//! only on its `ProviderCaps`. Ids a connector reports and takes are its own; the hub prefixes
+//! them with the provider id on the way out and strips the prefix on the way in.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+
+use broski_mux_proto::{
+    AttachMode, Closed, Group, ProviderCaps, ProviderKind, ProviderState, ReplyError, Resize,
+    SendGate, SizeControl, Status, Terminal,
+};
+
+use crate::hub::ProviderSink;
+
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+pub trait Connector: Send + Sync + 'static {
+    /// `broski`, `herdr-core:default`: unique on the machine, never containing `/`.
+    fn id(&self) -> &str;
+    fn kind(&self) -> ProviderKind;
+    fn label(&self) -> &str;
+    fn caps(&self) -> ProviderCaps;
+    /// Starts reporting through `sink`: its state, then what it has (a `Snapshot`, or one
+    /// `Upserted` per terminal), then every change, until `stop`. Never called while the hub holds
+    /// its own lock, so it may report at once. `caps` is read again with every state it reports.
+    fn start(&self, sink: ProviderSink);
+    /// Stops reporting, and ends every channel attached through it with `CLOSE_PROVIDER_GONE`.
+    fn stop(&self);
+    /// The daemon is stopping: everything the provider runs for the daemon ends with it.
+    fn shutdown(&self) -> BoxFuture<'_, ()> {
+        self.stop();
+        Box::pin(async {})
+    }
+    fn attach<'a>(
+        &'a self,
+        terminal: &'a str,
+        request: AttachRequest,
+    ) -> BoxFuture<'a, Result<Attached, ReplyError>>;
+    fn send<'a>(
+        &'a self,
+        terminal: &'a str,
+        request: SendRequest,
+    ) -> BoxFuture<'a, Result<SendOutcome, ReplyError>>;
+    fn read_screen<'a>(
+        &'a self,
+        terminal: &'a str,
+        lines: u32,
+    ) -> BoxFuture<'a, Result<String, ReplyError>>;
+    /// Ctrl+C, as the program would read it from a keyboard.
+    fn interrupt<'a>(&'a self, terminal: &'a str) -> BoxFuture<'a, Result<(), ReplyError>>;
+    /// The new terminal's id.
+    fn create(&self, request: CreateRequest) -> BoxFuture<'_, Result<String, ReplyError>>;
+    fn close<'a>(
+        &'a self,
+        terminal: &'a str,
+        undo_secs: u32,
+    ) -> BoxFuture<'a, Result<(), ReplyError>>;
+    fn undo_close<'a>(&'a self, terminal: &'a str) -> BoxFuture<'a, Result<(), ReplyError>>;
+    fn upload<'a>(
+        &'a self,
+        terminal: &'a str,
+        name: &'a str,
+        bytes: Vec<u8>,
+    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>>;
+}
+
+/// What a connector reports through its `ProviderSink`, with its own ids.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ProviderEvent {
+    State {
+        state: ProviderState,
+        detail: Option<String>,
+    },
+    /// Everything the provider has, replacing what it reported before.
+    Snapshot {
+        groups: Vec<Group>,
+        terminals: Vec<Terminal>,
+    },
+    Groups(Vec<Group>),
+    Upserted(Box<Terminal>),
+    Removed(String),
+    Status {
+        terminal: String,
+        status: Option<Status>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttachRequest {
+    pub mode: AttachMode,
+    /// The phone's grid and cell size.
+    pub size: Resize,
+    /// The phone's display facts as JSON, as a FACTS frame carries them.
+    pub facts: Option<Vec<u8>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SendRequest {
+    pub text: String,
+    pub submit: bool,
+    pub gate: SendGate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendOutcome {
+    Sent,
+    HumanTyping,
+    Busy,
+    Blocked,
+    Unsupported,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CreateRequest {
+    pub cwd: String,
+    pub argv: Option<Vec<String>>,
+    pub group: Option<String>,
+}
+
+/// Where an upload landed on the machine, and whether the provider typed its path itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Uploaded {
+    pub path: String,
+    pub pasted: bool,
+}
+
+/// One attach: its output pulled through `feed`, its input pushed through `input`. Dropping it
+/// detaches.
+pub struct Attached {
+    pub cols: u16,
+    pub rows: u16,
+    pub leads: bool,
+    pub feed: Box<dyn Feed>,
+    pub input: Box<dyn UpstreamHandle>,
+}
+
+/// The output of one attach, in byte order. Flow control is by the reader: the daemon polls only
+/// while the phone's link can take more, so a connector that must credit its own upstream does so
+/// as items are taken, never as they arrive.
+pub trait Feed: Send {
+    /// `Output` items carry at most `limits::DATA_CHUNK_BYTES`. `Closed` is the last item.
+    fn poll_next(&mut self, cx: &mut Context<'_>) -> Poll<Downstream>;
+}
+
+pub trait UpstreamHandle: Send {
+    fn send(&self, upstream: Upstream) -> Result<(), ReplyError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Downstream {
+    Output(Vec<u8>),
+    /// Applies to the bytes after it.
+    SizeControl(SizeControl),
+    /// What follows is a full repaint: the phone resets its emulator first.
+    Reset,
+    Closed(Closed),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Upstream {
+    /// Typed by the person: it claims the size and counts as human typing.
+    Input(Vec<u8>),
+    /// The emulator's replies to the program's queries: never a claim, never human typing.
+    AutomaticInput(Vec<u8>),
+    Resize(Resize),
+    Focus(bool),
+    Facts(Vec<u8>),
+    /// `true` takes the size for this channel, `false` gives it back.
+    Claim(bool),
+}
+
+/// A source of providers: what it finds now, at start, on `mux.rescan` and on the hub's watch.
+pub trait Discovery: Send + Sync {
+    fn discover(&self) -> BoxFuture<'_, Vec<Arc<dyn Connector>>>;
+}
+
+/// A provider that is always there.
+pub struct Always(pub Arc<dyn Connector>);
+
+impl Discovery for Always {
+    fn discover(&self) -> BoxFuture<'_, Vec<Arc<dyn Connector>>> {
+        let found = vec![Arc::clone(&self.0)];
+        Box::pin(async move { found })
+    }
+}

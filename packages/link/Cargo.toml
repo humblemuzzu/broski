@@ -4,6 +4,7 @@ members = [
     "crypto",
     "proto",
     "mux-proto",
+    "mux",
     "core",
     "relay",
     "power",

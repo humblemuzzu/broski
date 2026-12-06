@@ -91,6 +91,7 @@ impl Actor {
                         self.bridge.start_over();
                     }
                     self.screen.close();
+                    self.mux.reset();
                     // A new session has seen none of this phone's session: nothing queued for the
                     // old one may reach it, and the new one owes the phone a fresh bridge status.
                     self.drop_pending();

@@ -22,6 +22,7 @@ fn options(home: &Path, bridge_socket: PathBuf) -> RunOptions {
         scan_interfaces: false,
         screen_port: 5900,
         watch_dialogs: false,
+        login_shell: common::daemon::login_shell(home),
         durations: broski_link_daemon::durations::Durations::default(),
     }
 }

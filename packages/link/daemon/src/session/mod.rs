@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use broski_link_core::{Accepted, Link};
+use broski_mux::MuxHub;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 use zeroize::Zeroizing;
@@ -34,7 +35,7 @@ mod wire;
 
 use bridge::BridgePump;
 use flow::Backlog;
-use mux::MuxPump;
+use mux::{MuxIn, MuxPump};
 use screen::{ScreenIn, ScreenPump};
 use status::SessionBridge;
 
@@ -54,6 +55,7 @@ pub struct SessionDeps {
     pub dialogs: watch::Receiver<Vec<MacDialog>>,
     pub screen_enabled: watch::Sender<bool>,
     pub screen_port: u16,
+    pub hub: MuxHub,
     pub shutdown: watch::Receiver<bool>,
     /// How long a session with no phone attached survives.
     pub idle_limit: Duration,
@@ -104,6 +106,7 @@ enum Input {
     Command(SessionCommand),
     Bridge(BridgeIn),
     Screen(ScreenIn),
+    Mux(MuxIn),
     BridgeStatus,
     Routes,
     Dialogs,
@@ -139,10 +142,14 @@ struct Actor {
     pending_control: Backlog,
     /// Mux control answers, drained right after control and ahead of the bridge.
     pending_mux_ctrl: Backlog,
+    /// The one terminal output frame the link would not take yet; nothing more is read meanwhile.
+    pending_mux_data: Option<Vec<u8>>,
     /// Hysteresis state of the bridge read gate (see `flow::gate_open`).
     read_open: bool,
     /// Hysteresis state of the screen read gate (see `flow::screen_gate_open`).
     screen_read_open: bool,
+    /// Hysteresis state of the mux data gate (see `flow::mux_data_gate_open`).
+    mux_read_open: bool,
     pending_out: Option<Vec<u8>>,
     detached_at: Option<Instant>,
     /// The close code the session is ending with; `None` while it is still running.

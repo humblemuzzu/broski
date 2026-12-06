@@ -4,6 +4,7 @@ pub mod apns;
 pub mod bridge;
 pub mod daemon;
 pub mod feed;
+pub mod mux;
 pub mod phone;
 pub mod relay;
 pub mod relay_http;
