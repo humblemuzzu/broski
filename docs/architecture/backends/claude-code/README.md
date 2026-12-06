@@ -816,11 +816,11 @@ pin was released with; `BROSKI_TEST_CLAUDE_CLI` points the suite at another, suc
 scripted `Query` (`helpers/fake-query.ts`).
 
 - `conformance/`: the 30 rules on the real CLI, one script per session routed by its `X-Claude-Code-Session-Id`;
-  the watched-ask rule runs a second real `claude`, a REPL in a terminal on the native PTY
+  the watched-ask rule runs a second real `claude`, a REPL in a terminal on Bun's PTY
   (`helpers/terminal-repl.ts`), whose Write asks through the installed hook over TLS (D29).
 - `integration/core_smoke.test.ts`: a phone through the core end to end; `children_real.test.ts`,
   `hosted_hook.test.ts`, `own_writes.test.ts`, `ids_three_ways.test.ts`, `register_writers.test.ts` (a REPL in a
-  terminal on the bridge's native PTY, `claude -p` and an SDK app, each held mid-turn), `plan_usage.test.ts` (the
+  terminal on Bun's PTY, `claude -p` and an SDK app, each held mid-turn), `plan_usage.test.ts` (the
   scripted endpoint's `anthropic-ratelimit-unified-*` headers to the plan meter), `background_stop_real.test.ts` (a
   Stop mid-answer, a Stop once the answer is over and a "Deny and stop", each sparing a background agent, D9),
   `mcp_notify.test.ts`.

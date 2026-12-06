@@ -1,14 +1,12 @@
 /**
- * A real `claude` REPL in a terminal, on the native PTY the bridge's own terminals use. It is the one process 2.1.336
- * registers with the `cli` entrypoint (a run without a terminal rewrites `cli` to `sdk-cli`), so the adapter takes it
- * for a process a person sits at. Onboarding, the theme, the test key and the project's trust are answered in
- * `.claude.json` first, and the official marketplace is not fetched (it would leave the scripted endpoint).
+ * A real `claude` REPL in a terminal, on Bun's PTY. It is the one process 2.1.336 registers with the `cli` entrypoint (a
+ * run without a terminal rewrites `cli` to `sdk-cli`), so the adapter takes it for a process a person sits at.
+ * Onboarding, the theme, the test key and the project's trust are answered in `.claude.json` first, and the official
+ * marketplace is not fetched (it would leave the scripted endpoint).
  */
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { nativeConnectPty, nativeCreatePty, nativeDeletePty } from "../../../workspace/pty/native-pty";
-import { ensureNativePtyLibrary } from "../../helpers/native-pty-library";
 
 const START_MS = 20_000;
 
@@ -46,24 +44,27 @@ export function registerEntryOf(configDir: string, sessionId: string): RegisterE
 
 /** Started once the REPL waits at its prompt; a start that fails ends the REPL it opened. */
 export async function startRepl(options: ReplOptions): Promise<TerminalRepl> {
-	ensureNativePtyLibrary();
 	answerFirstStart(options.configDir, options.projectDir);
 	const env = { ...options.env, TERM: "xterm-256color", CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: "1" };
-	const pairs = Object.entries(env).map(([key, value]) => `${key}=${value}`);
-	const args = ["-i", ...pairs, options.cliPath, "--session-id", options.sessionId, ...(options.extraArgs ?? [])];
-	const pty = await nativeCreatePty({ command: "/usr/bin/env", args, cwd: options.projectDir, rows: 40, cols: 120 });
-	if (pty === null) throw new Error("no terminal could be opened");
-	const stop = async () => void (await nativeDeletePty(pty.id));
+	const args = [options.cliPath, "--session-id", options.sessionId, ...(options.extraArgs ?? [])];
+	// Terminal options, not a `new Bun.Terminal`: only then does the child lead its own session with the terminal as its
+	// controlling tty, as in a terminal a person opens; with a passed-in `Bun.Terminal` it has no controlling tty.
+	const repl = Bun.spawn(args, { cwd: options.projectDir, env, terminal: { cols: 120, rows: 40 } });
+	const stop = async () => {
+		repl.kill();
+		await repl.exited;
+		repl.terminal?.close();
+	};
 	return stoppedOnFailure(stop, async () => {
-		const terminal = nativeConnectPty(pty.id);
+		const terminal = repl.terminal;
+		if (terminal === undefined) throw new Error("Bun gave the REPL no terminal");
 		await atPrompt(options);
-		const keys = new TextEncoder();
 		return {
 			send: (text) =>
 				stoppedOnFailure(stop, async () => {
-					terminal?.write(keys.encode(text));
+					terminal.write(text);
 					await Bun.sleep(300);
-					terminal?.write(keys.encode("\r"));
+					terminal.write("\r");
 				}),
 			stop,
 		};
