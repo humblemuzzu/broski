@@ -150,8 +150,9 @@ commands list; (v) the `background` run's open bar stops one task while the run 
 run's Stop ends the run and spares the other, which is stopped last; (w) an attach, a prompt and a new
 session (light and dark) refused as an agent whose sign-in ended (`refuse`) each show the agent's words, and a
 touch on their link opens the browser over the app; (x) the Terminals tab lists Broski's terminals,
-New Terminal opens one that runs typed `echo broski $((6*7))`, a prompt sent within the typing gate of a
-keystroke is refused with its draft kept and sent once the gate passes, the tab in dark, a swipe closes
+New Terminal opens one that runs typed `echo broski $((6*7))`, a prompt sent right after another screen on the
+terminal (a view through the app's core, as the Mac's window) typed is refused with its draft kept,
+the phone having taken the size back first, and sent once the typing gate passes, the tab in dark, a swipe closes
 the newest after asking, and Settings › Machines lists the Mac's terminal apps. Screenshots of each screen (the inbox's row actions, light, dark, font scale 2.0, the
 shade) land in `app/build/outputs/real-machine-shots`.
 Without the arguments these tests are skipped.
