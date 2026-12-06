@@ -10,6 +10,7 @@ import { logDaemon, setDaemonLogger } from "./logging/daemon-log";
 import { createBridgeLogger } from "./logging/logger";
 import { getKillPortHint, getProcessOnPort } from "./platform";
 import { applyServiceShellEnv } from "./platform/shell-env";
+import { watchParent } from "./serve/parent-watch";
 import { installProcessHandlers } from "./serve/process-handlers";
 import { shutdown } from "./serve/shutdown";
 import { serveState } from "./serve/state";
@@ -121,6 +122,7 @@ export async function runServe(cli: CliOptions, config: BroskiConfig): Promise<v
 	const argvHasPortFlag = argvHas("--port") || argvHas("--bridge-port");
 
 	installProcessHandlers(shutdown, process);
+	if (cli.linkSocket) watchParent(() => void shutdown.request("Daemon gone"));
 	serveState.verboseMode = cli.verbose;
 
 	// Create leveled logger — binary users see only important events;

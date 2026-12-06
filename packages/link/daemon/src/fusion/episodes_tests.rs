@@ -56,17 +56,43 @@ fn entering_blocked_done_or_error_alerts_and_a_new_message_in_the_same_status_do
     assert_eq!((done.kind, done.body.as_str()), (Kind::Done, "Finished"));
     let failed = terminal(Some((StatusState::Error, 4, "rate limited")));
     assert_eq!(
-        alert(&change(None, Some(failed))).map(|alert| alert.kind),
+        alert(&change(Some(terminal(None)), Some(failed))).map(|alert| alert.kind),
         Some(Kind::Failed)
     );
     let idle = terminal(Some((StatusState::Idle, 5, "")));
-    assert_eq!(alert(&change(None, Some(idle))), None);
+    assert_eq!(alert(&change(Some(terminal(None)), Some(idle))), None);
+}
+
+#[test]
+fn only_an_episode_the_daemon_sees_begin_alerts() {
+    let blocked = terminal(Some((StatusState::Blocked, 2, "Allow?")));
+    assert_eq!(
+        alert(&change(None, Some(blocked.clone()))),
+        None,
+        "a terminal new to the daemon arrives in a status that began unseen"
+    );
+    assert_eq!(
+        alert(&change(Some(blocked.clone()), Some(blocked.clone()))),
+        None,
+        "one its provider lost sight of comes back in the episode it went in"
+    );
+    let done = terminal(Some((StatusState::Done, 5, "")));
+    assert_eq!(
+        alert(&change(Some(blocked.clone()), Some(done.clone()))).map(|alert| alert.kind),
+        Some(Kind::Done),
+        "an episode that began while its provider could not see it is news"
+    );
+    assert_eq!(
+        alert(&change(Some(done), Some(blocked))),
+        None,
+        "an episode older than the one seen last is history"
+    );
 }
 
 #[test]
 fn leaving_an_ask_names_the_episode_its_alert_carried_and_a_second_ask_is_another_episode() {
     let first = terminal(Some((StatusState::Blocked, 10, "Allow?")));
-    let asked = alert(&change(None, Some(first.clone()))).expect("alerts");
+    let asked = alert(&change(Some(terminal(None)), Some(first.clone()))).expect("alerts");
     let answered = terminal(Some((StatusState::Working, 11, "")));
     assert_eq!(
         unblocked(&change(Some(first.clone()), Some(answered.clone()))),
@@ -93,7 +119,7 @@ fn leaving_an_ask_names_the_episode_its_alert_carried_and_a_second_ask_is_anothe
 #[test]
 fn a_push_names_the_linked_conversation_else_the_terminal_and_its_resolve_matches_it() {
     let asked = alert(&change(
-        None,
+        Some(terminal(None)),
         Some(terminal(Some((StatusState::Blocked, 7, "Allow?")))),
     ))
     .expect("alerts");
@@ -122,7 +148,7 @@ fn a_push_names_the_linked_conversation_else_the_terminal_and_its_resolve_matche
     assert_eq!(resolve.terminal, Some("herdr-core:default/t1fs"));
 
     let done = alert(&change(
-        None,
+        Some(terminal(None)),
         Some(terminal(Some((StatusState::Done, 9, "ok")))),
     ))
     .expect("alerts");

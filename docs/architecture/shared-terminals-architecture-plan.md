@@ -651,28 +651,40 @@ Settled in Phase 6 (corrected from the sketch this section held before it):
   without a second way of reading it. A Broski terminal reads it again at most every 250 ms after output (a program
   starting or ending prints) and every 2 s without (one that starts silently), and reports `foreground {pid, name}`;
   an ended terminal has none.
-- **The contract carries the question, not the wire.** `AgentBackend.locate?(facts: {pid, cwd?, agent?})` →
-  `SessionRef | undefined` (`contract/backend.ts`): an optional TypeScript member, no schema, so `contract:check` stays
-  clean. Each adapter answers its own way, cheaply: Claude Code from the CLI's register (`sessions/<pid>.json`) as it
-  last read it (its watch, and its 5 s sweep for a process killed before it removed its entry), each entry verified by
-  `ps -o lstart=` once per process, so a pid reused by another process names nothing; a session this bridge hosts
-  counts, a holder's own CLI does not. Pi from the terminal link's registry (the pid each terminal `pi` says hello with).
-  Antigravity from the presence locks: one `lsof -Fpgn +d <presence folder>` lists every process with a lock file open,
-  served for 2 s to every question asked meanwhile, so asking about every terminal costs one `lsof`, not one per
-  terminal (a `lsof -p <pid>` per terminal would); a holder matches by its pid or its process group's, since the
-  terminal names the group's leader and the process that opened the lock may be another member of it.
-  `BridgeCore.locate` asks every backend at once and takes the first answer in the registry's order, waits 5 s at most
-  for each (`LOCATE_DEADLINE_MS`), and refuses a backend naming another backend's session; `ContractSeam.locate` is the
-  seam (core README §26).
-- **Daemon ↔ bridge.** The feed carries `link_locate {request, pid, cwd?, agent?}` (the agent cut to 64 characters,
+- **The question is the process group in front.** A launcher that forks (`npx claude`, a wrapper script, a shell
+  function) leaves the agent as a child in the terminal's foreground group, not its leader, so the daemon asks about
+  the group (`broski_mux::process_group`, the `pbi_pgid` of the pid the provider names: the group itself for Broski
+  terminals and tmux, the group of the member herdr-core or Rex may name), and a backend matches any process of its own
+  in it, the group's leader first.
+- **The contract carries the question, not the wire.** `AgentBackend.locate?(facts: {group, cwd?, agent?})` →
+  `Located = SessionRef | "unknown" | undefined` (`contract/backend.ts`): an optional TypeScript member, no schema, so
+  `contract:check` stays clean. Each adapter answers its own way, cheaply: Claude Code from the CLI's register
+  (`sessions/<pid>.json`), each read listing the live entries' processes with one `ps -o pid=,pgid=,lstart=` (an entry
+  counts only while its pid is the process that wrote it), and the processes of the asked group listed again when the
+  daemon asks, so a pid a killed CLI left to a later process never matches; a session this bridge hosts counts, a
+  holder's own CLI does not. Pi from the terminal link's registry (the group of the pid each terminal `pi` says hello
+  with, read once per link). Antigravity from the presence locks: one `lsof -Fpgn +d <presence folder>` lists every
+  process with a lock file open, served for 2 s to every question asked meanwhile, so asking about every terminal costs
+  one `lsof`, not one per terminal; a holder matches by its process group, never when it is the bridge, which holds the
+  lock of every session it hosts. A backend that could not tell (a `ps` or `lsof` that failed or ran out of time, never
+  kept as an empty listing) answers `"unknown"`. `BridgeCore.locate` asks every backend at once and takes the first
+  session in the registry's order, waits 5 s at most for each (`LOCATE_DEADLINE_MS`), and refuses a backend naming
+  another backend's session; with no session, it answers `"unknown"` when any backend could not tell, threw, ran late or
+  was refused, and none only when all recognised nothing. `ContractSeam.locate` is the seam (core README §26).
+- **The bridge is in no terminal's group.** The daemon starts it in a process group of its own with no terminal for
+  stdin (`supervisor.rs`), so even a daemon run from a shell never puts the bridge or its children in that terminal's
+  foreground group. Signals reach it from the daemon alone, by pid (SIGTERM, then SIGKILL after 10 s; `kill_on_drop`),
+  and a daemon killed outright, which no group signal of launchd's or the shell's now carries to it, leaves the bridge
+  to notice its parent changed and stop itself (`serve/parent-watch.ts`, within 1 s).
+- **Daemon ↔ bridge.** The feed carries `link_locate {request, group, cwd?, agent?}` (the agent cut to 64 characters,
   the folder left out when the frame would pass the bridge's 1024-byte bound) and answers
-  `link_locate_result {request, session?}` through the daemon's existing request/answer table, as `link_decision`
-  does ([bridge-feed.md](connectivity-v2/bridge-feed.md#terminals)).
+  `link_locate_result {request, session?, unknown?}` through the daemon's existing request/answer table, as
+  `link_decision` does ([bridge-feed.md](connectivity-v2/bridge-feed.md#terminals)).
 - **The daemon's link task** (`daemon/src/fusion/links.rs`) watches the hub's terminals in-process
   (`MuxHub::watch_terminals`, the events every device session reads) and asks about a terminal 500 ms after its pid,
   agent or status state changes (a program starting, a new conversation in the same one, a turn starting), and every
-  terminal with a pid every 10 s, at most four questions out at once. No answer (no feed, an old bridge) changes
-  nothing. It links with `MuxHub::set_link(terminal, Option<LinkedSession>, pid)`, which holds only while `pid` is still
+  terminal with a pid every 10 s, at most four questions out at once. Only a definite none unlinks: an `unknown`
+  answer, like no answer (no feed, an old bridge), changes nothing. It links with `MuxHub::set_link(terminal, Option<LinkedSession>, pid)`, which holds only while `pid` is still
   in front. The link is kept in the hub's stored record and carried across every report of the provider while the same
   pid is in front, so a provider's snapshot, which replaces whole records, never wipes it; the moment another program
   (or none) is in front the hub drops it itself. Keeping it in the record rather than a side map overlaid at each read
@@ -708,6 +720,14 @@ Settled in Phase 6 (corrected from the sketch this section held before it):
   sealed payload carries `terminal` (left out of a session's alert, whose bytes are unchanged), which Phase 6b routes
   on. The kind switches apply; a per-terminal mute is not built (no phone can set one yet; the `terminal`/id pair is
   what it would name).
+- **Only a status the daemon sees begin.** A terminal new to the daemon (at its start, at its provider's: switched on,
+  or found again by its source) arrives in a status that began unseen, and herdr-core and Rex date a status from their
+  own history, so it alerts nothing, or every restart would push "Finished" for idle terminals and ask again for one
+  still waiting. A provider that is not connected lists nothing (herdr-core while its core restarts, its terminals
+  living on in their holders): the hub's terminal watch (`hub/terminals.rs`) keeps what such a provider lost sight of,
+  and when it lists a terminal again reports the change from the record it went with, so a terminal back in the episode
+  it went in alerts nothing and one whose status began meanwhile (newer than the one seen last) alerts once. What a
+  provider lost sight of is forgotten when it is switched off, found gone, or loses sight again.
 - **Dedup.** An alert waits 2 s (`terminal_alert_grace`) so the bridge's report of the same moment arrives first, goes
   only if the terminal is still in that episode, and stays quiet when the terminal is linked to a session the bridge
   alerts about itself: one its `link_runs` names `observed` now or named within the last 15 s (`reported_memory`, past

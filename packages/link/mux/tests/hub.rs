@@ -7,10 +7,11 @@ use std::future::poll_fn;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+use broski_mux::testing::Scripted;
 use broski_mux::{Next, ProviderEvent};
 use broski_mux_proto::limits::{MAX_MACHINE_CONTROL_BYTES, MAX_TERMINALS};
 use broski_mux_proto::{ErrorKind, Event, Group, ProviderState, Reply};
-use common::scripted::{attach_request, hub_with, terminal, Scripted};
+use common::scripted::{attach_request, hub_with, terminal};
 use common::{decode, next_event, MemorySettings};
 
 #[tokio::test]
@@ -230,7 +231,7 @@ async fn a_provider_its_source_no_longer_finds_leaves_with_its_terminals() {
 async fn a_sink_from_an_earlier_registration_reports_nowhere() {
     let tmux = Scripted::new("tmux:default");
     let (hub, found) = hub_with(&[Arc::clone(&tmux)], MemorySettings::default()).await;
-    let old = tmux.sink.lock().expect("sink").clone().expect("started");
+    let old = tmux.sink();
 
     found.0.lock().expect("found").clear();
     hub.rescan().await;

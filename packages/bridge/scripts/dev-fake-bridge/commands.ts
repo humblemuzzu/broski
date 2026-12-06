@@ -15,7 +15,7 @@ export const FakeCommand = z.discriminatedUnion("cmd", [
 	z.strictObject({ id, cmd: z.literal("release"), session: SessionRef }),
 	z.strictObject({ id, cmd: z.literal("run"), session: SessionRef, scenario: z.enum(FAKE_SCENARIOS) }),
 	z.strictObject({ id, cmd: z.literal("restart"), backendDown: z.literal(true).optional() }),
-	z.strictObject({ id, cmd: z.literal("terminal"), pid: z.int().positive(), session: SessionRef }),
+	z.strictObject({ id, cmd: z.literal("terminal"), group: z.int().positive(), session: SessionRef }),
 	z.strictObject({
 		id,
 		cmd: z.literal("fail"),

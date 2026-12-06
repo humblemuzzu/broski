@@ -2,7 +2,8 @@
 //! agent reports a status is a row of its own, in the section its status means, until the bridge
 //! recognises the conversation its program runs; from then on that conversation's row names the
 //! live terminal. The whole chain is real: a scripted provider in the real daemon's hub, the
-//! daemon's link task asking the real bridge, whose backend recognises the program by its pid.
+//! daemon's link task asking the real bridge, whose backend recognises the program by its process
+//! group.
 
 mod common;
 
@@ -11,16 +12,16 @@ use std::sync::Arc;
 use broski_client::{InboxState, InboxUpdate, Phone};
 use broski_contract::SessionRef;
 use broski_link_testkit::daemon::Home;
-use broski_link_testkit::terminals::ScriptedTerminals;
 use broski_link_testkit::WAIT;
+use broski_mux::testing::{Job, Scripted};
 use broski_mux_proto::{Foreground, Status, StatusState, Terminal};
 use common::{paired, phone, Mac};
 use tokio::time::{timeout_at, Instant};
 
 const ID: &str = "script/t1";
-const PID: u32 = 4242;
 
-fn terminal(state: Option<StatusState>, at_ms: u64) -> Terminal {
+/// The test's terminal, with the process group `group` in front.
+fn terminal(group: u32, state: Option<StatusState>, at_ms: u64) -> Terminal {
     Terminal {
         id: "t1".into(),
         provider: String::new(),
@@ -31,7 +32,7 @@ fn terminal(state: Option<StatusState>, at_ms: u64) -> Terminal {
         rows: 24,
         agent: Some("claude".into()),
         foreground: Some(Foreground {
-            pid: Some(PID),
+            pid: Some(group),
             name: "claude".into(),
             argv: None,
         }),
@@ -72,14 +73,15 @@ fn live_terminal(update: &InboxUpdate, session: &SessionRef) -> Option<String> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_terminals_status_is_a_row_until_its_conversation_is_known_then_that_rows_live_terminal()
 {
-    let scripted = ScriptedTerminals::new();
+    let scripted = Scripted::reporting_status("script");
+    let job = Job::start();
     let mut mac = Mac::on_lan_in(Home::with_scripted(Arc::clone(&scripted))).await;
     let session = mac.bridge.seed(&mac.root(), "Release notes").await;
     let phone = phone();
     let machine = paired(&phone, &mac).await;
 
     scripted
-        .set(vec![terminal(Some(StatusState::Blocked), 2)])
+        .snapshot(vec![terminal(job.group(), Some(StatusState::Blocked), 2)])
         .await;
     let asked = until(&phone, "the terminal's row", |update| {
         !update.terminals.is_empty()
@@ -102,7 +104,7 @@ async fn a_terminals_status_is_a_row_until_its_conversation_is_known_then_that_r
     );
 
     scripted
-        .set(vec![terminal(Some(StatusState::Working), 3)])
+        .snapshot(vec![terminal(job.group(), Some(StatusState::Working), 3)])
         .await;
     until(&phone, "the row working", |update| {
         update
@@ -112,9 +114,9 @@ async fn a_terminals_status_is_a_row_until_its_conversation_is_known_then_that_r
     })
     .await;
 
-    mac.bridge.terminal(PID, &session).await;
+    mac.bridge.terminal(job.group(), &session).await;
     scripted
-        .set(vec![terminal(Some(StatusState::Done), 4)])
+        .snapshot(vec![terminal(job.group(), Some(StatusState::Done), 4)])
         .await;
     let linked = until(&phone, "the conversation's live terminal", |update| {
         live_terminal(update, &session).is_some()
@@ -128,7 +130,7 @@ async fn a_terminals_status_is_a_row_until_its_conversation_is_known_then_that_r
     assert_eq!(machine.live_terminal(&session).as_deref(), Some(ID));
     assert_eq!(machine.linked_session(ID), Some(session.clone()));
 
-    scripted.set(Vec::new()).await;
+    scripted.snapshot(Vec::new()).await;
     until(&phone, "the terminal gone", |update| {
         update.terminals.is_empty() && live_terminal(update, &session).is_none()
     })

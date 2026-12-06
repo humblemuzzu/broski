@@ -784,9 +784,11 @@ takes the lock again before that, the view goes back to watching; an action that
 `locate` (shared terminals plan §7.1) answers the conversation whose lock a terminal's program holds
 (`live/lock-holders.ts`): `/usr/sbin/lsof -Fpgn +d <presence folder>` lists every process with a lock file open, with its
 pid and process group, read at most once every 2 s and shared by the questions asked meanwhile (2 s timeout, 256 KiB of
-output), so asking about every terminal costs one `lsof`. A holder matches by its pid or by its process group's id,
-which is the pid of the group's leader a terminal names. Nothing is opened or locked for it: `lsof` only lists who has
-the files open (`locate.test.ts`, a real `flock` held by another process).
+output), so asking about every terminal costs one `lsof`. A holder matches when it is in the terminal's foreground
+process group, and never when it is the bridge itself, which holds the lock of every session it hosts. A listing that
+failed or ran out of time answers `"unknown"` and is not kept, so the next question lists again. Nothing is opened or
+locked for it: `lsof` only lists who has the files open (`locate.test.ts`, a real `flock` held by another process, and
+one held by the bridge).
 
 ## 11. Failures
 

@@ -212,7 +212,12 @@ restart it gets counts against that backoff like any other early exit — a pair
 respawn the bridge faster than the supervisor itself would. A restart, a stop and the daemon's own
 shutdown end the bridge with SIGTERM, so its teardown runs (it lets the agents' holders go on, and
 the runs they hold survive the restart), and with SIGKILL only if it is still there 10 s later
-(`supervisor.rs` `STOP_GRACE`; the bridge bounds its teardown at 5 s). A dial is the unix connect plus the websocket upgrade
+(`supervisor.rs` `STOP_GRACE`; the bridge bounds its teardown at 5 s). The child runs in a process group of its own
+with `/dev/null` for stdin, so a daemon started from a shell never puts the bridge in that terminal's foreground group
+(where a terminal's question about its program would find the bridge's own processes, and its Ctrl+C or Ctrl+Z would
+reach the bridge behind the daemon's back); every signal it gets is the daemon's, by pid. A daemon killed outright
+signals nothing, and no group signal of launchd's reaches the bridge any more, so a bridge started with
+`--link-socket` stops itself within 1 s of its parent changing (`serve/parent-watch.ts`). A dial is the unix connect plus the websocket upgrade
 and gives up after 5 s (`Durations::dial_timeout`, shrunk in tests), which counts as a failed dial:
 the socket is dropped and the bridge backoff runs again.
 

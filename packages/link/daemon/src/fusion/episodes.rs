@@ -36,7 +36,10 @@ pub(super) struct Sent {
     pub session: String,
 }
 
-/// The alert the change raises, when it starts an episode that has one.
+/// The alert the change raises, when it starts an episode that has one. Only an episode the daemon
+/// sees begin alerts: a terminal new to it (at its start, or its provider's) arrives in a status
+/// that began unseen, and one its provider lost sight of comes back changed only by an episode
+/// newer than the one it went in.
 pub(super) fn alert(change: &TerminalChange) -> Option<TerminalAlert> {
     let after = change.after.as_ref()?;
     let status = after.status.as_ref()?;
@@ -46,8 +49,11 @@ pub(super) fn alert(change: &TerminalChange) -> Option<TerminalAlert> {
         StatusState::Error => Kind::Failed,
         StatusState::Idle | StatusState::Working => return None,
     };
-    if begun(change.before.as_ref()) == Some((status.state, status.at_ms)) {
-        return None;
+    let before = change.before.as_ref()?;
+    if let Some((state, at_ms)) = begun(Some(before)) {
+        if (state, at_ms) == (status.state, status.at_ms) || status.at_ms < at_ms {
+            return None;
+        }
     }
     Some(TerminalAlert {
         kind,

@@ -7,6 +7,7 @@ import type {
 	BackendId,
 	InteractionAnswer,
 	JsonValue,
+	Located,
 	SessionRef,
 	TerminalFacts,
 } from "../contract";
@@ -71,7 +72,7 @@ export type ContractSeam = {
 	/** Lets one `hold` of the session go. */
 	release(session: SessionRef): void;
 	/** The session a terminal's program runs, for the daemon's feed (`link_locate`); opens nothing. */
-	locate(facts: TerminalFacts): Promise<SessionRef | undefined>;
+	locate(facts: TerminalFacts): Promise<Located>;
 	/** An ask the bridge raises on the session itself, for a tool the agent called; resolves once it ends. */
 	raiseExternalInteraction(
 		session: SessionRef,

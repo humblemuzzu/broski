@@ -265,8 +265,28 @@ export const SESSION_MUTANTS: Mutant[] = [
 	...mutantsOf("core/locate.ts", [
 		{
 			name: "locate: the registry's order is not kept",
-			find: "answers.find((answer) => answer !== undefined)",
-			replace: "answers.findLast((answer) => answer !== undefined)",
+			find: 'answers.find((answer) => answer !== undefined && answer !== "unknown")',
+			replace: 'answers.findLast((answer) => answer !== undefined && answer !== "unknown")',
+		},
+		{
+			name: "locate: a backend that could not tell reads as none",
+			find: 'return answers.includes("unknown") ? "unknown" : undefined;',
+			replace: "return undefined;",
+		},
+		{
+			name: "locate: a backend that never answers reads as none",
+			find: 'if (outcome === undefined) return "unknown";',
+			replace: "if (outcome === undefined) return undefined;",
+		},
+		{
+			name: "locate: a backend that throws reads as none",
+			find: '\t\treturn "unknown";\n\t}\n\tif (outcome.value === undefined',
+			replace: "\t\treturn undefined;\n\t}\n\tif (outcome.value === undefined",
+		},
+		{
+			name: "locate: a backend that names another's session reads as none",
+			find: '\treturn "unknown";\n}',
+			replace: "\treturn undefined;\n}",
 		},
 		{
 			name: "locate: a backend may name another backend's session",

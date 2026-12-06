@@ -113,6 +113,16 @@ impl Scenario {
         }
     }
 
+    /// Restarts the daemon on its home, finding `mux_sources`, and waits until it is back on the
+    /// relay, where its pushes go.
+    pub async fn restart_daemon(
+        &mut self,
+        mux_sources: Vec<Box<dyn broski_link_daemon::Discovery>>,
+    ) {
+        self.daemon.restart(mux_sources).await;
+        await_relay_connected(&self.daemon).await;
+    }
+
     pub fn address(&self) -> std::net::SocketAddr {
         self.daemon.lan()
     }
