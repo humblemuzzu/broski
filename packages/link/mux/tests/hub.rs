@@ -40,7 +40,7 @@ async fn reports_merge_under_scoped_ids_and_one_gapless_seq() {
     for _ in 0..4 {
         let event = next_event(&mut events).await;
         seq += 1;
-        assert_eq!(event.seq(), seq, "events are numbered without gaps");
+        assert_eq!(event.seq(), Some(seq), "events are numbered without gaps");
         seen.push(event);
     }
     let Event::GroupsChanged(groups) = &seen[0] else {
@@ -94,7 +94,7 @@ async fn a_subscriber_that_falls_behind_is_resynchronised_with_the_whole_state()
     let event = next_event(&mut events).await;
     assert_eq!(
         event.seq(),
-        state.seq + 1,
+        Some(state.seq + 1),
         "the subscription reads on after the resync"
     );
 }

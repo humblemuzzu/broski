@@ -42,7 +42,8 @@ percent-encoding = "2.3.2"
 time = { version = "0.3.55", features = ["parsing"] }
 
 [dev-dependencies]
-# tokio 1.54.1 — the multi-thread runtime the tests drive real shells on.
-tokio = { version = "1.54.1", features = ["rt-multi-thread"] }
+# tokio 1.54.1 — the multi-thread runtime the tests drive real shells on, and paused time for the
+# preview reader.
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "test-util"] }
 # tempfile 3 — a private HOME and working directory per test.
 tempfile = "3.27.0"

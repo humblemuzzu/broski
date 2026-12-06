@@ -8,7 +8,11 @@ use thiserror::Error;
 use crate::frame::{Frame, Kind, CONTROL_CHANNEL};
 use crate::limits::{MAX_CONTROL_BYTES, MAX_JSON_DEPTH, MAX_MACHINE_CONTROL_BYTES};
 
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(
+    feature = "uniffi",
+    derive(uniffi::Enum),
+    uniffi(name = "MuxErrorKind")
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorKind {

@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod replica;
+pub mod terminals;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};

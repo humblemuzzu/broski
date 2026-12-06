@@ -1,5 +1,5 @@
 # The global config for `uniffi-bindgen generate --config`: it applies to every UniFFI crate in
-# libbroski_core (broski_contract and broski_core).
+# libbroski_core (broski_contract, broski_mux_proto and broski_core).
 
 [defaults.bindings.swift]
 # Swift compiles every generated file into one module (BroskiCore), so all of them import one C
@@ -11,6 +11,9 @@ generate_module_map = false
 # would overwrite the first.
 [crates.broski_contract.bindings.swift]
 ffi_module_filename = "broski_contractFFI"
+
+[crates.broski_mux_proto.bindings.swift]
+ffi_module_filename = "broski_mux_protoFFI"
 
 [crates.broski_core.bindings.swift]
 ffi_module_filename = "broski_coreFFI"

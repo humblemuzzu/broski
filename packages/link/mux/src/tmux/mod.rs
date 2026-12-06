@@ -48,6 +48,7 @@ const CAPS: ProviderCaps = ProviderCaps {
     status: false,
     groups: true,
     create: true,
+    read_screen: true,
 };
 
 pub(crate) struct TmuxTerminals {

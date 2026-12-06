@@ -4,9 +4,9 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::time::Duration;
 
 use broski_mux::{AttachRequest, Attachment, CreateRequest, MuxHub, SendOutcome, SendRequest};
+use broski_mux_proto::limits::{MAX_IN_FLIGHT, REQUEST_DEADLINE};
 use broski_mux_proto::{
     control_frame, AttachParams, ChannelParams, ClaimParams, CloseParams, ControlError,
     CreateAnswer, CreateParams, ErrorKind, HelloAnswer, HelloParams, Outcome, ProviderSetParams,
@@ -20,9 +20,6 @@ use tokio::task::{Id, JoinError};
 use tracing::debug;
 
 use super::MuxPump;
-
-const REQUEST_DEADLINE: Duration = Duration::from_secs(15);
-const MAX_IN_FLIGHT: usize = 64;
 
 /// A request whose answer a task is working out.
 pub(super) struct Asked {
@@ -108,7 +105,7 @@ impl MuxPump {
                 })
             }),
             "mux.subscribe" => {
-                parse::<SubscribeParams>(params).and_then(|params| self.subscribe(params))
+                parse::<SubscribeParams>(params).map(|params| self.subscribe(params))
             }
             "mux.detach" => parse::<ChannelParams>(params)
                 .and_then(|params| self.channels.detach(params.channel))
@@ -127,16 +124,13 @@ impl MuxPump {
         Some(reply(id, outcome))
     }
 
-    fn subscribe(&mut self, params: SubscribeParams) -> Result<Value, ReplyError> {
-        if params.previews {
-            return Err(ReplyError::new(
-                ErrorKind::Unsupported,
-                "this Mac does not send previews yet",
-            ));
-        }
-        let (state, subscription) = self.hub.subscribe();
+    fn subscribe(&mut self, params: SubscribeParams) -> Value {
+        let (state, subscription) = match params.previews {
+            true => self.hub.subscribe_previews(),
+            false => self.hub.subscribe(),
+        };
         self.subscription = Some(subscription);
-        Ok(json(&state))
+        json(&state)
     }
 
     fn attach(&mut self, id: u64, params: Map<String, Value>) -> Option<Reply> {

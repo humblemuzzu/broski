@@ -25,21 +25,14 @@ impl Shared {
     pub(crate) fn on_status(self: &Arc<Self>, state: &mut State, status: Status) {
         let was_connected = matches!(state.link.state, LinkState::Connected { .. });
         let is_connected = matches!(status.state, LinkState::Connected { .. });
-        let new_session = matches!(
-            status.state,
-            LinkState::Connected { resumed: false, .. }
-                | LinkState::Connected {
-                    session_reset: true,
-                    ..
-                }
-        );
-        let session_reset = matches!(
-            status.state,
+        let (resumed, session_reset) = match status.state {
             LinkState::Connected {
-                session_reset: true,
-                ..
-            }
-        );
+                resumed,
+                session_reset,
+            } => (resumed, session_reset),
+            _ => (false, false),
+        };
+        let new_session = is_connected && (!resumed || session_reset);
         let disconnected = !matches!(status.state, LinkState::Connected { .. });
         let end = match status.state {
             LinkState::Revoked => Some(ClientError::Revoked),
@@ -55,17 +48,13 @@ impl Shared {
             state.mac_dialogs.clear();
             state.events.dialogs();
         }
+        if is_connected && !was_connected {
+            self.mux_connected(state, !resumed);
+        }
         if new_session {
             self.socket_lost(state);
         } else if is_connected && !was_connected && state.contract.ready() {
-            state.catalog.lists.mark_stale();
-            state.catalog.kept.forget_reads();
-            self.read_kept(state);
-            let conn = state.ready_conn();
-            let lists = state.catalog.feed_lists();
-            for list in lists {
-                self.spawn_page_on(list, true, conn);
-            }
+            self.reread_lists(state);
         }
         if session_reset {
             state.screen.fail_all(
@@ -75,6 +64,19 @@ impl Shared {
         }
         if let Some(error) = end {
             self.end(state, error);
+        }
+    }
+
+    /// The link came back to the bridge socket it had: what the lists show may have changed while
+    /// it was down.
+    fn reread_lists(self: &Arc<Self>, state: &mut State) {
+        state.catalog.lists.mark_stale();
+        state.catalog.kept.forget_reads();
+        self.read_kept(state);
+        let conn = state.ready_conn();
+        let lists = state.catalog.feed_lists();
+        for list in lists {
+            self.spawn_page_on(list, true, conn);
         }
     }
 
@@ -287,6 +289,7 @@ impl Shared {
         for waiter in state.requests.drain() {
             self.fail(state, waiter, error.clone());
         }
+        self.mux_end(state, &error);
         let reason = match error {
             ClientError::Revoked => ViewEnd::Revoked,
             _ => ViewEnd::Closed,

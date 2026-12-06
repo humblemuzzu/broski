@@ -42,7 +42,9 @@ apps. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/architecture/`](docs/a
   contract's Rust reducer and handed to the UI as a snapshot then bounded change records (at most 30 batches a
   second), each machine's catalog and session lists, the inbox across machines (with views it holds on waiting
   sessions so a row can offer the backend's own Approve/Deny, and its last known rows and what the person has
-  seen as plain data for the app to persist), and terminal views that reattach from their last byte.
+  seen as plain data for the app to persist), terminal views that reattach from their last byte, and the
+  Mac's own terminals over streams 3 and 4 (`mux/`: one shared workspace subscription per machine, views with
+  bounded ordered queues that attach again by themselves).
   UniFFI-shaped (owned values, `Arc` objects, pulled subscriptions) but with no UniFFI dependency: the facade
   `packages/link/mobile` exports it. Doc: [`docs/architecture/mobile-core.md`](docs/architecture/mobile-core.md).
 - **Rendering** (`packages/link/render/`, crate `broski-render`) — what both apps draw identically: the agent's
@@ -60,7 +62,9 @@ apps. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/architecture/`](docs/a
   the phone's own recognizer stands in. Doc: [`docs/architecture/dictation.md`](docs/architecture/dictation.md).
 - **BroskiCore** (`packages/link/mobile/`, crate `broski-mobile`, library `libbroski_core`) — the UniFFI 0.32.2
   facade both apps call: thin wrappers over the client core (`Phone`, `Machine`, `SessionView`, `TerminalView`,
-  `SessionList`, `Inbox`), its values restated with `#[uniffi::remote]`, the rendering and dictation functions,
+  `SessionList`, `Inbox`, `MuxWorkspace`, `MuxTerminalView`), its values restated with `#[uniffi::remote]`
+  (the contract's and `broski-mux-proto`'s models are UniFFI components of their own), the rendering and
+  dictation functions,
   and the pure push and offer functions the notification handlers and the scanner call; updates pulled (`nextEvent`/`nextUpdate`/`nextChange`, no
   foreign callbacks), `MachineRecord` opaque and stored as bytes.
   `scripts/build-ios-core.sh` makes `apps/ios/BroskiCore` and `apps/ios/BroskiPush` (the push-only XCFramework

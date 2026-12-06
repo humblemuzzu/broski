@@ -12,7 +12,7 @@ use super::protocol::id;
 use super::server::Cmd;
 
 /// The title comes last, so a unit separator inside it stays inside it.
-const FIELDS: [&str; 17] = [
+const FIELDS: [&str; 18] = [
     "#{session_id}",
     "#{session_name}",
     "#{session_path}",
@@ -29,6 +29,7 @@ const FIELDS: [&str; 17] = [
     "#{pane_current_command}",
     "#{pane_current_path}",
     "#{host}",
+    "#{window_activity}",
     "#{pane_title}",
 ];
 const SEPARATOR: char = '\u{1f}';
@@ -49,6 +50,8 @@ pub(super) struct Pane {
     command: String,
     path: String,
     title: String,
+    /// When the pane's window last printed, in whole seconds since the epoch.
+    pub(super) activity: u64,
 }
 
 pub(super) fn list_panes() -> Cmd {
@@ -70,7 +73,7 @@ pub(super) fn panes(lines: &[Vec<u8>]) -> Vec<Pane> {
 
 fn parse(line: &str) -> Option<Pane> {
     let fields: Vec<&str> = line.splitn(FIELDS.len(), SEPARATOR).collect();
-    let [session, session_name, session_path, window, window_index, window_name, pane, cols, rows, pid, dead, status, signal, command, path, host, title] =
+    let [session, session_name, session_path, window, window_index, window_name, pane, cols, rows, pid, dead, status, signal, command, path, host, activity, title] =
         fields[..]
     else {
         return None;
@@ -92,6 +95,7 @@ fn parse(line: &str) -> Option<Pane> {
         }),
         command: command.to_owned(),
         path: path.to_owned(),
+        activity: activity.parse().unwrap_or(0),
         title: if title.is_empty() || title == host {
             String::new()
         } else {
@@ -166,7 +170,7 @@ fn terminal(pane: &Pane) -> Terminal {
 mod tests {
     use super::*;
 
-    fn line(fields: [&str; 17]) -> Vec<u8> {
+    fn line(fields: [&str; 18]) -> Vec<u8> {
         fields.join("\u{1f}").into_bytes()
     }
 
@@ -175,15 +179,15 @@ mod tests {
         let lines = [
             line([
                 "$0", "work", "/w", "@1", "0", "sh", "%2", "80", "24", "", "0", "", "", "sh", "/w",
-                "box", "box",
+                "box", "7", "box",
             ]),
             line([
                 "$0", "work", "/w", "@1", "0", "sh", "%3", "80", "24", "", "1", "3", "", "", "/w",
-                "box", "build",
+                "box", "7", "build",
             ]),
             line([
                 "$1", "other", "/o", "@1", "0", "sh", "%2", "80", "24", "", "0", "", "", "sh",
-                "/w", "box", "box",
+                "/w", "box", "7", "box",
             ]),
             b"not a pane".to_vec(),
         ];

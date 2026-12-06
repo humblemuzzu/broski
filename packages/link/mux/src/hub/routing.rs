@@ -120,7 +120,7 @@ impl State {
 }
 
 /// The connector of a provider that is on and running.
-fn running(entry: &Entry) -> Result<Arc<dyn Connector>, ReplyError> {
+pub(super) fn running(entry: &Entry) -> Result<Arc<dyn Connector>, ReplyError> {
     let provider = &entry.provider;
     let offline = |why: &str| {
         ReplyError::new(

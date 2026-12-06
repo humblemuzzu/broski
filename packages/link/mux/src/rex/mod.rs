@@ -52,6 +52,7 @@ const CAPS: ProviderCaps = ProviderCaps {
     status: true,
     groups: true,
     create: true,
+    read_screen: true,
 };
 
 /// What the server's terminal blocks can do, `has` naming the block methods they provide.
@@ -61,6 +62,7 @@ fn caps(has: impl Fn(&str) -> bool) -> ProviderCaps {
         atomic_send: has("write"),
         native_upload: has("upload_begin"),
         status: has("program_status"),
+        read_screen: has("format"),
         ..CAPS
     }
 }

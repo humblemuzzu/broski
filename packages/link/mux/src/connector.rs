@@ -92,6 +92,9 @@ pub enum ProviderEvent {
         terminal: String,
         status: Option<Status>,
     },
+    /// The terminal printed since it last said so, so its preview is read again. Once a second is
+    /// as often as it is read.
+    Printed(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]

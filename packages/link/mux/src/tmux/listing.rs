@@ -2,8 +2,9 @@
 //! client sees a window or session change. tmux tells no one when a title, a folder or what runs
 //! in a pane changes, so the poll goes on while channels are attached.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use broski_mux_proto::{Group, ProviderState, Terminal, CLOSE_EXITED, CLOSE_PROVIDER_GONE};
 
@@ -44,9 +45,13 @@ impl Inner {
     fn listed(&self, panes: Vec<Pane>) {
         let snapshot = structure::snapshot(&panes);
         let mut state = self.lock();
+        let printed = printed(&state.panes, &panes);
         state.panes = panes.into_iter().map(|pane| (pane.id, pane)).collect();
         self.set_state(&mut state, ProviderState::Connected, None);
         self.report_snapshot(&mut state, snapshot);
+        for pane in printed {
+            self.report.emit(ProviderEvent::Printed(format!("%{pane}")));
+        }
         self.sync_clients(&mut state);
         let State { panes, closing, .. } = &mut *state;
         closing.retain(|pane| panes.contains_key(pane));
@@ -94,4 +99,23 @@ impl Inner {
         self.report
             .emit(ProviderEvent::Snapshot { groups, terminals });
     }
+}
+
+/// The panes whose window printed since the last listing, so the hub reads their previews again.
+/// tmux keeps a window's last output in whole seconds, so a window that printed within the last
+/// poll counts again rather than be missed when it printed twice in one second.
+fn printed(before: &BTreeMap<u32, Pane>, now: &[Pane]) -> Vec<u32> {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .saturating_sub(POLL)
+        .as_secs();
+    now.iter()
+        .filter(|pane| {
+            before
+                .get(&pane.id)
+                .is_some_and(|old| old.activity != pane.activity || pane.activity >= since)
+        })
+        .map(|pane| pane.id)
+        .collect()
 }

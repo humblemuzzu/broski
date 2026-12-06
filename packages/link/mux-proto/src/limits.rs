@@ -1,5 +1,14 @@
 //! Each bound stops one value from growing without limit; frame decoding enforces the byte bounds.
 
+use std::time::Duration;
+
+/// Within this the machine answers every request; a request still unanswered after it and the
+/// link's own delay has lost its link.
+pub const REQUEST_DEADLINE: Duration = Duration::from_secs(15);
+/// Requests one device session may have the machine work on at once; past them it answers
+/// `capacity`.
+pub const MAX_IN_FLIGHT: usize = 64;
+
 /// UTF-8 bytes of a request, and of a CLOSE or FACTS payload.
 pub const MAX_CONTROL_BYTES: usize = 64 * 1024;
 /// UTF-8 bytes of an answer or an event. A full state travels as one message; the machine admits
@@ -24,3 +33,16 @@ pub const MAX_TEXT_CHARS: usize = 4_096;
 pub const MAX_ARGS: usize = 256;
 /// Columns or rows.
 pub const MAX_GRID: u16 = 500;
+/// The last lines of a terminal's screen a preview shows, and the UTF-8 bytes they take at most.
+pub const PREVIEW_LINES: usize = 10;
+pub const MAX_PREVIEW_BYTES: usize = 2 * 1024;
+/// Previews one `previews` event carries: with every preview at its bounds, the event still fits
+/// one message from the machine.
+pub const MAX_PREVIEWS_PER_EVENT: usize = 32;
+
+// A preview escapes to at most twice its bytes, and its id (at most `MAX_LABEL_CHARS` characters of
+// four bytes, none a control character) as much again.
+const _: () = assert!(
+    MAX_PREVIEWS_PER_EVENT * (2 * MAX_PREVIEW_BYTES + 8 * MAX_LABEL_CHARS + 64) + 64
+        <= MAX_MACHINE_CONTROL_BYTES
+);

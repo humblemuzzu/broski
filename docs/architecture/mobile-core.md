@@ -2,7 +2,8 @@
 
 Crate `packages/link/client` (`broski-client`). The phone apps' client core in Rust: the
 [contract](contract/README.md) over the [link session](connectivity-v2/link-session.md), session views
-kept by the contract's reducer, each machine's catalog, the inbox across machines, and terminals. The
+kept by the contract's reducer, each machine's catalog, the inbox across machines, and terminals (the
+bridge's, and the Mac's own over streams 3 and 4, [terminals.md](terminals.md)). The
 iOS and Android apps reach it through the UniFFI facade crate `packages/link/mobile` (`broski-mobile`);
 this crate has no UniFFI dependency. It does no storage I/O: records, the identity secret and the
 inbox's seen state goes in and comes out as values.
@@ -18,7 +19,8 @@ SwiftUI / Compose ── broski-mobile (UniFFI) ── broski-client ── bros
   is the only reader of the machine's `Session`, and applies every event under the machine's one lock,
   so an answer, the events after it and the views they feed are never seen out of order. A bridge frame
   over 64 KiB is decoded on the runtime's blocking pool, awaited in order.
-- **Every object** (`Phone`, `Machine`, `SessionView`, `TerminalView`, `SessionList`, `Inbox`) is
+- **Every object** (`Phone`, `Machine`, `SessionView`, `TerminalView`, `SessionList`, `Inbox`,
+  `MuxWorkspace`, `MuxTerminalView`) is
   `Send + Sync`, held in an `Arc`, and takes `&self`; every public value is owned data. `exported.rs` does
   not compile when an object is not `Send + Sync` or an async method's future is not `Send`.
 - **Any executor**: UniFFI polls an async method on the Swift or Kotlin thread, which runs no tokio. A
@@ -51,12 +53,17 @@ and a machine ends through `Phone.forget`).
 | `view.next_update() -> SessionUpdate`, `snapshot()`, `session()`, `capabilities()`, `close()` | a chat screen's data |
 | `terminal.next_update() -> TerminalUpdate`, `input(bytes)`, `resize(cols, rows, cell_w?, cell_h?)`, `summary()`, `close()` | a terminal screen's data |
 | `list.rows()`, `next_change()`, `load_more()`, `refresh()`, `close()` | one session list |
+| `machine.caps()`, `watch_terminals() -> MuxWorkspace`, `attach_terminal(id, mode, cols, rows, cell_w, cell_h) -> MuxTerminalView` | the Mac's terminals over the link ([below](#terminals-over-the-link)) |
+| `workspace.snapshot()`, `next_change() -> MuxSnapshot`, `set_previews(on)`, `set_provider_enabled(p, on)`, `rescan()`, `create(provider?, cwd, argv?)`, `close(id, undo_secs)`, `undo_close(id)`, `stop()` | a Terminals screen's data |
+| `view.next_update() -> MuxTerminalUpdate`, `send_input(bytes)`, `send_automatic_input(bytes)`, `resize(cols, rows, cell_w, cell_h)`, `focus(on)`, `claim(take)`, `send(text, submit, gate)`, `interrupt()`, `detach()` | a terminal screen's data |
 | `inbox.rows()`, `next_change() -> InboxUpdate`, `refresh()`, `load_more()`, `search(query)`, `keep(sessions)`, `mark_seen(machine_id, session)`, `mark_unread(machine_id, session)`, `mark_all_seen()`, `seen()`, `restore_seen(state)`, `restore_cache(bytes)`, `answer(machine_id, session, interaction_id, option_id) -> AnswerOutcome` | the home screen |
 
 Every failure is a `ClientError`: `Refused{code, detail}` (the bridge's `error{…}`), `Rejected{code,
 detail}` (a result's `Rejected`, from the helpers that return nothing on success; every other helper
 returns the result union itself), `Incompatible`, `LinkReset`, `Timeout`, `NotSent{failure}`,
-`Overloaded`, `InvalidRequest`, `UnexpectedAnswer`, `Revoked`, `Closed`, `Link{failure, detail}` (the link
+`Overloaded`, `InvalidRequest`, `UnexpectedAnswer`, `Mux{kind, detail}` (the terminal hub's own error:
+`kind` is its `ErrorKind`, `HumanTyping`, `AgentBusy`, `AgentBlocked`, `Unsupported`, `NotFound`, …),
+`Revoked`, `Closed`, `Link{failure, detail}` (the link
 session refused; `LinkFailure` says what: `Identity`, `Offer`, `OfferExpired`, `Record`,
 `MachineUnreachable`, `FingerprintMismatch`, `PairingRejected`, `PairingTimeout`, `Push`, `Randomness`,
 `Runtime`). A case's text is `detail`, never `message`, which Kotlin's exceptions already have. The
@@ -299,7 +306,7 @@ protocol reloads every inbox list from its first page, and each machine whose li
 now (a link that is down would only hold the requests until their deadline). It returns once the
 reloads are answered; the rows arrive through `next_change()` as always.
 
-## Terminals
+## Terminals through the bridge
 
 `terminal(id)` attaches from the first byte the bridge still holds; one view per terminal per phone (a
 second ends the first). `next_update()` returns `Output{data, reset}`: raw bytes that follow the
@@ -325,6 +332,64 @@ characters show at the start of the first line, until a full-screen program redr
 The updates end with `Exited{exit_code, signal}` or `Failed{message}`. `input(bytes)` sends the emulator's
 bytes in order, `MAX_TERMINAL_INPUT_BYTES` per request; `resize` carries cells and, when known, cell pixels.
 
+## Terminals over the link
+
+`client/src/mux/`: the Mac's own terminals (herdr-core, Rex, tmux, Broski's) through the daemon's
+terminal hub on streams 3 and 4, apart from the bridge: requests and events on channel 0 of
+`STREAM_MUX_CTRL`, each attached terminal on a channel of its own. The models (`Terminal`, `Provider`,
+`Group`, `Status`, `Preview`, `ErrorKind`, `AttachMode`, `SendGate`, …) are `broski-mux-proto`'s,
+re-exported as `broski_client::broski_mux_proto`.
+
+- **Capability.** `machine.caps()` is the link's negotiated `CAP_*` bits; without `CAP_MUX` the machine
+  serves no terminals ("Update Broski on this Mac"). It is 0 before the first handshake and current from
+  each `StatusChanged` on. The subscription and the attaches wait for a link connected with `CAP_MUX`; a
+  request made while the link is down waits in the link's queue, and one to a machine without it fails
+  `NotSent{Unsupported}`.
+- **Requests** (`mux/requests.rs`) are apart from the bridge's: ids of their own, the hub's errors as
+  `ClientError::Mux{kind, detail}`, at most `MAX_IN_FLIGHT` (64, the daemon's bound) callers waiting
+  (`Overloaded` past them), each awaited within the hub's `REQUEST_DEADLINE` (15 s) and the link's 15 s
+  grace (`Timeout`), and exactly one outcome. A request past `MAX_CONTROL_BYTES` (a `send` text too long,
+  a `create` whose argv passes its bounds) is refused `InvalidRequest` before it is sent. A link session
+  that starts over fails every caller still waiting with `LinkReset`; the hub kept nothing of it.
+- **One subscription per machine.** The first `watch_terminals` or `attach_terminal` makes it
+  (`mux.subscribe`) and the link session keeps it; every workspace reads the same state, paced on its
+  own (at most 30 snapshots a second, `BATCH_INTERVAL`, the first one at once), and `stop` only ends that
+  workspace's pull. The state follows the hub's events in `seq` order: one more than the last is
+  applied, an older one is dropped, a gap makes the subscription again, `resync` replaces the state.
+  `MuxSnapshot.live` is false until the machine first answers and again from a link session that started
+  over until it answers anew, while the last state stays shown. Previews are asked for while any workspace
+  set them on (`set_previews`); turning the last one on or off makes the subscription again, and a
+  workspace that did not ask gets no previews in its snapshot.
+- **Views** attach (`mux.attach`) as soon as the link can carry it, on a channel the machine numbers per
+  link session. Their updates, in order: `Title` and `Status` from the workspace's state (once at first,
+  then on each change: neither travels per channel), `SizeControl{cols, rows, leads}` from the attach's
+  answer, then the channel's own `Reset{history_bytes}`, `SizeControl` and `Output` in byte order, and
+  last `Closed{reason, exit_code?, signal?}` (a CLOSE) or `Failed{message}` (the attach refused, the
+  machine ended). Adjacent output is joined into one update; a reset or a size is never moved across
+  output. A CLOSE `unsupported` (the machine no longer has the channel) attaches the view again.
+- **Taking the size.** A view opened `Passive` watches at the size another screen sets. To lead, the
+  screen sends `resize` (the daemon keeps a passive channel's size), then `claim(true)` or the first
+  keystroke, which sends the kept size upstream and claims; every `SizeControl` after it says who
+  leads. Keystrokes (`send_input`, emulator replies as `send_automatic_input`), `resize` and `focus` are
+  frames sent at once, never waiting on an answer, in at most `MAX_DATA_BYTES` each; they go out under
+  the machine's lock, so a channel number never reaches a link session that numbers its channels anew.
+  `send(text, submit, gate)` and `interrupt()` are requests about the terminal; a refused `send` says why
+  in `Mux{kind}`.
+- **The UI that stops pulling** (`mux/queue.rs`). A view holds at most `MAX_VIEW_BYTES` (1 MiB, more than
+  any repaint: a Broski terminal replays at most 512 KiB) of output. Past it the whole stream is dropped
+  at once, never bytes from its middle, the channel is let go, and nothing more arrives; the next pull
+  attaches again and the UI gets a fresh `Reset` and repaint. The title and status are kept.
+- **Attaching again by itself**, in the mode it was opened with and at the last `resize`: when the link
+  session starts over (`Connected{resumed: false}`), when `mux.hello` (said on every connect while a
+  workspace or view is open) names a hub
+  other than the one this link session started with, and after a stall as above. A resumed link session
+  changes nothing: the daemon kept the channels and the subscription. `session_reset` on a resumed link is
+  the bridge's (4002/4005) and leaves the terminals alone. A Broski terminal ends with its daemon, so after
+  a machine restart its view ends `Failed` (the new daemon has no such terminal) or `Closed` (when the old
+  one's CLOSE crossed before it stopped).
+- **Detach.** `detach` (or dropping the view) lets the channel go with a CLOSE; a view detached while
+  its attach is out lets the channel go when the answer arrives.
+
 ## Machines
 
 `start(record)` and `pair(offer)` run a machine; `forget(id)` closes its link session on the machine and
@@ -348,6 +413,8 @@ however long it goes unread.
 | A session list | `MAX_CATALOG_ITEMS` rows; the inbox's lists page `MAX_PAGE_LIMIT` at a time |
 | Catalog caches | 64 entries each |
 | Terminal views | `MAX_TERMINALS`; untaken output `MAX_TERMINAL_OUTPUT_BYTES` |
+| Terminal views over the link | `MAX_CHANNELS` (64) per machine; untaken output `MAX_VIEW_BYTES` (1 MiB) each |
+| Terminal hub requests waiting | `MAX_IN_FLIGHT` (64), each `REQUEST_DEADLINE` + 15 s |
 | Seen markers | the inbox's rows |
 | Views the inbox holds | 16 per machine |
 | The inbox cache | 100 rows, 64 KiB, one every 2 s |
@@ -378,7 +445,9 @@ waiting requests, the client's own requests refused, a closed machine refusing e
 hello said again after a pause that grows (`machine/tests.rs`, on a machine whose link never comes
 up); list paging, row matching and bounds
 (`catalog/lists.rs`); invalidation (`catalog/state.rs`); waiting from a thread with no runtime
-(`wait.rs`); `Send`/`Sync` (`exported.rs`). The stream and terminal tests ask for an attach as the machine
+(`wait.rs`); `Send`/`Sync` (`exported.rs`); the terminal workspace's `seq` order, gaps, resyncs and
+previews (`mux/model_tests.rs`); a view's queue joining output only between resets and sizes and dropping
+its whole stream past its budget (`mux/queue.rs`). The stream and terminal tests ask for an attach as the machine
 does, which sends one only for a view that `needs_attach()`, so every `Next::Attach` must leave its view
 detached.
 
@@ -438,6 +507,19 @@ round trip, bounds, interval and version (`inbox/cache.rs`), no cache before a m
 (`inbox/mod.rs`), when the next `Done` row settles (`inbox/rows.rs`), list paging, capacity, reloads that
 keep older rows and search lists (`catalog/lists_tests.rs`), search words (`catalog/search.rs`) and pins
 (`catalog/kept.rs`).
+- `terminals.rs` — the Mac's terminals over the link on the real daemon's Broski terminals (`/bin/sh` in a
+  temp HOME): a workspace lists the provider and no terminal, creates one and lists it; a passive view
+  starts from the title, the attach's size and a repaint and never leads, takes the size (resize, claim,
+  `SizeControl` leading) and types (`stty size` is the phone's grid); `send` refused `HumanTyping` within
+  the typing gate and `Unsupported` for `RequireIdle`, then sent; Ctrl+C stops a `sleep 30`; a close ends
+  the view `Closed` and the workspace lists it no more; an exit ends it `Closed` with its code; a view
+  dropped while it attaches lets its channel go (the daemon's status counts it gone; the test fails when
+  the release is removed).
+- `terminal_resilience.rs` — a view the UI stops pulling while the terminal prints 3 MiB keeps no update
+  and no repaint past 1 MiB and, pulled again, starts from `SizeControl` and `Reset` with the newest
+  512 KiB, while a view that pulls gets every byte; over the relay, a machine restarted under a view ends
+  the view (`Failed`/`Closed`), fails a request the restart caught with `LinkReset`, and the workspace
+  subscribes again by itself to a daemon whose new terminal attaches and echoes.
 - `workspace.rs` — `workspace.info`, `fs.list`, `fs.read` and `git.status` on a temp repository; a terminal
   echoes input and takes a resize; across a machine restart a terminal's view gets exactly the bytes it
   missed, each line once, equal to the bridge's own replay; a program that writes three times what the

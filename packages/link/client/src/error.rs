@@ -1,5 +1,6 @@
 use broski_contract::{ProtocolErrorCode, RejectionCode};
 use broski_link_session::SendFailure;
+use broski_mux_proto::{ErrorKind, ReplyError};
 
 /// Why a call did not produce what it asked for. A request the bridge served and refused inside its
 /// result (`Rejected`) is not an error: it comes back as the result it is, except from the helpers
@@ -39,9 +40,13 @@ pub enum ClientError {
     /// The request is one the client makes itself, or cannot be made as asked.
     #[error("{detail}")]
     InvalidRequest { detail: String },
-    /// The bridge answered with a message the request does not take.
-    #[error("the bridge answered with a {answer}")]
+    /// The bridge or the terminal hub answered with a message the request does not take.
+    #[error("the machine answered with a {answer}")]
     UnexpectedAnswer { answer: String },
+    /// The machine's terminal hub answered with an error: `kind` says why (`HumanTyping`, `AgentBusy`,
+    /// `AgentBlocked`, `Unsupported`, `NotFound`, …), `detail` in its own words.
+    #[error("the Mac's terminals refused the request ({kind:?}): {detail}")]
+    Mux { kind: ErrorKind, detail: String },
     /// The machine revoked this phone; only a new pairing helps.
     #[error("the machine revoked this phone")]
     Revoked,
@@ -99,6 +104,15 @@ impl From<broski_link_session::Error> for ClientError {
         ClientError::Link {
             failure,
             detail: error.to_string(),
+        }
+    }
+}
+
+impl From<ReplyError> for ClientError {
+    fn from(error: ReplyError) -> ClientError {
+        ClientError::Mux {
+            kind: error.kind,
+            detail: error.message,
         }
     }
 }

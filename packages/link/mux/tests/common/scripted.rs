@@ -13,13 +13,16 @@ use broski_mux_proto::{
 
 use super::MemorySettings;
 
-/// Reports through the sink the hub gave it; the sink of its latest start is kept.
+/// Reports through the sink the hub gave it; the sink of its latest start is kept. Its screens all
+/// read as `screen`, and it counts the reads.
 #[derive(Default)]
 pub struct Scripted {
     id: &'static str,
     pub sink: Mutex<Option<ProviderSink>>,
     pub starts: AtomicUsize,
     pub stops: AtomicUsize,
+    pub screen: Mutex<String>,
+    pub reads: AtomicUsize,
 }
 
 impl Scripted {
@@ -80,8 +83,12 @@ impl Connector for Scripted {
     ) -> BoxFuture<'a, Result<SendOutcome, ReplyError>> {
         refused()
     }
+    /// Reports from inside the read, which deadlocks a hub that reads under its own lock.
     fn read_screen<'a>(&'a self, _: &'a str, _: u32) -> BoxFuture<'a, Result<String, ReplyError>> {
-        refused()
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.emit(ProviderEvent::Printed("unknown".into()));
+        let screen = self.screen.lock().expect("screen").clone();
+        Box::pin(async move { Ok(screen) })
     }
     fn interrupt<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), ReplyError>> {
         refused()

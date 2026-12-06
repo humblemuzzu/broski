@@ -1,7 +1,9 @@
 //! What a connector reports, put in the hub's shape: ids prefixed with the provider's, and every
 //! string and list cut to its bound so one provider cannot grow the state past what fits a message.
 
-use broski_mux_proto::limits::{MAX_ARGS, MAX_LABEL_CHARS, MAX_TEXT_CHARS};
+use broski_mux_proto::limits::{
+    MAX_ARGS, MAX_LABEL_CHARS, MAX_PREVIEW_BYTES, MAX_TEXT_CHARS, PREVIEW_LINES,
+};
 use broski_mux_proto::{Group, Provider, Status, Terminal};
 
 /// `<provider>/<native>`, or `None` when that id would be empty or past its bound: an id cannot be
@@ -54,6 +56,34 @@ pub(super) fn group(provider: &str, mut group: Group) -> Option<Group> {
 pub(super) fn provider(provider: &mut Provider) {
     clamp(&mut provider.label, MAX_LABEL_CHARS);
     clamp_some(&mut provider.detail, MAX_LABEL_CHARS);
+}
+
+/// The last `PREVIEW_LINES` lines of a screen down to its last one with text, at most
+/// `MAX_PREVIEW_BYTES` from the end, with tabs as spaces and no control characters but the
+/// newlines between lines.
+pub(super) fn preview(screen: &str) -> String {
+    let lines: Vec<String> = screen
+        .lines()
+        .map(|line| {
+            let mut line = line.replace('\t', " ");
+            line.retain(|c| !c.is_control());
+            line.truncate(line.trim_end().len());
+            line
+        })
+        .collect();
+    let used = lines
+        .iter()
+        .rposition(|line| !line.is_empty())
+        .map_or(0, |last| last + 1);
+    let mut text = lines[used.saturating_sub(PREVIEW_LINES)..used].join("\n");
+    if text.len() > MAX_PREVIEW_BYTES {
+        let mut cut = text.len() - MAX_PREVIEW_BYTES;
+        while !text.is_char_boundary(cut) {
+            cut += 1;
+        }
+        text.drain(..cut);
+    }
+    text
 }
 
 /// Control characters go first: a title is drawn as text, and one escaped character can take six

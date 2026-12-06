@@ -1,7 +1,7 @@
 use broski_mux_proto::limits::{MAX_CONTROL_BYTES, MAX_JSON_DEPTH, MAX_MACHINE_CONTROL_BYTES};
 use broski_mux_proto::{
-    control_frame, ControlError, ErrorKind, Frame, FromMachine, Kind, Outcome, Reply, Request,
-    ServerEvent,
+    control_frame, ControlError, ErrorKind, Event, Frame, FromMachine, Kind, Outcome, Preview,
+    Previews, Reply, Request, ServerEvent,
 };
 use serde_json::{json, Map, Value};
 
@@ -53,6 +53,29 @@ fn answers_and_events_keep_their_wire_shape() {
         FromMachine::decode(&event.encode()),
         Ok(FromMachine::Event(event))
     );
+}
+
+#[test]
+fn previews_travel_as_an_event_without_a_seq() {
+    let previews = Event::Previews(Previews {
+        previews: vec![Preview {
+            terminal: "tmux:default/%1".into(),
+            text: "$ make\nok".into(),
+        }],
+    });
+    let wire = json!({
+        "event": "previews",
+        "data": {"previews": [{"terminal": "tmux:default/%1", "text": "$ make\nok"}]}
+    });
+    assert_eq!(
+        serde_json::from_slice::<Value>(&previews.encode()).expect("json"),
+        wire
+    );
+    let Ok(FromMachine::Event(event)) = FromMachine::decode(&previews.encode()) else {
+        panic!("an event");
+    };
+    assert_eq!(Event::try_from(event).expect("known"), previews);
+    assert_eq!(previews.seq(), None, "previews change no state");
 }
 
 #[test]

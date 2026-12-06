@@ -2,8 +2,11 @@
 //! is `Send`: this module does not compile when one of them is not.
 
 use broski_contract::{ClientMessage, SessionRef, WorkspaceInfoRequest};
+use broski_mux_proto::SendGate;
 
-use crate::{Inbox, Machine, Phone, SessionList, SessionView, TerminalView};
+use crate::{
+    Inbox, Machine, MuxTerminalView, MuxWorkspace, Phone, SessionList, SessionView, TerminalView,
+};
 
 fn shared<T: Send + Sync>() {}
 
@@ -17,6 +20,8 @@ fn every_object_can_cross_threads() {
     shared::<TerminalView>();
     shared::<SessionList>();
     shared::<Inbox>();
+    shared::<MuxWorkspace>();
+    shared::<MuxTerminalView>();
 }
 
 #[allow(dead_code, reason = "type-checked, never run")]
@@ -24,8 +29,10 @@ fn every_future_is_send(
     phone: &Phone,
     machine: &Machine,
     views: (&SessionView, &TerminalView, &SessionList, &Inbox),
+    terminals: (&MuxWorkspace, &MuxTerminalView),
 ) {
     let (view, terminal, list, inbox) = views;
+    let (workspace, mux) = terminals;
     let session = session_ref();
     let info = ClientMessage::WorkspaceInfo(WorkspaceInfoRequest {
         request_id: String::new(),
@@ -48,6 +55,16 @@ fn every_future_is_send(
     sent(inbox.next_change());
     let (interaction, option) = (String::new(), String::new());
     sent(inbox.answer(String::new(), session_ref(), interaction, option));
+    sent(workspace.next_change());
+    sent(workspace.set_provider_enabled(String::new(), true));
+    sent(workspace.rescan());
+    sent(workspace.create(None, String::new(), None));
+    sent(workspace.close(String::new(), 0));
+    sent(workspace.undo_close(String::new()));
+    sent(mux.next_update());
+    sent(mux.claim(true));
+    sent(mux.send(String::new(), true, SendGate::RespectHuman));
+    sent(mux.interrupt());
 }
 
 fn session_ref() -> SessionRef {

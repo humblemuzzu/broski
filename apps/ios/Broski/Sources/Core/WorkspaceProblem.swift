@@ -44,6 +44,8 @@ struct WorkspaceProblem: Error, Equatable {
             self.init(message: "Broski and this bridge need the same version.", detail: detail)
         case .Refused(_, let detail), .Rejected(_, let detail), .InvalidRequest(let detail):
             self.init(message: "Your Mac's bridge turned this request away.", detail: detail)
+        case .Mux(_, let detail):
+            self.init(message: "Your Mac's terminals turned this request away.", detail: detail)
         case .NotSent, .Revoked, .Closed, .Link, .UnexpectedAnswer, nil:
             self.init(message: "Can't reach your Mac right now.", detail: nil)
         }
