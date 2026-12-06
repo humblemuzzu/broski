@@ -560,10 +560,10 @@ of the seen state, which is state and not an update.
   (the waiting one `NeedsYou` with its ask and command and no `pending`), the machine's own rows
   replace them once it is back, and `forget` drops them; a forgotten machine takes its cached rows,
   bytes of another version are refused and leave the restored rows in place.
-- `inbox_terminals.rs` — a scripted terminal provider in the real daemon (testkit's `ScriptedTerminals`) with
+- `inbox_terminals.rs` — a scripted terminal provider in the real daemon (`broski_mux::testing::Scripted`) with
   no Terminals screen open: a terminal's `blocked` status is a `TerminalRow` in `NeedsYou` with its fields, then
-  `Working`; once the real bridge's backend recognises the program's pid (the fake bridge's `terminal` command)
-  and the daemon links it, the row is gone and the conversation's row has `live_terminal`, as
+  `Working`; once the real bridge's backend recognises the process group of the real job in front (the fake
+  bridge's `terminal` command) and the daemon links it, the row is gone and the conversation's row has `live_terminal`, as
   `live_terminal`/`linked_session` say; a terminal removed takes both away.
 
 Unit tests: which sessions are held (the newest `MAX_HELD_SESSIONS`, the next one in when one stops waiting, a refused one

@@ -11,6 +11,14 @@ pub(crate) fn foreground_pid(pid: u32) -> Option<u32> {
         .filter(|tpgid| *tpgid != 0)
 }
 
+/// The process group `pid` is in: the program in front of a terminal, whichever of its processes the
+/// terminal's provider names (Broski terminals and tmux name the group's id itself, herdr-core and Rex
+/// may name a member). A group outlives its leader, so a pid that is gone, which can still be in front
+/// only as its group's id, is its own group.
+pub fn process_group(pid: u32) -> u32 {
+    bsd_info(pid).map_or(pid, |info| info.pgid)
+}
+
 /// The process's name as the kernel keeps it (its executable's, cut to 32 bytes).
 pub(crate) fn name(pid: u32) -> Option<String> {
     bsd_info(pid)
@@ -20,6 +28,7 @@ pub(crate) fn name(pid: u32) -> Option<String> {
 
 struct BsdInfo {
     tpgid: u32,
+    pgid: u32,
     name: String,
 }
 
@@ -45,6 +54,7 @@ fn bsd_info(pid: u32) -> Option<BsdInfo> {
     let name = c_text(&info.pbi_name);
     Some(BsdInfo {
         tpgid: info.e_tpgid,
+        pgid: info.pbi_pgid,
         name: if name.is_empty() {
             c_text(&info.pbi_comm)
         } else {

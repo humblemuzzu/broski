@@ -19,8 +19,8 @@ use super::header;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
-/// The conversation the scripted bridge says each pid runs.
-type Locations = Arc<Mutex<HashMap<u32, (String, String)>>>;
+/// What the scripted bridge says each process group runs: a conversation, or that it cannot tell.
+type Locations = Arc<Mutex<HashMap<u32, Option<(String, String)>>>>;
 /// What the scripted bridge answers a `link_handoff` of each session with, beside its request.
 type Handoffs = Arc<Mutex<HashMap<String, Value>>>;
 
@@ -71,12 +71,29 @@ impl FakeFeed {
         }
     }
 
-    /// From now on `link_locate` for `pid` is answered with this session.
-    pub fn locate(&self, pid: u32, backend: &str, session: &str) {
+    /// From now on `link_locate` for the process group `group` is answered with this session.
+    pub fn locate(&self, group: u32, backend: &str, session: &str) {
+        self.set_location(group, Some((backend.to_owned(), session.to_owned())));
+    }
+
+    /// From now on `link_locate` for `group` is answered that the bridge cannot tell.
+    pub fn cannot_tell(&self, group: u32) {
+        self.set_location(group, None);
+    }
+
+    /// From now on `link_locate` for `group` is answered with no session.
+    pub fn forget(&self, group: u32) {
         self.locations
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .insert(pid, (backend.to_owned(), session.to_owned()));
+            .remove(&group);
+    }
+
+    fn set_location(&self, group: u32, location: Option<(String, String)>) {
+        self.locations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(group, location);
     }
 
     /// From now on `link_handoff` of `session` is answered with `answer` (`{cwd, argv}` or
@@ -341,17 +358,21 @@ fn reply(text: &str, scripts: &Scripts) -> Option<Value> {
             "error": Value::Null,
         })),
         "link_locate" => {
-            let pid = u32::try_from(value.get("pid")?.as_u64()?).ok()?;
+            let group = u32::try_from(value.get("group")?.as_u64()?).ok()?;
             let located = scripts
                 .locations
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
-                .get(&pid)
+                .get(&group)
                 .cloned();
             let mut answer =
                 json!({"type": "link_locate_result", "request": value.get("request")?});
-            if let Some((backend, session)) = located {
-                answer["session"] = json!({"backend": backend, "sessionId": session});
+            match located {
+                Some(Some((backend, session))) => {
+                    answer["session"] = json!({"backend": backend, "sessionId": session});
+                }
+                Some(None) => answer["unknown"] = json!(true),
+                None => {}
             }
             Some(answer)
         }

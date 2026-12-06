@@ -57,14 +57,23 @@ export type BackendTraits = Omit<Capabilities, "fork" | "rename" | "delete">;
 export type OpenTarget = { kind: "existing"; session: SessionRef } | { kind: "new"; options: NewSessionOptions };
 
 /**
- * What a terminal on the machine says of the program in front of it: the pid of its foreground process group's
- * leader, and, when its provider knows them, its folder and the agent it reports.
+ * What a terminal on the machine says of the program in front of it: the id of its foreground process group, and,
+ * when its provider knows them, its folder and the agent it reports. The group holds the program the person started
+ * and every process that program started without leaving it, so an agent started through a launcher (`npx`, a
+ * wrapper script, a shell function) is in it as a child of the group's leader.
  */
 export interface TerminalFacts {
-	readonly pid: number;
+	readonly group: number;
 	readonly cwd?: string;
 	readonly agent?: string;
 }
+
+/**
+ * A backend's answer about a terminal's program: the session of its own the program runs, `undefined` when it runs
+ * none, or `"unknown"` when the backend could not tell (a process listing that failed or ran out of time), which
+ * leaves a link the daemon has as it is.
+ */
+export type Located = SessionRef | "unknown" | undefined;
 
 /**
  * How a terminal on the machine goes on with a session the backend let go: the folder to run in (the session's own,
@@ -107,11 +116,11 @@ export interface AgentBackend {
 	delete?(session: SessionRef): Promise<ActionResult>;
 	fork?(session: SessionRef, at: ForkPoint | undefined): Promise<NewSessionResult>;
 	/**
-	 * The session of this backend the terminal's program runs, recognised the backend's own way (its register of running
-	 * processes, a link from the program, a lock it holds); undefined when it runs none. Cheap and bounded: the daemon
-	 * asks again whenever the program in front changes and every few seconds.
+	 * The session of this backend a process of the terminal's foreground group runs, recognised the backend's own way
+	 * (its register of running processes, a link from the program, a lock it holds), never one of the bridge's own
+	 * processes. Cheap and bounded: the daemon asks again whenever the program in front changes and every few seconds.
 	 */
-	locate?(facts: TerminalFacts): Promise<SessionRef | undefined>;
+	locate?(facts: TerminalFacts): Promise<Located>;
 	/**
 	 * Lets the session go to a terminal: ends the process this backend runs for it now, without the grace an idle one
 	 * gets, and resolves once that process is gone, so the terminal's never runs beside it; then answers how a terminal

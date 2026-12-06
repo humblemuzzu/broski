@@ -1,7 +1,8 @@
 /**
  * Which terminal `agy` has which conversation open: the processes that hold a presence lock (`lock.ts`), as `lsof`
  * lists the open files of the presence folder. One listing serves every question for `FRESH_MS`, and questions asked
- * while it runs wait for it, so the daemon asking about every terminal costs one `lsof`, not one per terminal.
+ * while it runs wait for it, so the daemon asking about every terminal costs one `lsof`, not one per terminal. A
+ * listing that failed serves only the questions that waited for it.
  */
 
 import { execFile } from "node:child_process";
@@ -21,34 +22,45 @@ interface Holder {
 	readonly sessionId: string;
 }
 
+/** The holders, or undefined when `lsof` could not say. */
+export type Listing = readonly Holder[] | undefined;
+
 export class PresenceHolders {
-	private listing: { readonly at: number; readonly holders: Promise<readonly Holder[]> } | undefined;
+	private listing: { readonly at: number; readonly holders: Promise<Listing> } | undefined;
 
 	constructor(
 		private readonly presenceDir: string,
 		private readonly now: () => number,
+		private readonly list: (presenceDir: string) => Promise<Listing> = listHolders,
 	) {}
 
 	/**
-	 * The conversation whose lock the process `pid` holds, or one of its process group: a terminal names the leader of
-	 * the group in front, and the process that opened the lock may be another member of it.
+	 * The conversation whose lock a process of the group `group` holds (the process that opened the lock may be any
+	 * member of the group in front), never this bridge, which holds the lock of every session it hosts; `"unknown"`
+	 * when `lsof` could not say.
 	 */
-	async locate(pid: number): Promise<string | undefined> {
+	async locate(group: number): Promise<string | "unknown" | undefined> {
 		const holders = await this.holders();
-		return (holders.find((holder) => holder.pid === pid) ?? holders.find((holder) => holder.pgid === pid))?.sessionId;
+		if (holders === undefined) return "unknown";
+		return holders.find((holder) => holder.pgid === group && holder.pid !== process.pid)?.sessionId;
 	}
 
-	private holders(): Promise<readonly Holder[]> {
+	private holders(): Promise<Listing> {
 		const at = this.now();
 		if (this.listing === undefined || at - this.listing.at >= FRESH_MS) {
-			this.listing = { at, holders: listHolders(this.presenceDir) };
+			const holders = this.list(this.presenceDir);
+			const listing = { at, holders };
+			this.listing = listing;
+			void holders.then((read) => {
+				if (read === undefined && this.listing === listing) this.listing = undefined;
+			});
 		}
 		return this.listing.holders;
 	}
 }
 
-/** Every process with a lock file of the folder open; none when the folder does not exist or `lsof` fails. */
-function listHolders(presenceDir: string): Promise<readonly Holder[]> {
+/** Every process with a lock file of the folder open; none when the folder does not exist. */
+function listHolders(presenceDir: string): Promise<Listing> {
 	let folder: string;
 	try {
 		folder = realpathSync(presenceDir);
@@ -57,8 +69,11 @@ function listHolders(presenceDir: string): Promise<readonly Holder[]> {
 	}
 	return new Promise((resolve) => {
 		const options = { timeout: LSOF_TIMEOUT_MS, maxBuffer: MAX_LISTING_BYTES };
-		// `lsof` exits 1 whenever any of what it was asked about has nothing open, with the rest listed all the same.
-		execFile(LSOF, ["-Fpgn", "+d", folder], options, (_error, stdout) => resolve(parseListing(stdout, folder)));
+		execFile(LSOF, ["-Fpgn", "+d", folder], options, (error, stdout) => {
+			// `lsof` exits 1 whenever any of what it was asked about has nothing open, with the rest listed all the same.
+			if (error && (error.killed || error.code !== 1)) resolve(undefined);
+			else resolve(parseListing(stdout, folder));
+		});
 	});
 }
 

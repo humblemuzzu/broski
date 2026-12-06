@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { utimesSync } from "node:fs";
 import { join } from "node:path";
+import { type ProcessIdentity, processIdentities } from "../../../adapter-kit/process-identity";
 import { CliProcesses } from "../../../backends/claude-code/terminal/cli-processes";
 import { type ClaudeHome, createClaudeHome } from "../../helpers/claude-home";
 import { writeFixtureSession } from "../helpers/fixture-transcripts";
@@ -93,6 +94,50 @@ describe("a session another process holds", () => {
 		expect(await rig.watch.writing(sessionId)).toBe(false);
 		await reused.write();
 		expect(await rig.watch.writing(sessionId)).toBe(true);
+	});
+
+	test("an entry whose pid comes to name a later process, as a killed CLI's can, is never located and holds nothing", async () => {
+		home = createClaudeHome();
+		const sessionId = crypto.randomUUID();
+		const stand = await holding(home, sessionId);
+		const group = (await processIdentities([stand.pid]))?.get(stand.pid)?.group ?? 0;
+		let later: ProcessIdentity | undefined;
+		const processes = new CliProcesses(
+			join(home.configDir, "sessions"),
+			FAST_CLOCK,
+			{ session: () => false, process: () => false },
+			() => {},
+			async (pids) => {
+				const listed = await processIdentities(pids);
+				return later === undefined ? listed : new Map([...(listed ?? [])].map(([pid, id]) => [pid, later ?? id]));
+			},
+		);
+		expect(await processes.holder(sessionId)).toMatchObject({ pid: stand.pid });
+		expect(await processes.locate(group)).toBe(sessionId);
+
+		later = { group, start: "Tue Jan  2 00:00:00 2001" };
+		expect(await processes.locate(group)).toBeUndefined();
+		expect(await processes.holder(sessionId)).toBeUndefined();
+		processes.dispose();
+	});
+
+	test("a register whose processes cannot be listed locates nothing for certain", async () => {
+		home = createClaudeHome();
+		const sessionId = crypto.randomUUID();
+		const stand = await holding(home, sessionId);
+		const group = (await processIdentities([stand.pid]))?.get(stand.pid)?.group ?? 0;
+		let listing = true;
+		const processes = new CliProcesses(
+			join(home.configDir, "sessions"),
+			FAST_CLOCK,
+			{ session: () => false, process: () => false },
+			() => {},
+			async (pids) => (listing ? processIdentities(pids) : undefined),
+		);
+		expect(await processes.holder(sessionId)).toMatchObject({ pid: stand.pid });
+		listing = false;
+		expect(await processes.locate(group)).toBe("unknown");
+		processes.dispose();
 	});
 
 	test("claude -p and an SDK app hold their sessions like a terminal, but only a process a person sits at is attended", async () => {

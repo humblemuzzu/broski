@@ -8,7 +8,6 @@ pub mod daemon;
 pub mod forwarder;
 pub mod mac;
 pub mod relay;
-pub mod terminals;
 
 use std::time::Duration;
 

@@ -157,9 +157,9 @@ export function piBackendOf(parts: PiParts): AgentBackend {
 		listCommands: (scope) => commandsOf(parts, scope),
 		listModes: async () => listPiModes(),
 		...sessionWrites(parts),
-		locate: async ({ pid }) => {
-			const sessionId = parts.terminal.registry.locate(pid);
-			return sessionId === undefined ? undefined : { backend: "pi", sessionId };
+		locate: async ({ group }) => {
+			const sessionId = await parts.terminal.registry.locate(group);
+			return sessionId === undefined || sessionId === "unknown" ? sessionId : { backend: "pi", sessionId };
 		},
 		handoff: (ref) => handoff(parts, ref),
 		dispose: () => disposeParts(parts),

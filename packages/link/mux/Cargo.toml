@@ -41,7 +41,14 @@ percent-encoding = "2.3.2"
 # time 0.3.55 — already in the lockfile (the relay's); Rex dates agent status in RFC 3339.
 time = { version = "0.3.55", features = ["parsing"] }
 
+[features]
+# `testing`: the scripted provider, its source and a real job that tests drive a hub with; only
+# dev-dependencies turn it on, so no production build carries it.
+test-support = []
+
 [dev-dependencies]
+# broski-mux itself with `test-support`, for its own integration tests.
+broski-mux = { path = ".", features = ["test-support"] }
 # tokio 1.54.1 — the multi-thread runtime the tests drive real shells on, and paused time for the
 # preview reader.
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "test-util"] }

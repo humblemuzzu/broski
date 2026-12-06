@@ -145,7 +145,10 @@ The daemon also alerts from the agent statuses (OSC 7501) the Mac's terminals re
 (`docs/architecture/shared-terminals-architecture-plan.md` §7.2): a terminal entering `blocked` is `attention`, `done`
 is `done`, `error` is `failed`, and leaving `blocked` is `resolved` (Android only, and only for an ask it pushed). Each
 status a terminal enters is an episode whose id, `t-` and 32 hex digits, is an `attention`'s `request`, so its
-`resolved` replaces it and a later ask of the same terminal is never taken for one already pushed. The push names the
+`resolved` replaces it and a later ask of the same terminal is never taken for one already pushed. Only an episode the
+daemon sees begin alerts: a terminal new to it (at the daemon's start, or its provider's) arrives in a status that
+began unseen and alerts nothing, and one its provider lost sight of and lists again alerts only for a status newer than
+the one it went in, so a restart or a provider's reconnect never repeats an alert. The push names the
 conversation the terminal is linked to as `backend` and `session`, else `backend: "terminal"` and the terminal's id as
 `session`, and always carries `terminal`. It goes through the policy above (the kind switches, a muted conversation),
 waits 2 s, and is not sent when the terminal is linked to a session the bridge itself alerts about: one `link_runs`

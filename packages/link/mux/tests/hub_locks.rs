@@ -6,12 +6,13 @@ mod common;
 
 use std::sync::{mpsc, Arc, Mutex};
 
+use broski_mux::testing::refused;
 use broski_mux::{
     Always, AttachRequest, Attached, BoxFuture, Connector, CreateRequest, MuxHub, ProviderEvent,
     ProviderSink, SendOutcome, SendRequest, Upload, UploadRequest,
 };
 use broski_mux_proto::{ProviderCaps, ProviderKind, ProviderState, ReplyError, SendGate};
-use common::scripted::{attach_request, refused};
+use common::scripted::attach_request;
 use common::{unused_uploads, MemorySettings, WAIT};
 
 const ID: &str = "guarded";

@@ -41,7 +41,15 @@ end with the daemon). `uploads` is the daemon's own folder for uploaded files (`
   in front, snapshots included, and drops it the moment another program, or none, is.
 - **In the daemon** (`hub/terminals.rs`): `MuxHub::watch_terminals()` gives a task of the daemon itself
   (the fusion tasks) the terminals now and then each change as the record before and after it, read
-  from the same log as the device sessions and resynchronised from the whole state when it lags.
+  from the same log as the device sessions and resynchronised from the whole state when it lags. A
+  terminal that goes while its provider is not connected was lost sight of, not closed (herdr-core lists
+  nothing while its core restarts, its terminals living on): the watch keeps its record, and when the
+  provider lists it again reports the change from that record, so the push task alerts only a status
+  that began meanwhile. What a provider lost sight of is forgotten when it is switched off, its source no
+  longer finds it, or it loses sight again.
+- **For tests** (`testing.rs`, the `test-support` feature, which only dev-dependencies turn on): the
+  scripted provider (`Scripted`) the hub, daemon and phone tests report through, a source of what a test
+  puts in it (`Found`), and a real job in a process group of its own (`Job`) for its terminals to name.
 - **Events.** Every change is one `Event` (`providers_changed`, `groups_changed`, `terminal_upserted`,
   `terminal_removed`, `terminal_status`) carrying the `seq` it brings the state to, numbered without
   gaps and encoded once into a log of the last 1,024 that holds at most 4 MiB (an event can be as
@@ -631,13 +639,18 @@ terminals broski connected (2)  1 attached
   channels while the terminal runs on, a RESET whose count is exactly the replay that follows (a DA1
   query printed earlier inside it), and close with CLOSE. And a flood whose neighbour's echo stays
   prompt while the phone, acknowledging nothing, receives no more than the gate allows.
-- `daemon/tests/fusion.rs`: a scripted provider in the real daemon, a scripted bridge on its feed and a
-  phone over the real link — a terminal linked to the session the bridge names for its pid (with the
-  facts asked), the link kept through a provider's snapshot and dropped at once when another pid is
-  in front; asks, a second ask and a finish pushed once each through the real relay to a local APNs
-  with the episode as the collapse key and the sealed `terminal`; a linked terminal kept quiet while
-  and just after the bridge reports its session `observed`, and pushing past that memory or for a
-  session listed only from the catalog.
+- `daemon/tests/fusion.rs` and `fusion_pushes.rs`: a scripted provider in the real daemon, a scripted
+  bridge on its feed and a phone over the real link — a terminal linked to the session the bridge names for the process group of
+  a real job in front (asked about the launcher's group when the provider names the program it
+  started), the link kept through a provider's snapshot and dropped at once when another pid is in
+  front, kept when the bridge cannot tell and ended by a definite none; asks, a second ask and a finish
+  pushed once each through the real relay to a local APNs with the episode as the collapse key and the
+  sealed `terminal`; no push for the statuses terminals arrive in, nor after a daemon restart on the
+  same home for the ask already pushed or the finish before it; a provider that loses sight of a
+  terminal and lists it again pushing only the finish that began meanwhile, and one switched off and on
+  pushing nothing for what it lists; a linked terminal kept quiet while and just after the bridge
+  reports its session `observed`, and pushing past that memory or for a session listed only from the
+  catalog.
 - `mux/src/clipboard/osc52_tests.rs`: copies ended by BEL and by ST taken out and offered, a copy cut at
   every byte across two reads found with nothing else held, a query dropped, oversized and broken copies
   taken out unoffered, CAN abandoning a copy and an ESC ending one. `mux/src/uploads/`: names reduced

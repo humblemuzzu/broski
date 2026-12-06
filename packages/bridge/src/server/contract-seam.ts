@@ -8,6 +8,7 @@ import type {
 	HandoffResult,
 	InteractionAnswer,
 	JsonValue,
+	Located,
 	SessionRef,
 	TerminalFacts,
 } from "../contract";
@@ -72,7 +73,7 @@ export type ContractSeam = {
 	/** Lets one `hold` of the session go. */
 	release(session: SessionRef): void;
 	/** The session a terminal's program runs, for the daemon's feed (`link_locate`); opens nothing. */
-	locate(facts: TerminalFacts): Promise<SessionRef | undefined>;
+	locate(facts: TerminalFacts): Promise<Located>;
 	/** Lets an idle session go to a terminal, for the daemon's feed (`link_handoff`): how the terminal resumes it. */
 	handoff(session: SessionRef): Promise<HandoffResult>;
 	/** An ask the bridge raises on the session itself, for a tool the agent called; resolves once it ends. */

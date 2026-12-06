@@ -33,6 +33,8 @@ zeroize = "1.9.2"
 [dev-dependencies]
 # broski-link-testkit — the real daemon, relay and bridge, and a LAN path the tests cut.
 broski-link-testkit = { path = "../testkit" }
+# broski-mux with `test-support` — the scripted terminal provider and a real job in front of it.
+broski-mux = { path = "../mux", features = ["test-support"] }
 # broski-screen test-server — real RFB 3.8 + Apple 003.889 loopback server for e2e tests.
 broski-screen = { path = "../screen", features = ["test-server"] }
 # tokio 1.54.1 — the tests' own runtime.

@@ -139,9 +139,10 @@ impl FakeBridge {
             .await;
     }
 
-    /// From now on the backend recognises the terminal program `pid` as running `session`.
-    pub async fn terminal(&mut self, pid: u32, session: &SessionRef) {
-        self.command(json!({"cmd": "terminal", "pid": pid, "session": session}))
+    /// From now on the backend recognises a terminal whose process group in front is `group` as
+    /// running `session`.
+    pub async fn terminal(&mut self, group: u32, session: &SessionRef) {
+        self.command(json!({"cmd": "terminal", "group": group, "session": session}))
             .await;
     }
 

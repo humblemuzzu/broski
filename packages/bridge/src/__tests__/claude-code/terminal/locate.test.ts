@@ -1,13 +1,15 @@
 /**
  * `AgentBackend.locate` on the Claude Code adapter, built as production builds it over a throwaway home: a terminal's
- * `claude` is found by its pid in the CLI's own register (`<configRoot>/sessions/<pid>.json`), written as the CLI
- * writes it for a real process the test starts, and only while that process is the one the entry names.
+ * `claude` is found in the CLI's own register (`<configRoot>/sessions/<pid>.json`), written as the CLI writes it for
+ * real processes the test starts, by the process group the terminal has in front: whether the job runs it as its
+ * leader or a launcher started it as a child, and only while each process is the one its entry names.
  */
 
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import type { AgentBackend, SessionRef } from "../../../contract";
+import type { AgentBackend, Located } from "../../../contract";
+import { execJob, groupOf, type Job, launchedJob } from "../../helpers/job";
 import { ClaudeWorld } from "../conformance/world";
-import { type StandInClaude, standInClaude } from "./register";
+import { type StandInClaude, standInClaude, writeRegisterEntry } from "./register";
 
 setDefaultTimeout(60_000);
 
@@ -15,17 +17,17 @@ setDefaultTimeout(60_000);
 const READ_WITHIN_MS = 12_000;
 
 let world: ClaudeWorld | undefined;
-const standIns: StandInClaude[] = [];
+const ends: (() => void)[] = [];
 
 afterEach(async () => {
-	for (const stand of standIns.splice(0)) stand.end();
+	for (const end of ends.splice(0)) end();
 	await world?.backend.dispose();
 	await world?.dispose();
 	world = undefined;
 });
 
-async function located(backend: AgentBackend, pid: number): Promise<SessionRef | undefined> {
-	return backend.locate?.({ pid, cwd: "/Users/me/src", agent: "claude" });
+async function located(backend: AgentBackend, group: number): Promise<Located> {
+	return backend.locate?.({ group, cwd: "/Users/me/src", agent: "claude" });
 }
 
 async function until(done: () => Promise<boolean>, what: string): Promise<void> {
@@ -36,20 +38,34 @@ async function until(done: () => Promise<boolean>, what: string): Promise<void> 
 	}
 }
 
-test("a terminal's claude is located by its pid while it runs, and a pid whose entry names another process is not", async () => {
+async function running(configDir: string, job: Job, sessionId: string): Promise<Job> {
+	ends.push(job.end);
+	await writeRegisterEntry(configDir, job.program, sessionId);
+	return job;
+}
+
+test("a terminal's claude is located by its group, run as the job's leader or by a launcher, and an entry naming another process is not", async () => {
 	world = await ClaudeWorld.create({ catalog: { emit: () => undefined } });
 	const { backend } = world;
-	const reused = await standInClaude(world.home.configDir, crypto.randomUUID(), {
+	const configDir = world.home.configDir;
+	const reused: StandInClaude = await standInClaude(configDir, crypto.randomUUID(), {
 		procStart: "Mon Jan  1 00:00:00 2001",
 	});
-	standIns.push(reused);
-	const sessionId = crypto.randomUUID();
-	const stand = await standInClaude(world.home.configDir, sessionId);
-	standIns.push(stand);
-	await until(async () => (await located(backend, stand.pid))?.sessionId === sessionId, "the register names it");
-	expect(await located(backend, stand.pid)).toEqual({ backend: "claude-code", sessionId });
-	expect(await located(backend, reused.pid)).toBeUndefined();
+	ends.push(reused.end);
+	const direct = crypto.randomUUID();
+	const leader = await running(configDir, await execJob(), direct);
+	const launched = crypto.randomUUID();
+	const wrapped = await running(configDir, await launchedJob(), launched);
+	expect(wrapped.program).not.toBe(wrapped.group);
 
-	stand.end();
-	await until(async () => (await located(backend, stand.pid)) === undefined, "the entry is gone");
+	const session = (sessionId: string) => ({ backend: "claude-code", sessionId });
+	await until(async () => (await located(backend, leader.group)) !== undefined, "the register names it");
+	expect(await located(backend, leader.group)).toEqual(session(direct));
+	expect(await located(backend, wrapped.group)).toEqual(session(launched));
+	expect(await located(backend, wrapped.program)).toBeUndefined();
+	expect(await located(backend, await groupOf(reused.pid))).toBeUndefined();
+
+	wrapped.end();
+	await until(async () => (await located(backend, wrapped.group)) === undefined, "the launched claude is gone");
+	expect(await located(backend, leader.group)).toEqual(session(direct));
 });

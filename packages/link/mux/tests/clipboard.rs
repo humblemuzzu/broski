@@ -9,12 +9,13 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
+use broski_mux::testing::Scripted;
 use broski_mux::{Next, ProviderEvent, Subscription, Upstream};
 use broski_mux_proto::limits::MAX_CLIPBOARD_BYTES;
 use broski_mux_proto::{AttachMode, Event};
 use common::broski::machine;
 use common::fake_rex::FakeRex;
-use common::scripted::{hub_with, terminal, Scripted};
+use common::scripted::{hub_with, terminal};
 use common::{decode, next_event, next_item, read_until, MemorySettings, WAIT};
 use tokio::time::{timeout, Instant};
 

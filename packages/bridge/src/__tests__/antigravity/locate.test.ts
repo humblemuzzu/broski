@@ -1,28 +1,27 @@
 /**
- * `AgentBackend.locate` on the Antigravity adapter: a terminal `agy` is found by the presence lock it holds, as `lsof`
- * lists the presence folder's open files. Another real process takes a real `flock` on the lock file, as a terminal
- * `agy` does (`lock-holder.ts`); the terminal may name the process itself or the leader of its process group.
+ * `AgentBackend.locate` on the Antigravity adapter: a terminal `agy` is found by the presence lock a process of the
+ * terminal's foreground group holds, as `lsof` lists the presence folder's open files. Another real process takes a
+ * real `flock` on the lock file, as a terminal `agy` does (`lock-holder.ts`); this process is the bridge, which holds
+ * the lock of every session it hosts and is no terminal's `agy`.
  */
 
 import { describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentBackend, SessionRef } from "../../contract";
+import { type Listing, PresenceHolders } from "../../backends/antigravity/live/lock-holders";
+import type { AgentBackend, Located, SessionRef } from "../../contract";
+import { fileLock } from "../../platform/file-lock";
+import { groupOf } from "../helpers/job";
 import { AnsweringAgy } from "./answering-agy";
 import { makeBackend, tempRoot } from "./backend-rig";
 import { lockHolder } from "./lock-holder";
 
-function groupOf(pid: number): number {
-	return Number(execFileSync("ps", ["-o", "pgid=", "-p", String(pid)], { encoding: "utf8" }).trim());
-}
-
-async function located(backend: AgentBackend, pid: number): Promise<SessionRef | undefined> {
-	return backend.locate?.({ pid });
+async function located(backend: AgentBackend, group: number): Promise<Located> {
+	return backend.locate?.({ group });
 }
 
 describe("a terminal agy", () => {
-	test("is located by the lock it holds, by its pid or its group's, and not once it lets go", async () => {
+	test("is located by the lock a process of its group holds, and not once it lets go", async () => {
 		const paths = tempRoot();
 		mkdirSync(paths.presenceDir, { recursive: true, mode: 0o700 });
 		const backend = makeBackend(paths, new AnsweringAgy({}, {}).launch);
@@ -31,13 +30,13 @@ describe("a terminal agy", () => {
 		try {
 			expect(holder.first).toBe("held");
 			const ref: SessionRef = { backend: "antigravity", sessionId };
-			expect(await located(backend, holder.pid)).toEqual(ref);
-			expect(await located(backend, groupOf(holder.pid))).toEqual(ref);
+			const group = await groupOf(holder.pid);
+			expect(await located(backend, group)).toEqual(ref);
 			expect(await located(backend, 1)).toBeUndefined();
 
 			await holder.quit();
 			const deadline = Date.now() + 5_000;
-			while ((await located(backend, holder.pid)) !== undefined) {
+			while ((await located(backend, group)) !== undefined) {
 				if (Date.now() > deadline) throw new Error("the lock let go is still located");
 				await Bun.sleep(100);
 			}
@@ -45,5 +44,33 @@ describe("a terminal agy", () => {
 			await holder.quit();
 			await backend.dispose();
 		}
+	});
+
+	test("is never the bridge's own lock, whatever group the bridge is in", async () => {
+		const paths = tempRoot();
+		mkdirSync(paths.presenceDir, { recursive: true, mode: 0o700 });
+		const backend = makeBackend(paths, new AnsweringAgy({}, {}).launch);
+		const own = fileLock.open(join(paths.presenceDir, "sess_hosted_001.lock"));
+		try {
+			expect(own.tryLock()).toBe(true);
+			expect(await located(backend, await groupOf(process.pid))).toBeUndefined();
+		} finally {
+			own.release();
+			await backend.dispose();
+		}
+	});
+
+	test("cannot be told while lsof fails, and a failed listing is not kept for the next question", async () => {
+		const sessionId = "sess_terminal_002";
+		const listings: Listing[] = [undefined, [{ pid: 4242, pgid: 4242, sessionId }]];
+		const holders = new PresenceHolders(
+			"/nowhere",
+			() => 0,
+			async () => listings.shift(),
+		);
+		expect(await holders.locate(4242)).toBe("unknown");
+		expect(await holders.locate(4242)).toBe(sessionId);
+		expect(await holders.locate(4242)).toBe(sessionId);
+		expect(listings).toEqual([]);
 	});
 });

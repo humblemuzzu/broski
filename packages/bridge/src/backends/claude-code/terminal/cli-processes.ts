@@ -12,7 +12,12 @@ import { type FSWatcher, watch } from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { pidExists, processStart } from "../../../adapter-kit/process-identity";
+import {
+	type ListProcesses,
+	type ProcessIdentity,
+	pidExists,
+	processIdentities,
+} from "../../../adapter-kit/process-identity";
 import type { SessionId, SessionStatus } from "../../../contract";
 import type { LiveRow } from "../ports/store";
 import type { Hosted } from "../ports/terminal";
@@ -53,9 +58,6 @@ export interface CliProcess {
 
 export type ProcessTransition = "entered" | "updated" | "exited";
 
-/** How a process's start reads to `ps -o lstart=` in UTC, as the CLI wrote it into `procStart`; undefined when unknown. */
-export type StartOf = (pid: number) => Promise<string | undefined>;
-
 /** The file's text, or undefined when it is longer than an entry can be. */
 async function readBounded(path: string): Promise<string | undefined> {
 	const handle = await open(path, "r");
@@ -82,17 +84,24 @@ function either(one: CliProcess, other: CliProcess): CliProcess {
 	return { ...urgent, attended: one.attended || other.attended };
 }
 
-/** What one read of the register found: the sessions other processes hold, and the session each live process runs. */
+/** A live process of the register: the session it runs, as its entry says, and the process group it was in. */
+interface Running {
+	readonly sessionId: SessionId;
+	readonly procStart: string | undefined;
+	/** Undefined when the processes could not be listed. */
+	readonly group: number | undefined;
+	readonly attended: boolean;
+}
+
+/** What one read of the register found: the sessions other processes hold, and every live process by pid. */
 interface Register {
 	readonly held: Map<SessionId, CliProcess>;
-	readonly sessions: Map<number, SessionId>;
+	readonly running: Map<number, Running>;
 }
 
 export class CliProcesses {
 	private held = new Map<SessionId, CliProcess>();
-	private sessions = new Map<number, SessionId>();
-	/** `pid:procStart` → whether that process is the one running now, so `ps` runs once per process. */
-	private verified = new Map<string, boolean>();
+	private running = new Map<number, Running>();
 	private watcher: FSWatcher | undefined;
 	private cancelSweep: (() => void) | undefined;
 	private cancelSettle: (() => void) | undefined;
@@ -106,7 +115,7 @@ export class CliProcesses {
 		private readonly clock: Clock,
 		private readonly hosted: Hosted,
 		private readonly changed: (sessionId: SessionId, transition: ProcessTransition) => void,
-		private readonly startOf: StartOf = processStart,
+		private readonly listProcesses: ListProcesses = processIdentities,
 	) {}
 
 	/** The live process of another writer that holds `sessionId`, read afresh. */
@@ -116,11 +125,24 @@ export class CliProcesses {
 	}
 
 	/**
-	 * The session the live `claude` process `pid` runs, as the register last read (its watch, and the sweep for a process
-	 * killed before it could remove its entry); a hosted session counts, a holder's own process does not.
+	 * The session a live `claude` in the process group `group` runs: of the processes the register last read (its watch,
+	 * and the sweep for a process killed before it could remove its entry), each in that group is listed again now, so
+	 * a pid a killed CLI left to another process never matches. The group's leader comes first, then a process a person
+	 * sits at. A hosted session counts, a holder's own process does not; `"unknown"` when the processes could not be
+	 * listed.
 	 */
-	session(pid: number): SessionId | undefined {
-		return this.sessions.get(pid);
+	async locate(group: number): Promise<SessionId | "unknown" | undefined> {
+		const candidates = [...this.running].filter(([, entry]) => (entry.group ?? group) === group);
+		if (candidates.length === 0) return undefined;
+		const now = await this.listProcesses(candidates.map(([pid]) => pid));
+		if (now === undefined) return "unknown";
+		const matching = candidates.filter(([pid, entry]) => {
+			const identity = now.get(pid);
+			return identity?.group === group && runsAsWritten(identity, entry.procStart);
+		});
+		const rank = ([pid, entry]: [number, Running]) => (pid === group ? 0 : entry.attended ? 1 : 2);
+		matching.sort((one, other) => rank(one) - rank(other));
+		return matching[0]?.[1].sessionId;
 	}
 
 	/** What the list shows of `sessionId` while another process holds it, as last read; a session hosted since is not. */
@@ -142,8 +164,7 @@ export class CliProcesses {
 		this.cancelSweep?.();
 		this.cancelSettle?.();
 		this.held = new Map();
-		this.sessions = new Map();
-		this.verified.clear();
+		this.running = new Map();
 	}
 
 	private async sweep(): Promise<void> {
@@ -177,12 +198,12 @@ export class CliProcesses {
 	private async scan(): Promise<void> {
 		this.watchDir();
 		const scan = ++this.scans;
-		const { held, sessions } = await this.read();
+		const { held, running } = await this.read();
 		if (scan < this.applied) return;
 		this.applied = scan;
 		const before = this.held;
 		this.held = held;
-		this.sessions = sessions;
+		this.running = running;
 		if (this.stopped) return;
 		for (const sessionId of new Set([...before.keys(), ...held.keys()])) {
 			const was = before.get(sessionId);
@@ -193,30 +214,38 @@ export class CliProcesses {
 		}
 	}
 
+	/**
+	 * The register as it is: each entry whose process lives and is still the one that wrote it, read with one listing of
+	 * their processes. When they cannot be listed, a process that lives counts as the one that wrote its entry.
+	 */
 	private async read(): Promise<Register> {
 		let names: string[];
 		try {
 			names = (await readdir(this.dir)).filter((name) => RECORD_FILE.test(name)).slice(0, MAX_RECORDS);
 		} catch {
-			return { held: new Map(), sessions: new Map() };
+			return { held: new Map(), running: new Map() };
 		}
-		const records = await Promise.all(names.map((name) => this.record(name)));
-		const seen = new Set<string>();
+		const records = (await Promise.all(names.map((name) => this.record(name)))).filter(
+			(record): record is Entry => record !== undefined && !this.hosted.process(record.pid) && pidExists(record.pid),
+		);
+		const listed = await this.listProcesses(records.map((record) => record.pid));
 		const held = new Map<SessionId, CliProcess>();
-		const sessions = new Map<number, SessionId>();
+		const running = new Map<number, Running>();
 		for (const record of records) {
-			if (record === undefined || this.hosted.process(record.pid)) continue;
-			const key = `${record.pid}:${record.procStart ?? ""}`;
-			seen.add(key);
-			if (!(await this.alive(record, key))) continue;
-			sessions.set(record.pid, record.sessionId);
-			if (this.hosted.session(record.sessionId)) continue;
+			const identity = listed?.get(record.pid);
+			if (listed !== undefined && !runsAsWritten(identity, record.procStart)) continue;
 			const found = processOf(record);
+			running.set(record.pid, {
+				sessionId: record.sessionId,
+				procStart: record.procStart,
+				group: identity?.group,
+				attended: found.attended,
+			});
+			if (this.hosted.session(record.sessionId)) continue;
 			const other = held.get(record.sessionId);
 			held.set(record.sessionId, other === undefined ? found : either(found, other));
 		}
-		for (const key of [...this.verified.keys()]) if (!seen.has(key)) this.verified.delete(key);
-		return { held, sessions };
+		return { held, running };
 	}
 
 	private async record(name: string): Promise<Entry | undefined> {
@@ -229,16 +258,9 @@ export class CliProcesses {
 			return undefined;
 		}
 	}
+}
 
-	/** The pid lives and, when the CLI noted its start, is still that process and not a later one given its number. */
-	private async alive(record: Entry, key: string): Promise<boolean> {
-		if (!pidExists(record.pid)) return false;
-		if (record.procStart === undefined) return true;
-		const known = this.verified.get(key);
-		if (known !== undefined) return known;
-		const start = await this.startOf(record.pid);
-		if (start === undefined) return true;
-		this.verified.set(key, start === record.procStart);
-		return start === record.procStart;
-	}
+/** The process listed is the one that wrote the entry: when the CLI noted its start, the start is the same. */
+function runsAsWritten(identity: ProcessIdentity | undefined, procStart: string | undefined): boolean {
+	return identity !== undefined && (procStart === undefined || identity.start === procStart);
 }

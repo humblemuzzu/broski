@@ -5,18 +5,17 @@ use std::sync::Arc;
 use broski_link_core::crypto::PairingOffer;
 use broski_link_daemon::durations::Durations;
 use broski_link_daemon::{run, Always, BroskiTerminals, Discovery, Handle, LoginShell, RunOptions};
+use broski_mux::testing::Scripted;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
-use crate::terminals::ScriptedTerminals;
-
 /// A private daemon home that outlives one daemon, so a test can restart the machine on it.
 pub struct Home {
     dir: TempDir,
     pub path: PathBuf,
-    scripted: Option<Arc<ScriptedTerminals>>,
+    scripted: Option<Arc<Scripted>>,
 }
 
 impl Home {
@@ -31,7 +30,7 @@ impl Home {
     }
 
     /// A home whose daemons also have `scripted`'s terminals.
-    pub fn with_scripted(scripted: Arc<ScriptedTerminals>) -> Home {
+    pub fn with_scripted(scripted: Arc<Scripted>) -> Home {
         Home {
             scripted: Some(scripted),
             ..Home::new()
@@ -48,7 +47,7 @@ impl Home {
         let broski: Box<dyn Discovery> =
             Box::new(Always(Arc::new(BroskiTerminals::new(self.login_shell()))));
         std::iter::once(broski)
-            .chain(self.scripted.as_ref().map(ScriptedTerminals::source))
+            .chain(self.scripted.as_ref().map(Scripted::source))
             .collect()
     }
 

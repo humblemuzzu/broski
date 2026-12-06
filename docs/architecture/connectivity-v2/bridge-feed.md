@@ -151,17 +151,26 @@ The daemon asks which conversation the program in front of one of the Mac's term
 terminal to its chat (`docs/architecture/shared-terminals-architecture-plan.md` §7.1):
 
 ```json
-{"type":"link_locate","request":"l-7","pid":4242,"cwd":"/Users/me/src","agent":"claude"}
+{"type":"link_locate","request":"l-7","group":4242,"cwd":"/Users/me/src","agent":"claude"}
 {"type":"link_locate_result","request":"l-7","session":{"backend":"claude-code","sessionId":"<id>"}}
+{"type":"link_locate_result","request":"l-8","unknown":true}
 ```
 
-`pid` is the leader of the terminal's foreground process group (a positive `pid_t`), `request` the daemon's own id (at
-most 64 characters), echoed by the answer, which it matches as it matches a `link_decision_result`. `cwd` and `agent`
-are what the terminal's provider knows; the daemon cuts the agent to 64 characters and leaves the folder out when the
-frame would pass 1024 bytes. The answer has no `session` when no backend recognises the program. A frame that is no such
-question is not answered. The question goes to `ContractSeam.locate` (`BridgeCore.locate`, core README §26), which asks
-every backend's `AgentBackend.locate` at once and opens nothing: a backend recognises its own programs (Claude Code by
-the CLI's register, Pi by its terminal link, Antigravity by the presence lock a process holds).
+`group` is the terminal's foreground process group (a positive `pid_t`): the daemon reads the group of the pid the
+terminal's provider names in front, so the question is the same whether the provider names the group's leader (Broski
+terminals, tmux) or a member of it (herdr-core and Rex may), and a backend matches any process of its own in that group,
+an agent a launcher (`npx`, a wrapper script, a shell function) started as a child included. `request` is the daemon's
+own id (at most 64 characters), echoed by the answer, which it matches as it matches a `link_decision_result`. `cwd` and
+`agent` are what the terminal's provider knows; the daemon cuts the agent to 64 characters and leaves the folder out
+when the frame would pass 1024 bytes. A frame that is no such question is not answered.
+
+The answer names a `session`, or has none when no backend recognises the program, or says `unknown: true` when none
+named a session and at least one could not tell: it said so (a process listing that failed or ran out of time), threw,
+took longer than 5 s, or named what is no session of its own. The daemon unlinks a terminal only on a definite none; an
+unknown answer, like no answer, leaves the link it has. The question goes to `ContractSeam.locate` (`BridgeCore.locate`,
+core README §26), which asks every backend's `AgentBackend.locate` at once and opens nothing: a backend recognises its
+own programs (Claude Code by the CLI's register, Pi by its terminal link, Antigravity by the presence lock a process
+holds, never the bridge's own).
 
 Every `link_runs` entry says whether the core has the session open (`observed: true`), so the feed itself alerts about
 its asks and its end, or knows its run only from the catalog (a terminal's run nobody opened, `observed: false`), which

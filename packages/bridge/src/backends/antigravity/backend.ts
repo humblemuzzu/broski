@@ -88,9 +88,9 @@ export function antigravityBackendOf(options: AntigravityBackendOptions, host: B
 		},
 		fork: (ref, at) => forkSession(parts.mutations, ref, at),
 		delete: (ref) => deleteSession(parts.mutations, ref),
-		locate: async ({ pid }) => {
-			const sessionId = await parts.holders.locate(pid);
-			return sessionId === undefined ? undefined : { backend: "antigravity", sessionId };
+		locate: async ({ group }) => {
+			const sessionId = await parts.holders.locate(group);
+			return sessionId === undefined || sessionId === "unknown" ? sessionId : { backend: "antigravity", sessionId };
 		},
 		handoff: (ref) => handoff(parts, ref),
 		dispose: async () => {

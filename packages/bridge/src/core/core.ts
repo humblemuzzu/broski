@@ -6,6 +6,7 @@ import type {
 	HandoffResult,
 	InteractionAnswer,
 	JsonValue,
+	Located,
 	SessionRef,
 	TerminalFacts,
 } from "../contract";
@@ -197,7 +198,7 @@ export class BridgeCore {
 	}
 
 	/** The session a terminal's program on the machine runs, when a backend recognises it; opens nothing. */
-	locate(facts: TerminalFacts): Promise<SessionRef | undefined> {
+	locate(facts: TerminalFacts): Promise<Located> {
 		const { clock, log } = this.options;
 		return locateSession(this.registry.all(), facts, clock, log);
 	}
