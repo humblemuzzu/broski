@@ -40,6 +40,10 @@ final class TerminalModel {
     /// The terminal's channel went away and the core attaches it again: nothing typed reaches it
     /// until the repaint that follows.
     private(set) var reattaching = false
+    /// What a program in the terminal last copied on the Mac, offered until the person takes it,
+    /// dismisses it or a newer copy replaces it. Only the person's tap puts it on this phone's
+    /// pasteboard.
+    private(set) var copied: String?
 
     /// Attached, and typing reaches the terminal.
     var isLive: Bool { phase == .attached && !reattaching }
@@ -90,6 +94,9 @@ final class TerminalModel {
     }
 
     var traits: TerminalTraits? { transport?.traits }
+
+    /// The terminal's id, once a screen that opens one has made it.
+    var terminalId: String? { id }
 
     var throughBridge: Bool { source.throughBridge }
 
@@ -219,6 +226,16 @@ final class TerminalModel {
         return true
     }
 
+    /// The Mac's copy, for the pasteboard the person tapped to put it on; the offer goes.
+    func takeCopy() -> String? {
+        defer { copied = nil }
+        return copied
+    }
+
+    func dismissCopy() {
+        copied = nil
+    }
+
     /// Stops the program the provider's own way, else with Ctrl+C typed.
     func interrupt() {
         guard let transport else { return }
@@ -270,6 +287,8 @@ final class TerminalModel {
             answered()
         case .title(let title):
             self.title = title.isEmpty ? nil : title
+        case .clipboard(let text):
+            copied = text
         case .output, .status, .end:
             break
         }

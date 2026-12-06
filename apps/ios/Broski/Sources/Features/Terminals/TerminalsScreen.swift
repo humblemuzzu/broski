@@ -50,6 +50,8 @@ struct TerminalsScreen: View {
             .routeDestinations()
             .backSwipeHaptic()
         }
+        .environment(\.openSession, OpenSessionAction { path.append(.session($0)) })
+        .environment(\.openRoute, OpenRouteAction { path.append($0) })
         .inkTint()
     }
 

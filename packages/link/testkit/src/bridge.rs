@@ -114,8 +114,17 @@ impl FakeBridge {
 
     /// A session with one finished exchange in its history.
     pub async fn seed(&mut self, cwd: &Path, title: &str) -> SessionRef {
+        self.seed_as(cwd, title, false).await
+    }
+
+    /// The same, made by another client (a terminal): the phone may watch it but not drive it.
+    pub async fn seed_external(&mut self, cwd: &Path, title: &str) -> SessionRef {
+        self.seed_as(cwd, title, true).await
+    }
+
+    async fn seed_as(&mut self, cwd: &Path, title: &str, external: bool) -> SessionRef {
         let answer = self
-            .command(json!({"cmd": "seed", "cwd": cwd, "title": title}))
+            .command(json!({"cmd": "seed", "cwd": cwd, "title": title, "external": external}))
             .await;
         serde_json::from_value(answer["session"].clone()).expect("a session ref")
     }

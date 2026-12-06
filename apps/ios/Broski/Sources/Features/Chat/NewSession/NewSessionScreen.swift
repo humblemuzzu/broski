@@ -132,7 +132,7 @@ private struct NewSessionContent: View {
         }
         return ComposerView(
             draft: $model.draft, backend: model.backend, action: .send, modes: [.start],
-            acceptsImages: capabilities?.attachments.contains(.image) ?? false,
+            attachments: capabilities?.attachments.contains(.image) == true ? .images : .none,
             isEnabled: machine.summary.isReady && model.backend != nil && !model.isCreating,
             catalog: model.catalog, choices: model.choices, choose: model.choose(_:),
             perform: { _ in send(on: machine) }, refuse: model.report(_:), focus: $composing,

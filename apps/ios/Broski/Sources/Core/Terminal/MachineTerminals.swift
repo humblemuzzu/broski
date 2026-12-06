@@ -19,6 +19,8 @@ final class MachineTerminals {
 
     let machine: Machine
     private(set) var snapshot: MuxSnapshot?
+    /// What the Mac serves beside terminals (`upload`, `clipboard`, `handoff`), as its hub last said.
+    private(set) var features: Set<String> = []
     private(set) var closed: Closed?
     /// A create, close, switch or rescan the Mac refused, or a workspace that would not open.
     private(set) var problem: WorkspaceProblem?
@@ -100,6 +102,22 @@ final class MachineTerminals {
         await report { () throws(WorkspaceProblem) in try await withWorkspace { try await $0.rescan() } }
     }
 
+    /// Uploads `bytes` as a file named `name` into the terminal; where it landed, and whether the
+    /// terminal's provider typed its path itself.
+    func upload(terminal: String, name: String, bytes: Data) async throws(WorkspaceProblem) -> MuxUploaded {
+        try await withWorkspace { try await $0.upload(terminal: terminal, name: name, bytes: bytes) }
+    }
+
+    /// Puts `text` on the Mac's pasteboard.
+    func sendToClipboard(_ text: String) async throws(WorkspaceProblem) {
+        try await withWorkspace { try await $0.clipboardSet(text: text) }
+    }
+
+    /// Continues the conversation in a new terminal of the provider the Mac prefers; its id.
+    func handoff(_ session: SessionRef) async throws(WorkspaceProblem) -> String {
+        try await withWorkspace { try await $0.handoff(backend: session.backend, sessionId: session.sessionId, provider: nil) }
+    }
+
     func dismissProblem() {
         problem = nil
     }
@@ -140,13 +158,20 @@ final class MachineTerminals {
             return
         }
         workspace = opened
-        snapshot = opened.snapshot()
+        show(opened.snapshot(), from: opened)
         Task { [weak self] in
             while let next = await opened.nextChange() {
                 guard let self, self.workspace === opened else { return }
-                self.snapshot = next
+                self.show(next, from: opened)
             }
         }
+    }
+
+    private func show(_ next: MuxSnapshot, from workspace: MuxWorkspace) {
+        snapshot = next
+        guard next.live else { return }
+        let served = Set(workspace.features())
+        if served != features { features = served }
     }
 }
 

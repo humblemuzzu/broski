@@ -40,7 +40,9 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   shows the cached inbox (`inbox-cache.json`) with nothing to answer, a cache the core refuses that
   does not stop the launch, start over (pins and mutes too), a launch that never replaces an identity), pairing (`PairingTests`: every `LinkFailure`'s words and next step, a pasted offer's
   preview, a pairing with the fixture machine that cannot be reached), the inbox's sections from
-  `InboxRow` values (pinned rows once, right after Needs you, never above an urgent one), Approve and Deny offered only for the options a row's `pending` carries, the
+  `InboxRow` values (pinned rows once, right after Needs you, never above an urgent one; `TerminalRow`s
+  joining the sessions of their state by when each changed, never pinned, left out by a folder filter,
+  kept by an agent filter of the agent they run, searched by what their agent says), Approve and Deny offered only for the options a row's `pending` carries, the
   row's "<agent> wants to run <command>", and `MachineSummary`'s words. They read `packages/link/mobile/tests/fixtures`
   from the checkout and use keychain services of their own. The workspace (`WorkspaceTests`, over
   `ScriptedMachine`, a stand-in for `Machine.request` answering with the generated contract types):
@@ -58,7 +60,14 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   attaching again refusing typing in words until its repaint; a refused stop typed as Ctrl+C; Give Size
   Back only where the caps say `size_release`; output after a size the screen draws at held until the
   emulator reports that grid, and no longer than a moment; the host frame holding exactly the host's
-  grid. The bridge terminal (`TerminalTests`, over a scripted `BridgeTerminal`,
+  grid. Where the two planes meet (`TerminalFusionTests`): a terminal push with no conversation
+  routed to the terminal, a linked one to its chat, a macOS dialog to the screen; a refused handoff's
+  words with the hub's beneath; the chat's message to the terminal running its conversation sent
+  with `require_idle`, moved (not copied) to the terminal's prompt bar with why on `agent_busy`,
+  `agent_blocked`, `human_typing` or `unsupported`, and kept in the chat on any other failure; an
+  uploaded path put into the draft as one shell word, nothing for a terminal that typed it; files
+  one at a time, a refusal stopping the rest, a cancelled one never inserted; clipboard text sent only
+  when there is some; a Mac copy offered, replaced, taken once or dismissed. The bridge terminal (`TerminalTests`, over a scripted `BridgeTerminal`,
   until Phase 8): a repaint replayed whole, cancelling the pump detaching the view, keystrokes one
   request at a time joined while one is out and sizes replaced, a refused keystroke worded. The
   Terminals tab (`TerminalsTabTests`): sections by provider then group in their order with a closing
@@ -133,7 +142,18 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   swipe and confirm emptying the tab; the terminal, the tab and the Mac's terminal providers in dark;
   a terminal sized in landscape and opened in portrait from the list, drawn at the landscape grid and
   fitted to the width (its 90-character line keeps the landscape wrap; the app logs the grid the
-  surface laid out against the host's). Then the script installs the push fixture's record
+  surface laid out against the host's). `TerminalFusionEndToEndTests`: the chat session's Continue in a
+  Terminal refused in words (the test bridge's agent has no handoff); the seventh session, "Run it in
+  the terminal", seeded as another client's (`{"seed":…,"external":true}`), watched with its note and
+  no composer; a terminal from the tab whose shell writes its pid, which the machine is told runs the
+  session (`{"locate":<pid>,"session":…}`, asked by the daemon's link task through the real bridge),
+  so Reader appears; the shell's OSC 52 copy offered, Copy Here, then pasted into the prompt bar and
+  run; a photo from the library (the script adds one with `simctl addmedia`) uploaded into the daemon's
+  folder with its path put into the prompt after `cp `, run, and the PNG found on the machine; the
+  session's row offering Open Live Terminal by swipe; its chat now with Open Live Terminal and a
+  composer, whose message is refused by a terminal that cannot tell whether its agent is idle and
+  waits in the terminal's prompt bar, sent from there;
+  Reader opening the chat. Then the script installs the push fixture's record
   (`PushFixtureInstall`), `VoiceEndToEndTests` keeps words and a key in Settings › Voice and dictates
   into the composer, and `NotificationEndToEndTests` receives a `simctl push` of the relay's
   body, long-presses it for Allow and Deny, and denies: the core's letter cannot reach
@@ -160,10 +180,10 @@ Broski/
     App/           BroskiApp, AppDelegate (the APNs token), RootView (the soft top scroll edge every
                    screen inherits; iOS 27 draws the automatic one as a hard band), AppTabs,
                    Route, IdentityProblemView
-    Core/          AppModel, MachineModel, InboxModel, PhoneStorage, MachineSummary, LanDiscovery,
+    Core/          AppModel, MachineModel, InboxModel, InboxSections, PhoneStorage, MachineSummary, LanDiscovery,
                    PathWatcher, NotificationAccess, PushNotifications, LiveRuns, WorkspaceRequests,
                    WorkspaceProblem, SessionState, ChatRequests, ChatProblem, Preferences, Logging;
-                   Voice/ (dictation); Terminal/ (MachineTerminals, TerminalsModel, TerminalSections,
+                   Voice/ (dictation); Terminal/ (MachineTerminals, TerminalsModel, TerminalSections, TerminalRefusals,
                    the terminal settings and key bar layout)
     DesignSystem/  Palette, Typography, Metrics, Motion, Haptics, GlassControls, AgentMark,
                    BroskiMark, Indicators, Orb, StatusChip, Banner, CodeColors, CodeFileView,
@@ -235,14 +255,20 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   actions. A decision reads the machine's record from the shared keychain group, asks the core for
   `decisionLetter(record:decision:backend:session:request:)` and posts exactly the returned
   `LetterRequest` (URL, headers, body) under a background task; one that does not get through posts
-  a local notification "Your answer didn't reach <Mac>". A tap sets `AppModel.sessionToOpen` (the
-  tab shell switches to the Inbox). In front, a push for `AppModel.visibleSession` (the chat sets it
-  while a session is on screen) does not banner, a quiet one goes to the list only.
+  a local notification "Your answer didn't reach <Mac>". A tap sets `AppModel.routeToOpen` from
+  `PushTarget.route` (the tab shell switches to the Inbox, which opens it): a Mac terminal's alert
+  carries `terminal`, and one with no conversation (`backend` `terminal`, the terminal's id as
+  `session`) opens that terminal's screen, while one about a linked terminal names its conversation
+  and opens its chat, as a session's alert does; a macOS dialog opens the Mac's screen. In front, a
+  push for `AppModel.visibleSession` (the chat sets it while a session is on screen) or about
+  `AppModel.visibleTerminal` (the terminal screen sets it) does not banner, a quiet one goes to the
+  list only; opening either takes its alerts down, and a terminal's question comes down once its
+  inbox row stops needing the person.
 - **Notification service extension** (`Extensions/NotificationService`, `Shared/PushContent`): reads
   the record of the relay's `m` with `MachineRecordStore().record(id:)`, opens `e` with
   `openNotification(record:data:)`, sets title, body, the Mac's name as subtitle, thread
   `<machine>/<session>`, category `approval` only for an approval with a `request`, and copies
-  `machine`, `backend`, `session`, `request` into `userInfo`; the relay's own `offline` alert (plain
+  `machine`, `backend`, `session`, `request` and a terminal's `terminal` into `userInfo`; the relay's own `offline` alert (plain
   JSON) reads "<Mac> is offline/asleep". A push that does not open keeps the relay's text and no
   actions. **Preferences** (Settings' Needs you / Finished / Failed, and Live Activity) live in the app
   group `group.com.muzammil.broski` (`NotificationPreferences`); Failed covers a run that stopped with
@@ -282,7 +308,19 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   the bridge: the Terminals tab, New Terminal (no folder: the hub opens it in the Mac's home), the
   providers' switches and a hub terminal's screen go on while the bridge is down. A new terminal in a
   folder (Files, the chat's Terminal) opens on the hub, or, on a Mac without `CAP_MUX`, by its bridge
-  (`WorkspacePlace.terminal(in:on:)`, the same rule as Android's `TerminalOpener`).
+  (`WorkspacePlace.terminal(in:on:)`, the same rule as Android's `TerminalOpener`). `features` is
+  what the hub said it serves beside terminals (`upload`, `clipboard`, `handoff`), kept from its last
+  live snapshot; uploads, clipboard text and handoffs go through the held workspace like the rest.
+- **Fusion** (plan §7): `InboxModel.terminals` are the core's `TerminalRow`s, never cached or marked
+  seen, merged into the sections by `InboxSection.group` (`InboxItem`); `InboxModel.liveTerminal(of:on:)`
+  reads the session's row (else `Machine.liveTerminal`), so a chat follows each link change through the
+  inbox's updates. A watch-only chat (`controllable` false) whose conversation a terminal runs sends
+  through that terminal (`LiveTerminal`: `mux.send` with `require_idle` on an observing view opened
+  for it and let go at once, since the core offers `send` on views only), as text alone and with Send
+  whatever the run does; a chat this phone drives keeps sending through the bridge, linked or not
+  (a terminal `pi`'s link already carries its steering, queue and images); a refusal of the gate (`agent_busy`, `agent_blocked`, `human_typing`, `unsupported`) moves the
+  message into the terminal screen's prompt bar with why (`TerminalArrival`), any other failure keeps
+  it in the chat. Nothing is ever typed or answered for the person.
 - **Terminal** (`TerminalModel`): `TerminalSurfaceView` over `InMemoryTerminalSession`, one screen on
   two transports behind `TerminalTransport`: `MuxTerminalTransport` (a hub terminal, `MuxTerminalView`)
   and `BridgeTerminalTransport` (the bridge's `term.*` `TerminalView`, opened only on a Mac without
@@ -355,8 +393,8 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   (`Clipboard.read`: empty, refused or text); offer preview with name, live expiry countdown,
   "Already paired"; progress in a glass card; every `LinkFailure` worded (`PairingProblem`) with its
   next step; success haptic; the notification permission ask with its one-line why.
-- **Inbox**: a row opens its chat; **New Session** (`.glassProminent`, and the empty state's
-  action) pushes the new-session screen; a tapped notification's `sessionToOpen` opens its chat.
+- **Inbox**: a row opens its chat, a terminal's row its terminal; **New Session** (`.glassProminent`, and the empty state's
+  action) pushes the new-session screen; a tapped notification's `routeToOpen` opens its chat or terminal.
   Sections Needs you / Pinned / Working / Done / Idle from the core's order under quiet headers,
   Idle folded under its header while anything else is listed (open while searching or when it is
   all there is), machine status chips; no drawn title, the filter said at the bar's leading edge
@@ -368,7 +406,12 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   of title, a pin and a muted bell when set, a short age, the state mark in a column of its own),
   one that needs the person saying what the agent wants on a second line ("Claude Code wants to run
   npm test" from the row's `command`, else its `ask`), or the machine's status when it is away,
-  rows of an unreachable machine or from the cached inbox dimmed; Approve and Deny
+  rows of an unreachable machine or from the cached inbox dimmed; a Mac terminal whose agent reports
+  its status and runs no conversation the bridge knows is a row of its own in the same sections
+  (`TerminalInboxRowView`, built like the rest: the agent's mark or the terminal symbol, the title, the
+  agent's message, orange while it waits, the terminal mark among the small marks, the age of its
+  status, its state; no pin, mute or read marks, none of which it has); Open Live Terminal (trailing
+  swipe, context menu, VoiceOver) on a session a terminal runs; Approve and Deny
   (`InboxRowActions`: trailing swipe without full swipe, context menu, VoiceOver actions) only for a
   row whose `pending` carries the backend's allow or deny, sent with `Inbox.answer` on the tap and
   disabled while it is on its way; Mark as Read on a Done row, Mark as Unread on an Idle one and Pin
@@ -408,7 +451,13 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   questions (tabs, pick one or any, own words, secret masked), forms (native controls, fields
   shown as their conditions hold), plan approval (the plan, the mode to go on in, Reject with a
   note), Pi's choice, confirm and text; "Already answered elsewhere." for a stale answer; a
-  watch-only session's asks shown without buttons. The composer is one glass surface in two shapes
+  watch-only session's asks shown without buttons; once the Mac knows which terminal runs a watch-only
+  session, its note gives way to Open Live Terminal and a composer for that terminal (text alone, no
+  model or mode chips), and the overflow offers Open Live Terminal on any linked session. Continue in a Terminal (the overflow, for a conversation Broski hosts
+  on a Mac whose hub serves `handoff`) moves it into a new terminal there: "Moving to a terminal on
+  <Mac>…" takes the composer's place, a refusal is a notice in words ("It's working. Wait until it's
+  idle.", "This agent can't continue in a terminal.", "Your Mac is running as many terminals as it can.
+  Close one first.", …), and the new terminal opens. The composer is one glass surface in two shapes
   from one layout (`ComposerLayout`, so the field keeps its keyboard as it moves): at rest a capsule of
   `+`, "Type or hold to talk", the mic, and Stop while a run is live; touched or holding anything, the
   field ("Chat with Broski", one line growing to six) across the top over `+`, the model pill
@@ -491,7 +540,15 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   Terminal sets the font, size, cursor, contrast and a light/dark theme pair from Ghostty's
   catalog (`TerminalSettings`, `TerminalLook`), shown in a live preview the emulator draws, and
   applied to open terminals in place; the screen takes the theme's background. Pinch zoom is
-  Ghostty's and the size is kept for the next terminal.
+  Ghostty's and the size is kept for the next terminal. Reader (the toolbar, while the Mac links the
+  terminal to a conversation) opens that conversation's chat. Where the Mac takes them, the prompt
+  bar's `+` (`TerminalSendMenu`) offers Photo Library, Camera and Choose File, sent one after another
+  (`TerminalTransfers`; a HEIC photo goes as JPEG, more than 25 MB is refused before it is read) with
+  "Sending photo.png · 760 KB" and Cancel above the bar, each landed path put at the end of the draft
+  as one shell word (`muxQuotedPath`) unless the terminal typed it itself (`pasted`, Rex), and Send
+  Clipboard to Mac, which reads this phone's clipboard on the tap. A copy a program makes on the Mac
+  (`MuxTerminalUpdate.clipboard`) rides above the bar as "Copied on your Mac" with its first line,
+  Copy Here and Dismiss (`TerminalTray`); nothing touches this phone's pasteboard without that tap.
 
 ## Design system
 
@@ -537,6 +594,15 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   terminals only, so groups, previews, agent status marks, Undo and the size handed between the Mac
   and the phone by another screen are proven by `MuxTerminalTests` and `TerminalsTabTests` over
   scripted values, not against those servers.
+- Uploads cannot be stopped once under way: UniFFI 0.32.2's Swift bindings await a Rust future with no
+  cancellation, so Cancel stops waiting and drops the files behind, and the one on its way lands on the
+  Mac unused (in the daemon's folder, emptied after a day; a Rex upload types its name even so). The
+  core reports no progress, so the bar names the file and its size beside the working orb, not a share.
+- Terminal inbox rows, a terminal push's tap and handoff's success: the test machine's Broski terminals
+  report no agent status (so no terminal row or terminal push arises) and its bridge's agent has no
+  handoff, so they are proven by `InboxTests` and `TerminalFusionTests` over scripted values, and the
+  refused handoff end to end. Send Clipboard to Mac likewise: a test daemon has no pasteboard
+  (`unsupported`), so the menu item does not show there.
 - `tabBarMinimizeBehavior` and the working accessory: the iPhone 17 Pro and 18 Pro device types
   refuse the iOS 27.1 runtime, and the one that takes it (iPhone Duo) lays the tab bar out as a
   side bar; and the fake backend runs nothing without a prompt, so no session was working.

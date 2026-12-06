@@ -8,7 +8,9 @@ import SwiftUI
 /// it whole. While the Mac sets the size the terminal is drawn at the Mac's grid, fitted, and the
 /// size button says so; reaching for the keyboard or sending takes the size for this phone. Pinch
 /// changes the font size, which the next terminal keeps; Settings › Terminal changes the rest, in
-/// place.
+/// place. Reader opens the chat of the conversation the terminal's program runs; the prompt bar's
+/// `+` sends files and this phone's clipboard to the Mac where it takes them; a copy made on the Mac
+/// is offered above the bar.
 struct TerminalScreen: View {
     let machine: Machine
     let machineId: String
@@ -19,7 +21,11 @@ struct TerminalScreen: View {
     @State private var background: Color
     @State private var typing = false
     @State private var writing = false
-    @State private var draft = ComposerDraft()
+    @State private var draft: ComposerDraft
+    /// Why the message in the prompt bar came from the chat rather than being sent from there.
+    @State private var arrivalNote: String?
+    @State private var transfers = TerminalTransfers()
+    @State private var copiesTaken = 0
     @State private var showingSettings = false
     @State private var confirmingClose = false
     @AppStorage(Preference.terminalFontSize) private var fontSize: Double = 0
@@ -27,11 +33,17 @@ struct TerminalScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.workspaceReachable) private var reachable
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
 
-    init(machine: Machine, machineId: String, id: String?, source: TerminalSource, terminals: MachineTerminals? = nil) {
+    init(
+        machine: Machine, machineId: String, id: String?, source: TerminalSource, terminals: MachineTerminals? = nil,
+        arrival: TerminalArrival? = nil
+    ) {
         self.machine = machine
         self.machineId = machineId
         self.terminals = terminals
+        _draft = State(initialValue: ComposerDraft(text: arrival?.draft ?? ""))
+        _arrivalNote = State(initialValue: arrival?.reason.message)
         let model = TerminalModel(id: id, source: source, settings: .current())
         _model = State(initialValue: model)
         _background = State(initialValue: Color(model.state.backgroundColor))
@@ -48,6 +60,14 @@ struct TerminalScreen: View {
             .navigationSubtitle(model.folder.map(\.lastPathComponent) ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let session = linkedSession {
+                    ToolbarItem(placement: .primaryAction) {
+                        NavigationLink(value: Route.session(machineId: machineId, session: session)) {
+                            Label("Reader", systemImage: "text.bubble")
+                        }
+                        .accessibilityIdentifier("terminal.reader")
+                    }
+                }
                 if let traits = model.traits, traits.opensPassive {
                     ToolbarItem(placement: .primaryAction) {
                         TerminalSizeMenu(model: model, givesBack: traits.givesSizeBack)
@@ -65,7 +85,13 @@ struct TerminalScreen: View {
             .task(id: colorScheme) {
                 model.applyColorScheme(colorScheme)
             }
-            .onDisappear { model.hide() }
+            .onAppear { showsTerminal(model.terminalId) }
+            .onChange(of: model.terminalId) { _, id in showsTerminal(id) }
+            .onDisappear {
+                model.hide()
+                if app.visibleTerminal?.terminal == model.terminalId { app.visibleTerminal = nil }
+            }
+            .sensoryFeedback(.success, trigger: copiesTaken)
             .onReceive(model.state.$title) { emulatorTitle = $0 }
             .onReceive(model.state.$isFocused) { focused in
                 typing = focused
@@ -109,21 +135,65 @@ struct TerminalScreen: View {
             interrupt: model.traits?.interrupts == true ? { model.interrupt() } : nil)
     }
 
-    @ViewBuilder
+    /// The conversation the terminal's program runs, as the Mac recognised it.
+    private var linkedSession: SessionRef? {
+        guard let id = model.terminalId, let snapshot = terminals?.snapshot, snapshot.live,
+            let linked = snapshot.terminals.first(where: { $0.id == id })?.linked
+        else { return nil }
+        return SessionRef(backend: linked.backend, sessionId: linked.sessionId)
+    }
+
     private var bottomBar: some View {
-        if typing {
-            TerminalKeyBar(state: model.state, actions: actions)
-                .disabled(!model.isLive)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-        } else {
-            PromptBar(
-                id: "terminal:\(machineId)", isEnabled: model.isLive,
-                draft: $draft, focus: $writing, folder: model.folder.map { PromptFolder(machine: machine, machineId: machineId, cwd: $0) }
-            ) { text in
-                await model.send(text)
+        VStack(spacing: Spacing.s) {
+            TerminalTray(copied: model.copied, transfers: transfers, takeCopy: takeCopy, dismissCopy: model.dismissCopy)
+            if typing {
+                TerminalKeyBar(state: model.state, actions: actions)
+                    .disabled(!model.isLive)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                PromptBar(
+                    id: "terminal:\(machineId)", isEnabled: model.isLive,
+                    draft: $draft, focus: $writing, folder: model.folder.map { PromptFolder(machine: machine, machineId: machineId, cwd: $0) },
+                    attachments: sendMenu
+                ) { text in
+                    let sent = await model.send(text)
+                    if sent { arrivalNote = nil }
+                    return sent
+                }
+                .transition(.opacity)
             }
-            .transition(.opacity)
         }
+    }
+
+    /// The `+` of a hub terminal on a Mac that takes files or clipboard text from the phone.
+    private var sendMenu: ComposerAttachments {
+        guard let terminals, let id = model.terminalId else { return .none }
+        let uploads = terminals.features.contains(muxFeatureUpload())
+        let clipboard = terminals.features.contains(muxFeatureClipboard())
+        guard uploads || clipboard else { return .none }
+        return .menu(AnyView(TerminalSendMenu(
+            uploads: uploads, clipboard: clipboard, sending: transfers.sending != nil,
+            pick: { files in
+                transfers.upload(files, with: { name, bytes throws(WorkspaceProblem) in
+                    try await terminals.upload(terminal: id, name: name, bytes: bytes)
+                }, insert: { uploaded in
+                    draft.text = TerminalTransfers.inserting(uploaded, into: draft.text)
+                })
+            },
+            sendClipboard: {
+                Task { await transfers.sendClipboard(.read(), with: terminals.sendToClipboard) }
+            })))
+    }
+
+    /// Tells the app which terminal is on screen, whose pushes then do not banner.
+    private func showsTerminal(_ id: String?) {
+        app.visibleTerminal = id.map { TerminalTarget(machineId: machineId, terminal: $0) }
+    }
+
+    private func takeCopy() {
+        guard let text = model.takeCopy() else { return }
+        UIPasteboard.general.string = text
+        copiesTaken += 1
     }
 
     /// Attached only while on screen and in front, a backgrounded app keeps no pull; a bridge
@@ -136,6 +206,12 @@ struct TerminalScreen: View {
         case .opening:
             TerminalNote(text: "Opening…", symbol: "hourglass")
         case .attached:
+            if let arrivalNote {
+                Banner(style: .info, message: arrivalNote) {
+                    Button("OK") { self.arrivalNote = nil }
+                }
+                .padding(Spacing.s)
+            }
             if model.reattaching {
                 TerminalNote(text: "Reconnecting…", symbol: "arrow.triangle.2.circlepath")
             }

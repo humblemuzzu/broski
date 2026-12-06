@@ -9,8 +9,8 @@ enum WorkspacePlace: Hashable {
     case git(cwd: String)
     case diff(cwd: String, path: String, staged: Bool)
     case branches(cwd: String)
-    /// A terminal on the Mac's terminal hub.
-    case muxTerminal(id: String)
+    /// A terminal on the Mac's terminal hub, with what the chat could not hand it, if anything.
+    case muxTerminal(id: String, arrival: TerminalArrival? = nil)
     /// A terminal the hub opens when the screen appears, in `cwd` or the Mac's home, by
     /// `provider` or the one it picks.
     case newMuxTerminal(cwd: String?, provider: String?)
@@ -31,6 +31,13 @@ enum WorkspacePlace: Hashable {
         default: machine.summary.isReady
         }
     }
+}
+
+/// A message from a chat that the terminal running its conversation would not take then: it waits
+/// in the terminal's prompt bar, under why.
+struct TerminalArrival: Hashable {
+    let draft: String
+    let reason: WorkspaceProblem
 }
 
 extension EnvironmentValues {
@@ -78,9 +85,10 @@ struct WorkspaceDestination: View {
             DiffScreen(cwd: cwd, path: path, staged: staged, requests: requests)
         case .branches(let cwd):
             BranchesScreen(cwd: cwd, requests: requests)
-        case .muxTerminal(let id):
+        case .muxTerminal(let id, let arrival):
             let terminals = model.terminals.terminals(of: paired)
-            TerminalScreen(machine: machine, machineId: machineId, id: id, source: .mux(terminals), terminals: terminals)
+            TerminalScreen(
+                machine: machine, machineId: machineId, id: id, source: .mux(terminals), terminals: terminals, arrival: arrival)
         case .newMuxTerminal(let cwd, let provider):
             let terminals = model.terminals.terminals(of: paired)
             TerminalScreen(

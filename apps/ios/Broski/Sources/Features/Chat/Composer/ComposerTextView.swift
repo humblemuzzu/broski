@@ -38,9 +38,14 @@ struct ComposerTextView: UIViewRepresentable {
         view.onSubmit = onSubmit
         view.placeholder.text = placeholder
         if view.markedTextRange == nil, view.text != text {
+            // Text added at the end (a dictated phrase, an uploaded file's path) is typed on after;
+            // any other change (a picked mention) puts the cursor where `cursorUtf16` says.
+            let appended = text.hasPrefix(view.text)
             view.text = text
             view.showPlaceholder()
-            if let wanted = cursorUtf16?.wrappedValue {
+            if appended {
+                view.selectedRange = NSRange(location: (view.text as NSString).length, length: 0)
+            } else if let wanted = cursorUtf16?.wrappedValue {
                 let clamped = min(max(wanted, 0), (view.text as NSString).length)
                 view.selectedRange = NSRange(location: clamped, length: 0)
             }

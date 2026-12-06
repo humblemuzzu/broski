@@ -46,15 +46,17 @@ extension AppModel {
         }
     }
 
-    /// Approvals and questions left on the lock screen come down once their session stops waiting.
+    /// Approvals and questions left on the lock screen come down once their session stops waiting,
+    /// and a terminal's once its agent stops waiting.
     func followAnsweredAlerts() {
         Task { [weak self] in
             guard let self else { return }
-            for await (rows, ready) in Observations({ (self.inbox.rows, self.reachableMachineIds) }) {
+            for await (rows, terminals, ready) in Observations({ (self.inbox.rows, self.inbox.terminals, self.reachableMachineIds) }) {
                 let known = rows.filter { !$0.cached && ready.contains($0.machineId) }
+                let waiting = known.filter { $0.state == .needsYou }.map(\.target)
+                    + terminals.filter { $0.state == .needsYou }.map(\.alertTarget)
                 await push.clearAnswered(
-                    waiting: Set(known.filter { $0.state == .needsYou }.map(\.target)),
-                    known: Set(known.map(\.target)))
+                    waiting: Set(waiting), known: Set(known.map(\.target) + terminals.map(\.alertTarget)))
             }
         }
     }

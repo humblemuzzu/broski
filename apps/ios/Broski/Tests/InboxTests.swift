@@ -36,10 +36,10 @@ struct InboxTests {
     @Test func sectionsFollowNeedsYouWorkingDoneIdleAndKeepTheCoresOrderWithin() {
         let sections = InboxSection.group(rows)
         #expect(sections.map(\.kind) == [.state(.needsYou), .state(.working), .state(.done), .state(.idle)])
-        #expect(sections.map { $0.rows.map(\.session.sessionId) } == [
+        #expect(sections.map { $0.items.map(\.name) } == [
             ["ask"], ["run-new", "run-old"], ["done"], ["idle-new", "idle-old"],
         ])
-        #expect(sections.flatMap(\.rows) == rows)
+        #expect(sections.flatMap(\.items) == rows.map(InboxItem.session))
     }
 
     @Test func emptySectionsAreLeftOut() {
@@ -51,18 +51,18 @@ struct InboxTests {
     @Test func theWorkingFilterShowsOnlyWorking() {
         let sections = InboxSection.group(rows, filter: InboxFilter(state: .working))
         #expect(sections.map(\.kind) == [.state(.working)])
-        #expect(sections.first?.rows.count == 2)
+        #expect(sections.first?.items.count == 2)
         #expect(InboxSection.group(rows.filter { $0.state != .working }, filter: InboxFilter(state: .working)).isEmpty)
     }
 
     @Test func aFilterOnAMacAnAgentOrAFolderAndASearchNarrowEverySection() {
         let onTwo = InboxSection.group(rows, filter: InboxFilter(machineId: "m2"))
-        #expect(onTwo.map { $0.rows.map(\.session.sessionId) } == [["run-new"], ["idle-new"]])
+        #expect(onTwo.map { $0.items.map(\.name) } == [["run-new"], ["idle-new"]])
         #expect(InboxSection.group(rows, filter: InboxFilter(backend: "pi")).isEmpty)
-        #expect(InboxSection.group(rows, filter: InboxFilter(folder: "/Users/me/broski")).flatMap(\.rows) == rows)
+        #expect(InboxSection.group(rows, filter: InboxFilter(folder: "/Users/me/broski")).flatMap(\.items) == rows.map(InboxItem.session))
         #expect(InboxSection.group(rows, filter: InboxFilter(folder: "/Users/me/other")).isEmpty)
         let searched = InboxSection.group(rows, query: "IDLE broski")
-        #expect(searched.flatMap(\.rows).map(\.session.sessionId) == ["idle-new", "idle-old"], "every word, in the title or the folder")
+        #expect(searched.flatMap(\.items).map(\.name) == ["idle-new", "idle-old"], "every word, in the title or the folder")
     }
 
     private func pin(_ ids: String..., machine: String = "m1") -> Set<SessionTarget> {
@@ -88,17 +88,17 @@ struct InboxTests {
         let pinned = pin("idle-old", "done", "run-old").union(pin("idle-new", machine: "m2"))
         let sections = InboxSection.group(rows, pinned: pinned)
         #expect(sections.map(\.kind) == [.state(.needsYou), .pinned, .state(.working)])
-        #expect(sections.map { $0.rows.map(\.session.sessionId) } == [
+        #expect(sections.map { $0.items.map(\.name) } == [
             ["ask"], ["run-old", "done", "idle-new", "idle-old"], ["run-new"],
         ])
-        #expect(sections.flatMap(\.rows).count == rows.count, "no row twice")
+        #expect(sections.flatMap(\.items).count == rows.count, "no row twice")
     }
 
     @Test func aPinnedRowThatNeedsThePersonStaysUnderNeedsYou() {
         let sections = InboxSection.group(rows, pinned: pin("ask", "idle-old"))
         #expect(sections.map(\.kind) == [.state(.needsYou), .pinned, .state(.working), .state(.done), .state(.idle)])
-        #expect(sections[0].rows.map(\.session.sessionId) == ["ask"])
-        #expect(sections[1].rows.map(\.session.sessionId) == ["idle-old"])
+        #expect(sections[0].items.map(\.name) == ["ask"])
+        #expect(sections[1].items.map(\.name) == ["idle-old"])
     }
 
     @Test func pinsLeadWhenNothingNeedsThePersonAndAPinOnAnotherMachineIsNotThisOne() {
@@ -110,7 +110,7 @@ struct InboxTests {
     @Test func aFilterShowsItsStateWithItsPinnedRowsInIt() {
         let sections = InboxSection.group(rows, pinned: pin("run-old"), filter: InboxFilter(state: .working))
         #expect(sections.map(\.kind) == [.state(.working)])
-        #expect(sections[0].rows.map(\.session.sessionId) == ["run-new", "run-old"])
+        #expect(sections[0].items.map(\.name) == ["run-new", "run-old"])
     }
 
     @Test func aRowOffersOnlyTheOptionsItsPendingAskCarries() {
@@ -139,5 +139,68 @@ struct InboxTests {
         let first = row("same", .idle, 1, machine: "m1")
         let second = row("same", .idle, 1, machine: "m2")
         #expect(first.key != second.key)
+    }
+
+    private func terminal(
+        _ id: String, _ state: MuxStatusState, _ at: Int64, machine: String = "m1", agent: String? = "claude",
+        message: String? = nil
+    ) -> TerminalRow {
+        let inbox: InboxState = switch state {
+        case .blocked: .needsYou
+        case .working: .working
+        case .done, .error: .done
+        case .idle: .idle
+        }
+        return TerminalRow(
+            machineId: machine, machineName: "Studio Mac", terminal: id, title: "Fix \(id)", agent: agent,
+            provider: "herdr-core:default", state: inbox,
+            status: MuxStatus(state: state, kind: nil, progress: nil, app: nil, title: nil, msg: message, atMs: UInt64(at)), at: at)
+    }
+
+    @Test func terminalsJoinTheSessionsOfTheirStateByWhenEachChangedAndNeverThePins() {
+        let terminals = [
+            terminal("h/ask", .blocked, 950), terminal("h/run", .working, 500), terminal("h/err", .error, 10),
+        ]
+        let sections = InboxSection.group(rows, terminals: terminals, pinned: pin("done"))
+        #expect(sections.map(\.kind) == [.state(.needsYou), .pinned, .state(.working), .state(.done), .state(.idle)])
+        #expect(sections.map { $0.items.map(\.name) } == [
+            ["h/ask", "ask"], ["done"], ["run-new", "h/run", "run-old"], ["h/err"], ["idle-new", "idle-old"],
+        ], "a failed terminal is done; the pinned session alone left Done")
+        #expect(InboxSection.group([], terminals: [terminal("h/run", .working, 1)]).map { $0.items.map(\.name) } == [["h/run"]])
+    }
+
+    @Test func aTerminalHasNoFolderButAMacAnAgentAStateAndWordsToSearch() {
+        let terminals = [
+            terminal("h/claude", .working, 500, message: "Running the tests"),
+            terminal("h/pi", .working, 400, machine: "m2", agent: "pi"),
+        ]
+        func names(_ filter: InboxFilter, query: String = "") -> [String] {
+            InboxSection.group([], terminals: terminals, filter: filter, query: query).flatMap(\.items).map(\.name)
+        }
+        #expect(names(InboxFilter(machineId: "m2")) == ["h/pi"])
+        #expect(names(InboxFilter(backend: "claude-code")) == ["h/claude"], "claude is Claude Code")
+        #expect(names(InboxFilter(backend: "antigravity")).isEmpty)
+        #expect(names(InboxFilter(folder: "/Users/me/broski")).isEmpty, "a folder filter leaves out what has no folder")
+        #expect(names(InboxFilter(state: .working)) == ["h/claude", "h/pi"])
+        #expect(names(InboxFilter(state: .needsYou)).isEmpty)
+        #expect(names(InboxFilter(), query: "tests") == ["h/claude"], "what its agent says is searched too")
+    }
+
+    @Test func aRowsLiveTerminalAndATerminalsAlertNameTheirMac() {
+        var linked = row("linked", .working, 1, machine: "m2")
+        linked.liveTerminal = "tmux/%3"
+        #expect(linked.liveTerminalTarget == TerminalTarget(machineId: "m2", terminal: "tmux/%3"))
+        #expect(row("plain", .working, 1).liveTerminalTarget == nil)
+        #expect(terminal("h/t1", .blocked, 1).alertTarget == SessionTarget(machineId: "m1", session: SessionRef(backend: "terminal", sessionId: "h/t1")))
+    }
+}
+
+extension InboxItem {
+    /// The session's id or the terminal's.
+    var name: String {
+        switch self {
+        case .session(let row): row.session.sessionId
+        case .terminal(let row): row.terminal
+        }
     }
 }

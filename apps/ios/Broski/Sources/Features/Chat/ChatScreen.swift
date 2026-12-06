@@ -30,8 +30,10 @@ private struct ChatContent: View {
     @State private var leftUnread = false
     /// The session this chat told the app it shows; a replaced session changes `chat.target` under it.
     @State private var shownTarget: SessionTarget?
+    @State private var handingOff = false
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openRoute) private var openRoute
 
     /// SwiftUI keeps the model of the first init for the screen's life; the first prompt is
     /// consumed inside `ChatModel.start()` so a speculative `View.init` can never drop it.
@@ -53,6 +55,20 @@ private struct ChatContent: View {
     private var title: String { chat.renamedTitle ?? row?.title ?? chat.summary?.title?.text ?? "New session" }
     private var agent: String { machine.brand(for: chat.session.backend).name }
     private var capabilities: Capabilities? { machine.descriptor(for: chat.session.backend)?.capabilities }
+    private var terminals: MachineTerminals { app.terminals.terminals(of: machine) }
+
+    private var liveTerminal: LiveTerminal? {
+        app.inbox.liveTerminal(of: chat.target, on: machine.machine)
+            .map { .on(machine.machine, TerminalTarget(machineId: machine.id, terminal: $0)) }
+    }
+
+    /// Continue in a Terminal, for a conversation Broski hosts on a Mac that can take it there.
+    private var handoff: (() -> Void)? {
+        guard !handingOff, chat.canControl, liveTerminal == nil, machine.terminalsReachable,
+            terminals.features.contains(muxFeatureHandoff())
+        else { return nil }
+        return handOff
+    }
 
     var body: some View {
         TranscriptView(chat: chat, connection: chat.connectionProblem(machine.summary), dismissKeyboard: { composing = false })
@@ -60,14 +76,15 @@ private struct ChatContent: View {
                 ChatBottomBar(
                     chat: chat, catalog: catalog, agent: agent, capabilities: capabilities,
                     isReady: chat.connectionProblem(machine.summary) == nil, dictation: dictationTarget,
-                    fileSearch: fileSearchSource, composing: $composing)
+                    fileSearch: fileSearchSource, liveTerminal: liveTerminal, handingOffTo: handingOff ? machine.name : nil,
+                    composing: $composing)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ChatToolbar(
                     chat: chat, machine: machine, title: title, cwd: cwd, capabilities: capabilities,
                     canPickModel: chat.canControl && (!catalog.models.isEmpty || !catalog.modes.isEmpty),
-                    markUnread: unreadAction, dialog: $dialog)
+                    markUnread: unreadAction, liveTerminal: liveTerminal?.target, handoff: handoff, dialog: $dialog)
             }
             .chatDialogs(chat, agent: agent, machineName: machine.name, title: title, dialog: $dialog)
             .sheet(isPresented: showingInfo) {
@@ -121,9 +138,28 @@ private struct ChatContent: View {
                 if !leftUnread { app.markSeen(machineId: machine.id, session: chat.session) }
             }
             .task { await chat.loadSummary() }
+            .task(id: machine.servesTerminals) {
+                if machine.servesTerminals { await terminals.hold(previews: false) }
+            }
             .task(id: CatalogKey(session: chat.session, cwd: cwd, changes: machine.catalogChanges)) {
                 await catalog.load(machine.machine, backend: chat.session.backend, cwd: cwd, session: chat.session)
             }
+    }
+
+    /// The Mac's bridge lets the conversation go and a new terminal there resumes it, which opens.
+    private func handOff() {
+        handingOff = true
+        Task {
+            defer { handingOff = false }
+            do throws(WorkspaceProblem) {
+                let terminal = try await terminals.handoff(chat.session)
+                chat.play(.confirmed)
+                openRoute(.terminal(TerminalTarget(machineId: machine.id, terminal: terminal)))
+            } catch {
+                let refused = WorkspaceProblem.handoff(error)
+                chat.report(ChatProblem(message: refused.message, detail: refused.detail))
+            }
+        }
     }
 
     private func show(_ target: SessionTarget) {

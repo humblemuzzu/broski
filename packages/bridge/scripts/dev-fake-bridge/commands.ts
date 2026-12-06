@@ -10,7 +10,13 @@ const id = z.int().nonnegative();
 
 /** One line of the fake bridge's stdin; anything else is answered with an error. */
 export const FakeCommand = z.discriminatedUnion("cmd", [
-	z.strictObject({ id, cmd: z.literal("seed"), cwd: z.string().min(1), title: z.string().optional() }),
+	z.strictObject({
+		id,
+		cmd: z.literal("seed"),
+		cwd: z.string().min(1),
+		title: z.string().optional(),
+		external: z.boolean().optional(),
+	}),
 	z.strictObject({ id, cmd: z.literal("script"), session: SessionRef, scenario: z.enum(FAKE_SCENARIOS) }),
 	z.strictObject({ id, cmd: z.literal("release"), session: SessionRef }),
 	z.strictObject({ id, cmd: z.literal("run"), session: SessionRef, scenario: z.enum(FAKE_SCENARIOS) }),
