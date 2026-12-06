@@ -154,13 +154,17 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   run; a HEIC photo from the library (the script adds one with `simctl addmedia`) uploaded into the
   daemon's folder as a `.jpg` with its path put into the prompt after `cp `, run, and JPEG bytes found
   on the machine (the simulator's library hands that photo over as JPEG already, so the conversion
-  itself is `TerminalFusionTests`' HEIC fixture); the session's row offering Open Live Terminal by swipe; its chat now with Open Live
-  Terminal and a composer, whose message is refused by a terminal that cannot tell whether its agent
+  itself is `TerminalFusionTests`' HEIC fixture); with another terminal made to run it, the
+  session's row offering Open Live Terminal by swipe; its chat now with Open Live Terminal and a
+  composer, whose message is refused by a terminal that cannot tell whether its agent
   is idle and waits in the terminal's prompt bar, still the chat's draft when the person goes back
   unsent, then sent from the terminal; Reader opening the chat without it, and the chat it came from
-  without it too. Then the script installs the push fixture's record
-  (`PushFixtureInstall`), `VoiceEndToEndTests` keeps words and a key in Settings › Voice and dictates
-  into the composer, and `NotificationEndToEndTests` receives a `simctl push` of the relay's
+  without it too. Every test of `WorkspaceEndToEndTests`, `TerminalsEndToEndTests` and
+  `TerminalFusionEndToEndTests` ends, passed or not, by closing each terminal the Mac lists from a
+  fresh launch's Terminals tab until the Mac lists none (`UITests/TerminalEndToEnd.swift`), so no
+  test finds another's terminals: a close tapped as a test ends can be lost with the app or its link.
+  Then the script installs the push fixture's record (`PushFixtureInstall`), `VoiceEndToEndTests`
+  keeps words and a key in Settings › Voice and dictates into the composer, and `NotificationEndToEndTests` receives a `simctl push` of the relay's
   body, long-presses it for Allow and Deny, and denies: the core's letter cannot reach
   relay.example, and the app says so. Screenshots land in `apps/ios/Broski/build/e2e/screenshots`. The test daemon never
   advertises itself, so the script advertises its LAN port the way `discovery.rs` does (`dns-sd -P`,

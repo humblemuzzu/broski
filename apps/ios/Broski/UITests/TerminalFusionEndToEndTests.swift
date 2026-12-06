@@ -13,8 +13,10 @@ final class TerminalFusionEndToEndTests: XCTestCase {
     private let timeout: TimeInterval = 30
     private let title = "Run it in the terminal"
 
-    override func setUp() {
+    @MainActor
+    override func setUp() async throws {
         continueAfterFailure = false
+        closeEveryTerminalAtTearDown()
     }
 
     private var root: URL {
@@ -47,19 +49,7 @@ final class TerminalFusionEndToEndTests: XCTestCase {
     func test2LinksATerminalThatTakesAPhotoAndAMacCopy() throws {
         let root = try root
         let app = launch()
-        tab("Terminals", in: app)
-        let new = app.buttons["terminals.new"]
-        XCTAssertTrue(new.waitForExistence(timeout: timeout))
-        new.tap()
-        let terminal = terminalView(in: app)
-        XCTAssertTrue(terminal.waitForExistence(timeout: timeout))
-        terminal.tap()
-        sleep(2)
-        app.typeText("echo $$ > fusion.pid\n")
-        let pid = try XCTUnwrap(waitForText(root.appending(path: "fusion.pid")), "the shell said who it is")
-        let session = try XCTUnwrap(environment["BROSKI_E2E_FUSION_SESSION"])
-        try command("{\"locate\":\(pid.trimmingCharacters(in: .whitespacesAndNewlines)),\"session\":\(session)}")
-        XCTAssertTrue(app.buttons["terminal.reader"].waitForExistence(timeout: timeout), "the terminal runs the conversation now")
+        try openLinkedTerminal(in: app)
 
         app.typeText("printf '\\033]52;c;%s\\a' \"$(printf 'echo copied > copied.txt' | base64)\"\n")
         let copy = app.buttons["Copy Here"]
@@ -100,6 +90,9 @@ final class TerminalFusionEndToEndTests: XCTestCase {
     func test3OpensTheLiveTerminalAndSendsTheChatsMessageThroughIt() throws {
         let root = try root
         let app = launch()
+        try openLinkedTerminal(in: app)
+        back(in: app)
+        tab("Inbox", in: app)
         let row = openRow(in: app)
         let open = app.buttons["Open Live Terminal"]
         for _ in 0..<15 where !open.exists {
@@ -143,9 +136,6 @@ final class TerminalFusionEndToEndTests: XCTestCase {
         back(in: app)
         back(in: app)
         XCTAssertFalse(waitForValue(composer(in: app), containing: "echo from-chat", for: 2), "the chat it came from let it go too")
-        back(in: app)
-        tab("Terminals", in: app)
-        closeTerminal(in: app)
     }
 
     @MainActor
@@ -175,7 +165,6 @@ final class TerminalFusionEndToEndTests: XCTestCase {
         XCTAssertTrue(waitForNames(in: uploads) { $0 == before }, "leaving the terminal gave the photo up on the Mac")
         sleep(5)
         XCTAssertEqual(names(in: uploads), before, "nor did any of it land later")
-        closeTerminal(in: app)
     }
 
     @MainActor
@@ -197,13 +186,25 @@ final class TerminalFusionEndToEndTests: XCTestCase {
         return row
     }
 
+    /// A new terminal from the Terminals tab, which the machine is told runs the fusion session:
+    /// its shell writes its process group to `fusion.pid` for `{"locate":…}`.
     @MainActor
-    private func closeTerminal(in app: XCUIApplication) {
-        let row = app.descendants(matching: .any).matching(identifier: "terminal.row").firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: timeout))
-        row.swipeLeft()
-        app.buttons["Close"].firstMatch.tap()
-        app.buttons["Close Terminal"].firstMatch.tap()
+    private func openLinkedTerminal(in app: XCUIApplication) throws {
+        let pidFile = try root.appending(path: "fusion.pid")
+        try? FileManager.default.removeItem(at: pidFile)
+        tab("Terminals", in: app)
+        let new = app.buttons["terminals.new"]
+        XCTAssertTrue(new.waitForExistence(timeout: timeout))
+        new.tap()
+        let terminal = terminalView(in: app)
+        XCTAssertTrue(terminal.waitForExistence(timeout: timeout))
+        terminal.tap()
+        sleep(2)
+        app.typeText("echo $$ > fusion.pid\n")
+        let pid = try XCTUnwrap(waitForText(pidFile), "the shell said who it is")
+        let session = try XCTUnwrap(environment["BROSKI_E2E_FUSION_SESSION"])
+        try command("{\"locate\":\(pid.trimmingCharacters(in: .whitespacesAndNewlines)),\"session\":\(session)}")
+        XCTAssertTrue(app.buttons["terminal.reader"].waitForExistence(timeout: timeout), "the terminal runs the conversation now")
     }
 
     /// The photo picker runs in a process of its own, whose elements report no hit point: tapped

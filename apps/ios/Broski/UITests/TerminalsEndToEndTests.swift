@@ -6,8 +6,10 @@ import XCTest
 final class TerminalsEndToEndTests: XCTestCase {
     private let timeout: TimeInterval = 30
 
-    override func setUp() {
+    @MainActor
+    override func setUp() async throws {
         continueAfterFailure = false
+        closeEveryTerminalAtTearDown()
     }
 
     private var root: String {
@@ -52,7 +54,7 @@ final class TerminalsEndToEndTests: XCTestCase {
         XCTAssertTrue(waitForFile(output, containing: "tab\nagain\n"), "typing goes on once the phone took the size")
 
         back(in: app)
-        close(terminalRow(in: app), in: app)
+        closeTerminal(terminalRow(in: app), in: app)
         XCTAssertTrue(app.staticTexts["No terminals open"].waitForExistence(timeout: timeout), "the closed terminal leaves the list")
     }
 
@@ -71,7 +73,6 @@ final class TerminalsEndToEndTests: XCTestCase {
         back(in: app)
         XCTAssertTrue(terminalRow(in: app).waitForExistence(timeout: timeout))
         try screenshot("terminals-dark")
-        close(terminalRow(in: app), in: app)
 
         tab("Settings", in: app)
         app.buttons["Machines"].firstMatch.tap()
@@ -109,8 +110,6 @@ final class TerminalsEndToEndTests: XCTestCase {
         XCTAssertEqual(size.value as? String, "Your Mac sets the size")
         sleep(2)
         try screenshot("terminals-fitted")
-        back(in: app)
-        close(terminalRow(in: app), in: app)
     }
 
     @MainActor
@@ -120,17 +119,6 @@ final class TerminalsEndToEndTests: XCTestCase {
         XCTAssertTrue(waitForEnabled(new), "the Mac can make a terminal")
         new.tap()
         XCTAssertTrue(terminalView(in: app).waitForExistence(timeout: timeout))
-    }
-
-    /// Swipe, Close, then the confirm: closing a Broski terminal ends its program for good.
-    @MainActor
-    private func close(_ row: XCUIElement, in app: XCUIApplication) {
-        XCTAssertTrue(row.waitForExistence(timeout: timeout))
-        row.swipeLeft()
-        app.buttons["Close"].firstMatch.tap()
-        let confirm = app.buttons["Close Terminal"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: timeout))
-        confirm.tap()
     }
 
     @MainActor
@@ -145,7 +133,7 @@ final class TerminalsEndToEndTests: XCTestCase {
 
     @MainActor
     private func terminalRow(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: "terminal.row").firstMatch
+        terminalRows(in: app).firstMatch
     }
 
     @MainActor

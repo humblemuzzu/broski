@@ -7,8 +7,10 @@ import XCTest
 final class WorkspaceEndToEndTests: XCTestCase {
     private let timeout: TimeInterval = 30
 
-    override func setUp() {
+    @MainActor
+    override func setUp() async throws {
         continueAfterFailure = false
+        closeEveryTerminalAtTearDown()
     }
 
     private var root: String {
@@ -86,7 +88,7 @@ final class WorkspaceEndToEndTests: XCTestCase {
         try screenshot("terminal-light")
 
         back(in: app)
-        let row = app.descendants(matching: .any).matching(identifier: "terminal.row").firstMatch
+        let row = terminalRows(in: app).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: timeout), "the folder lists the terminal running in it")
         try screenshot("folder-terminals")
         row.tap()
@@ -130,7 +132,7 @@ final class WorkspaceEndToEndTests: XCTestCase {
         back(in: app)
         more.tap()
         app.buttons["Files"].tap()
-        let listed = app.descendants(matching: .any).matching(identifier: "terminal.row").firstMatch
+        let listed = terminalRows(in: app).firstMatch
         XCTAssertTrue(reveal(listed, in: app, down: true), "the session's folder lists the hub's terminal")
         try screenshot("chat-terminal-listed")
     }
@@ -191,8 +193,8 @@ final class WorkspaceEndToEndTests: XCTestCase {
         reveal(app.buttons.matching(label: "feature").firstMatch, in: app, down: true)
     }
 
-    /// Scrolls until `element` is on screen: the terminals the earlier tests opened under a folder
-    /// are listed above its files, and at the largest text size they fill the screen.
+    /// Scrolls until `element` is on screen: a folder lists the terminals running in it above its
+    /// files, and at the largest text size its rows fill the screen.
     @MainActor
     @discardableResult
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, down: Bool = false) -> Bool {
