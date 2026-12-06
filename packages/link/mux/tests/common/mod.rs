@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod scripted;
+pub mod tmux;
 
 use std::collections::BTreeSet;
 use std::future::poll_fn;

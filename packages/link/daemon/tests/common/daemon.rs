@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use broski_link_core::crypto::PairingOffer;
-use broski_link_daemon::{run, Handle, LoginShell, RunOptions};
+use broski_link_daemon::{run, Handle, LoginShell, RunOptions, TmuxServer};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -21,6 +21,8 @@ pub struct Options {
     /// phone should be told about.
     pub scan_interfaces: bool,
     pub durations: broski_link_daemon::durations::Durations,
+    /// The private tmux server whose panes the daemon shares; none by default.
+    pub tmux_socket: Option<PathBuf>,
 }
 
 impl Default for Options {
@@ -34,8 +36,14 @@ impl Default for Options {
             advertise: false,
             scan_interfaces: false,
             durations: broski_link_daemon::durations::Durations::default(),
+            tmux_socket: None,
         }
     }
+}
+
+/// A socket no tmux server listens on: the daemon never reaches the person's own server.
+pub fn no_tmux(dir: &Path) -> TmuxServer {
+    TmuxServer::Socket(dir.join("tmux.sock"))
 }
 
 /// What a test daemon's terminals run: `/bin/sh`, with a HOME of their own under `dir`.
@@ -78,6 +86,9 @@ impl TestDaemon {
             screen_port: 5900,
             watch_dialogs: false,
             login_shell: login_shell(temp.path()),
+            tmux: options
+                .tmux_socket
+                .map_or_else(|| no_tmux(temp.path()), TmuxServer::Socket),
             durations: options.durations,
         })
         .await

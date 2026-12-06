@@ -88,7 +88,7 @@ impl LoginShell {
             .into_owned()
     }
 
-    fn env(&self) -> Vec<(OsString, OsString)> {
+    pub(super) fn env(&self) -> Vec<(OsString, OsString)> {
         let mut env: Vec<(OsString, OsString)> = std::env::vars_os()
             .filter(|(name, _)| is_session_name(name))
             .collect();
@@ -111,7 +111,7 @@ fn is_session_name(name: &OsStr) -> bool {
 }
 
 /// `argv` as one line a POSIX shell splits back into the same words.
-pub(super) fn command_line(argv: &[String]) -> String {
+pub(crate) fn command_line(argv: &[String]) -> String {
     argv.iter()
         .map(|word| escape(word))
         .collect::<Vec<_>>()

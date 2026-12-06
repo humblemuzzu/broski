@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use broski_mux::{
-    AttachRequest, Attached, CreateRequest, Downstream, LoginShell, MuxHub, Subscription, Upstream,
+    AttachRequest, Attached, CreateRequest, Downstream, LoginShell, MuxHub, Subscription,
+    TmuxServer, Upstream,
 };
 use broski_mux_proto::{
     AttachMode, ErrorKind, Event, Resize, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
@@ -30,9 +31,10 @@ async fn machine() -> Machine {
         program: PathBuf::from("/bin/sh"),
         home: home.path().to_path_buf(),
     };
+    let no_tmux = TmuxServer::Socket(home.path().join("tmux.sock"));
     let hub = MuxHub::start(
         Box::new(MemorySettings::default()),
-        broski_mux::sources(shell),
+        broski_mux::sources(shell, no_tmux),
     )
     .await;
     Machine {

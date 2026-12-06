@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use broski_link_core::crypto::PairingOffer;
 use broski_link_daemon::durations::Durations;
-use broski_link_daemon::{run, Handle, LoginShell, RunOptions};
+use broski_link_daemon::{run, Handle, LoginShell, RunOptions, TmuxServer};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -24,6 +24,11 @@ impl Home {
 
     pub fn bridge_socket(&self) -> PathBuf {
         self.path.join("bridge.sock")
+    }
+
+    /// A socket no tmux server listens on: a test machine never shares the person's tmux.
+    pub fn tmux(&self) -> TmuxServer {
+        TmuxServer::Socket(self.dir.path().join("tmux.sock"))
     }
 
     /// What the daemon's terminals run: `/bin/sh`, with a HOME of their own.
@@ -74,6 +79,7 @@ impl TestDaemon {
             screen_port,
             watch_dialogs: false,
             login_shell: home.login_shell(),
+            tmux: home.tmux(),
             durations: Durations::default(),
         })
         .await

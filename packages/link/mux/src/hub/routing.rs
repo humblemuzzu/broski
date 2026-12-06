@@ -71,9 +71,40 @@ impl State {
         Ok((running(entry)?, native.to_owned()))
     }
 
-    /// The provider a new terminal opens in: the one named, else the first running one by
+    /// The provider a new terminal opens in and the group it opens in as that provider knows it:
+    /// the group's provider, else the one named, else the first running one by
     /// `CREATE_PREFERENCE` that can.
-    pub(super) fn creator(&self, provider: Option<&str>) -> Result<Arc<dyn Connector>, ReplyError> {
+    pub(super) fn creator(
+        &self,
+        provider: Option<&str>,
+        group: Option<&str>,
+    ) -> Result<(Arc<dyn Connector>, Option<String>), ReplyError> {
+        let Some(group) = group else {
+            return Ok((self.provider_for_create(provider)?, None));
+        };
+        let (owner, native) = group
+            .split_once('/')
+            .filter(|(_, native)| !native.is_empty())
+            .ok_or_else(|| ReplyError::new(ErrorKind::NotFound, format!("no group {group}")))?;
+        if provider.is_some_and(|provider| provider != owner) {
+            return Err(ReplyError::new(
+                ErrorKind::Invalid,
+                format!(
+                    "group {group} is not of provider {}",
+                    provider.unwrap_or_default()
+                ),
+            ));
+        }
+        Ok((
+            self.provider_for_create(Some(owner))?,
+            Some(native.to_owned()),
+        ))
+    }
+
+    fn provider_for_create(
+        &self,
+        provider: Option<&str>,
+    ) -> Result<Arc<dyn Connector>, ReplyError> {
         let entry = match provider {
             Some(provider) => self.entry(provider).ok_or_else(|| no_provider(provider))?,
             None => CREATE_PREFERENCE

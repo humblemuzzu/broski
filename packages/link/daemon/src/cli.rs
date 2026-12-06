@@ -97,6 +97,7 @@ impl RunArgs {
             screen_port: broski_screen::DEFAULT_SCREEN_PORT,
             watch_dialogs: true,
             login_shell: broski_mux::LoginShell::of_this_user(),
+            tmux: broski_mux::TmuxServer::Default,
             bridge_cmd: self.bridge_cmd,
             home,
             durations: Durations::default(),

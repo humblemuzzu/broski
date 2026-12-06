@@ -23,6 +23,7 @@ fn options(home: &Path, bridge_socket: PathBuf) -> RunOptions {
         screen_port: 5900,
         watch_dialogs: false,
         login_shell: common::daemon::login_shell(home),
+        tmux: common::daemon::no_tmux(home),
         durations: broski_link_daemon::durations::Durations::default(),
     }
 }

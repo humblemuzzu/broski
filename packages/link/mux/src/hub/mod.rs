@@ -224,13 +224,17 @@ impl MuxHub {
         connector.read_screen(&native, lines).await
     }
 
-    /// The new terminal's id.
+    /// The new terminal's id. A group is named as the phone knows it, and names its provider.
     pub async fn create(
         &self,
         provider: Option<&str>,
-        request: CreateRequest,
+        mut request: CreateRequest,
     ) -> Result<String, ReplyError> {
-        let connector = self.inner.lock().creator(provider)?;
+        let (connector, group) = self
+            .inner
+            .lock()
+            .creator(provider, request.group.as_deref())?;
+        request.group = group;
         let native = connector.create(request).await?;
         Ok(format!("{}/{native}", connector.id()))
     }

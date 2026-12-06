@@ -167,15 +167,24 @@ the connector is written against those, captured from the installed server, not 
 control client per session (it only receives `%output` for that session's panes). `%begin/%end/%error` blocks answer
 each command line; notifications never fall inside a block. `%output %<pane> <value>`: bytes < 0x20 and `\` arrive as
 `\ooo` (three octal digits), everything else raw, and one write may span two lines (join per pane before decoding).
-Without `pause-after` a stalled control client makes tmux stop reading the pane's pty (freezing the program), so the
-connector always attaches with `-f pause-after=<s>` and repaints after `%continue`. A control client that never sent
-`refresh-client -C` is ignored by window sizing (`resize.c:109-113`): passive is free; active is `refresh-client -C
-<cols>x<rows>`; giving the size back is `refresh-client -f ignore-size`. Input bytes: `send-keys -H <hex>...`; paste
-with newlines via `load-buffer` + `paste-buffer -p`. Structure: `list-panes -a -F` with `#{session_id}`,
-`#{window_id}`, `#{pane_id}`, `#{pane_current_path}`, `#{pane_current_command}`, `#{pane_pid}`, `#{pane_width}`,
-`#{pane_height}`, `#{pane_title}`. Replay: `capture-pane -p -e -J -S -` (no cursor or modes). tmux never repaints a
-control client: repaint on `%layout-change` for the window. No status protocol (OSC 7501 only from attached bytes),
-no undo-close, no human-typing signal. Tests use a private server: `tmux -S <path> -f /dev/null new-session -d`.
+Without `pause-after` a stalled control client makes tmux keep what the pane prints for it while another client keeps
+the pane read (measured with 3.8: 51 MB printed held 68 to 73 MB in the server, 32 to 36 MB with it), so the connector
+always attaches with `-f pause-after=<s>` and repaints after `%continue`; a pane whose every client is a stalled control
+client is no longer read and can freeze whatever `pause-after` says. A control client that never sent `refresh-client -C` is
+ignored by window sizing (`resize.c:109-113`): passive is free; active is `refresh-client -C <cols>x<rows>`, but under
+`window-size latest` (the default) only the window's latest client sizes it, and a client becomes that only for its
+session's current window (`switch-client` to its own session does it); giving the size back is `refresh-client -f
+ignore-size`, which resizes nothing until sizes are recalculated (another `-C` does it). Input bytes: `send-keys -H
+<hex>...`; paste with newlines via `set-buffer` + `paste-buffer -p` (`load-buffer -` reads the client's stdin, which in
+control mode is the command channel). tmux is its panes' terminal and answers their queries itself, so emulator replies
+from a phone must not reach the pane. Every command gets its own `%begin` block, also when several share a line, which
+tmux runs without reading a pane in between; a line it cannot parse gets one. Structure: `list-panes -a -F` with
+`#{session_id}`, `#{window_id}`, `#{pane_id}`, `#{pane_current_path}`, `#{pane_current_command}`, `#{pane_pid}`,
+`#{pane_width}`, `#{pane_height}`, `#{pane_title}` (the host name until the program sets one). Replay: `capture-pane -p
+-e -J` (no cursor or modes; `-a` gives the main screen behind an alternate one, and a stale one when none is up). tmux
+never repaints a control client: repaint on `%layout-change` for the window. No status protocol (OSC 7501 only from
+attached bytes), no undo-close; the human-typing signal is a client's last key press (`#{client_activity}`, whole
+seconds). Tests use a private server: `tmux -S <path> -f /dev/null new-session -d`.
 
 **Agents:** Claude Code emits OSC 7501 natively (installed 2.1.337; no OSC 7577). Pi 1.8.0 emits both
 (`dist/modes/interactive/program-status-reporter.js`, `program-resume-reporter.js`). agy emits neither, and Broski
@@ -460,6 +469,22 @@ the control client when its session has no attached terminal left). Input = `sen
 `new-window -c <cwd> -P -F '#{pane_id}' [cmd]`; close = `kill-pane`. No status (unless a pane's bytes carry OSC 7501
 while attached).
 
+Settled in Phase 3 ([terminals.md §4](terminals.md#4-tmux)): the login shell is asked once in the background, so the
+provider appears at the first scan after it answers; tmux before 3.2 reports `error`; `pause-after=1`, and a paused pane
+is continued at once. `list-panes` runs every 2 s while the provider is on, also with channels attached (tmux reports no
+title, folder or program change), and at once on the structure notifications its clients see; `foreground` carries the
+pid of the pane's terminal foreground group. A repaint is one line, a `display-message` probe (sizes, cursor, modes)
+and captures of up to 2,000 lines of scrollback, the screen and the main screen behind an alternate one, answered in
+the stream: the output before it is in the paint and is dropped until it arrives; RESET counts the paint, followed by
+the pane's SIZE_CONTROL, the paint, the cursor and the modes. A channel 1 MiB behind is repainted instead of buffered.
+A claim goes ahead only when the pane's window is the one its session shows or no other client is attached, and then
+`switch-client`s to its own session to become the window's latest client; giving back is `ignore-size` plus a size, so
+sizes are recalculated; typing or focusing takes the size back after the Mac took it. Emulator replies are dropped
+(`automatic_input` false). Atomic send = `set-buffer` + `paste-buffer -p`, Enter after the 200 ms gap held in the
+client's writer; `respect_human` is judged from phone keystrokes and `#{client_activity}` of the session's terminals,
+`require_idle` is `unsupported`. Create opens a window in the group's session (after a window group), else in a session
+`broski`. No status: OSC 7501 is not parsed.
+
 ### 5.4 Broski terminals
 
 Daemon-owned PTYs. The daemon cannot borrow the bridge's resolved environment (no such endpoint) and a service start
@@ -585,8 +610,8 @@ Each phase leaves the branch building and green, and is verified on the real ser
 | Phase | Ships |
 |---|---|
 | **1 — Link + mux-proto** | `CAP_MUX` negotiation end to end (fresh, resume, migration); streams 3/4 routed on both sides with phone backlog accounting; the tiered phone queue with bulk gated on the bulk streams' unacked bytes; per-stream unacked accounting in `proto::Session` (`Link::unacked_bytes_on`); daemon `pending_mux_ctrl` ahead of the bridge; the `broski-mux-proto` crate (frames, control messages, model, limits, tests); a daemon `MuxPump` that answers `mux.hello`/`mux.subscribe` from an empty model with a per-process `instance_id`, answers other methods `unsupported`, and closes unknown channels. Tests: caps in every handshake case, per-stream accounting through acks and resumes, tiers with a fake link, daemon answers interleaving with a bridge flood, a caps-0 phone getting no mux traffic, an over-deep request answered `invalid`, session-level priority through a real daemon, and a large bridge message crossing while the phone types over a 200 ms round trip. |
-| **2 — Hub, Broski terminals, daemon wiring (the end-to-end slice)** — shipped | `broski-mux` with `MuxHub`, the `Connector` trait object, `Discovery` sources (`broski_mux::sources()`, Broski only) with `mux.rescan`, the 5 s re-scan and the `mux.json` switches; the state bound settled as `MAX_MACHINE_CONTROL_BYTES` for answers and events; Broski terminals; `MuxPump` fed by the hub (channels per device session with one provider attach each, `pending_mux_data` and the mux data gate on Phase 1's per-stream unacked accounting, round-robin channels, fresh-session teardown, every method of §4.4 routed, Broski terminals answering what they cannot do `unsupported`); `mux` in `control.sock`'s status and `broski-link status`. Proof: hub tests against a scripted provider, Broski terminals on real PTYs, and a test phone over the real link that lists, creates, attaches active and passive, types into, resizes, sends to, interrupts, re-attaches after a fresh session and closes a Broski terminal, plus a flood test of echo latency and the data gate ([terminals.md §6](terminals.md#6-tests)). |
-| **3 — herdr-core, Rex, tmux (three connectors in parallel)** | Each connector against the Phase 2 trait: herdr-core (fake-server tests + an opt-in live test that attaches passively/observe on the Mac's real core and never types or resizes a terminal it did not create), Rex (from the live server's own schemas and `/llms.txt`; fake-server tests + an opt-in live test with a session it creates), tmux (tests against a throwaway server on a private socket). |
+| **2 — Hub, Broski terminals, daemon wiring (the end-to-end slice)** — shipped | `broski-mux` with `MuxHub`, the `Connector` trait object, `Discovery` sources (`broski_mux::sources()`, Broski only) with `mux.rescan`, the 5 s re-scan and the `mux.json` switches; the state bound settled as `MAX_MACHINE_CONTROL_BYTES` for answers and events; Broski terminals; `MuxPump` fed by the hub (channels per device session with one provider attach each, `pending_mux_data` and the mux data gate on Phase 1's per-stream unacked accounting, round-robin channels, fresh-session teardown, every method of §4.4 routed, Broski terminals answering what they cannot do `unsupported`); `mux` in `control.sock`'s status and `broski-link status`. Proof: hub tests against a scripted provider, Broski terminals on real PTYs, and a test phone over the real link that lists, creates, attaches active and passive, types into, resizes, sends to, interrupts, re-attaches after a fresh session and closes a Broski terminal, plus a flood test of echo latency and the data gate ([terminals.md §7](terminals.md#7-tests)). |
+| **3 — herdr-core, Rex, tmux (three connectors in parallel)** | Each connector against the Phase 2 trait: herdr-core (fake-server tests + an opt-in live test that attaches passively/observe on the Mac's real core and never types or resizes a terminal it did not create), Rex (from the live server's own schemas and `/llms.txt`; fake-server tests + an opt-in live test with a session it creates), tmux (tests against a throwaway server on a private socket). tmux shipped ([terminals.md §4](terminals.md#4-tmux)): `broski_mux::sources(shell, tmux)` and `RunOptions.tmux` name its server, so no test reaches the person's own; a `mux.create` group names its provider and reaches it unprefixed. Proof: connector tests on a private server, each guard shown to fail without it, and a test phone over the real link driving a tmux pane through the daemon ([terminals.md §7](terminals.md#7-tests)). |
 | **4 — BroskiCore** | `broski-client` mux workspace and terminal view (views get title/status from the workspace state; bounded per-view queues with SizeControl/Reset as ordered elements), `Machine::caps`, the hub's preview poller and `previews` events, `broski-mobile` facade, client tests on the in-process daemon with real Broski terminals; both mobile builds. |
 | **5 — Apps** | Terminals tab, terminal screen on `MuxTerminalView`, passive/active size, atomic prompt send, Files entry, provider switches, on iOS and Android; unit tests and e2e screenshots. |
 | **6 — Inbox, pushes, links to chat** | Bridge correlation, `Terminal.linked`, terminal inbox rows, daemon terminal pushes with dedup, Reader / Open live terminal / chat send into a linked terminal. |

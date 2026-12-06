@@ -55,7 +55,7 @@ use crate::relay::RelayCommand;
 use crate::store::Store;
 use crate::tasks::{Parts, Tasks};
 
-pub use broski_mux::LoginShell;
+pub use broski_mux::{LoginShell, TmuxServer};
 pub use config::{DEFAULT_BRIDGE_SOCKET, DEFAULT_LAN_PORT};
 pub use error::{Error, Result};
 
@@ -81,6 +81,8 @@ pub struct RunOptions {
     pub watch_dialogs: bool,
     /// What Broski terminals run: the person's login shell and home.
     pub login_shell: LoginShell,
+    /// Which tmux server's panes are shared: the person's own, or a test's private one.
+    pub tmux: TmuxServer,
     pub durations: Durations,
 }
 
@@ -169,7 +171,7 @@ async fn parts(
     let mdns_host = advertisement.as_ref().map(|ad| ad.hostname());
     let hub = broski_mux::MuxHub::start(
         Box::new(mux_settings::MuxSettings::new(&options.home)),
-        broski_mux::sources(options.login_shell.clone()),
+        broski_mux::sources(options.login_shell.clone(), options.tmux.clone()),
     )
     .await;
     let parts = Parts {
