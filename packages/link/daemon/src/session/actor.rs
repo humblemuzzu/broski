@@ -1,8 +1,7 @@
-use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
-use broski_link_core::{Accepted, Link, CONFIG};
+use broski_link_core::{Accepted, Link, CONFIG, STREAM_CONTROL, STREAM_MUX_CTRL};
 use tokio::sync::mpsc;
 use tokio::time::{timeout, Instant};
 use tracing::debug;
@@ -17,7 +16,9 @@ use crate::registry::SessionState;
 
 use super::bridge::BridgePump;
 use super::screen::{ScreenIn, ScreenPump};
-use super::{close_codes, machine_info, wire, Actor, Input, SessionCommand, SessionDeps};
+use super::{
+    close_codes, machine_info, wire, Actor, Backlog, Input, MuxPump, SessionCommand, SessionDeps,
+};
 
 /// How long the session keeps trying to hand its CLOSE frame to a connection whose out queue is
 /// full, and how long it then waits for the phone to acknowledge it.
@@ -40,6 +41,7 @@ impl Actor {
         let dialogs_rx = deps.dialogs.clone();
         let shutdown = deps.shutdown.clone();
         let screen = ScreenPump::new(deps.screen_port);
+        let mux = MuxPump::new(deps.instance_id.clone());
         let bridge = BridgePump::new(
             deps.bridge_socket.clone(),
             deps.link_key.clone(),
@@ -64,10 +66,12 @@ impl Actor {
             pending_revoke: None,
             bridge,
             screen,
+            mux,
             last_bridge: None,
             pending_device: None,
             pending_screen: None,
-            pending_control: VecDeque::new(),
+            pending_control: Backlog::new(STREAM_CONTROL),
+            pending_mux_ctrl: Backlog::new(STREAM_MUX_CTRL),
             read_open: true,
             screen_read_open: true,
             pending_out: None,
@@ -370,9 +374,7 @@ impl Actor {
                     self.screen.close();
                     // A new session has seen none of this phone's session: nothing queued for the
                     // old one may reach it, and the new one owes the phone a fresh bridge status.
-                    self.pending_device = None;
-                    self.pending_screen = None;
-                    self.pending_control.clear();
+                    self.drop_pending();
                     self.last_bridge = None;
                 }
                 self.sender = Some(sender);

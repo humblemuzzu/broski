@@ -29,6 +29,7 @@ use crate::{joined, RunOptions};
 /// Everything a task needs from the daemon, before any of it is moved into one.
 pub struct Parts {
     pub identity: Arc<StaticIdentity>,
+    pub instance_id: String,
     pub link_key: Arc<LinkKey>,
     pub store: Arc<Store>,
     pub offers: Arc<Offers>,
@@ -130,6 +131,7 @@ fn session_deps(
     Arc::new(SessionDeps {
         machine_id: parts.identity.public().id(),
         machine_name: parts.store.name().to_owned(),
+        instance_id: parts.instance_id.clone(),
         bridge_socket: options.bridge_socket.clone(),
         link_key: Arc::clone(&parts.link_key),
         monitor: parts.monitor.clone(),

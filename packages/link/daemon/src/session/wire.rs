@@ -1,4 +1,6 @@
-use broski_link_core::{LinkEvent, STREAM_BRIDGE, STREAM_CONTROL, STREAM_SCREEN};
+use broski_link_core::{
+    LinkEvent, STREAM_BRIDGE, STREAM_CONTROL, STREAM_MUX_CTRL, STREAM_MUX_DATA, STREAM_SCREEN,
+};
 use serde::Serialize;
 use tokio::time::Instant;
 use tracing::{debug, warn};
@@ -96,6 +98,12 @@ impl Actor {
                         };
                         if let Some(close) = reply {
                             self.queue_screen_for_device(close);
+                        }
+                    } else if (stream == STREAM_MUX_CTRL || stream == STREAM_MUX_DATA)
+                        && self.mux_enabled()
+                    {
+                        if let Some(reply) = self.mux.on_frame(stream, &bytes) {
+                            self.queue_mux_ctrl_for_device(reply);
                         }
                     }
                 }

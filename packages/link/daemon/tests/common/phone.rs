@@ -38,10 +38,15 @@ pub struct Phone {
 
 impl Phone {
     pub fn new(server: PublicBundle) -> Phone {
+        Phone::with_caps(server, CONFIG.caps)
+    }
+
+    /// A phone whose handshakes offer `caps`; 0 is an app from before any capability existed.
+    pub fn with_caps(server: PublicBundle, caps: u32) -> Phone {
         Phone {
             identity: StaticIdentity::generate().expect("identity"),
             server,
-            link: Link::client(CONFIG),
+            link: Link::client(CONFIG.with_caps(caps)),
             resumed: Vec::new(),
             closed: Vec::new(),
             control: Vec::new(),
