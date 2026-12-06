@@ -23,6 +23,7 @@ fn options(home: &Path, bridge_socket: PathBuf) -> RunOptions {
         screen_port: 5900,
         watch_dialogs: false,
         mux_sources: common::daemon::broski_terminals(home),
+        mux_home: common::daemon::terminals_home(home),
         durations: broski_link_daemon::durations::Durations::default(),
     }
 }

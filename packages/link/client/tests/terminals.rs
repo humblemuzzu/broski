@@ -217,6 +217,14 @@ async fn a_view_whose_provider_is_switched_off_and_on_attaches_again_by_itself()
 
     let switch = |on: bool| workspace.set_provider_enabled("broski".to_owned(), on);
     switch(false).await.expect("switched off");
+    term.until_mark("the view saying it attaches again", |update| {
+        matches!(update, MuxTerminalUpdate::Reattaching)
+    })
+    .await;
+    assert!(
+        term.view.send_input(b"lost".to_vec()).is_err(),
+        "a keystroke while the view attaches again is refused, never dropped unseen"
+    );
     snapshot_until(&workspace, "the provider off", |snapshot| {
         snapshot.terminals.is_empty()
     })

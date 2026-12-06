@@ -72,6 +72,7 @@ fn the_full_state_has_the_planned_json_shape() {
             "caps": {
                 "passive_attach": true,
                 "size_control": true,
+                "size_release": false,
                 "automatic_input": false,
                 "atomic_send": false,
                 "undo_close": false,

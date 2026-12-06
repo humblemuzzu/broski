@@ -82,6 +82,8 @@ pub struct RunOptions {
     /// Where the terminal hub finds providers: `broski_mux::sources` with the person's login shell.
     /// A test keeps to Broski terminals, so it never reaches a multiplexer the person runs.
     pub mux_sources: Vec<Box<dyn Discovery>>,
+    /// The person's home (the login shell's), where a terminal made with no folder starts.
+    pub mux_home: PathBuf,
     pub durations: Durations,
 }
 
@@ -173,6 +175,7 @@ async fn parts(
     let hub = broski_mux::MuxHub::start(
         Box::new(mux_settings::MuxSettings::new(&options.home)),
         sources,
+        options.mux_home.clone(),
     )
     .await;
     let parts = Parts {

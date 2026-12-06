@@ -23,7 +23,7 @@ const SIGKILL: i32 = 9;
 struct Machine {
     hub: MuxHub,
     folder: TempDir,
-    _home: TempDir,
+    home: TempDir,
 }
 
 async fn machine() -> Machine {
@@ -33,11 +33,16 @@ async fn machine() -> Machine {
         home: home.path().to_path_buf(),
     };
     let broski = Box::new(Always(Arc::new(BroskiTerminals::new(shell))));
-    let hub = MuxHub::start(Box::new(MemorySettings::default()), vec![broski]).await;
+    let hub = MuxHub::start(
+        Box::new(MemorySettings::default()),
+        vec![broski],
+        home.path().to_path_buf(),
+    )
+    .await;
     Machine {
         hub,
         folder: tempfile::tempdir().expect("folder"),
-        _home: home,
+        home,
     }
 }
 
@@ -159,6 +164,23 @@ async fn a_terminal_echoes_typing_and_takes_the_size_of_who_leads() {
     let taken = next_size(&mut active).await;
     assert_eq!((taken.cols, taken.rows, taken.phone_leads), (60, 40, false));
     stty_size(&mut passive, "40 60").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_terminal_given_no_folder_starts_in_the_home() {
+    let machine = machine().await;
+    let home = machine.home.path().canonicalize().expect("the home");
+    for cwd in ["", "relative/folder", "/no/such/folder"] {
+        let request = CreateRequest {
+            cwd: cwd.to_owned(),
+            argv: None,
+            group: None,
+        };
+        let id = machine.hub.create(None, request).await.expect("opens");
+        let mut attached = machine.attach(&id, AttachMode::Active, 80, 24).await;
+        attached.input.send(typed("pwd -P\r")).expect("typed");
+        read_until(&mut attached.feed, &home.to_string_lossy()).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

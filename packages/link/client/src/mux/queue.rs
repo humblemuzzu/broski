@@ -20,6 +20,7 @@ pub(crate) enum Item {
     Output(Vec<u8>),
     Reset(u32),
     Size { cols: u16, rows: u16, leads: bool },
+    Reattaching,
 }
 
 pub(crate) enum Taken {
@@ -112,6 +113,7 @@ impl ViewQueue {
                 Item::Size { cols, rows, leads } => {
                     MuxTerminalUpdate::SizeControl { cols, rows, leads }
                 }
+                Item::Reattaching => MuxTerminalUpdate::Reattaching,
             });
         }
         match self.end.take() {

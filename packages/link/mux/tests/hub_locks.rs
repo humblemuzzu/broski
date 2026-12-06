@@ -112,6 +112,7 @@ async fn drive() {
     let hub = MuxHub::start(
         Box::new(MemorySettings::default()),
         vec![Box::new(Always(Arc::clone(&guarded) as Arc<dyn Connector>))],
+        common::home(),
     )
     .await;
     let reporter = {

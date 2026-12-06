@@ -81,6 +81,7 @@ impl RunArgs {
     pub fn options(self) -> Result<RunOptions> {
         let home = config::home(self.home.home);
         let config = config::read(&home)?;
+        let shell = broski_mux::LoginShell::of_this_user();
         Ok(RunOptions {
             bridge_socket: self
                 .bridge_socket
@@ -96,7 +97,8 @@ impl RunArgs {
             scan_interfaces: true,
             screen_port: broski_screen::DEFAULT_SCREEN_PORT,
             watch_dialogs: true,
-            mux_sources: broski_mux::sources(broski_mux::LoginShell::of_this_user()),
+            mux_home: shell.home.clone(),
+            mux_sources: broski_mux::sources(shell),
             bridge_cmd: self.bridge_cmd,
             home,
             durations: Durations::default(),

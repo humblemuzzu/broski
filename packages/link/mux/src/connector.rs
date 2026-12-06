@@ -46,6 +46,9 @@ pub trait Connector: Send + Sync + 'static {
         terminal: &'a str,
         request: SendRequest,
     ) -> BoxFuture<'a, Result<SendOutcome, ReplyError>>;
+    /// The terminal's text: with `lines` 0 the screen alone, which reads only what is drawn
+    /// (herdr-core fulfils a history read of a full-screen program by scrolling it); more reaches
+    /// that far back into the history too.
     fn read_screen<'a>(
         &'a self,
         terminal: &'a str,
@@ -131,6 +134,9 @@ pub enum SendOutcome {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CreateRequest {
+    /// Where the terminal starts. A connector is always handed an absolute path to a folder: the
+    /// hub puts the person's home in place of anything else, so every provider opens a terminal
+    /// with no folder in the same place.
     pub cwd: String,
     pub argv: Option<Vec<String>>,
     pub group: Option<String>,

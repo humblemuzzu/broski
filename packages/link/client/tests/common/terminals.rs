@@ -123,7 +123,7 @@ pub async fn snapshot_until(
 pub async fn create(workspace: &MuxWorkspace, folder: &Path) -> String {
     let cwd = folder.to_string_lossy().into_owned();
     let terminal = workspace
-        .create(Some("broski".to_owned()), cwd, None)
+        .create(Some("broski".to_owned()), Some(cwd), None)
         .await
         .expect("a terminal");
     snapshot_until(workspace, "the new terminal listed", |snapshot| {

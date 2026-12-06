@@ -75,6 +75,10 @@ pub(super) async fn read_screen(
     at: &BlockAt,
     lines: u32,
 ) -> Result<String, ReplyError> {
+    if lines == 0 {
+        let (_, rows, _) = shared.grid_of(&at.block);
+        return paint::screen(&shared.rpc, at, rows).await;
+    }
     paint::text(&shared.rpc, at, lines).await
 }
 

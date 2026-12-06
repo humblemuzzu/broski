@@ -68,6 +68,18 @@ async fn a_herdr_core_terminal_that_prints_is_read_again_and_a_failed_read_is_re
     fake.until("the failed read tried again", reads).await;
     fake.answer("terminal.read", json!({"text": "$ make\n"}));
     assert_eq!(next_text(&mut watching, T1).await, "$ make");
+    let screen_alone = |fake: &common::fake_herdr::Fake| {
+        let mut reads = fake
+            .calls
+            .iter()
+            .filter(|(method, _)| method == "terminal.read");
+        reads.all(|(_, params)| params["lines"] == 0).then_some(())
+    };
+    fake.until(
+        "previews reading the screen alone, which never scrolls a full-screen program",
+        screen_alone,
+    )
+    .await;
 
     fake.answer("terminal.read", json!({"text": "$ make\nbuilding\n"}));
     fake.event(json!({"jsonrpc": "2.0", "method": "event",

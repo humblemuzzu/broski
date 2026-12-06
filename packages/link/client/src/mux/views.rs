@@ -155,7 +155,11 @@ impl ViewState {
         {
             self.retry.succeeded();
         }
-        self.rejoin(key, end, now)
+        let effect = self.rejoin(key, end, now);
+        if matches!(effect, Effect::AttachAfter(..)) {
+            self.queue.push(Item::Reattaching);
+        }
+        effect
     }
 
     /// While its provider is away, an attach refused `provider_offline`, or `not_found` while the
@@ -264,10 +268,14 @@ impl Views {
             .filter(move |view| view.terminal == terminal)
     }
 
-    /// The machine let go of every channel: the views attached or attaching attach again.
+    /// The machine let go of every channel: the views attached or attaching attach again, and
+    /// an attached one tells its UI so.
     pub(crate) fn lost(&mut self) {
         self.channels.clear();
         for view in self.views.values_mut() {
+            if matches!(view.phase, Phase::Attached(_)) {
+                view.queue.push(Item::Reattaching);
+            }
             if matches!(view.phase, Phase::Attaching(_) | Phase::Attached(_)) {
                 view.phase = Phase::Detached;
             }

@@ -8,6 +8,7 @@ pub mod tmux;
 
 use std::collections::BTreeSet;
 use std::future::poll_fn;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,6 +17,11 @@ use broski_mux_proto::{Event, FullState, Preview, Resize, ServerEvent, SizeContr
 use tokio::time::{sleep, timeout, Instant};
 
 pub const WAIT: Duration = Duration::from_secs(10);
+
+/// Where a test's hub starts a terminal made with no folder.
+pub fn home() -> PathBuf {
+    std::env::temp_dir()
+}
 
 /// Settings kept in memory, shared with the test that reads what the hub saved.
 #[derive(Clone, Default)]

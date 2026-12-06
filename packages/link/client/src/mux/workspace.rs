@@ -102,12 +102,13 @@ impl MuxWorkspace {
             .await
     }
 
-    /// A new terminal in `cwd`, running `argv` or the login shell, in `provider` or the one the
-    /// machine prefers; its id. It joins the snapshot with the machine's event.
+    /// A new terminal in `cwd` (the person's home without one), running `argv` or the login shell,
+    /// in `provider` or the one the machine prefers; its id. It joins the snapshot with the
+    /// machine's event.
     pub async fn create(
         &self,
         provider: Option<String>,
-        cwd: String,
+        cwd: Option<String>,
         argv: Option<Vec<String>>,
     ) -> Result<String, ClientError> {
         let params = CreateParams {

@@ -2,7 +2,6 @@
 //! when one is attached, so it lands in order with the channels' typing; otherwise through a
 //! one-shot tmux client.
 
-use std::path::Path;
 use std::sync::{Arc, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -83,24 +82,23 @@ impl Inner {
         Ok(SendOutcome::Sent)
     }
 
-    /// The last `lines` lines of the pane's scrollback and screen, its blank bottom left out.
+    /// The last `lines` lines of the pane's scrollback and screen, its blank bottom left out; with
+    /// `lines` 0 the screen alone.
     pub(super) async fn read_screen(
         &self,
         terminal: &str,
         lines: u32,
     ) -> Result<String, ReplyError> {
         let pane = self.pane(terminal).await?;
-        let lines = lines.clamp(1, MAX_READ_LINES);
-        let capture = Cmd::new([
-            "capture-pane",
-            "-p",
-            "-J",
-            "-t",
-            &format!("%{}", pane.id),
-            "-S",
-            &format!("-{lines}"),
-        ]);
-        let captured = self.run(&self.route(pane.session), &[capture]).await?;
+        let target = format!("%{}", pane.id);
+        let start = format!("-{}", lines.min(MAX_READ_LINES));
+        let mut capture = vec!["capture-pane", "-p", "-J", "-t", &target];
+        if lines > 0 {
+            capture.extend(["-S", &start]);
+        }
+        let captured = self
+            .run(&self.route(pane.session), &[Cmd::new(capture)])
+            .await?;
         Ok(screen_text(&captured, lines))
     }
 
@@ -132,11 +130,8 @@ impl Inner {
                 ))
             }
         };
-        args.extend(words(&["-P", "-F", "#{pane_id}"]));
-        let cwd = Path::new(&request.cwd);
-        if cwd.is_absolute() && cwd.is_dir() {
-            args.extend(["-c".to_owned(), request.cwd.replace('#', "##")]);
-        }
+        args.extend(words(&["-P", "-F", "#{pane_id}", "-c"]));
+        args.push(request.cwd.replace('#', "##"));
         if let Some(argv) = &request.argv {
             args.push("--".to_owned());
             args.extend(window_command(argv));
@@ -256,6 +251,7 @@ fn window_command(argv: &[String]) -> Vec<String> {
     }
 }
 
+/// The last `lines` rows of what was captured, or all of them for `lines` 0 (the screen alone).
 fn screen_text(captured: &[Vec<u8>], lines: u32) -> String {
     let mut rows: Vec<String> = captured
         .iter()
@@ -264,7 +260,10 @@ fn screen_text(captured: &[Vec<u8>], lines: u32) -> String {
     while rows.last().is_some_and(|row| row.trim_end().is_empty()) {
         rows.pop();
     }
-    let keep = usize::try_from(lines).unwrap_or(usize::MAX);
+    let keep = match lines {
+        0 => rows.len(),
+        lines => usize::try_from(lines).unwrap_or(usize::MAX),
+    };
     let text = rows[rows.len().saturating_sub(keep)..].join("\n");
     if text.len() <= MAX_READ_BYTES {
         return text;

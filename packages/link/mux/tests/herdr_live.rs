@@ -37,6 +37,7 @@ async fn the_macs_own_herdr_core() {
     let hub = MuxHub::start(
         Box::new(MemorySettings::default()),
         vec![Box::new(Always(core))],
+        LoginShell::of_this_user().home,
     )
     .await;
     let state = state_until(&hub, "connected", |state| {

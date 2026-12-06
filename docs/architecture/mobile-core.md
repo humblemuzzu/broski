@@ -54,7 +54,7 @@ and a machine ends through `Phone.forget`).
 | `terminal.next_update() -> TerminalUpdate`, `input(bytes)`, `resize(cols, rows, cell_w?, cell_h?)`, `summary()`, `close()` | a terminal screen's data |
 | `list.rows()`, `next_change()`, `load_more()`, `refresh()`, `close()` | one session list |
 | `machine.caps()`, `watch_terminals() -> MuxWorkspace`, `attach_terminal(id, mode, cols, rows, cell_w, cell_h) -> MuxTerminalView` | the Mac's terminals over the link ([below](#terminals-over-the-link)) |
-| `workspace.snapshot()`, `next_change() -> MuxSnapshot`, `set_previews(on)`, `set_provider_enabled(p, on)`, `rescan()`, `create(provider?, cwd, argv?)`, `close(id, undo_secs)`, `undo_close(id)`, `stop()` | a Terminals screen's data |
+| `workspace.snapshot()`, `next_change() -> MuxSnapshot`, `set_previews(on)`, `set_provider_enabled(p, on)`, `rescan()`, `create(provider?, cwd?, argv?)` (no `cwd`: the person's home, which the hub finds), `close(id, undo_secs)`, `undo_close(id)`, `stop()` | a Terminals screen's data |
 | `view.next_update() -> MuxTerminalUpdate`, `send_input(bytes)`, `send_automatic_input(bytes)`, `resize(cols, rows, cell_w, cell_h)`, `focus(on)`, `claim(take)`, `send(text, submit, gate)`, `interrupt()`, `detach()` | a terminal screen's data |
 | `inbox.rows()`, `next_change() -> InboxUpdate`, `refresh()`, `load_more()`, `search(query)`, `keep(sessions)`, `mark_seen(machine_id, session)`, `mark_unread(machine_id, session)`, `mark_all_seen()`, `seen()`, `restore_seen(state)`, `restore_cache(bytes)`, `answer(machine_id, session, interaction_id, option_id) -> AnswerOutcome` | the home screen |
 
@@ -363,7 +363,8 @@ re-exported as `broski_client::broski_mux_proto`.
 - **Views** attach (`mux.attach`) as soon as the link can carry it, on a channel the machine numbers per
   link session. Their updates, in order: `Title` and `Status` from the workspace's state (once at first,
   then on each change: neither travels per channel), `SizeControl{cols, rows, leads}` from the attach's
-  answer, then the channel's own `Reset{history_bytes}`, `SizeControl` and `Output` in byte order, and
+  answer, then the channel's own `Reset{history_bytes}`, `SizeControl` and `Output` in byte order,
+  `Reattaching` when the channel went away under the view and it attaches again by itself (below), and
   last `Closed{reason, exit_code?, signal?}` (a CLOSE) or `Failed{message}` (the attach refused, the
   machine ended). Adjacent output is joined into one update; a reset or a size is never moved across
   output.
@@ -371,8 +372,8 @@ re-exported as `broski_client::broski_mux_proto`.
   `unsupported` ends it too: the machine cannot stream the terminal on a channel (one it never opened,
   or a terminal its provider cannot stream, as Rex's close 1008 says), and attaching again would only
   meet that again. `provider_gone` passes once the provider is back (herdr-core or Rex restarting, a
-  provider switched off and on, a source finding it again): the view tells the UI nothing and attaches
-  again after a pause, then from a fresh `Reset`. While the provider is away an attach refused
+  provider switched off and on, a source finding it again): the view tells the UI `Reattaching` and
+  attaches again after a pause, then from a fresh `Reset`. While the provider is away an attach refused
   `ProviderOffline`, or `NotFound` while the workspace's state does not show the provider connected, is
   tried again the same way; `NotFound` from a provider that is connected means the terminal is gone and
   ends the view `Failed`. The pauses are the bridge views' (`attach.rs`: 1 s, doubling to 30 s, for at
@@ -391,7 +392,10 @@ re-exported as `broski_client::broski_mux_proto`.
   any repaint: a Broski terminal replays at most 512 KiB) of output. Past it the whole stream is dropped
   at once, never bytes from its middle, the channel is let go, and nothing more arrives; the next pull
   attaches again and the UI gets a fresh `Reset` and repaint. The title and status are kept.
-- **Attaching again by itself**, in the mode it was opened with and at the last `resize`: when the link
+- **Attaching again by itself**, in the mode it was opened with and at the last `resize`, after telling
+  the UI `Reattaching` unless it stalled (keystrokes have no channel until the `Reset` that starts the
+  new attach, and `send_input` fails meanwhile, so the screen says so rather than lose them unseen):
+  when the link
   session starts over (`Connected{resumed: false}`), when `mux.hello` (said on every connect while a
   workspace or view is open) names a hub other than the one this link session started with, after a
   stall as above, and after `provider_gone` as above. A resumed link session changes nothing: the daemon
@@ -462,7 +466,8 @@ previews (`mux/model_tests.rs`); a view's queue joining output only between rese
 dropping its whole stream past its budget (`mux/queue.rs`); a view ended by `unsupported` without
 attaching again, attached again after `provider_gone` through refusals while the provider is away, ended
 when the terminal did not come back with it, given up ever more slowly on a provider that keeps closing,
-and started over after a channel that stayed open (`mux/views_tests.rs`). The stream and terminal tests
+started over after a channel that stayed open, and `Reattaching` told only to a view that had a channel
+(`mux/views_tests.rs`). The stream and terminal tests
 ask for an attach as the machine does, which sends one only for a view that `needs_attach()`, so every
 `Next::Attach` must leave its view detached.
 
@@ -529,9 +534,9 @@ keep older rows and search lists (`catalog/lists_tests.rs`), search words (`cata
   the typing gate and `Unsupported` for `RequireIdle`, then sent; Ctrl+C stops a `sleep 30`; a close ends
   the view `Closed` and the workspace lists it no more; an exit ends it `Closed` with its code; a view
   dropped while it attaches lets its channel go (the daemon's status counts it gone; the test fails when
-  the release is removed); a view whose provider is switched off and on attaches again by itself, from a
-  `Reset` replaying what the shell printed, and types (the test fails when `provider_gone` ends the
-  view).
+  the release is removed); a view whose provider is switched off and on says `Reattaching` (a keystroke
+  meanwhile is refused), attaches again by itself, from a `Reset` replaying what the shell printed, and
+  types (the test fails when `provider_gone` ends the view).
 - `terminal_resilience.rs` — a view the UI stops pulling while the terminal prints 3 MiB keeps no update
   and no repaint past 1 MiB and, pulled again, starts from `SizeControl` and `Reset` with the newest
   512 KiB, while a view that pulls gets every byte; over the relay, a machine restarted under a view ends

@@ -43,6 +43,9 @@ pub struct ProviderCaps {
     pub passive_attach: bool,
     /// Tells a viewer who leads the size, inline with the output.
     pub size_control: bool,
+    /// Gives the size back on `claim(false)`, so another screen leads again. Without it the size
+    /// stays with the phone until the person types on the Mac or the phone lets go of the terminal.
+    pub size_release: bool,
     /// Takes emulator query replies apart from typing.
     pub automatic_input: bool,
     /// Pastes text and presses Enter as one step, honouring its human-typing gate.

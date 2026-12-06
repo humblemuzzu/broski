@@ -58,7 +58,7 @@ fn every_future_is_send(
     sent(workspace.next_change());
     sent(workspace.set_provider_enabled(String::new(), true));
     sent(workspace.rescan());
-    sent(workspace.create(None, String::new(), None));
+    sent(workspace.create(None, None, None));
     sent(workspace.close(String::new(), 0));
     sent(workspace.undo_close(String::new()));
     sent(mux.next_update());

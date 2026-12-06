@@ -129,7 +129,7 @@ impl FakeCore {
     pub async fn hub(&self) -> MuxHub {
         let core = HerdrCore::new("default", self.socket.clone());
         let sources: Vec<Box<dyn broski_mux::Discovery>> = vec![Box::new(Always(Arc::new(core)))];
-        MuxHub::start(Box::new(MemorySettings::default()), sources).await
+        MuxHub::start(Box::new(MemorySettings::default()), sources, super::home()).await
     }
 
     /// A hub whose one provider is this core, once it lists the core's terminals.

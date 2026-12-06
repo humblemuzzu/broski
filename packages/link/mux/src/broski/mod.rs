@@ -34,6 +34,7 @@ const MAX_HELD: usize = 20;
 const CAPS: ProviderCaps = ProviderCaps {
     passive_attach: true,
     size_control: true,
+    size_release: true,
     automatic_input: true,
     atomic_send: true,
     undo_close: false,
@@ -89,7 +90,7 @@ impl BroskiTerminals {
         let mut slots = self.lock();
         self.make_room(&mut slots)?;
         let id = new_id()?;
-        let cwd = self.shell.folder(&request.cwd);
+        let cwd = std::path::PathBuf::from(request.cwd);
         slots.born += 1;
         let slot = Slot::start(
             id.clone(),

@@ -155,7 +155,12 @@ pub async fn hub_with(providers: &[Arc<Scripted>], settings: MemorySettings) -> 
         .lock()
         .expect("found")
         .extend(providers.iter().cloned());
-    let hub = MuxHub::start(Box::new(settings), vec![Box::new(found.clone())]).await;
+    let hub = MuxHub::start(
+        Box::new(settings),
+        vec![Box::new(found.clone())],
+        super::home(),
+    )
+    .await;
     (hub, found)
 }
 

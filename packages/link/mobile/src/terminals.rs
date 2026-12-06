@@ -38,6 +38,7 @@ pub enum MuxTerminalUpdate {
         rows: u16,
         leads: bool,
     },
+    Reattaching,
     Title {
         title: String,
     },
@@ -88,11 +89,12 @@ impl MuxWorkspace {
         self.0.rescan().await
     }
 
-    /// A new terminal in `cwd` running `argv` or the login shell; its id.
+    /// A new terminal in `cwd` (the person's home without one) running `argv` or the login shell;
+    /// its id.
     pub async fn create(
         &self,
         provider: Option<String>,
-        cwd: String,
+        cwd: Option<String>,
         argv: Option<Vec<String>>,
     ) -> Result<String, ClientError> {
         self.0.create(provider, cwd, argv).await

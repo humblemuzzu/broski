@@ -258,7 +258,8 @@ declared capabilities. Settled in Phase 2 (`mux/src/connector.rs`; [terminals.md
   match arms. A `Discovery` returns the connectors it finds now (`Always` for a provider that is always there).
 - identity: `id()` (`herdr-core:default`, `rex:default`, `tmux:default`, `broski`; never containing `/`), `kind()`,
   `label()`.
-- `ProviderCaps` (`passive_attach`, `size_control`, `automatic_input`, `atomic_send`, `undo_close`,
+- `ProviderCaps` (`passive_attach`, `size_control`, `size_release` (Phase 5 review: `claim(false)` hands
+  the size back; herdr-core has none, so phones offer no Give Size Back there), `automatic_input`, `atomic_send`, `undo_close`,
   `native_upload`, `status` (OSC 7501), `groups` (has spaces/sessions), `create`, `read_screen` (Phase 4:
   `mux.read` and previews)) travel only in
   `ProviderEvent::State {state, detail, caps}`: a provider can do nothing until it first reports, and a connector
@@ -277,7 +278,10 @@ declared capabilities. Settled in Phase 2 (`mux/src/connector.rs`; [terminals.md
   connector that must credit its upstream (herdr-core) does so as items are taken.
 - `send(terminal, SendRequest {text, submit, gate: RespectHuman|RequireIdle})` → `Sent | HumanTyping | Busy | Blocked |
   Unsupported`.
-- `read_screen(terminal, lines)` → text; `interrupt`; `create(cwd, argv?, group?)` → the new terminal's id;
+- `read_screen(terminal, lines)` → text, `lines` 0 being the screen alone (what previews read: herdr-core
+  fulfils a history read of a full-screen program by scrolling it); `interrupt`; `create(cwd, argv?,
+  group?)` → the new terminal's id, `cwd` always an absolute folder (the hub puts the person's home in
+  place of none);
   `close(terminal, undo_secs)`; `undo_close`; `upload(terminal, name, bytes)` → host path (pasted or not).
 
 ### 3.3 Discovery
@@ -422,7 +426,8 @@ message before its `id` is read); a deeper message that is valid JSON with an ob
 - `mux.create` → `{terminal}`; `mux.read` → `{text}`; `mux.detach`, `mux.claim`, `mux.interrupt`, `mux.close`,
   `mux.undo_close`, `mux.provider_set`, `mux.rescan` → `{}`. A CLOSE from the Mac gives `reason` `exited` (with
   `exit_code` or `signal`), `closed` (closed on purpose), `provider_gone` or `unsupported`.
-- `mux.interrupt {terminal}`, `mux.read {terminal, lines}`, `mux.create {provider?, cwd, argv?, group?}`,
+- `mux.interrupt {terminal}`, `mux.read {terminal, lines}`, `mux.create {provider?, cwd?, argv?, group?}`
+  (no `cwd`: the person's home),
   `mux.close {terminal, undo_secs}`, `mux.undo_close {terminal}`.
 - Later phases: `mux.upload_begin/finish/abort` (chunks as DATA on stream 4 for a negotiated upload channel),
   `mux.clipboard_set {text}`, `mux.clipboard_read {blob}`.
@@ -461,7 +466,7 @@ mid-stream) opens with `0x18 ESC[!p` and becomes a Broski `RESET {history_bytes:
 rendered paint holds no query). `send_atomic` = `terminal.send` (`if: "idle"` for `require_idle`, never `force`;
 cancelled after 8 s held: `human_typing`); status from snapshot/events; `create` = `terminal.run {cwd, argv?, env, keep:
 true}` with the app's labels for a group; `close` = `terminal.kill` + `terminal.rm`; `upload` = `terminal.put`;
-`read_screen` = `terminal.read`; `interrupt` = `terminal.interrupt`.
+`read_screen` = `terminal.read` (previews with `lines: 0`, which never scrolls); `interrupt` = `terminal.interrupt`.
 
 ### 5.2 Rex
 
@@ -558,7 +563,7 @@ Copy `ScreenView`/`TerminalView`'s shape (pulled `next_*`, `Arc` objects, `#[uni
 - `Machine::watch_terminals()` → `MuxWorkspace`: `snapshot()`, `next_change()` (coalesced ≤ 30 Hz), `set_previews`,
   `set_provider_enabled`, `rescan`, `create`, `close`, `undo_close`, `stop`.
 - `Machine::attach_terminal(id, mode, size)` → `MuxTerminalView`: `next_update()` (`Output{data}`, `Reset`,
-  `SizeControl{cols,rows,leads}`, `Status`, `Title`, `Closed{reason}`, `Failed`), non-blocking `send_input`,
+  `SizeControl{cols,rows,leads}`, `Reattaching`, `Status`, `Title`, `Closed{reason}`, `Failed`), non-blocking `send_input`,
   `send_automatic_input`, `resize`, `focus`, `facts`, `claim(take)`, async `send(text, submit, gate)`, `interrupt`,
   `detach`. On a fresh link session the view re-attaches by itself (same mode) and reports `Reset`.
 
@@ -566,7 +571,7 @@ Settled in Phase 4 ([mobile-core.md](mobile-core.md#terminals-over-the-link),
 [mobile-packaging.md](mobile-packaging.md#values)):
 
 - `Machine::caps()` and `capMux()` in the facade; `attach_terminal(id, mode, cols, rows, cell_w, cell_h)`;
-  `MuxWorkspace::close(id, undo_secs)` (undo needs the seconds) and `create(provider?, cwd, argv?)`; no
+  `MuxWorkspace::close(id, undo_secs)` (undo needs the seconds) and `create(provider?, cwd?, argv?)`; no
   `facts` yet: neither app has display facts to send, and Broski terminals ignore them.
 - Requests have their own table (`client/src/mux/requests.rs`): the hub's errors arrive as
   `ClientError::Mux{kind, detail}` (one new case carrying the wire's `ErrorKind`, so the apps branch on

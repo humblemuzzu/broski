@@ -45,6 +45,7 @@ const LABEL: &str = "Rex";
 const CAPS: ProviderCaps = ProviderCaps {
     passive_attach: true,
     size_control: true,
+    size_release: true,
     automatic_input: false,
     atomic_send: true,
     undo_close: true,
@@ -59,6 +60,7 @@ const CAPS: ProviderCaps = ProviderCaps {
 fn caps(has: impl Fn(&str) -> bool) -> ProviderCaps {
     ProviderCaps {
         size_control: has("resize"),
+        size_release: has("resize"),
         atomic_send: has("write"),
         native_upload: has("upload_begin"),
         status: has("program_status"),

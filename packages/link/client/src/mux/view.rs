@@ -24,6 +24,10 @@ pub enum MuxTerminalUpdate {
     Reset { history_bytes: u32 },
     /// The grid the bytes after it are drawn at, and whether this phone leads it.
     SizeControl { cols: u16, rows: u16, leads: bool },
+    /// The channel went away under the view, which attaches again by itself (its provider
+    /// restarting, the link session starting over, a new terminal hub on the machine). Keystrokes
+    /// have nowhere to go until the `Reset` that starts the new attach.
+    Reattaching,
     /// The terminal's title, as the workspace reports it; once at first, then on each change.
     Title { title: String },
     /// The agent status the terminal reports (OSC 7501), or none any more.

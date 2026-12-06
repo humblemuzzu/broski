@@ -25,8 +25,10 @@ use crate::connector::Connector;
 const INTERVAL: Duration = Duration::from_secs(1);
 /// A read that takes longer is given up, and tried again on a later round.
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
-/// Lines asked of a screen: more than a preview shows, since a screen's last rows may be blank.
-const READ_LINES: u32 = 64;
+/// No history: a preview reads the screen alone. A history read can move what the person sees
+/// (herdr-core reads a full-screen program's history by scrolling it with the mouse wheel), and the
+/// poller reads every second.
+const READ_LINES: u32 = 0;
 
 /// What the hub knows of each terminal's preview. Bounded by the terminals the state holds: a
 /// terminal removed from it is forgotten here too.

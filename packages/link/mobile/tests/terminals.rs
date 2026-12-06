@@ -42,7 +42,7 @@ async fn connected(machine: &Machine, deadline: Instant) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_app_opens_a_terminal_of_the_mac_types_into_it_and_lets_it_go() {
+async fn an_app_opens_a_terminal_in_the_mac_home_types_into_it_and_lets_it_go() {
     let mac = Mac::on_lan().await;
     let phone = Phone::new(new_identity_secret().expect("a secret"), config()).expect("a phone");
     let machine: Arc<Machine> = phone.pair(mac.offer().await).await.expect("paired");
@@ -55,7 +55,7 @@ async fn an_app_opens_a_terminal_of_the_mac_types_into_it_and_lets_it_go() {
     );
 
     let workspace = machine.watch_terminals().expect("a workspace");
-    let terminal = (workspace.create(None, mac.root_text(), None).await).expect("a terminal");
+    let terminal = (workspace.create(None, None, None).await).expect("a terminal");
     listed(&workspace, &terminal, deadline).await;
     let view =
         (machine.attach_terminal(terminal, AttachMode::Active, 80, 24, 8, 16)).expect("a view");
@@ -67,13 +67,18 @@ async fn an_app_opens_a_terminal_of_the_mac_types_into_it_and_lets_it_go() {
         {
             Some(MuxTerminalUpdate::Output { data }) => screen.extend(data),
             Some(MuxTerminalUpdate::Reset { .. }) => {
-                view.send_input(b"echo mux-$((6*7))\n".to_vec())
+                view.send_input(b"pwd -P; echo mux-$((6*7))\n".to_vec())
                     .expect("typed");
             }
             Some(_) => {}
             None => panic!("the view ended"),
         }
     }
+    let home = mac.root();
+    assert!(
+        String::from_utf8_lossy(&screen).contains(&*home.to_string_lossy()),
+        "a terminal made with no folder runs in the person's home"
+    );
 
     view.detach();
     assert_eq!(

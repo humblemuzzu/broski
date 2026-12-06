@@ -261,7 +261,11 @@ async fn create(hub: MuxHub, params: CreateParams) -> Result<Value, ReplyError> 
         argv,
         group,
     } = params;
-    let request = CreateRequest { cwd, argv, group };
+    let request = CreateRequest {
+        cwd: cwd.unwrap_or_default(),
+        argv,
+        group,
+    };
     let terminal = hub.create(provider.as_deref(), request).await?;
     Ok(json(&CreateAnswer { terminal }))
 }

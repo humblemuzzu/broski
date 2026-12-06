@@ -84,7 +84,12 @@ async fn a_server_that_cannot_be_read_is_dialed_ever_less_often() {
     let fake = FakeRex::start().await;
     fake.world().refused.push("session.bootstrap");
     let rex = RexDiscovery::at(Some(fake.socket.clone()));
-    let _hub = MuxHub::start(Box::new(MemorySettings::default()), vec![Box::new(rex)]).await;
+    let _hub = MuxHub::start(
+        Box::new(MemorySettings::default()),
+        vec![Box::new(rex)],
+        common::home(),
+    )
+    .await;
     tokio::time::sleep(Duration::from_secs(2)).await;
     let boots = fake.calls("session.bootstrap").len();
     assert!(

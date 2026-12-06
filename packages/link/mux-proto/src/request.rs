@@ -123,13 +123,16 @@ pub struct ReadAnswer {
     pub text: String,
 }
 
-/// `mux.create`: with no `provider`, the machine picks the first running one that can create.
+/// `mux.create`: with no `provider`, the machine picks the first running one that can create; with
+/// no `cwd`, or one that is not an absolute path to a folder, the terminal starts in the person's
+/// home.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
-    pub cwd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub argv: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -143,7 +146,11 @@ impl CreateParams {
             text.as_ref()
                 .is_some_and(|text| text.chars().count() > MAX_LABEL_CHARS)
         };
-        if self.cwd.chars().count() > MAX_TEXT_CHARS {
+        if self
+            .cwd
+            .as_ref()
+            .is_some_and(|cwd| cwd.chars().count() > MAX_TEXT_CHARS)
+        {
             return Some(format!("cwd is over {MAX_TEXT_CHARS} characters"));
         }
         if label_over(&self.provider) || label_over(&self.group) {

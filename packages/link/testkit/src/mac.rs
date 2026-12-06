@@ -1,17 +1,15 @@
 use std::path::PathBuf;
 
-use tempfile::TempDir;
-
 use crate::await_identity;
 use crate::bridge::FakeBridge;
 use crate::daemon::{Home, TestDaemon};
 use crate::forwarder::Forwarder;
 use crate::relay::TestRelay;
 
-/// One machine: the real daemon, the real bridge on its socket, and the directory the bridge serves.
+/// One machine: the real daemon, the real bridge on its socket, and the person's home, which the
+/// bridge serves and where the daemon's terminals start, as on a Mac.
 pub struct Mac {
     pub home: Home,
-    root: TempDir,
     pub daemon: Option<TestDaemon>,
     pub bridge: FakeBridge,
     /// The LAN path the phone dials, which the test can cut.
@@ -42,12 +40,10 @@ impl Mac {
         lan: Option<Forwarder>,
         relay: Option<String>,
     ) -> Mac {
-        let root = tempfile::tempdir().expect("the bridge's home");
-        let real = std::fs::canonicalize(root.path()).expect("canonical");
-        let bridge = FakeBridge::start(&home, &real).await;
+        let root = std::fs::canonicalize(home.terminals_home()).expect("canonical");
+        let bridge = FakeBridge::start(&home, &root).await;
         Mac {
             home,
-            root,
             daemon: Some(daemon),
             bridge,
             lan,
@@ -57,7 +53,7 @@ impl Mac {
 
     /// The bridge's home, spelled as the bridge spells it.
     pub fn root(&self) -> PathBuf {
-        std::fs::canonicalize(self.root.path()).expect("canonical")
+        std::fs::canonicalize(self.home.terminals_home()).expect("canonical")
     }
 
     pub fn root_text(&self) -> String {

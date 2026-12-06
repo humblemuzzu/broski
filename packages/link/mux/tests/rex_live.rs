@@ -36,6 +36,7 @@ async fn rex_on_this_mac() {
     let hub = MuxHub::start(
         Box::new(MemorySettings::default()),
         vec![Box::new(rex.clone())],
+        common::home(),
     )
     .await;
     let state = until(&hub, "Rex connected", |state| {

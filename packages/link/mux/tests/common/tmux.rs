@@ -125,7 +125,7 @@ impl Tmux {
         };
         let tmux = Arc::new(TmuxDiscovery::new(shell, TmuxServer::Socket(self.socket())));
         let sources: Vec<Box<dyn Discovery>> = vec![Box::new(Shared(Arc::clone(&tmux)))];
-        let hub = MuxHub::start(Box::new(MemorySettings::default()), sources).await;
+        let hub = MuxHub::start(Box::new(MemorySettings::default()), sources, super::home()).await;
         let deadline = Instant::now() + WAIT;
         loop {
             let connected = hub.providers().iter().any(|provider| {

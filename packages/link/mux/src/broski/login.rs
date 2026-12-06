@@ -32,7 +32,7 @@ const PASSWD_BUFFER_MAX: usize = 1024 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoginShell {
     pub program: PathBuf,
-    /// The terminal's HOME, and where it starts when it is given no folder that exists.
+    /// The person's HOME, which a terminal is given and where one made with no folder starts.
     pub home: PathBuf,
 }
 
@@ -47,16 +47,6 @@ impl LoginShell {
             home: home
                 .or_else(|| env_path("HOME"))
                 .unwrap_or_else(|| PathBuf::from("/")),
-        }
-    }
-
-    /// `cwd` when it is an absolute path to a folder, else HOME.
-    pub(super) fn folder(&self, cwd: &str) -> PathBuf {
-        let path = Path::new(cwd);
-        if path.is_absolute() && path.is_dir() {
-            path.to_path_buf()
-        } else {
-            self.home.clone()
         }
     }
 

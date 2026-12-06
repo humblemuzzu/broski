@@ -96,10 +96,7 @@ pub(super) async fn create(
         .iter()
         .map(|(name, value)| ((*name).to_owned(), (*value).into()))
         .collect();
-    let mut params = json!({"env": env, "keep": true});
-    if !request.cwd.is_empty() {
-        params["cwd"] = request.cwd.into();
-    }
+    let mut params = json!({"cwd": request.cwd, "env": env, "keep": true});
     if let Some(argv) = request.argv {
         params["argv"] = argv.into();
     }

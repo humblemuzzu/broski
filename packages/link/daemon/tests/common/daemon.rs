@@ -49,9 +49,14 @@ pub fn broski_terminals(dir: &Path) -> Vec<Box<dyn Discovery>> {
     ))))]
 }
 
+/// The HOME a test daemon's terminals have under `dir`, where one made with no folder starts.
+pub fn terminals_home(dir: &Path) -> PathBuf {
+    dir.join("home")
+}
+
 /// What a test daemon's terminals run: `/bin/sh`, with a HOME of their own under `dir`.
 fn login_shell(dir: &Path) -> LoginShell {
-    let home = dir.join("home");
+    let home = terminals_home(dir);
     std::fs::create_dir_all(&home).expect("the terminals' home");
     LoginShell {
         program: PathBuf::from("/bin/sh"),
@@ -91,6 +96,7 @@ impl TestDaemon {
             mux_sources: options
                 .mux_sources
                 .unwrap_or_else(|| broski_terminals(temp.path())),
+            mux_home: terminals_home(temp.path()),
             durations: options.durations,
         })
         .await

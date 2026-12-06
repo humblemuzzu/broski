@@ -28,16 +28,17 @@ fn refused(kind: ErrorKind) -> Result<AttachAnswer, ClientError> {
     })
 }
 
+const SIZE: Resize = Resize {
+    cols: 100,
+    rows: 30,
+    cell_w_px: 8,
+    cell_h_px: 16,
+};
+
 fn opened() -> (Views, u64) {
     let mut views = Views::default();
-    let size = Resize {
-        cols: 100,
-        rows: 30,
-        cell_w_px: 8,
-        cell_h_px: 16,
-    };
     let key = views
-        .open(TERMINAL.to_owned(), AttachMode::Passive, size)
+        .open(TERMINAL.to_owned(), AttachMode::Passive, SIZE)
         .expect("a view");
     (views, key)
 }
@@ -102,7 +103,11 @@ fn a_view_whose_provider_went_away_attaches_again_once_it_is_back() {
         views.on_channel(1, closed(CLOSE_PROVIDER_GONE), now),
         Effect::AttachAfter(key, second)
     );
-    assert!(updates(&mut views, key).is_empty(), "nothing ends the view");
+    assert_eq!(
+        updates(&mut views, key),
+        [MuxTerminalUpdate::Reattaching],
+        "nothing ends the view, and the UI knows it attaches again"
+    );
     assert!(!needs_attach(&mut views, key), "it waits out the pause");
     assert!(views.wake(key));
     assert!(needs_attach(&mut views, key));
@@ -145,7 +150,10 @@ fn a_terminal_its_provider_came_back_without_ends_the_view() {
     );
     assert!(matches!(
         updates(&mut views, key).as_slice(),
-        [MuxTerminalUpdate::Failed { .. }]
+        [
+            MuxTerminalUpdate::Reattaching,
+            MuxTerminalUpdate::Failed { .. }
+        ]
     ));
 }
 
@@ -198,4 +206,32 @@ fn a_channel_that_stayed_open_starts_the_next_run_of_attaches_over() {
         views.on_channel(1, closed(CLOSE_PROVIDER_GONE), now),
         Effect::AttachAfter(key, Duration::from_secs(1))
     );
+}
+
+#[test]
+fn a_view_whose_channels_the_machine_let_go_says_it_attaches_again() {
+    let (mut views, attached) = opened();
+    let now = Instant::now();
+    attach(&mut views, attached, 1, 1, now);
+    updates(&mut views, attached);
+    let attaching = views
+        .open(TERMINAL.to_owned(), AttachMode::Passive, SIZE)
+        .expect("a second view");
+    views.get_mut(attaching).expect("the view").attaching(2);
+
+    views.lost();
+    assert_eq!(
+        updates(&mut views, attached),
+        [MuxTerminalUpdate::Reattaching]
+    );
+    assert!(
+        updates(&mut views, attaching).is_empty(),
+        "a view never attached has no attach to lose"
+    );
+    assert!(needs_attach(&mut views, attached) && needs_attach(&mut views, attaching));
+    attach(&mut views, attached, 3, 2, now);
+    assert!(matches!(
+        updates(&mut views, attached).as_slice(),
+        [MuxTerminalUpdate::SizeControl { .. }]
+    ));
 }

@@ -48,7 +48,10 @@ then shuts every provider down (Broski terminals end with the daemon).
   their last read (an upsert, a status, or `ProviderEvent::Printed` from their connector) of providers
   that are running and whose caps say `read_screen`, at most `MAX_PREVIEWS_PER_EVENT` (32) a round, read
   longest ago first, each through `Connector::read_screen` outside the hub's lock and given up after 2
-  s; a read that failed or was given up is tried again the next round. A text is the screen's last
+  s; a read that failed or was given up is tried again the next round. A preview reads the screen
+  alone (`lines` 0), never history: herdr-core reads a full-screen program's history by scrolling it
+  with the mouse wheel, which a read every second would do to the screen the person at the Mac is
+  using (checked live, `previews_live.rs`). A text is the screen's last
   `PREVIEW_LINES` (10) lines down to its last one with text, at most `MAX_PREVIEW_BYTES` (2 KiB) from
   the end, tabs as spaces and no control characters but the newlines; a text the same as the last one
   sent is not sent again. One `previews` event per round carries what changed, and fits one message by a
@@ -74,7 +77,11 @@ then shuts every provider down (Broski terminals end with the daemon).
   rest to that connector, refusing a provider that is unknown (`not_found`), off or not running
   (`provider_offline`). `mux.create` goes to the provider named, else to the one whose group it names
   (a group id names its provider the same way, and reaches the connector in its own ids), else to the
-  first running one that can create, in the order herdr-core, Rex, tmux, Broski.
+  first running one that can create, in the order herdr-core, Rex, tmux, Broski. Its `cwd` is optional:
+  the hub hands every connector an absolute path to a folder, the person's home (`MuxHub::start`'s
+  `home`, the login shell's, `RunOptions.mux_home`) in place of none, a relative path or one that is
+  gone, so every provider opens a terminal with no folder in the same place (left to them,
+  herdr-core would start it in the core's own folder and tmux in its server's).
 - **Locks.** The hub never calls into a connector while holding its own lock: it reads a found
   connector's `id`, `kind` and `label` before it locks, knows its caps only from its reports, and
   lets the connectors it drops (a provider gone, a duplicate a source found again) go after
@@ -93,7 +100,12 @@ return a boxed future (`BoxFuture`), the one cost of `dyn`.
 | `start(sink)`, `stop()`, `shutdown()` | report through `ProviderSink` (its state with its `ProviderCaps`, what it has, every change) until `stop`; `stop` ends every attached channel with `provider_gone`; `shutdown` is the daemon stopping |
 | `attach(terminal, AttachRequest{mode, size, facts})` | an `Attached`: `cols`, `rows`, `leads`, a `Feed` of `Downstream` and an `UpstreamHandle` for `Upstream`; dropping it detaches |
 | `send(terminal, SendRequest{text, submit, gate})` | `Sent`, `HumanTyping`, `Busy`, `Blocked` or `Unsupported`; `text` is never empty: `MuxHub::send` answers an empty one `invalid` for every provider (Enter alone is a keystroke, which an attached channel types) |
-| `read_screen`, `interrupt`, `create`, `close(terminal, undo_secs)`, `undo_close`, `upload` | the rest of §3.2 of the plan; `read_screen` also feeds previews, only for a provider whose caps say `read_screen` |
+| `read_screen(terminal, lines)` | the terminal's text: with `lines` 0 the screen alone, which reads only what is drawn (what previews ask); more reaches that far back into the history too (`mux.read`) |
+| `interrupt`, `create`, `close(terminal, undo_secs)`, `undo_close`, `upload` | the rest of §3.2 of the plan; `create` always gets an absolute folder (§1, Routing) |
+
+The caps a phone acts on beside those the plan lists: `size_release` says `claim(false)` hands the size
+back so another screen leads again (Rex `disown_block`, tmux `ignore-size`, Broski's leader cleared);
+herdr-core has no release, so its caps say `false` and the apps offer no Give Size Back there.
 
 Caps come only with a state: `ProviderEvent::State {state, detail, caps}`. A provider can do nothing
 until its first report, and a connector that finds a method missing reports its state again without
@@ -123,12 +135,12 @@ automatic input, atomic send, create; no status, groups, undo, upload or screen 
 
 - **The shell** (`login.rs`): `LoginShell::of_this_user()` takes the passwd entry's shell and home, else
   `$SHELL` and `$HOME`, else `/bin/zsh` and `/`. Tests pass their own (`/bin/sh` and a temp HOME) through
-  `RunOptions.login_shell`. An interactive terminal runs `-<name>` as argv[0]; a command runs as
+  the sources they hand `RunOptions.mux_sources`. An interactive terminal runs `-<name>` as argv[0]; a command runs as
   `<shell> -l -c <argv, shell-escaped>`. The environment is only the login-session names of the
   daemon's own (`USER`, `LOGNAME`, `PATH`, `TMPDIR`, `LANG`, `LANGUAGE`, `TZ`, `SSH_AUTH_SOCK`,
   `__CF_USER_TEXT_ENCODING`, `COMMAND_MODE`, every `LC_*`), `PATH` defaulting to
-  `/usr/bin:/bin:/usr/sbin:/sbin`, plus `HOME` and `SHELL` of the shell and `TERM=xterm-256color`. A
-  folder that is not an absolute path to a directory falls back to HOME.
+  `/usr/bin:/bin:/usr/sbin:/sbin`, plus `HOME` and `SHELL` of the shell and `TERM=xterm-256color`. It
+  starts in the folder the hub hands it (§1, Routing).
 - **The PTY** (`pty.rs`): `openpty` with the winsize set before exec (pixels = cells × cell size, the grid
   clamped to 1..500); master `O_NONBLOCK | FD_CLOEXEC`, slave as stdio; a `pre_exec` that only makes
   async-signal-safe calls: `setsid`, `TIOCSCTTY`, default dispositions for CHLD HUP INT QUIT TERM ALRM
@@ -262,14 +274,15 @@ daemon, every phone and herdr-core's own restarts; Broski only lets go of them.
   herdr-core honours unless the text is already going in: `human_typing`. `blocked` answers
   `agent_blocked` (never `force`: nothing answers a prompt for the person), `status_mismatch`
   answers `agent_busy`, and a send without submit is `unsupported`. `read_screen` is
-  `terminal.read`; `interrupt` is `terminal.interrupt` with no wait for its effect (herdr-core
+  `terminal.read {lines}`, whose `lines` count history above the screen (0, the screen alone, never
+  scrolls anything; more, on a full-screen program that takes the wheel, scrolls it); `interrupt` is `terminal.interrupt` with no wait for its effect (herdr-core
   presses the program's own stop key: Esc for an agent that reports its status, Ctrl+C otherwise);
   `create` is `terminal.run` with the folder, the argv if any, `TERM=xterm-256color`,
   `COLORTERM=truecolor` and `keep: true` as the Herdr app runs its terminals, and for a group the
   labels that make the app show it in that space or tab; `close` is `terminal.kill` then
   `terminal.rm`; `upload` is `terminal.put` (8 MiB at most), which answers where the file landed
   and types nothing.
-- **Previews**: `terminal.read` reads the screen; DATA on an attach is reported as `Printed`.
+- **Previews**: `terminal.read {lines: 0}` reads the screen; DATA on an attach is reported as `Printed`.
   herdr-core tells of output only on an attach (its events, as 0.1.23's `hc schema` lists them, are
   `created`, `lost`, `restarted`, `keep`, `finished`, `removed`, `status`, `turn`, `title`,
   `labels`, `size` and `doc`; it also sends `foreground`, which the schema leaves out:
@@ -367,7 +380,9 @@ capability resting on a block method is off.
   (checked live: a raw-mode reader got bytes 120, 10 for `write "x\n"`), which it need not take for
   Enter.
 - **The rest** (`methods.rs`, `upload.rs`): `mux.interrupt` writes Ctrl+C in the line. `mux.read` is
-  `format {format: "text", trim, unwrap}`, at most its last 256 KiB, cut to the lines asked for.
+  `format {format: "text", trim, unwrap}`, at most its last 256 KiB, cut to the lines asked for; with
+  `lines` 0 (Rex's `format` has no screen-only form) `format {format: "text", trim}` cut to the
+  block's rows, the screen as wrapped.
   `mux.create` opens a window kept in the background (`focus: false`) in the session its group names
   (the session, or the one holding the window), else in a session labelled `Broski` made the first
   time; `argv` becomes the flavor's `command`, run through the person's shell (its window closes when
@@ -485,9 +500,9 @@ an attached pane's output, so its terminals carry none. No undo, no uploads, `re
   control client when one runs, so they keep their order with the channels' typing; otherwise
   through a one-shot `tmux`.
 - **The rest**: `mux.read` is `capture-pane -p -J -S -<lines>`, its blank bottom dropped, the last
-  `lines` (at most 10,000), at most 256 KiB. `mux.interrupt` is `send-keys C-c`. `mux.create` is
+  `lines` (at most 10,000), at most 256 KiB; with `lines` 0 `capture-pane -p -J`, the screen alone. `mux.interrupt` is `send-keys C-c`. `mux.create` is
   `new-window -P -F #{pane_id}` in the group's session (right after a window group), else in a
-  session of its own named `broski` (`new-session -d -E`), in the folder when it exists; one word of
+  session of its own named `broski` (`new-session -d -E`), with `-c` the folder the hub hands it; one word of
   a command is quoted for the shell, since tmux runs a lone word through it and several directly.
   `mux.close` is `kill-pane`.
 
@@ -557,9 +572,12 @@ terminals broski connected (2)  1 attached
 - `mux/tests/connector_previews.rs`: previews through the real connectors with the hub reading — the
   scripted herdr-core reading a terminal again after a failed read with nothing changed, then after a
   title event, then after output on an attach; the fake Rex after a bell on a block nobody holds and
-  after output on the stream of one held. `mux/tests/previews_live.rs` does the same on this Mac's
-  herdr-core (`BROSKI_TEST_HERDR_CORE=1`: a title) and Rex (`BROSKI_TEST_REX=1`: a bell), each in a
-  terminal of its own it removes after, printing nothing a preview shows.
+  after output on the stream of one held, every herdr-core read asking `lines: 0`.
+  `mux/tests/previews_live.rs` does the same on this Mac's herdr-core (`BROSKI_TEST_HERDR_CORE=1`: a
+  title) and Rex (`BROSKI_TEST_REX=1`: a bell), each in a terminal of its own it removes after,
+  printing nothing a preview shows; on herdr-core also a full-screen program that takes the wheel and
+  logs what it is sent, which a preview read leaves alone and a `mux.read` with history scrolls (with
+  previews reading 64 lines of history it was sent 13 wheel events by the first preview).
 - `mux/tests/hub_locks.rs`: a connector whose caps sit behind its own mutex, reporting while holding it
   from another thread and from inside every call, against every hub call that reaches a provider; a
   deadlock fails it after 10 s instead of hanging.
@@ -601,7 +619,8 @@ terminals broski connected (2)  1 attached
   and destroys, create with a command, an active attach that leads, typing, a gated send, a screen
   read, Ctrl+C, an upload Rex types the path of, close with undo and the undo. It prints counts only.
 - `mux/tests/broski.rs`: real `/bin/sh` on real PTYs with a temp HOME — echo, `stty size` following the
-  leader, a passive attach that never resizes, an exit reported once after its output, SIGKILL after an
+  leader, a passive attach that never resizes, a terminal given no folder, a relative one or one that
+  is gone starting in the home the hub was given, an exit reported once after its output, SIGKILL after an
   ignored SIGTERM, the 20-terminal cap, and a late viewer's replay of a scrolled ring that its RESET
   counts exactly.
 - `daemon/tests/mux.rs`: answers, events and CLOSEs on the control stream, an over-deep and an

@@ -157,6 +157,9 @@ pub(super) fn check(hello: &Value) -> Result<ProviderCaps, String> {
     Ok(ProviderCaps {
         passive_attach: true,
         size_control: listed("features", "size_control"),
+        // herdr-core has no release: leading is activity, and the Mac takes the size back when
+        // the person types there.
+        size_release: false,
         automatic_input: listed("features", "automatic_input"),
         atomic_send: listed("methods", "terminal.send"),
         undo_close: false,

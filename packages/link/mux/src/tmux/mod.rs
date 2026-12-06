@@ -41,6 +41,7 @@ const LABEL: &str = "tmux";
 const CAPS: ProviderCaps = ProviderCaps {
     passive_attach: true,
     size_control: true,
+    size_release: true,
     automatic_input: false,
     atomic_send: true,
     undo_close: false,

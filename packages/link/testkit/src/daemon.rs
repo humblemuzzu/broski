@@ -34,9 +34,15 @@ impl Home {
         ))))]
     }
 
+    /// The person's home: the HOME the daemon's terminals have, where one made with no folder
+    /// starts, and the folder the machine's bridge serves.
+    pub fn terminals_home(&self) -> PathBuf {
+        self.dir.path().join("home")
+    }
+
     /// What the daemon's terminals run: `/bin/sh`, with a HOME of their own.
     fn login_shell(&self) -> LoginShell {
-        let home = self.dir.path().join("home");
+        let home = self.terminals_home();
         std::fs::create_dir_all(&home).expect("the terminals' home");
         LoginShell {
             program: PathBuf::from("/bin/sh"),
@@ -82,6 +88,7 @@ impl TestDaemon {
             screen_port,
             watch_dialogs: false,
             mux_sources: home.broski_terminals(),
+            mux_home: home.terminals_home(),
             durations: Durations::default(),
         })
         .await

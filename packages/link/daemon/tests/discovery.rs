@@ -97,6 +97,7 @@ async fn start(home: &Path) -> Handle {
         screen_port: 5900,
         watch_dialogs: false,
         mux_sources: common::daemon::broski_terminals(home),
+        mux_home: common::daemon::terminals_home(home),
         durations: broski_link_daemon::durations::Durations::default(),
     })
     .await

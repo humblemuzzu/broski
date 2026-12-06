@@ -11,6 +11,7 @@ mod routing;
 mod state;
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::task::{Context, Poll};
@@ -49,6 +50,8 @@ struct Inner {
     state: Mutex<State>,
     settings: Box<dyn Settings>,
     sources: Vec<Box<dyn Discovery>>,
+    /// The person's home, where a terminal made with no folder starts.
+    home: PathBuf,
     /// One scan at a time, so two cannot register the same provider twice.
     scanning: tokio::sync::Mutex<()>,
     /// One save at a time, so an older choice never lands after a newer one.
@@ -130,13 +133,19 @@ pub struct HubStatus {
 
 impl MuxHub {
     /// Scans every source once before it returns, so the first phone already sees what is there.
-    pub async fn start(settings: Box<dyn Settings>, sources: Vec<Box<dyn Discovery>>) -> MuxHub {
+    /// `home` is the person's, where a terminal made with no folder starts.
+    pub async fn start(
+        settings: Box<dyn Settings>,
+        sources: Vec<Box<dyn Discovery>>,
+        home: PathBuf,
+    ) -> MuxHub {
         let state = State::new(settings.load());
         let hub = MuxHub {
             inner: Arc::new(Inner {
                 state: Mutex::new(state),
                 settings,
                 sources,
+                home,
                 scanning: tokio::sync::Mutex::new(()),
                 saving: Mutex::new(()),
                 channels: Arc::new(AtomicUsize::new(0)),
@@ -273,7 +282,9 @@ impl MuxHub {
     }
 
     /// The new terminal's id. A group is named in the hub's ids and handed to its provider in
-    /// that provider's own.
+    /// that provider's own. A `cwd` that is not an absolute path to a folder (none at all, a
+    /// relative one, one that is gone) starts the terminal in the person's home, whatever the
+    /// provider would do with it.
     pub async fn create(
         &self,
         provider: Option<&str>,
@@ -284,6 +295,10 @@ impl MuxHub {
             .lock()
             .creator(provider, request.group.as_deref())?;
         request.group = group;
+        let cwd = Path::new(&request.cwd);
+        if !(cwd.is_absolute() && cwd.is_dir()) {
+            request.cwd = self.inner.home.to_string_lossy().into_owned();
+        }
         let native = connector.create(request).await?;
         Ok(format!("{}/{native}", connector.id()))
     }

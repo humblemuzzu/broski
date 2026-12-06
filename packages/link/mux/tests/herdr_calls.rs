@@ -104,8 +104,10 @@ async fn a_read_is_terminal_read_and_an_interrupt_terminal_interrupt() {
 async fn a_new_terminal_is_terminal_run_kept_as_the_app_runs_them() {
     let (fake, hub) = connected(&FEATURES).await;
     fake.answer("terminal.run", json!({"address": "t8"}));
+    let folder = tempfile::tempdir().expect("a folder");
+    let cwd = folder.path().to_string_lossy().into_owned();
     let create = |group: Option<&str>| CreateRequest {
-        cwd: "/Users/me/src".to_owned(),
+        cwd: cwd.clone(),
         argv: Some(vec!["sh".to_owned()]),
         group: group.map(str::to_owned),
     };
@@ -115,7 +117,7 @@ async fn a_new_terminal_is_terminal_run_kept_as_the_app_runs_them() {
     );
     assert_eq!(
         fake.call("terminal.run").await,
-        json!({"cwd": "/Users/me/src", "argv": ["sh"], "keep": true,
+        json!({"cwd": cwd, "argv": ["sh"], "keep": true,
             "env": {"TERM": "xterm-256color", "COLORTERM": "truecolor"}})
     );
     let unknown = hub
@@ -155,7 +157,12 @@ async fn uploads_with_terminal_put() {
     );
     let core = Arc::new(HerdrCore::new("default", fake.socket.clone()));
     let source: Box<dyn Discovery> = Box::new(Always(Arc::clone(&core) as Arc<dyn Connector>));
-    let hub = MuxHub::start(Box::new(MemorySettings::default()), vec![source]).await;
+    let hub = MuxHub::start(
+        Box::new(MemorySettings::default()),
+        vec![source],
+        common::home(),
+    )
+    .await;
     state_until(&hub, "connected", |state| {
         state.providers[0].state == ProviderState::Connected
     })

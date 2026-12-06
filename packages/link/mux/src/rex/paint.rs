@@ -56,6 +56,21 @@ pub(super) async fn vt(rpc: &Rpc, at: &BlockAt) -> Result<Vec<u8>, ReplyError> {
 /// terminal wrapped it.
 pub(super) async fn text(rpc: &Rpc, at: &BlockAt, lines: u32) -> Result<String, ReplyError> {
     let args = json!({"format": "text", "trim": true, "unwrap": true});
+    last_lines(rpc, at, args, lines).await
+}
+
+/// The screen alone: Rex renders the scrollback with it, so its last `rows` rows, as wrapped.
+pub(super) async fn screen(rpc: &Rpc, at: &BlockAt, rows: u16) -> Result<String, ReplyError> {
+    let args = json!({"format": "text", "trim": true});
+    last_lines(rpc, at, args, rows.into()).await
+}
+
+async fn last_lines(
+    rpc: &Rpc,
+    at: &BlockAt,
+    args: Value,
+    lines: u32,
+) -> Result<String, ReplyError> {
     let content = read(rpc, at, args, TEXT_MAX, "\n").await?;
     let all: Vec<&str> = content.lines().collect();
     let keep = usize::try_from(lines).unwrap_or(usize::MAX).min(all.len());
