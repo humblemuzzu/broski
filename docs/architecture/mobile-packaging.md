@@ -30,9 +30,8 @@ render crates; each export is a one-line forward. It calls
 | Object | Members | Wraps |
 |---|---|---|
 | `Phone` | `Phone(identitySecret:config:) throws` (Kotlin `Phone(identitySecret, config)`), `deviceId()`, `start(record:) throws → Machine`, `pair(offer:) async throws → Machine`, `machine(id:) → Machine?`, `allMachines()`, `forget(id:)`, `inbox() → Inbox`, `pause()`, `paused() async`, `resume()`, `networkChanged()` | `broski_client::Phone`; one per process, it owns the link runtime's thread |
-| `Machine` | `id()`, `record() → MachineRecord`, `status() → MachineStatus`, `nextEvent() async → MachineEvent?`, `request(message:) async throws → ServerMessage`, `attach(session:) throws → SessionView`, `terminal(id:) throws → TerminalView`, `sessionList(backend:query:) throws → SessionList`, `backends() async throws`, `backendStatus(backend:) async throws`, `models(backend:cwd:includeUnavailable:) async throws`, `commands(backend:cwd:session:) async throws`, `modes(backend:cwd:) async throws`, `registerPush(platform:token:)`, `unregisterPush()`, `lanDiscovered(routes:)`, `restartBridge() throws`, `caps() → UInt32`, `watchTerminals() throws → MuxWorkspace`, `attachTerminal(terminal:mode:cols:rows:cellW:cellH:) throws → MuxTerminalView`, `liveTerminal(session:) → String?`, `linkedSession(terminal:) → SessionRef?` | `broski_client::Machine` |
+| `Machine` | `id()`, `record() → MachineRecord`, `status() → MachineStatus`, `nextEvent() async → MachineEvent?`, `request(message:) async throws → ServerMessage`, `attach(session:) throws → SessionView`, `sessionList(backend:query:) throws → SessionList`, `backends() async throws`, `backendStatus(backend:) async throws`, `models(backend:cwd:includeUnavailable:) async throws`, `commands(backend:cwd:session:) async throws`, `modes(backend:cwd:) async throws`, `registerPush(platform:token:)`, `unregisterPush()`, `lanDiscovered(routes:)`, `restartBridge() throws`, `caps() → UInt32`, `watchTerminals() throws → MuxWorkspace`, `attachTerminal(terminal:mode:cols:rows:cellW:cellH:) throws → MuxTerminalView`, `liveTerminal(session:) → String?`, `linkedSession(terminal:) → SessionRef?` | `broski_client::Machine` |
 | `SessionView` | `nextUpdate() async → SessionUpdate?`, `snapshot() → SessionSnapshot?`, `session() → SessionRef?`, `capabilities() → SessionCapabilities?`, `detach()` | `broski_client::SessionView` (`detach` is its `close`) |
-| `TerminalView` | `id()`, `nextUpdate() async → TerminalUpdate?`, `summary() → TerminalSummary?`, `input(data:) async throws → ActionResult`, `resize(cols:rows:cellWidth:cellHeight:) async throws → ActionResult`, `detach()` | `broski_client::TerminalView` |
 | `MuxWorkspace` | `snapshot() → MuxSnapshot`, `nextChange() async → MuxSnapshot?`, `setPreviews(on:)`, `setProviderEnabled(provider:enabled:) async throws`, `rescan() async throws`, `create(provider:cwd:argv:) async throws → String` (`cwd` optional: the Mac's home), `close(terminal:undoSecs:) async throws`, `undoClose(terminal:) async throws`, `features() → [String]`, `upload(terminal:name:bytes:) throws → MuxUpload`, `send(terminal:text:submit:gate:) async throws`, `clipboardSet(text:) async throws`, `handoff(backend:sessionId:provider:) async throws → String`, `stop()` | `broski_client::MuxWorkspace`: the Mac's terminals over the link ([mobile-core.md](mobile-core.md#terminals-over-the-link)) |
 | `MuxUpload` | `nextProgress() async → MuxUploadProgress?` (`sent`, `total`), `cancel()`, `finish() async throws → MuxUploaded?` (`nil` once cancelled) | `broski_client::MuxUpload`: a file on its way into a terminal, which `cancel()` stops however the app awaits it ([mobile-core.md](mobile-core.md#files-copies-and-handoff)) |
 | `MuxTerminalView` | `terminal()`, `nextUpdate() async → MuxTerminalUpdate?`, `sendInput(data:) throws`, `sendAutomaticInput(data:) throws`, `resize(cols:rows:cellW:cellH:) throws`, `focus(focused:) throws`, `claim(take:) async throws`, `send(text:submit:gate:) async throws`, `interrupt() async throws`, `detach()` | `broski_client::MuxTerminalView` |
@@ -71,10 +70,10 @@ view is exported as `detach`, of a list as `stop`; a machine is ended through `P
 
 - **The client's**, restated under `#[uniffi::remote]` in `mobile/src/values.rs` (the compiler checks
   each restatement against `broski-client`, so they cannot drift): `PhoneConfig`, `MachineStatus`,
-  `ContractState`, `MachineEvent`, `SessionUpdate`, `SessionChange`, `ViewEnd`, `TerminalUpdate`,
-  `SessionListUpdate`, `InboxRow`, `InboxState`, `InboxUpdate`, `TerminalRow`, `PendingAsk`, `AnswerOutcome`,
-  `SeenState`, `SeenMarker`, `UnreadSession`, `LinkFailure`, and the error `ClientError` (its `Mux` case
-  carries the terminal hub's `MuxErrorKind`); `MuxSnapshot`, `MuxTerminalUpdate` and `MuxUploadProgress`
+  `ContractState`, `MachineEvent`, `SessionUpdate`, `SessionChange`, `ViewEnd`, `SessionListUpdate`,
+  `InboxRow`, `InboxState`, `InboxUpdate`, `TerminalRow`, `PendingAsk`, `AnswerOutcome`, `SeenState`,
+  `SeenMarker`, `UnreadSession`, `LinkFailure`, and the error `ClientError` (its `Mux` case carries the
+  terminal hub's `MuxErrorKind`); `MuxSnapshot`, `MuxTerminalUpdate` and `MuxUploadProgress`
   in `mobile/src/terminals.rs`.
 - **The renderer's**, restated the same way in `mobile/src/render.rs`: `TokenKind`, `CodeLine`, `CodeSpan`, `ParsedDiff`, `DiffFile` (its `change` is the
   contract's `GitChange`), `DiffHunk`, `DiffLine`, `DiffLineKind`, `DiffSegment`, `SideBySideRow`.
@@ -123,7 +122,7 @@ They are gone; `ClientError.Link` keeps the distinctions `CoreError` drew (`Link
 
 Updates are pulled: one loop per subscription, one reader at a time, no foreign callbacks (foreign
 traits also warn under Swift 6, mozilla/uniffi-rs#2929). A pull ends with `nil`/`null` once its
-subscription has: `SessionView` and `TerminalView` after their last update or `detach()`, `SessionList`
+subscription has: `SessionView` and `MuxTerminalView` after their last update or `detach()`, `SessionList`
 after `stop()`, `Machine.nextEvent` once the machine is forgotten, replaced by a new pairing or revoked.
 `Inbox.nextChange` never ends; it lives as long as the phone.
 
@@ -154,7 +153,7 @@ lands after Rust finished the poll and before the coroutine resumed discards tha
 future (`uniffi_core-0.32.2/src/ffi/rustfuture/future.rs` keeps it until `complete`, and `free` drops
 it). Hence:
 
-- a `SessionView` or `TerminalView`, whose updates are deltas, lives exactly as long as its loop: open it
+- a `SessionView` or `MuxTerminalView`, whose updates are deltas, lives exactly as long as its loop: open it
   in the coroutine and detach it in `finally` (in a ViewModel: open in `init`, loop in `viewModelScope`,
   detach in `onCleared`);
 - a loop over state (`Inbox`, `SessionList`, `Machine` events) starts from the getters (`rows()`,
@@ -213,7 +212,7 @@ and device secret of that pairing, the push vectors of [push.md](connectivity-v2
 `tests/phone.rs` drives the exported API as an app does against the real daemon and the real bridge
 (`broski-link-testkit`): pair from a scanned offer, a run streaming into a view whose UI copy (the
 client's `tests/common/replica.rs`) equals the snapshot, the inbox with a home-screen loop, its seen
-state and its cache, a session list, a terminal, then a new `Phone` from the stored identity, record,
+state and its cache, a session list, then a new `Phone` from the stored identity, record,
 seen state and cache that shows the cached row at once and finds the session seen, and `forget`.
 `tests/render.rs` calls every rendering export, `tests/voice.rs` every dictation export. `tests/fixtures/inbox-cache.json` is an
 `InboxUpdate.cache` of the fixture machine's inbox (a session waiting on `npm test` and an idle one),
@@ -436,7 +435,7 @@ only: both bindings come from the same library metadata, and the JVM tests stay 
 
 ### The terminal module
 
-`:terminal` (`apps/android/terminal`) runs the bridge's PTY bytes through libghostty-vt on the phone.
+`:terminal` (`apps/android/terminal`) runs a Mac terminal's bytes through libghostty-vt on the phone.
 It is not part of BroskiCore: no Rust, no UniFFI, one C library and a small JNI shim, built by
 `scripts/build-android-terminal.sh`. Its build, pinned inputs, JNI surface and tests:
 [`android-terminal.md`](android-terminal.md).

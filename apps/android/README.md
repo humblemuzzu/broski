@@ -229,7 +229,7 @@ app/src/main/kotlin/com/muzammil/broski/
   feature/workspace   a session's files, reached from its chat: files/ (browser with the folder's
               repository and terminals, viewer, FileText), git/ (status,
               staging, commit, branches, log, diff), terminal/ (the screen over a
-              TerminalTransport and its two adapters, the byte pump, the renderer, IME, the key
+              TerminalTransport, MuxTransport, the byte pump, the renderer, IME, the key
               bar of three glass pieces with its arrow pad and menus, TerminalPreferences, the
               themes scripts/generate-terminal-themes.py writes), WorkspaceClient (the §20
               requests), WorkspaceFailure (their plain sentences)
@@ -274,17 +274,15 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
 
 ## Terminals
 
-- **One screen, two transports** (`feature/workspace/terminal/`): `TerminalViewModel` owns the emulator
-  and talks to a `TerminalTransport`. `ContractTransport` wraps the bridge's `TerminalView` (the
-  contract's `term.*`, kept until Phase 8 removes it): the phone always sizes it, input goes one request at
-  a time, a prompt is typed as paste and Enter. `MuxTransport` wraps `MuxTerminalView` (the Mac's own
-  terminals over the link, [mobile-core.md](../../docs/architecture/mobile-core.md#terminals-over-the-link)):
+- **The screen and its transport** (`feature/workspace/terminal/`): `TerminalViewModel` owns the
+  emulator and talks to a `TerminalTransport`, which `MuxTransport` implements over `MuxTerminalView` (the
+  Mac's terminals over the link, [mobile-core.md](../../docs/architecture/mobile-core.md#terminals-over-the-link)):
   keystrokes and sizes go out as frames at once, held only until the attach answers (its first
   `SizeControl`; the `Title` before it is the workspace's); a keystroke, claim or stop the view cannot
   carry comes back as a failure the screen shows, never dropped unseen. When the core attaches the view
   again (`Reattaching`) the screen says "Reconnecting…" and refuses typing in words until the repaint.
-  The canvas, key bar, menus and prompt bar are the same for both. `MuxTerminalRoute` opens the second,
-  `TerminalRoute` the first (only on a Mac without `CAP_MUX`, until Phase 8).
+  `MuxTerminalRoute` opens it; Files' Open Terminal Here and the chat's Terminal make one on the hub first
+  (`TerminalOpener`), and a folder lists the hub's terminals in it (`FolderTerminals`).
 - **History is never answered.** After `Reset{historyBytes}` the emulator takes exactly that many bytes
   of output and what `vt.write` answers for them is dropped; past them answers go out as automatic
   input, and only to a provider whose caps say `automatic_input` (one that answers its programs itself
@@ -346,8 +344,8 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
   phone's clipboard only on that tap (`TerminalClipboard.takeMacCopy`). Reader in the top bar opens the
   conversation the terminal's program runs (`Terminal.linked`); opening the screen right under the one
   shown goes back to it (`Navigator.open`), so a chat and its live terminal never pile up.
-- **Files** open terminals on the link when the Mac serves them (`rememberTerminalOpener`,
-  `LinkFolderTerminals`), and the bridge's on an older Mac; iOS keeps the same rule. **Settings ›
+- **Files** open and list the Mac's terminals on the link (`rememberTerminalOpener`, `FolderTerminals`);
+  on a Mac without `CAP_MUX` the folder lists none and Open Terminal Here is off, as on iOS. **Settings ›
   Machines** lists each Mac's terminal apps with a switch (`mux.provider_set`) and Look for Terminal
   Apps Again (`mux.rescan`), both enabled while its terminals can be reached.
 

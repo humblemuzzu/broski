@@ -49,7 +49,7 @@ iOS (SwiftUI, Liquid Glass)      Android (Compose, Material 3 Expressive)
                  Broski Bridge (Bun / TypeScript)
                  ├─ Core (hub, replay, wire-fit, InteractionDesk, CacheClock, queue/fork fallbacks)
                  ├─ Bridge Tools (loopback HTTP MCP + generic terminal hook ingress)
-                 ├─ Workspace (files, git, native PTY terminals — 100% backend-agnostic)
+                 ├─ Workspace (files and git — 100% backend-agnostic)
                  ├─ Usage (pluggable subscription plan meters — 100% backend-agnostic)
                  └─ Adapters (Claude Code, Pi, Antigravity over ACP, future ACP & native plugins)
 ```
@@ -71,7 +71,7 @@ Measured directly across non-test TypeScript files in `packages/bridge/src/`:
 | `src/contract/` | 72 | 7,286 | Zod schemas, protocol 1.0, reducer, validator, conformance suite |
 | `src/core/` | 45 | 3,399 | Session hub, replay log, keep-open, `InteractionDesk`, `RunClock`, `WireFit` |
 | `src/server/` | 37 | 2,665 | Socket seam, loopback TLS/bearer server, daemon push feed (`ContractFeedTap`), CC hook |
-| `src/workspace/` | 25 | 2,329 | Files, git, native PTY terminal |
+| `src/workspace/` | 19 | 1,371 | Files and git |
 | `src/usage/` | 9 | 789 | Subscription usage readers & history sampler |
 | `src/backends/claude-code/` | 191 | 14,520 | Claude Agent SDK 0.3.328 adapter (`live` 2.6k, `mapping` 2.7k, `store` 2.6k, `terminal` 2.4k, `ui` 1.4k) |
 | `src/backends/pi/` | 160 | 16,695 | Pi 1.5.2 RPC adapter (`live` 4.2k, `store` 3.4k, `terminal` 2.5k, `mapping` 1.8k, `holder` 1.1k, `rpc` 0.9k, `ui`+`host` 1.1k) |

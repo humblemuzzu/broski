@@ -23,7 +23,7 @@ apps. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/architecture/`](docs/a
   link socket.
 - **The bridge's environment** — a service start inherits only `PATH` and `HOME`, so at startup the bridge asks the
   user's login shell once (`platform/shell-env.ts`: one interactive `env -0` between markers, 10 s timeout,
-  process-group kill) and runs every agent and PTY with the result. The shell starts from the login session's own
+  process-group kill) and runs every agent with the result. The shell starts from the login session's own
   variables (`SESSION_NAMES` in `platform/shell-env-parse.ts`), and nothing else the bridge was started with
   survives: a daemon started by hand (tmux, an agent's command) would otherwise hand its starter's variables, such as a
   sub-agent's `PI_SUBAGENT_TOOLS`, to every agent. A compiled binary never takes `BROSKI_*`/`BUN_*` from a shell.
@@ -43,9 +43,9 @@ apps. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/architecture/`](docs/a
   contract's Rust reducer and handed to the UI as a snapshot then bounded change records (at most 30 batches a
   second), each machine's catalog and session lists, the inbox across machines (with views it holds on waiting
   sessions so a row can offer the backend's own Approve/Deny, and its last known rows and what the person has
-  seen as plain data for the app to persist, and the Mac terminals whose agents report a status), terminal
-  views that reattach from their last byte, and the Mac's own terminals over streams 3 and 4 (`mux/`: one
-  shared workspace subscription per machine, views with bounded ordered queues that attach again by themselves).
+  seen as plain data for the app to persist, and the Mac terminals whose agents report a status), and the Mac's
+  terminals over streams 3 and 4 (`mux/`: one shared workspace subscription per machine, views with bounded
+  ordered queues that attach again by themselves).
   UniFFI-shaped (owned values, `Arc` objects, pulled subscriptions) but with no UniFFI dependency: the facade
   `packages/link/mobile` exports it. Doc: [`docs/architecture/mobile-core.md`](docs/architecture/mobile-core.md).
 - **Rendering** (`packages/link/render/`, crate `broski-render`) — what both apps draw identically: the agent's
@@ -62,8 +62,8 @@ apps. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/architecture/`](docs/a
   own words), builds the multipart request and reads xAI's answer. No I/O; the bridge takes no part. With no key
   the phone's own recognizer stands in. Doc: [`docs/architecture/dictation.md`](docs/architecture/dictation.md).
 - **BroskiCore** (`packages/link/mobile/`, crate `broski-mobile`, library `libbroski_core`) — the UniFFI 0.32.2
-  facade both apps call: thin wrappers over the client core (`Phone`, `Machine`, `SessionView`, `TerminalView`,
-  `SessionList`, `Inbox`, `MuxWorkspace`, `MuxTerminalView`), its values restated with `#[uniffi::remote]`
+  facade both apps call: thin wrappers over the client core (`Phone`, `Machine`, `SessionView`, `SessionList`,
+  `Inbox`, `MuxWorkspace`, `MuxTerminalView`, `MuxUpload`), its values restated with `#[uniffi::remote]`
   (the contract's and `broski-mux-proto`'s models are UniFFI components of their own), the rendering and
   dictation functions,
   and the pure push and offer functions the notification handlers and the scanner call; updates pulled (`nextEvent`/`nextUpdate`/`nextChange`, no
@@ -77,14 +77,16 @@ apps. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/architecture/`](docs/a
   `Sources/Core` (`AppModel` owning the `Phone`, keychain persistence, the inbox and machine pull loops, scene
   phase, `NWPathMonitor`, `NWBrowser` LAN discovery, push registration and decisions, the Live Activity, and
   dictation in `Sources/Core/Voice`), `Sources/DesignSystem`, `Sources/Features/*` (New Session as the chat it
-  becomes; a session's files, git and a libghostty terminal behind the chat's Files button; Settings › Voice),
+  becomes; the Terminals tab and a libghostty terminal screen over the Mac's terminal hub, also opened from Files
+  and the chat; a session's files and git behind the chat's Files button; Settings › Voice),
   `Shared/` (what
   its extensions compile), `Extensions/` (the notification service extension, the Live Activity widget). Doc:
   [`apps/ios/README.md`](apps/ios/README.md).
 - **Android app** (`apps/android/app/`, [`apps/android/README.md`](apps/android/README.md)) — Kotlin, Compose,
   Material 3 Expressive, Navigation 3: welcome and pairing (Code Scanner or a pasted link), inbox, machines,
-  settings, a session's files, git and a terminal on libghostty-vt through the `:terminal` module's JNI shim
-  (behind the chat's Files button),
+  settings, the Terminals tab and a terminal screen over the Mac's terminal hub on libghostty-vt through the
+  `:terminal` module's JNI shim (also opened from Files and the chat), a session's files and git (behind the
+  chat's Files button),
   FCM pushes with Allow/Deny and a Live Update while agents work (`feature/notifications/`), and Approve/Deny
   from an inbox row, with the inbox's last known rows restored at launch. One `Phone` per process in
   `core/AppCore.kt`, its loops in `core/PhoneSession.kt`; the identity secret, records and seen state in a
@@ -219,7 +221,7 @@ packages/bridge/src/
   mcp/           the bridge's loopback HTTP MCP server at `/mcp` (`broski_ask`, `broski_notify`,
                  `broski_propose_plan`), mounted on the loopback listener (`server.ts`, `docs/bridge-mcp.md`), and the
                  stdio relay to it an agent starts as `<bridge> __mcp-relay` (`stdio-relay.ts`)
-  workspace/     files, git and terminals over the contract, behind the core's WorkspaceHost port (workspace-host.ts)
+  workspace/     files and git over the contract, behind the core's WorkspaceHost port (workspace-host.ts)
   usage/         plan usage readers and sampling (Claude from the rate-limit readings its hosted sessions report; Antigravity
                  via `agy usage --json`) behind the core's UsageReader port; no sign-in of any agent is read
   stats/         local token and cost analytics over every agent's own files; `stats/core/` (readers, dated vendor

@@ -2,8 +2,8 @@
 
 Crate `packages/link/client` (`broski-client`). The phone apps' client core in Rust: the
 [contract](contract/README.md) over the [link session](connectivity-v2/link-session.md), session views
-kept by the contract's reducer, each machine's catalog, the inbox across machines, and terminals (the
-bridge's, and the Mac's own over streams 3 and 4, [terminals.md](terminals.md)). The
+kept by the contract's reducer, each machine's catalog, the inbox across machines, and the Mac's terminals
+over streams 3 and 4 ([terminals.md](terminals.md)). The
 iOS and Android apps reach it through the UniFFI facade crate `packages/link/mobile` (`broski-mobile`);
 this crate has no UniFFI dependency. It does no storage I/O: records, the identity secret and the
 inbox's seen state goes in and comes out as values.
@@ -19,8 +19,8 @@ SwiftUI / Compose ── broski-mobile (UniFFI) ── broski-client ── bros
   is the only reader of the machine's `Session`, and applies every event under the machine's one lock,
   so an answer, the events after it and the views they feed are never seen out of order. A bridge frame
   over 64 KiB is decoded on the runtime's blocking pool, awaited in order.
-- **Every object** (`Phone`, `Machine`, `SessionView`, `TerminalView`, `SessionList`, `Inbox`,
-  `MuxWorkspace`, `MuxTerminalView`) is
+- **Every object** (`Phone`, `Machine`, `SessionView`, `SessionList`, `Inbox`, `MuxWorkspace`,
+  `MuxTerminalView`, `MuxUpload`) is
   `Send + Sync`, held in an `Arc`, and takes `&self`; every public value is owned data. `exported.rs` does
   not compile when an object is not `Send + Sync` or an async method's future is not `Send`.
 - **Any executor**: UniFFI polls an async method on the Swift or Kotlin thread, which runs no tokio. A
@@ -46,12 +46,11 @@ and a machine ends through `Phone.forget`).
 | `phone.start(MachineRecord)`, `pair(offer_uri) -> Machine` | a stored machine, or a new pairing, whose `record()` the app persists at once |
 | `phone.machine(id)`, `all_machines()`, `forget(id)`, `inbox()`, `pause()`, `paused()`, `resume()`, `network_changed()` | machines and the app's lifecycle, passed to every machine |
 | `machine.request(ClientMessage) -> ServerMessage` | any contract request; the answer is the `….result` message |
-| `machine.attach(SessionRef) -> SessionView`, `terminal(TerminalId) -> TerminalView` | views; `session_list(backend, SessionQuery) -> SessionList` |
+| `machine.attach(SessionRef) -> SessionView` | a session's view; `session_list(backend, SessionQuery) -> SessionList` |
 | `machine.backends()`, `backend_status(b)`, `models(b, cwd, include_unavailable)`, `commands(b, cwd, session)`, `modes(b, cwd)` | the catalog, cached |
 | `machine.status() -> MachineStatus`, `next_event() -> MachineEvent`, `record()` | status for the UI; at `RecordChanged` the app persists `record()` (the event carries no record, which holds secrets) |
 | `machine.register_push(platform, token)`, `unregister_push()`, `pause()`, `resume()`, `network_changed()`, `lan_discovered(routes)`, `restart_bridge()`, `close()` | the link session's own calls |
 | `view.next_update() -> SessionUpdate`, `snapshot()`, `session()`, `capabilities()`, `close()` | a chat screen's data |
-| `terminal.next_update() -> TerminalUpdate`, `input(bytes)`, `resize(cols, rows, cell_w?, cell_h?)`, `summary()`, `close()` | a terminal screen's data |
 | `list.rows()`, `next_change()`, `load_more()`, `refresh()`, `close()` | one session list |
 | `machine.caps()`, `watch_terminals() -> MuxWorkspace`, `attach_terminal(id, mode, cols, rows, cell_w, cell_h) -> MuxTerminalView` | the Mac's terminals over the link ([below](#terminals-over-the-link)) |
 | `workspace.snapshot()`, `next_change() -> MuxSnapshot`, `set_previews(on)`, `set_provider_enabled(p, on)`, `rescan()`, `create(provider?, cwd?, argv?)` (no `cwd`: the person's home, which the hub finds), `close(id, undo_secs)`, `undo_close(id)`, `stop()` | a Terminals screen's data |
@@ -322,32 +321,6 @@ protocol reloads every inbox list from its first page, and each machine whose li
 now (a link that is down would only hold the requests until their deadline). It returns once the
 reloads are answered; the rows arrive through `next_change()` as always.
 
-## Terminals through the bridge
-
-`terminal(id)` attaches from the first byte the bridge still holds; one view per terminal per phone (a
-second ends the first). `next_update()` returns `Output{data, reset}`: raw bytes that follow the
-previous update's with nothing missing or repeated, unless `reset`: the UI clears its emulator, then
-writes `data`. The first output has `reset`, and so does a reattach after the bridge no longer held
-everything missed (its replay keeps the newest `MAX_TERMINAL_OUTPUT_BYTES`). After a link that started
-over the view attaches again from the offset just past the last byte received, so it gets exactly what
-it missed. A seq that does not match what was received, or data that is not base64, is a gap: the view
-attaches again from the offset received.
-
-A UI that takes nothing (a backgrounded app) never makes the view wait on the bridge: when more than
-`MAX_TERMINAL_OUTPUT_BYTES` is waiting, the oldest bytes go, the newest `MAX_TERMINAL_OUTPUT_BYTES` stay,
-and the next `Output` has `reset`. The offset received still counts every byte, so live output goes on in
-step and nothing is asked of the bridge (a full replay is about as large as the limit, so asking again
-would overflow again almost at once, over the relay too). That update's `data` begins at an arbitrary
-byte, as a bridge replay after a gap does: inside an escape sequence, or in the middle of a UTF-8
-character. The UI writes it as it is and needs no repair:
-libghostty's parser is the vt100.net DEC ANSI state machine, which starts in the ground state and has a
-transition for every byte, so the tail of a cut sequence prints as the text it is (`31m`), and its UTF-8
-decoder replaces an ill-formed sequence with U+FFFD, as Ghostty's `UTF8Decoder.zig` documents (read on
-Ghostty `main` on 2026-11-15, not on a pinned libghostty release, and not run). At worst a few stray
-characters show at the start of the first line, until a full-screen program redraws on a resize.
-The updates end with `Exited{exit_code, signal}` or `Failed{message}`. `input(bytes)` sends the emulator's
-bytes in order, `MAX_TERMINAL_INPUT_BYTES` per request; `resize` carries cells and, when known, cell pixels.
-
 ## Terminals over the link
 
 `client/src/mux/`: the Mac's own terminals (herdr-core, Rex, tmux, Broski's) through the daemon's
@@ -484,8 +457,7 @@ however long it goes unread.
 | Batches | 30 a second |
 | A session list | `MAX_CATALOG_ITEMS` rows; the inbox's lists page `MAX_PAGE_LIMIT` at a time |
 | Catalog caches | 64 entries each |
-| Terminal views | `MAX_TERMINALS`; untaken output `MAX_TERMINAL_OUTPUT_BYTES` |
-| Terminal views over the link | `MAX_CHANNELS` (64) per machine; untaken output `MAX_VIEW_BYTES` (1 MiB) each |
+| Terminal views | `MAX_CHANNELS` (64) per machine; untaken output `MAX_VIEW_BYTES` (1 MiB) each |
 | Terminal hub requests waiting | `MAX_IN_FLIGHT` (64), each `REQUEST_DEADLINE` + 15 s |
 | Seen markers | the inbox's rows |
 | Views the inbox holds | 16 per machine |
@@ -511,8 +483,7 @@ however long it goes unread.
 `cargo test -p broski-client`. The unit tests: the update protocol against the reducer trace,
 coalescing, pacing and the fall-behind snapshot (`view/tests.rs`); attach, resume, gaps, repeats,
 replacements and merges (`view/stream_tests.rs`); refusals tried again, the pauses, the window, `Live`
-(`view/retry_tests.rs`, `attach.rs`); terminal offsets, reattach, gaps, the newest kept past the bound,
-exit, refusals tried again (`terminal/state_tests.rs`); request ids, held order, lost sockets and the
+(`view/retry_tests.rs`, `attach.rs`); request ids, held order, lost sockets and the
 bound (`requests.rs`); a request's deadline, the bound on waiting requests, the client's own requests
 refused, a closed machine refusing everything, a refused hello said again after a pause that grows
 (`machine/tests.rs`, on a machine whose link never comes up); list paging, row matching and bounds
@@ -523,7 +494,7 @@ dropping its whole stream past its budget (`mux/queue.rs`); a view ended by `uns
 attaching again, attached again after `provider_gone` through refusals while the provider is away, ended
 when the terminal did not come back with it, given up ever more slowly on a provider that keeps closing,
 started over after a channel that stayed open, and `Reattaching` told only to a view that had a channel
-(`mux/views_tests.rs`). The stream and terminal tests
+(`mux/views_tests.rs`). The stream tests
 ask for an attach as the machine does, which sends one only for a view that `needs_attach()`, so every
 `Next::Attach` must leave its view detached.
 
@@ -603,12 +574,7 @@ keep older rows and search lists (`catalog/lists_tests.rs`), search words (`cata
   512 KiB, while a view that pulls gets every byte; over the relay, a machine restarted under a view ends
   the view `Failed`, fails a request the restart caught with `LinkReset`, and the workspace
   subscribes again by itself to a daemon whose new terminal attaches and echoes.
-- `workspace.rs` — `workspace.info`, `fs.list`, `fs.read` and `git.status` on a temp repository; a terminal
-  echoes input and takes a resize; across a machine restart a terminal's view gets exactly the bytes it
-  missed, each line once, equal to the bridge's own replay; a program that writes three times what the
-  bridge replays while the UI pulls nothing leaves a view that starts over from the newest lines, none
-  missing or repeated, and goes on, with the machine sending no request but the test's own (counted
-  through the ids the machine gives its requests, which the bridge echoes).
+- `workspace.rs` — `workspace.info`, `fs.list`, `fs.read` and `git.status` on a temp repository.
 
 ## Limits
 

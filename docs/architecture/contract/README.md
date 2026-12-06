@@ -27,7 +27,7 @@ Where this document and an adapter README disagree about a backend fact, the ada
 | `contract/sessions.ts`, `transcript.ts`, `models.ts`, `modes.ts`, `commands.ts`, `usage.ts`, `status.ts`, `paging.ts`, `queue.ts`, `runs.ts`, `compaction.ts`, `content.ts`, `tools.ts`, `notice.ts`, `activity.ts` | Read models and the values events carry. |
 | `contract/snapshot.ts`, `session-reducer.ts`, `run-items.ts` | `SessionSnapshot`; `applyEvent`, the executable meaning of every event; how live events become the active run's items. |
 | `contract/protocol.ts`, `read-results.ts` | The wire protocol: requests, responses, version; the results of the read requests. |
-| `contract/protocol-workspace.ts`, `workspace-files.ts`, `workspace-git.ts`, `workspace-terminal.ts` | The workspace requests and responses, and what they carry: files, git, terminals (§20). `protocol-request.ts` holds `RequestId` and the request and response shapes both protocol files build on. |
+| `contract/protocol-workspace.ts`, `workspace-files.ts`, `workspace-git.ts` | The workspace requests and responses, and what they carry: files and git (§20). `protocol-request.ts` holds `RequestId` and the request and response shapes both protocol files build on. |
 | `contract/extensions.ts` | Typed per-backend live events. |
 | `contract/backend.ts` | `AgentBackend`, `OpenSession`, `SessionControl`, the sinks, capability derivation. Plain TypeScript over the schema types. |
 | `contract/schema-registry.ts` | Names every schema after its export, for the JSON Schema. |
@@ -535,9 +535,9 @@ Every client message is a request `{type, requestId, …}` answered by exactly o
 | `prompt{session, input}` | `{result: PromptResult}` |
 | `abort`, `interaction.answer{answer}`, `queue.cancel{queueItemId}`, `task.stop{taskId}`, `model.set{modelId}`, `thinking.set{thinking}`, `mode.set{axis, value}`, `compact{instructions?}` (each with `session`) | `{result: ActionResult}` |
 
-The workspace requests (`workspace.info`, `fs.*`, `git.*`, `term.*`) are listed in §20.
+The workspace requests (`workspace.info`, `fs.*`, `git.*`) are listed in §20.
 
-Server-pushed messages: `event{envelope}` (§7), `catalog{backend, event}` (§5), and a terminal's `term_output` and `term_exited` (§20).
+Server-pushed messages: `event{envelope}` (§7) and `catalog{backend, event}` (§5).
 
 Every `…Listed`/`…Found`/`…Read` member is `{status: "accepted", …}`, and every result union shares the one `Rejected` member. `error{requestId?, error{code: invalid_message|unsupported_version|unknown_backend|unknown_session|not_attached|rate_limited|refused|internal, message}}` is only for a request the bridge could not handle at all; `requestId` is absent when the message carried none the bridge could read. `rate_limited` means the request was not served because its connection sent too much too fast; it may be sent again a few seconds later. A session the backend would not open is `unknown_session` when it has no such session (`not_found`), `internal` when the refusal may pass by itself (`backend_error`, `busy`, `closed`), and otherwise `refused`, whose message is the backend's own words: a sign-in, a terms page or a permission only the person can see to, so an app shows them and does not attach again until the person asks. Every request gets exactly one answer: the bridge answers `internal` itself when a backend has not finished a request within its deadline. An operation the backend lacks is an `unsupported` rejection inside the normal result, because capabilities already told the app.
 
@@ -724,15 +724,15 @@ Found in the Pi terminal link work:
 
 ## 20. The workspace
 
-The machine's files, git and terminals, for quick work from the phone: browse, read and search files; status, diff, stage, commit, branches and checkout; a real terminal. The bridge serves them itself, not an agent backend, behind the core's `WorkspaceHost` port (core README §22). The requests are machine-level: none names a backend or a session.
+The machine's files and git, for quick work from the phone: browse, read and search files; status, diff, stage, commit, branches and checkout. The bridge serves them itself, not an agent backend, behind the core's `WorkspaceHost` port (core README §22). The requests are machine-level: none names a backend or a session.
 
 ### 20.1 Requests
 
-Every answer is `{type: "<type>.result", requestId, result}` with `result` an accepted value or the shared `Rejected` (§2 rule 5), except `term.detach`, answered `{}` or `error{not_attached}`.
+Every answer is `{type: "<type>.result", requestId, result}` with `result` an accepted value or the shared `Rejected` (§2 rule 5).
 
 | Request | Accepted result |
 |---|---|
-| `workspace.info{}` | `WorkspaceInfo{roots[], git, terminal}`: the folders every path must lie in (canonical, home first), whether git is installed, whether the bridge can open terminals (its PTY helper is present) |
+| `workspace.info{}` | `WorkspaceInfo{roots[], git}`: the folders every path must lie in (canonical, home first), and whether git is installed |
 | `fs.list{path, cursor?, limit?, hidden?}` | `FilesListed{path, entries[{name, kind: file\|dir\|symlink\|other, size?, modifiedAt?}], nextCursor?}`: directories first, then by name ignoring case; names starting with a dot only with `hidden`; a link is listed as itself. `limit` 1–200, 200 when absent. The cursor is the last entry's position, so a page goes on after it even when the directory changed |
 | `fs.read{path, offset?, length?}` | `FileRead{path, encoding: utf8\|base64, content, offset, length, size, truncated}`: at most `length` bytes (`MAX_FILE_READ_BYTES`, 3 MiB, when absent) from `offset`. UTF-8 without a NUL is text, ending on a whole character when more follows; anything else is base64. `length` is the bytes `content` covers, `size` the whole file's, and `truncated` says the file goes on at `offset + length` |
 | `fs.search{root, query, limit?}` | `FilesFound{root, matches[{path, kind}]}`: files and directories under `root` whose path relative to it matches `query` (at most 256 characters) by name, best match first. Names only: content search is not offered (§20.5) |
@@ -743,25 +743,12 @@ Every answer is `{type: "<type>.result", requestId, result}` with `result` an ac
 | `git.branches{cwd}` | `GitBranchesListed{branches[{name, remote, current, upstream?}], truncated}`: local branches first, a remote one named with its remote (`origin/main`) |
 | `git.checkout{cwd, branch}` | `GitCheckedOut{branch}`: a local branch, or a remote branch's name without its remote, which makes the local branch tracking it |
 | `git.log{cwd, cursor?, limit?}` | `GitLogRead{commits[], nextCursor?}`: the current branch's commits newest first, 1–200 a page, 200 when absent. The cursor holds the head the first page read and how many commits are behind, so later pages walk the same history while new commits land; `nextCursor` is absent at the first commit |
-| `term.list{}` | `TerminalsListed{terminals[TerminalSummary]}`, newest first; `TerminalSummary{id, cwd, cols, rows, createdAt, status: running\|exited, exitCode?, signal?}` |
-| `term.open{cwd, cols, rows, cellWidth?, cellHeight?}` | `TerminalOpened{terminal}`: the user's login shell in `cwd`, sized in cells and, when the cell size is given, in pixels (programs read both, image protocols the pixels) |
-| `term.attach{id, since?}` | `TerminalAttached{terminal, seq, data}`, then live `term_output` (§20.2) |
-| `term.detach{id}` | `{}` |
-| `term.input{id, data}` | `ActionResult`: `data` is base64 of the bytes the phone's terminal encoded for the keys |
-| `term.resize{id, cols, rows, cellWidth?, cellHeight?}` | `ActionResult` |
-| `term.close{id}` | `ActionResult`: ends the process if it runs, then forgets the terminal |
 
 Every git request names a directory inside the repository; the bridge runs git in the repository's top directory, which every path in a git request and answer is relative to (`root`).
 
 ### 20.2 Terminals
 
-- **The bridge ships bytes; the phone emulates.** `term_output{id, seq, data}` carries raw output as base64: no decoding, no emulation, no replacement of bytes that are not UTF-8. The phone's VT emulator (libghostty) renders it.
-- **`seq` is a byte offset** into the terminal's output since it opened: an output's `seq` is the offset of its first byte, so the next starts at `seq` plus its length.
-- **Replay.** A terminal is read from the moment it opens until its process ends, viewed or not, into a ring of its newest `MAX_TERMINAL_OUTPUT_BYTES` (512 KiB). `term.attach{since}` answers what the ring holds from `since` on when it reaches back that far, else everything it holds; the answer's `seq` says where it starts, so a client that asked for more than it got knows there is a gap (and resets its emulator before applying it). Live output follows from `seq` plus the replay's length, with nothing missed or repeated in between. A full-screen program redraws on a resize, which a phone can send after a gapped replay.
-- **Only to its viewers.** `term_output` and `term_exited{id, exitCode?, signal?}` go only to the clients attached to the terminal. `term_exited` is the last: an exited terminal has no viewers, and attaching to one answers its replay and views nothing.
-- **Input and resizes need an attach** (`error{not_attached}` otherwise) and reach the terminal in the order the client sent them. Closing does not: a terminal can be ended from the list.
-- **Exited terminals are kept**, with their output and how they ended, until closed or until a new terminal needs the place of the oldest: at most `MAX_TERMINALS` (20) at once. Opening a twenty-first while all run is `busy`.
-- Bridge shutdown ends every terminal.
+Not in the contract. The phone's terminals are the `broski-link` daemon's terminal hub (herdr-core, Rex, tmux and Broski's own PTYs), reached over link streams 3 and 4 with no part played by the bridge ([terminals.md](../terminals.md)). The bridge only answers which session a terminal's program runs and lets a session go to a terminal, on the daemon's feed (core README §26, §27).
 
 ### 20.3 Bounds
 
@@ -772,11 +759,8 @@ Every git request names a directory inside the repository; the bridge runs git i
 | A diff | `MAX_DIFF_LINES` (20,000) lines, `MAX_TEXT_CHARS` characters of line text, `MAX_LIST_ITEMS` files; cut at a whole line, with `truncated` |
 | Status lists, branches | `MAX_GIT_ENTRIES` (10,000) each, with `truncated`; an answer past the link's frame is read again smaller (core README §22) |
 | Paths a request names, `git.stage`/`git.unstage` | `MAX_PATH_CHARS` each; 1–1,000 of them |
-| Terminals | `MAX_TERMINALS` 20; columns, rows and cell pixels 1–`MAX_TERMINAL_DIMENSION` (500) |
-| Terminal output | `MAX_TERMINAL_OUTPUT_BYTES` 512 KiB a replay (`MAX_TERMINAL_OUTPUT_CHARS` of base64); a `term_output` carries at most 64 KiB |
-| One `term.input` | `MAX_TERMINAL_INPUT_BYTES` 64 KiB (`MAX_TERMINAL_INPUT_CHARS` of base64) |
 
-An answer the link cannot carry is read again smaller, never cut: a shorter listing page with its cursor, a shorter file read that says `truncated`, a diff cut earlier, fewer matches (core README §9, §22). File content, diff lines and terminal output are never shortened as free text.
+An answer the link cannot carry is read again smaller, never cut: a shorter listing page with its cursor, a shorter file read that says `truncated`, a diff cut earlier, fewer matches (core README §9, §22). File content and diff lines are never shortened as free text.
 
 ### 20.4 Errors
 
@@ -785,12 +769,10 @@ What could not be done is a `Rejected` with a plain message:
 | Code | When |
 |---|---|
 | `forbidden` | The path lies outside the served folders, or a link leads out of them; a repository whose top directory does; the system refused the bridge the file |
-| `not_found` | The path does not exist; a directory is in no git work tree; no such terminal |
+| `not_found` | The path does not exist; a directory is in no git work tree |
 | `invalid_input` | A path that is not a directory or not a file where one is needed; a cursor the bridge did not give out; a repository path that is absolute, leaves the repository or reads as an option; a branch name git could take for something else; and everything git itself refuses, in git's own words: nothing to commit, a switch that would overwrite local changes, an unknown branch, unmerged paths |
-| `closed` | Input or a resize for a terminal that has exited |
-| `busy` | Twenty terminals run |
-| `unsupported` | git is not installed; the machine cannot open terminals; a bridge without a workspace |
-| `backend_error` | git did not finish within 45 s or could not run; a terminal could not be started or resized; an unexpected file system error |
+| `unsupported` | git is not installed; a bridge without a workspace |
+| `backend_error` | git did not finish within 45 s or could not run; an unexpected file system error |
 
 `forbidden` is the one code the workspace added: none of the others says "outside what this bridge may touch", and a phone shows that differently from a path that does not exist.
 

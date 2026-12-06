@@ -4,6 +4,17 @@ All notable changes to Broski are documented here.
 
 ## Unreleased
 
+### Terminals live on your Mac, not in the bridge
+
+- **One kind of terminal**: every terminal the phone opens (the Terminals tab, Files' Open Terminal Here, the chat's
+  Terminal) is one of the Mac's own, through the `broski-link` daemon's terminal hub (herdr-core, Rex, tmux, or
+  Broski's own), and it keeps running through a bridge restart. The bridge's own terminals and the contract's
+  `term.*` requests are gone.
+- **No PTY library ships**: a release carries `broski` and `broski-link` only, and the installer removes the
+  `libbroski_pty.dylib` an earlier install left next to them.
+- **Phone and Mac update together**: on a Mac whose Broski predates the terminal hub, the phone says "Update Broski
+  on this Mac" where its terminals would be, and opens none.
+
 ### Antigravity on your phone
 
 - **A third agent**: Broski drives your own `agy` the way it drives `claude` and `pi`, over `agy acp`, with your

@@ -71,11 +71,10 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   upload with the card saying Cancelled and nothing inserted; a library HEIC sent as the JPEG its name
   says and a PNG as it is (a HEIC fixture); a refusal the core made before sending worded only on the
   upload and clipboard paths; clipboard text sent only when there is some; a Mac copy offered,
-  replaced, taken once or dismissed. The bridge terminal (`TerminalTests`, over a scripted `BridgeTerminal`,
-  until Phase 8): a repaint replayed whole, cancelling the pump detaching the view, keystrokes one
-  request at a time joined while one is out and sizes replaced, a refused keystroke worded. The
-  Terminals tab (`TerminalsTabTests`): sections by provider then group in their order with a closing
-  terminal left out, a folder's terminals (links resolved, `/work` not under `/w`), and an agent's
+  replaced, taken once or dismissed, and a screen that goes away giving its file up on the Mac. The pump
+  (`TerminalTests`, over a scripted `TerminalChannel`): a repaint replayed whole, cancelling the pump
+  detaching the view, a failed view saying why. The Terminals tab (`TerminalsTabTests`): sections by
+  provider then group in their order with a closing terminal left out, a folder's terminals (links resolved, `/work` not under `/w`), and an agent's
   mark only for an agent. Push (`PushTests`): the pinned push
   vector opened as the extension opens it (title, body, the Mac as subtitle, thread, `approval`,
   `userInfo`), a kind turned off in the app group arriving quietly, a muted session arriving quietly
@@ -313,8 +312,8 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   The hub needs the link alone (`MachineModel.terminalsReachable`: connected with `CAP_MUX`), never
   the bridge: the Terminals tab, New Terminal (no folder: the hub opens it in the Mac's home), the
   providers' switches and a hub terminal's screen go on while the bridge is down. A new terminal in a
-  folder (Files, the chat's Terminal) opens on the hub, or, on a Mac without `CAP_MUX`, by its bridge
-  (`WorkspacePlace.terminal(in:on:)`, the same rule as Android's `TerminalOpener`). `features` is
+  folder (Files, the chat's Terminal) opens on the hub (`WorkspacePlace.newMuxTerminal`); on a Mac
+  without `CAP_MUX` both are off. `features` is
   what the hub said it serves beside terminals (`upload`, `clipboard`, `handoff`), kept from its last
   live snapshot; uploads, clipboard text and handoffs go through the held workspace like the rest.
 - **Fusion** (plan §7): `InboxModel.terminals` are the core's `TerminalRow`s, never cached or marked
@@ -331,10 +330,9 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   (`ChatModel.draftMayHaveLeft`). Any other failure keeps it in the chat with why. Nothing is ever
   typed or answered for the person. The app restores no navigation after it is killed, so a terminal
   screen's prompt has no state to outlive one; the chat's draft is where the message lives.
-- **Terminal** (`TerminalModel`): `TerminalSurfaceView` over `InMemoryTerminalSession`, one screen on
-  two transports behind `TerminalTransport`: `MuxTerminalTransport` (a hub terminal, `MuxTerminalView`)
-  and `BridgeTerminalTransport` (the bridge's `term.*` `TerminalView`, opened only on a Mac without
-  `CAP_MUX`, until Phase 8 removes it). `TerminalPump` pulls the transport's channel inside
+- **Terminal** (`TerminalModel`): `TerminalSurfaceView` over `InMemoryTerminalSession`, the screen's
+  terminal behind `TerminalTransport` (`MuxTerminalTransport` over the core's `MuxTerminalView`).
+  `TerminalPump` pulls the transport's channel inside
   `withTaskCancellationHandler` (cancel → `detach()`): a reset drops what Ghostty has not parsed and
   replays behind RIS (`ESC c`) the reset's `historyBytes` through `receiveReplay`, which answers no
   query, then the rest through `receive`; for a provider whose caps say no `automatic_input` (Rex,
@@ -359,11 +357,10 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   typed as paste and Enter, which takes the size as typing does; the draft stays until it is taken
   and a refusal shows in the screen's banner. Stop is the provider's own, else Ctrl+C typed.
   Keystrokes, sizes and focus are frames sent at once (those before the attach answers are kept and
-  sent once it has); on the bridge transport they go one request at a time through
-  `TerminalOutbox`. A view the core attaches again (`Reattaching`) says "Reconnecting…" and refuses
-  typing in words until its repaint. A hub terminal is attached while the screen shows and the app
-  is active, through the link's drops; a bridge terminal only while the bridge is ready. Leaving
-  detaches.
+  sent once it has). A view the core attaches again (`Reattaching`) says "Reconnecting…" and refuses
+  typing in words until its repaint. A terminal is attached while the screen shows and the app is
+  active, through the link's drops. Leaving detaches, and a file still on its way up is given up when
+  the screen goes away (`TerminalTransfers`, whose run holds it only between its steps).
 - **Chat** (`ChatModel`, one per open chat): `machine.attach(session:)` when the chat first
   appears, pulled for the chat's life (a diff or a subagent's session pushed over it keeps it);
   the model's end cancels the pull, whose cancellation handler detaches the view.
@@ -528,7 +525,7 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   them, loads held, actions off). **Files**: a repository row when the folder is in one, the Mac's
   terminals running in it or below (`FolderTerminalsSection`, from the hub's snapshot by the
   folder's path and its resolved one; swipe to close), `fs.list` a page at a time (the next page loads as the list ends), hidden
-  files on request, search by name under the folder (`fs.search`) in a field that stays at the top (one list through loading, entries and matches, so the field never shows then folds away), Open Terminal Here (a terminal the Mac's hub opens in the folder, its bridge on an older Mac; the chat's Terminal does the same); the viewer (`FileTextView`: numbered monospaced lines coloured by the language
+  files on request, search by name under the folder (`fs.search`) in a field that stays at the top (one list through loading, entries and matches, so the field never shows then folds away), Open Terminal Here (a terminal the Mac's hub opens in the folder; the chat's Terminal does the same); the viewer (`FileTextView`: numbered monospaced lines coloured by the language
   the name says; images inline; "Binary file · size"; how much a truncated read shows), Copy Path,
   Copy Text, Share. **Git**: branch and ahead/behind, Staged / Changes / Untracked with letters and
   +/− counts, swipe or menu to stage and unstage, Stage All / Unstage All, tap for the diff

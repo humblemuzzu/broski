@@ -1,8 +1,8 @@
 # The Android terminal module
 
-The terminal screen emulates on the phone (contract README §20.2): the bridge ships PTY bytes, and
-`:terminal` (`apps/android/terminal`, namespace `com.muzammil.broski.terminal`) runs them through
-libghostty-vt. It is not part of BroskiCore: no Rust, no UniFFI, one C library and a small JNI shim.
+The terminal screen emulates on the phone: the Mac's terminal hub ships a terminal's bytes over the
+link ([terminals.md](terminals.md)), and `:terminal` (`apps/android/terminal`, namespace
+`com.muzammil.broski.terminal`) runs them through libghostty-vt. It is not part of BroskiCore: no Rust, no UniFFI, one C library and a small JNI shim.
 
 `scripts/build-android-terminal.sh` (idempotent; downloads are checked against pinned SHA-256 sums and
 kept, with each built library, in `$BROSKI_CACHE`, `~/.cache/broski` by default):

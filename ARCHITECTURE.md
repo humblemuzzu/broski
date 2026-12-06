@@ -30,8 +30,8 @@ apps/ios (SwiftUI)        apps/android (Compose)        native shells: screens, 
 Around them, outside the layer rules: `server/` wires listeners, the contract seam (`server/contract-seam.ts`), the
 daemon feed, the plugin loader (`server/plugin-loader.ts`) and the `/hook/<backend>` hook ingress (including Claude
 Code's `/cc-terminal-hook`); `mcp/` is the loopback authenticated HTTP MCP server mounted at `/mcp` (`broski_ask`,
-`broski_notify`, `broski_propose_plan`); `workspace/` serves files, git and terminals behind the core's `WorkspaceHost`
-port; `usage/` reads plan usage behind its `UsageReader` port.
+`broski_notify`, `broski_propose_plan`); `workspace/` serves files and git behind the core's `WorkspaceHost` port (the
+phone's terminals are the daemon's terminal hub, not the bridge's); `usage/` reads plan usage behind its `UsageReader` port.
 
 ## The Rust stack
 
