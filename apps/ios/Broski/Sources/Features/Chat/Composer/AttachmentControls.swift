@@ -27,10 +27,7 @@ struct AttachmentMenu: View {
                 }
             }
         } label: {
-            Image(systemName: "plus")
-                .font(ComposerMetrics.glyph)
-                .foregroundStyle(.primary)
-                .composerCircle()
+            ComposerPlus()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Attach")
@@ -57,6 +54,16 @@ struct AttachmentMenu: View {
 
     private func add(_ images: [UIImage]) {
         attach(images, to: $draft, refuse: refuse)
+    }
+}
+
+/// The composer's `+`, the label of whichever menu it opens.
+struct ComposerPlus: View {
+    var body: some View {
+        Image(systemName: "plus")
+            .font(ComposerMetrics.glyph)
+            .foregroundStyle(.primary)
+            .composerCircle()
     }
 }
 
@@ -158,7 +165,7 @@ struct AttachmentStrip: View {
 }
 
 /// The system camera, for one photo.
-private struct CameraPicker: UIViewControllerRepresentable {
+struct CameraPicker: UIViewControllerRepresentable {
     let took: (UIImage) -> Void
     @Environment(\.dismiss) private var dismiss
 

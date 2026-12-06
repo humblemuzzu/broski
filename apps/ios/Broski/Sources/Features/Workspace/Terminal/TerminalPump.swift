@@ -14,6 +14,8 @@ nonisolated enum TerminalTransportEvent: Equatable, Sendable {
     case reattaching
     case title(String)
     case status(MuxStatus?)
+    /// A program in the terminal copied this on the Mac.
+    case clipboard(String)
     case end(TerminalEnd)
 }
 
@@ -78,7 +80,7 @@ enum TerminalPump {
                     case .size:
                         signal(event)
                         if let grid = drawnAt() { await screen.settle(at: grid) }
-                    case .reattaching, .title, .status:
+                    case .reattaching, .title, .status, .clipboard:
                         signal(event)
                     }
                 }

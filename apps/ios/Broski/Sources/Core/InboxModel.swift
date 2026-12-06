@@ -10,6 +10,11 @@ final class InboxModel {
     private(set) var rows: [InboxRow] = [] {
         didSet { rowsVersion &+= 1 }
     }
+    /// The Mac terminals whose agents report a status and run no conversation the bridge knows, in
+    /// the core's order. Never cached and never marked seen: a status is the agent's live word.
+    private(set) var terminals: [TerminalRow] = [] {
+        didSet { rowsVersion &+= 1 }
+    }
     /// Older sessions are still to load: `loadMore` reads the next page as the person nears the end.
     private(set) var hasMore = false
     /// What the inbox narrows to; the agent, Mac and folder outlive the app.
@@ -40,7 +45,7 @@ final class InboxModel {
     func sections(pinned: Set<SessionTarget>, query: String = "") -> [InboxSection] {
         let key = GroupKey(rows: rowsVersion, pinned: pinned, filter: filter, query: query)
         if let grouped, grouped.key == key { return grouped.sections }
-        let sections = InboxSection.group(rows, pinned: pinned, filter: filter, query: query)
+        let sections = InboxSection.group(rows, terminals: terminals, pinned: pinned, filter: filter, query: query)
         grouped = (key, sections)
         return sections
     }
@@ -85,7 +90,20 @@ final class InboxModel {
         inbox?.keep(sessions: pinned.map { KeptSession(machineId: $0.machineId, session: $0.session) })
     }
 
-    var workingCount: Int { rows.count { $0.state == .working } }
+    var workingCount: Int { count(in: .working) }
+
+    var needsYouCount: Int { count(in: .needsYou) }
+
+    private func count(in state: InboxState) -> Int {
+        rows.count { $0.state == state } + terminals.count { $0.state == state }
+    }
+
+    /// The terminal whose program runs `target`'s conversation. Read through the rows, so a screen
+    /// asking follows each change of a link: the core sends new rows whenever one changes.
+    func liveTerminal(of target: SessionTarget, on machine: Machine) -> String? {
+        if let row = rows.first(where: { $0.target == target }) { return row.liveTerminal }
+        return machine.liveTerminal(session: target.session)
+    }
 
     /// Starts the one pull loop of the phone's inbox, which lives as long as the phone:
     /// `Inbox.nextChange` never ends.
@@ -96,6 +114,7 @@ final class InboxModel {
             while true {
                 let update = await inbox.nextChange()
                 rows = update.rows
+                terminals = update.terminals
                 hasMore = update.hasMore
                 if filter.state == .working && workingCount == 0 { filter.state = nil }
                 persist(update, in: storage)
@@ -153,62 +172,6 @@ final class InboxModel {
 
     func markAllSeen() {
         inbox?.markAllSeen()
-    }
-}
-
-/// One section of the inbox: the rows of one state, or the pinned rows, in the core's order (newest
-/// first within each state).
-struct InboxSection: Identifiable, Equatable {
-    enum Kind: Hashable {
-        case state(InboxState)
-        case pinned
-    }
-
-    let kind: Kind
-    let rows: [InboxRow]
-
-    var id: Kind { kind }
-
-    static let order: [InboxState] = [.needsYou, .working, .done, .idle]
-
-    /// The rows the filter and the search admit: needs you, then the pinned rows that do not need the
-    /// person, then working, done, idle; empty sections left out. A filter on a state shows that state
-    /// alone, pinned rows in it. One pass, each row copied once: tens of thousands of rows group in a
-    /// few milliseconds.
-    static func group(
-        _ rows: [InboxRow], pinned: Set<SessionTarget> = [], filter: InboxFilter = InboxFilter(), query: String = ""
-    ) -> [InboxSection] {
-        let words = query.lowercased().split(separator: " ").map(String.init)
-        let narrows = filter.narrowsRows || !words.isEmpty
-        if let state = filter.state {
-            let shown = rows.filter { $0.state == state && (!narrows || (filter.admits($0) && $0.matches(words))) }
-            return shown.isEmpty ? [] : [InboxSection(kind: .state(state), rows: shown)]
-        }
-        var byKind: [Kind: [InboxRow]] = [:]
-        for row in rows where !narrows || (filter.admits(row) && row.matches(words)) {
-            let pinnedRow = row.state != .needsYou && !pinned.isEmpty && pinned.contains(row.target)
-            byKind[pinnedRow ? .pinned : .state(row.state), default: []].append(row)
-        }
-        let kinds: [Kind] = [.state(.needsYou), .pinned] + order.dropFirst().map { .state($0) }
-        return kinds.compactMap { kind in byKind[kind].map { InboxSection(kind: kind, rows: $0) } }
-    }
-}
-
-extension InboxRow {
-    struct Key: Hashable {
-        let machineId: String
-        let session: SessionRef
-    }
-
-    var key: Key { Key(machineId: machineId, session: session) }
-
-    var target: SessionTarget { SessionTarget(machineId: machineId, session: session) }
-
-    /// Whether its title or folder holds every word searched for.
-    func matches(_ words: [String]) -> Bool {
-        guard !words.isEmpty else { return true }
-        let haystack = [title, cwd.map { URL(fileURLWithPath: $0).lastPathComponent }].compactMap(\.self).joined(separator: " ").lowercased()
-        return words.allSatisfy(haystack.contains)
     }
 }
 

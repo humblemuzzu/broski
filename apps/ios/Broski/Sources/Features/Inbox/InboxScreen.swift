@@ -48,17 +48,14 @@ struct InboxScreen: View {
         }
         .environment(\.openSession, OpenSessionAction { open($0) })
         .environment(\.openRoute, OpenRouteAction { path.append($0) })
-        .onChange(of: model.sessionToOpen, initial: true) { _, target in
-            guard let target else { return }
-            path = [.session(machineId: target.machineId, session: target.session)]
-            model.sessionToOpen = nil
-        }
-        .onChange(of: model.screenMachineToOpen, initial: true) { _, machineId in
-            guard let machineId else { return }
-            if model.remoteScreenEnabled, model.machine(id: machineId) != nil {
-                path = [.screen(machineId: machineId)]
+        .onChange(of: model.routeToOpen, initial: true) { _, route in
+            guard let route else { return }
+            if case .screen(let machineId) = route {
+                if model.remoteScreenEnabled, model.machine(id: machineId) != nil { path = [route] }
+            } else {
+                path = [route]
             }
-            model.screenMachineToOpen = nil
+            model.routeToOpen = nil
         }
         .onChange(of: path.isEmpty, initial: true) { _, atRoot in
             model.inboxAtRoot = atRoot
@@ -109,7 +106,7 @@ struct InboxScreen: View {
         let sections = sections
         let idleShown = showsIdle(in: sections)
         let rowKeys = sections.flatMap { section in
-            section.kind == .state(.idle) && !idleShown ? [] : section.rows.map(\.key)
+            section.kind == .state(.idle) && !idleShown ? [] : section.items.map(\.id)
         }
         return List {
             if !chips.isEmpty {
@@ -140,27 +137,21 @@ struct InboxScreen: View {
                 let isIdle = section.kind == .state(.idle)
                 Section {
                     if !isIdle || idleShown {
-                        ForEach(section.rows, id: \.key) { row in
-                            NavigationLink(value: Route.session(machineId: row.machineId, session: row.session)) {
-                                InboxRowView(
-                                    row: row, brand: model.brand(of: row.session, on: row.machineId),
-                                    machine: model.machine(id: row.machineId)?.summary,
-                                    showsMachine: model.machines.count > 1,
-                                    pinned: model.sessionPreferences.pinned.contains(row.target),
-                                    muted: model.sessionPreferences.muted.contains(row.target))
+                        ForEach(section.items) { item in
+                            switch item {
+                            case .session(let row): sessionRow(row)
+                            case .terminal(let row): terminalRow(row)
                             }
-                            .navigationLinkIndicatorVisibility(.hidden)
-                            .inboxRowActions(row, inbox: model.inbox, preferences: model.sessionPreferences)
                         }
                     }
                 } header: {
                     if isIdle {
-                        IdleHeader(count: section.rows.count, isOpen: idleShown) {
+                        IdleHeader(count: section.items.count, isOpen: idleShown) {
                             withAnimation(Motion.snappy(reduceMotion: reduceMotion)) { idleOpen = !idleShown }
                         }
                     } else {
                         InboxSectionHeader(
-                            kind: section.kind, count: section.rows.count,
+                            kind: section.kind, count: section.items.count,
                             markAllSeen: section.kind == .state(.done) ? { model.inbox.markAllSeen() } : nil)
                     }
                 }
@@ -199,6 +190,27 @@ struct InboxScreen: View {
         .animation(Motion.snappy(reduceMotion: reduceMotion), value: model.inbox.filter)
         .haptic(.failed, trigger: lostMachines, when: { $1 > $0 })
         .sensoryFeedback(trigger: model.inbox.lastAnswer) { _, answer in answer?.haptic.feedback }
+    }
+
+    private func sessionRow(_ row: InboxRow) -> some View {
+        NavigationLink(value: Route.session(machineId: row.machineId, session: row.session)) {
+            InboxRowView(
+                row: row, brand: model.brand(of: row.session, on: row.machineId),
+                machine: model.machine(id: row.machineId)?.summary,
+                showsMachine: model.machines.count > 1,
+                pinned: model.sessionPreferences.pinned.contains(row.target),
+                muted: model.sessionPreferences.muted.contains(row.target))
+        }
+        .navigationLinkIndicatorVisibility(.hidden)
+        .inboxRowActions(row, inbox: model.inbox, preferences: model.sessionPreferences)
+    }
+
+    private func terminalRow(_ row: TerminalRow) -> some View {
+        NavigationLink(value: Route.terminal(row.target)) {
+            TerminalInboxRowView(row: row, showsMachine: model.machines.count > 1)
+        }
+        .navigationLinkIndicatorVisibility(.hidden)
+        .accessibilityIdentifier("inbox.terminal")
     }
 
     private var chips: [MachineChips.Chip] {

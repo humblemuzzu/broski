@@ -17,6 +17,17 @@ enum Route: Hashable {
     case text(TextPage)
 }
 
+extension Route {
+    static func session(_ target: SessionTarget) -> Route {
+        .session(machineId: target.machineId, session: target.session)
+    }
+
+    /// A Mac terminal's screen; `arrival` is a message the chat could not hand the terminal itself.
+    static func terminal(_ target: TerminalTarget, arrival: TerminalArrival? = nil) -> Route {
+        .workspace(machineId: target.machineId, place: .muxTerminal(id: target.terminal, arrival: arrival))
+    }
+}
+
 struct RouteDestination: View {
     let route: Route
 

@@ -118,6 +118,28 @@ extension TerminalSource {
     }
 }
 
+extension TerminalModel {
+    static func attached(_ view: ScriptedMuxView, caps: MuxProviderCaps) async -> TerminalModel {
+        let model = TerminalModel(id: "broski/1", source: .scripted(view, caps: caps), settings: TerminalSettings())
+        await model.show()
+        return model
+    }
+
+    /// Attached, and the attach answered.
+    static func live(_ view: ScriptedMuxView, caps: MuxProviderCaps) async -> TerminalModel {
+        let model = await attached(view, caps: caps)
+        await until { model.isLive }
+        return model
+    }
+}
+
+/// Returns once `condition` holds, or after about two seconds.
+func until(_ condition: () -> Bool) async {
+    for _ in 0..<1000 where !condition() {
+        try? await Task.sleep(for: .milliseconds(2))
+    }
+}
+
 extension MuxTerminal {
     static func fixture(
         _ id: String, provider: String = "broski", group: String? = nil, title: String = "zsh", cwd: String? = "/w",

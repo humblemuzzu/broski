@@ -37,7 +37,7 @@ struct RootView: View {
             case "usage" where model.isPaired: model.opensUsage = true
             case "session" where model.isPaired:
                 if let target = SessionTarget(url: url) {
-                    model.sessionToOpen = target
+                    model.routeToOpen = .session(target)
                 }
             default: break
             }

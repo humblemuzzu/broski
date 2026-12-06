@@ -16,7 +16,7 @@ struct ComposerView: View {
     let backend: String?
     let action: SendAction
     let modes: [PromptMode]
-    let acceptsImages: Bool
+    let attachments: ComposerAttachments
     let isEnabled: Bool
     let catalog: ComposerCatalog
     let choices: ComposerChoices
@@ -165,9 +165,16 @@ struct ComposerView: View {
         if isDictating && !dictationFailed {
             CancelDictation { app.dictation.cancel() }
                 .transition(.opacity)
-        } else if acceptsImages {
-            AttachmentMenu(draft: $draft, refuse: refuse)
-                .transition(.opacity)
+        } else {
+            switch attachments {
+            case .images:
+                AttachmentMenu(draft: $draft, refuse: refuse)
+                    .transition(.opacity)
+            case .menu(let menu):
+                menu.transition(.opacity)
+            case .none:
+                EmptyView()
+            }
         }
     }
 
@@ -179,7 +186,7 @@ struct ComposerView: View {
             } else {
                 ComposerTextView(
                     placeholder: placeholder, text: $draft.text, isFocused: $focus, cursorUtf16: $cursorUtf16, maxLines: 6,
-                    pasteImages: acceptsImages ? { attach($0, to: $draft, refuse: refuse) } : nil,
+                    pasteImages: attachments.takesImages ? { attach($0, to: $draft, refuse: refuse) } : nil,
                     onSubmit: { if isEnabled && draft.hasContent { perform(action) } }
                 )
                 .accessibilityActions {
@@ -245,6 +252,19 @@ struct ComposerView: View {
         guard !Task.isCancelled else { return }
         mentionCache.put(root: fileSearch.root, query: mention.query, paths: results)
         mentionPaths = results
+    }
+}
+
+/// What the composer's `+` offers.
+enum ComposerAttachments {
+    case none
+    /// Images, which go with the prompt.
+    case images
+    /// The screen's own menu, drawn as the `+` (`ComposerPlus`), such as a terminal's uploads.
+    case menu(AnyView)
+
+    var takesImages: Bool {
+        if case .images = self { true } else { false }
     }
 }
 

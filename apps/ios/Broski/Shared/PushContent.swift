@@ -22,7 +22,7 @@ nonisolated enum PushContent {
 
     /// Replaces the relay's placeholder in `content` with what the machine said, threads it by
     /// session, and copies what a tap or a decision needs into `userInfo` (`machine`, `backend`,
-    /// `session`, `request`). A kind the person turned off, or a push for a session they muted,
+    /// `session`, `request`, and a Mac terminal's alert's `terminal`). A kind the person turned off, or a push for a session they muted,
     /// arrives quietly: the Mac does not send those at all once it has the phone's settings, and
     /// dropping a push here needs the filtering entitlement Apple grants on request. A push that
     /// does not open keeps the relay's generic text. The kind that counts is the sealed one: the
@@ -90,6 +90,7 @@ nonisolated enum PushContent {
         content.userInfo["backend"] = notification.backend
         content.userInfo["session"] = notification.session
         if let request = notification.request { content.userInfo["request"] = request }
+        if let terminal = notification.terminal { content.userInfo["terminal"] = terminal }
     }
 
     /// The relay's alert carries no secret, only `{"machine","state","since"}`.

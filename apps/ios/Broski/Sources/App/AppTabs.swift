@@ -26,7 +26,7 @@ struct AppTabs: View {
             } label: {
                 TabIcon("Inbox", symbol: "text.bubble")
             }
-            .badge(model.inbox.rows.count { $0.state == .needsYou })
+            .badge(model.inbox.needsYouCount)
 
             Tab(value: .terminals) {
                 TerminalsScreen()
@@ -53,11 +53,8 @@ struct AppTabs: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .onChange(of: model.sessionToOpen) { _, target in
-            if target != nil { tab = .inbox }
-        }
-        .onChange(of: model.screenMachineToOpen) { _, machineId in
-            if machineId != nil { tab = .inbox }
+        .onChange(of: model.routeToOpen) { _, route in
+            if route != nil { tab = .inbox }
         }
         .onChange(of: model.startsNewSession) { _, starts in
             if starts { tab = .inbox }

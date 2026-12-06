@@ -5,8 +5,8 @@ import UserNotifications
 import os
 
 /// The app's side of push: the categories (Allow and Deny on an approval), the APNs token every
-/// machine registers, a tap that opens the session, a lock-screen decision sealed by the core and
-/// posted to the relay, and which pushes show while the app is in front.
+/// machine registers, a tap that opens what the push is about, a lock-screen decision sealed by the
+/// core and posted to the relay, and which pushes show while the app is in front.
 final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     enum Action {
         static let allow = "allow"
@@ -17,12 +17,10 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     private(set) var token: String?
     /// Every token iOS hands over, the first and each change; every machine registers it.
     var tokenChanged: (String) -> Void = { _ in }
-    /// A tapped push's session.
-    var opened: (SessionTarget) -> Void = { _ in }
-    /// A tapped macOS system-dialog push's machine id.
-    var openedScreen: (String) -> Void = { _ in }
-    /// The session on screen, whose pushes do not banner.
-    var visibleSession: () -> SessionTarget? = { nil }
+    /// Where a tapped push leads.
+    var opened: (Route) -> Void = { _ in }
+    /// The session and the Mac terminal on screen, whose pushes do not banner.
+    var visible: () -> (session: SessionTarget?, terminal: TerminalTarget?) = { (nil, nil) }
 
     private let records: MachineRecordStore
     private let letters: LetterPost
@@ -61,6 +59,11 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         await removeDelivered { push, _ in push.session == session }
     }
 
+    /// The same for a Mac terminal on screen: the alerts its agent raised, linked to a conversation or not.
+    func clearDelivered(for terminal: TerminalTarget) async {
+        await removeDelivered { push, _ in push.terminal == terminal }
+    }
+
     /// Takes down the approvals and questions of sessions that no longer wait on the person (answered
     /// in the app or on the Mac), so Allow and Deny are never left on the lock screen for a request
     /// that is gone. `waiting` are the sessions that still do, `known` every session whose state this
@@ -97,7 +100,9 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func presentation(_ push: PushTarget, passive: Bool) -> UNNotificationPresentationOptions {
-        if let session = push.session, session == visibleSession() { return [] }
+        let visible = visible()
+        if let session = push.session, session == visible.session { return [] }
+        if let terminal = push.terminal, terminal == visible.terminal { return [] }
         return passive ? [.list] : [.banner, .list, .sound]
     }
 
@@ -106,11 +111,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         case Action.allow: await decide(.allow, on: push)
         case Action.deny: await decide(.deny, on: push)
         case UNNotificationDefaultActionIdentifier:
-            if push.kind == "mac_dialog", let machineId = push.machineId {
-                openedScreen(machineId)
-            } else {
-                push.session.map(opened)
-            }
+            push.route.map(opened)
         default: break
         }
     }
@@ -147,6 +148,12 @@ nonisolated struct PushTarget: Sendable {
     let backend: String?
     let sessionId: String?
     let request: String?
+    /// The Mac terminal a terminal's alert is about; a session's alert names none.
+    let terminalId: String?
+
+    /// The `backend` of a terminal's alert when no conversation is linked to it; its `session` is
+    /// then the terminal's id.
+    static let terminalBackend = "terminal"
 
     init(_ userInfo: [AnyHashable: Any]) {
         machineId = userInfo["machine"] as? String ?? userInfo["m"] as? String
@@ -154,15 +161,33 @@ nonisolated struct PushTarget: Sendable {
         backend = userInfo["backend"] as? String
         sessionId = userInfo["session"] as? String
         request = userInfo["request"] as? String
+        terminalId = userInfo["terminal"] as? String
     }
 
     var userInfo: [String: String] {
-        ["machine": machineId, "backend": backend, "session": sessionId, "request": request].compactMapValues(\.self)
+        ["machine": machineId, "backend": backend, "session": sessionId, "request": request, "terminal": terminalId]
+            .compactMapValues(\.self)
     }
 
     @MainActor var session: SessionTarget? {
         guard let machineId, let backend, let sessionId else { return nil }
         return SessionTarget(machineId: machineId, backend: backend, sessionId: sessionId)
+    }
+
+    @MainActor var terminal: TerminalTarget? {
+        guard let machineId, let terminalId else { return nil }
+        return TerminalTarget(machineId: machineId, terminal: terminalId)
+    }
+
+    /// Where a tap leads: a macOS dialog to its Mac's screen, a terminal with no conversation to the
+    /// terminal, anything else to the session it names, a linked terminal's alert to its conversation.
+    @MainActor var route: Route? {
+        if kind == "mac_dialog" { return machineId.map { .screen(machineId: $0) } }
+        if backend == Self.terminalBackend {
+            guard let machineId, let id = terminalId ?? sessionId else { return nil }
+            return .terminal(TerminalTarget(machineId: machineId, terminal: id))
+        }
+        return session.map(Route.session)
     }
 }
 

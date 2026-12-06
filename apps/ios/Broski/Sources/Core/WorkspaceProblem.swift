@@ -2,7 +2,7 @@ import BroskiCore
 
 /// What a workspace request could not do: a sentence for the screen, and the Mac's own words
 /// (git's, for a refused checkout or commit) as the quieter detail.
-struct WorkspaceProblem: Error, Equatable {
+struct WorkspaceProblem: Error, Hashable {
     let message: String
     let detail: String?
     /// The bridge's code when it refused the request; `nil` when no answer came.
@@ -44,8 +44,10 @@ struct WorkspaceProblem: Error, Equatable {
             self.init(message: "Too many requests are waiting. Try again in a moment.", detail: nil)
         case .Incompatible(let detail):
             self.init(message: "Broski and this bridge need the same version.", detail: detail)
-        case .Refused(_, let detail), .Rejected(_, let detail), .InvalidRequest(let detail):
+        case .Refused(_, let detail), .Rejected(_, let detail):
             self.init(message: "Your Mac's bridge turned this request away.", detail: detail)
+        case .InvalidRequest(let detail):
+            self.init(message: "That's more than Broski can send to your Mac at once.", detail: detail)
         case .Mux(let kind, let detail):
             self.init(message: Self.message(kind), detail: detail.isEmpty ? nil : detail)
             muxKind = kind

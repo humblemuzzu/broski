@@ -2,12 +2,15 @@
 //! serving until stdin closes. It prints `{"offer":"broski://pair?…","root":"<served dir>"}` once
 //! the bridge is up, then answers one JSON command per stdin line with one line:
 //!
-//! - `{"seed":"<title>"}` → `{"seeded":<session>}`: a session with one finished exchange in the root
+//! - `{"seed":"<title>"}` → `{"seeded":<session>}`: a session with one finished exchange in the root;
+//!   with `"external":true` another client (a terminal) made it, so the phone may only watch it
 //! - `{"script":<session>,"scenario":"<name>"}` → `{"scripted":<session>}`: the session's next run
 //!   (names in `packages/bridge/scripts/dev-fake-bridge/scenarios.ts`)
 //! - `{"run":<session>,"scenario":"<name>"}` → `{"running":<session>}`: another client (a
 //!   terminal) starts a run of the session that plays the scenario, with no phone prompting it
 //! - `{"release":<session>}` → `{"released":<session>}`: ends the hold the run waits in
+//! - `{"locate":<group>,"session":<session>}` → `{"located":<group>}`: from now on the bridge
+//!   recognises a terminal whose foreground process group is `<group>` as running the session
 //! - `{"restart":true}` → `{"restarted":true}`: the bridge restarts in place, every run ended
 //! - `{"refuse":"<method>","refusal":"<name>"}` → `{"refused":"<method>"}`: the next `open` (an
 //!   attach or a new session), `list` or `prompt` is answered with the named refusal (names in
@@ -42,7 +45,11 @@ async fn main() {
 async fn run(mac: &mut Mac, command: &Value) -> Option<Value> {
     if let Some(title) = command["seed"].as_str() {
         let root = mac.root();
-        let session = mac.bridge.seed(&root, title).await;
+        let session = if command["external"] == json!(true) {
+            mac.bridge.seed_external(&root, title).await
+        } else {
+            mac.bridge.seed(&root, title).await
+        };
         return Some(json!({ "seeded": session }));
     }
     if let (Some(session), Some(scenario)) =
@@ -56,6 +63,12 @@ async fn run(mac: &mut Mac, command: &Value) -> Option<Value> {
     {
         mac.bridge.run(&session, scenario).await;
         return Some(json!({ "running": session }));
+    }
+    if let (Some(group), Some(session)) = (command["locate"].as_u64(), session(&command["session"]))
+    {
+        let group = u32::try_from(group).ok()?;
+        mac.bridge.terminal(group, &session).await;
+        return Some(json!({ "located": group }));
     }
     if let Some(session) = session(&command["release"]) {
         mac.bridge.release(&session).await;

@@ -3,12 +3,14 @@ import SwiftUI
 
 /// A row's actions, by swipe, by long press and as VoiceOver actions. Approve and Deny only on a
 /// row whose pending ask is a tool permission the backend lets one tap answer; any other ask is
-/// answered in the chat, and only the person's tap sends an answer. Then Mark as Read on a Done
-/// row and Mark as Unread on an Idle one, Pin and Mute.
+/// answered in the chat, and only the person's tap sends an answer. Open Live Terminal while a
+/// terminal on the Mac runs the conversation. Then Mark as Read on a Done row and Mark as Unread on
+/// an Idle one, Pin and Mute.
 struct InboxRowActions: ViewModifier {
     let row: InboxRow
     let inbox: InboxModel
     let preferences: SessionPreferences
+    @Environment(\.openRoute) private var openRoute
 
     private var decisions: [RowAnswer.Decision] {
         [.approve, .deny].filter { row.quickOption($0) != nil }
@@ -22,6 +24,7 @@ struct InboxRowActions: ViewModifier {
         content
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 ForEach(decisions, id: \.self) { button(for: $0) }
+                liveTerminalButton.tint(.gray)
             }
             .swipeActions(edge: .leading) {
                 readButton.tint(.blue)
@@ -29,6 +32,7 @@ struct InboxRowActions: ViewModifier {
             }
             .contextMenu {
                 ForEach(decisions, id: \.self) { button(for: $0) }
+                liveTerminalButton
                 Section {
                     pinButton
                     readButton
@@ -39,6 +43,7 @@ struct InboxRowActions: ViewModifier {
                 ForEach(decisions, id: \.self) { decision in
                     Button(decision.title) { send(decision) }
                 }
+                liveTerminalButton
                 readButton
                 pinButton
                 muteButton
@@ -71,6 +76,13 @@ struct InboxRowActions: ViewModifier {
             }
         case .needsYou, .working:
             EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private var liveTerminalButton: some View {
+        if let terminal = row.liveTerminalTarget {
+            Button("Open Live Terminal", systemImage: "apple.terminal.fill") { openRoute(.terminal(terminal)) }
         }
     }
 

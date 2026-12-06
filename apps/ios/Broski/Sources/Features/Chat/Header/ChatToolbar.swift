@@ -13,8 +13,9 @@ enum ChatDialog: Identifiable {
 }
 
 /// The header's controls: the title (tap to rename) and one overflow, which opens on how full the
-/// context is, then the session's folder (Files, Changes, Terminal), its own marks (Pin, Rename, Mute, Mark as
-/// Unread), then what acts on its conversation (Compact, Fork, Export, Session Info), then Delete.
+/// context is, then the session's folder (Files, Changes, Terminal) and Open Live Terminal, its own marks (Pin, Rename, Mute, Mark as
+/// Unread), then what acts on its conversation (Compact, Fork, Continue in a Terminal, Export,
+/// Session Info), then Delete.
 /// Its dialogs hang on the screen (`chatDialogs`), not in the bar.
 struct ChatToolbar: ToolbarContent {
     let chat: ChatModel
@@ -25,6 +26,10 @@ struct ChatToolbar: ToolbarContent {
     let canPickModel: Bool
     /// Set while the session is settled: marks it unread and leaves the chat.
     let markUnread: (() -> Void)?
+    /// The Mac terminal running the conversation, while one does.
+    let liveTerminal: TerminalTarget?
+    /// Set while the conversation can move to a new terminal on the Mac.
+    let handoff: (() -> Void)?
     @Binding var dialog: ChatDialog?
     @Environment(AppModel.self) private var app
     @Environment(\.openSession) private var openSession
@@ -47,7 +52,7 @@ struct ChatToolbar: ToolbarContent {
                         Label("Context \(Int((fraction * 100).rounded()))% full", systemImage: "gauge.with.dots.needle.33percent")
                     }
                 }
-                if let cwd { workspace(cwd) }
+                if cwd != nil || liveTerminal != nil { workspace }
                 marks
                 actions
                 if capabilities?.delete ?? false {
@@ -65,12 +70,18 @@ struct ChatToolbar: ToolbarContent {
 
     private var preferences: SessionPreferences { app.sessionPreferences }
 
-    /// The session's folder on the Mac: its files, what changed in its repository, a terminal in it.
-    private func workspace(_ cwd: String) -> some View {
+    /// The session's folder on the Mac (its files, what changed in its repository, a terminal in it),
+    /// and the terminal whose program runs the conversation.
+    private var workspace: some View {
         Section {
-            Button("Files", systemImage: "folder") { open(.folder(cwd)) }
-            Button("Changes", systemImage: "arrow.triangle.branch") { open(.git(cwd: cwd)) }
-            Button("Terminal", systemImage: "apple.terminal") { open(.terminal(in: cwd, on: machine)) }
+            if let cwd {
+                Button("Files", systemImage: "folder") { open(.folder(cwd)) }
+                Button("Changes", systemImage: "arrow.triangle.branch") { open(.git(cwd: cwd)) }
+                Button("Terminal", systemImage: "apple.terminal") { open(.terminal(in: cwd, on: machine)) }
+            }
+            if let liveTerminal {
+                Button("Open Live Terminal", systemImage: "apple.terminal.fill") { openRoute(.terminal(liveTerminal)) }
+            }
         }
     }
 
@@ -111,6 +122,9 @@ struct ChatToolbar: ToolbarContent {
                         if let forked = await chat.fork() { openSession(SessionTarget(machineId: machine.id, session: forked)) }
                     }
                 }
+            }
+            if let handoff {
+                Button("Continue in a Terminal", systemImage: "apple.terminal.on.rectangle", action: handoff)
             }
             Menu("Export", systemImage: "square.and.arrow.up.on.square") {
                 ShareLink(item: chat.conversation, subject: Text(title), preview: SharePreview(title)) {

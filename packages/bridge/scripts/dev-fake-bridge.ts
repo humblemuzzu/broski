@@ -7,7 +7,8 @@
  * binary, or with a home, or any path derived from it (`HOME_DERIVED_ENV`), outside the temp
  * directory unless BROSKI_DEV_REAL_HOME=1.
  *
- * stdin takes one JSON command per line: `seed{cwd, title?}`, `script{session, scenario}`,
+ * stdin takes one JSON command per line: `seed{cwd, title?, external?}` (`external`: made by another client, so
+ * the phone may watch it but not drive it), `script{session, scenario}`,
  * `release{session}`, `run{session, scenario}` (another client, such as a terminal, starts a run that
  * plays the scenario), `restart{backendDown?}` (with `backendDown: true` the backend does not start,
  * so requests that name it are answered `unknown_backend` until the next restart), and
@@ -190,7 +191,9 @@ function run(backend: FakeBackend, command: Exclude<FakeCommand, { cmd: "restart
 			return {};
 		}
 		case "seed":
-			return { session: backend.fake.seed({ cwd: command.cwd, title: command.title ?? "Seeded" }) };
+			return {
+				session: backend.fake.seed({ cwd: command.cwd, title: command.title ?? "Seeded", external: command.external }),
+			};
 		case "script":
 			backend.fake.script(command.session, fakeScenario(command.scenario));
 			return {};

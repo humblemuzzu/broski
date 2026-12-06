@@ -26,10 +26,10 @@ final class AppModel {
     @ObservationIgnored let notificationPreferences = NotificationPreferences()
     let push: PushNotifications
     let discovery = LanDiscovery()
-    /// Set to show a session; the Inbox tab opens it and sets this back to `nil`.
-    var sessionToOpen: SessionTarget?
-    /// Set to open a machine's Remote Screen from a macOS dialog push; the Inbox tab clears it.
-    var screenMachineToOpen: String?
+    /// Set to show a screen from outside the app's tabs (a tapped push, the Live Activity's link): a
+    /// session, a Mac terminal or a machine's Remote Screen. The Inbox tab opens it and sets this back
+    /// to `nil`.
+    var routeToOpen: Route?
     /// Set by the tab bar's New Session button; the Inbox tab opens New Session and clears it.
     var startsNewSession = false
     /// Experimental Remote Mac Screen opt-in; off by default on both phone and Mac.
@@ -42,6 +42,14 @@ final class AppModel {
         didSet {
             guard let visibleSession, visibleSession != oldValue else { return }
             Task { await push.clearDelivered(for: visibleSession) }
+        }
+    }
+    /// The Mac terminal on screen, set by its screen while it shows: its pushes do not banner while
+    /// the app is in front either.
+    var visibleTerminal: TerminalTarget? {
+        didSet {
+            guard let visibleTerminal, visibleTerminal != oldValue else { return }
+            Task { await push.clearDelivered(for: visibleTerminal) }
         }
     }
     /// The inbox shows its list rather than a screen pushed over it (a chat, New Session, a session's
@@ -75,9 +83,8 @@ final class AppModel {
         push.tokenChanged = { [weak self] _ in
             self?.machines.forEach { $0.registerPush(self?.push.token) }
         }
-        push.opened = { [weak self] in self?.sessionToOpen = $0 }
-        push.openedScreen = { [weak self] in self?.screenMachineToOpen = $0 }
-        push.visibleSession = { [weak self] in self?.visibleSession }
+        push.opened = { [weak self] in self?.routeToOpen = $0 }
+        push.visible = { [weak self] in (self?.visibleSession, self?.visibleTerminal) }
     }
 
     var isPaired: Bool { !machines.isEmpty || !unreadablePairings.isEmpty }

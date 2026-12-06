@@ -8,7 +8,8 @@
 # (streamed work, permissions, a choice, a queue, Stop, jump to latest, rename, a new session, one
 # background task stopped on its own, a sign-in refusal of an attach, a prompt and a new session), browse,
 # diff, stage and commit in a git repository made in the served root, open, type into, watch at the
-# Mac's size and close the Mac's terminals from the Terminals tab and from a folder, dictate
+# Mac's size and close the Mac's terminals from the Terminals tab and from a folder, link a terminal
+# to a conversation and send a photo, a Mac copy and a chat's message through it, dictate
 # into a chat (the Mac speaks a line into its own microphone), and save a screenshot of every screen. A second test machine serves `SessionMachineTests`, whose own phone
 # follows real runs and holds the chat's session state equal to the core's view after every update.
 # Then it puts the push fixture's machine record in the app's keychain,
@@ -115,7 +116,8 @@ echo '{"seed":"Hold for the live activity"}' >>"$COMMANDS"
 echo '{"seed":"Clean the build folder"}' >>"$COMMANDS"
 echo '{"seed":"Tidy the release notes"}' >>"$COMMANDS"
 echo '{"seed":"Read the whole history"}' >>"$COMMANDS"
-wait_for_lines '"seeded"' 6 60
+echo '{"seed":"Run it in the terminal","external":true}' >>"$COMMANDS"
+wait_for_lines '"seeded"' 7 60
 # The third session's next run streams, then holds until released: the Live Activity's run.
 held="$(grep '"seeded"' "$MACHINE_OUT" | sed -n 3p | /usr/bin/python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["seeded"]))')"
 echo "{\"script\":$held,\"scenario\":\"hold\"}" >>"$COMMANDS"
@@ -146,6 +148,9 @@ chat_session="$(seeded 5)"
 # The sixth gets a long history for the scrolling test: 40 runs of `work`, one after another, as a
 # terminal starts them.
 long_session="$(seeded 6)"
+# The seventh, made by another client so the phone may only watch it, is the conversation a
+# terminal's shell is made to run (`{"locate":…}`).
+fusion_session="$(seeded 7)"
 for run in $(seq 40); do
   echo "{\"run\":$long_session,\"scenario\":\"work\"}" >>"$COMMANDS"
   wait_for_lines '"running"' "$run" 60
@@ -176,6 +181,10 @@ sys.exit("error: no simulator named " + name)
 SIMULATOR="$(xcrun simctl create "Broski E2E $$" "$device_type" "$runtime")"
 xcrun simctl bootstatus "$SIMULATOR" -b >/dev/null
 printf '%s' "$offer" | xcrun simctl pbcopy "$SIMULATOR"
+# The photo TerminalFusionEndToEndTests sends into a terminal from the library: a fresh copy, so it
+# is the library's newest.
+cp "$APP/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" "$WORK/photo.png"
+xcrun simctl addmedia "$SIMULATOR" "$WORK/photo.png"
 # iOS 27 simulators cannot show the paste prompt (SpringBoard refuses to post it for the pasteboard
 # daemon), so the read would be refused; `simctl privacy` has no pasteboard service, so the grant
 # goes straight into the simulator's TCC database, as Settings' "Paste from Other Apps: Allow" does.
@@ -224,6 +233,7 @@ e2e_tests() {
     TEST_RUNNER_BROSKI_E2E_ASK_SESSION="$ask_session" \
     TEST_RUNNER_BROSKI_E2E_CHAT_SESSION="$chat_session" \
     TEST_RUNNER_BROSKI_E2E_LONG_SESSION="$long_session" \
+    TEST_RUNNER_BROSKI_E2E_FUSION_SESSION="$fusion_session" \
     xcodebuild test \
     -project "$APP/Broski.xcodeproj" \
     -scheme BroskiE2E \

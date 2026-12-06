@@ -73,7 +73,7 @@ conversation:
   `Shared/PushContent.swift`) opens the push with the core's `openNotification` and keeps `machine` (the relay's `m`),
   `backend`, `session` and `request` on the delivered content. The app's notification delegate
   (`Sources/Core/PushNotifications.swift`, set before launch finishes, so a tap that launched the app arrives) turns a
-  tap on the notification itself into `AppModel.sessionToOpen`; Allow and Deny post the core's `decisionLetter`. A
+  tap on the notification itself into `AppModel.routeToOpen`; Allow and Deny post the core's `decisionLetter`. A
   push for the session `AppModel.visibleSession` names does not banner while the app is in front
   ([`apps/ios/README.md`](../../apps/ios/README.md)).
 - **Routing.** A tap waits for the paired machines to be read; one for another paired machine moves the app there first,
@@ -81,9 +81,9 @@ conversation:
   list saved for that machine, so a tap made offline opens what was saved. A tap the app cannot act on within 30 s is
   let go, so it never opens long after, out of nowhere.
 - **A terminal's push** carries `terminal` (the terminal's id, which may hold `/`; Android reads its tags from both
-  ends for that). One about a linked terminal names its conversation and opens it as any other; routing a tap to the
-  terminal itself, and one about a terminal with no conversation (`backend` `terminal`), is Phase 6b's
-  ([the plan](shared-terminals-architecture-plan.md) §8).
+  ends for that). One about a linked terminal names its conversation and opens its chat as any other; one about a
+  terminal with no conversation (`backend` `terminal`, the terminal's id as `session`) opens that terminal's screen
+  (iOS: `PushTarget.route`, and neither banners while its terminal is on screen).
 
 ## Pi's own extensions
 
