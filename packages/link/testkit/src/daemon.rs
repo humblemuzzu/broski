@@ -106,6 +106,7 @@ impl TestDaemon {
             watch_dialogs: false,
             mux_sources: home.mux_sources(),
             mux_home: home.terminals_home(),
+            pasteboard: None,
             durations: Durations::default(),
         })
         .await

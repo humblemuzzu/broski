@@ -3,6 +3,7 @@
 //! people run. Doc: `docs/architecture/terminals.md`.
 
 mod broski;
+mod clipboard;
 mod connector;
 mod herdr;
 mod hub;
@@ -14,13 +15,14 @@ mod socket;
 #[cfg(feature = "test-support")]
 pub mod testing;
 mod tmux;
+mod uploads;
 
 use std::sync::Arc;
 
 pub use broski::{BroskiTerminals, LoginShell};
 pub use connector::{
     Always, AttachRequest, Attached, BoxFuture, Connector, CreateRequest, Discovery, Downstream,
-    Feed, ProviderEvent, SendOutcome, SendRequest, Uploaded, Upstream, UpstreamHandle,
+    Feed, ProviderEvent, SendOutcome, SendRequest, Upload, UploadRequest, Upstream, UpstreamHandle,
 };
 pub use herdr::{HerdrCore, HerdrSessions};
 pub use hub::{
@@ -30,6 +32,7 @@ pub use hub::{
 pub use process::process_group;
 pub use rex::RexDiscovery;
 pub use tmux::{TmuxDiscovery, TmuxServer};
+pub use uploads::UploadDir;
 
 /// Every source of providers the machine looks at. A connector is registered by its one line here.
 pub fn sources(shell: LoginShell) -> Vec<Box<dyn Discovery>> {

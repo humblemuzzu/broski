@@ -62,7 +62,7 @@ impl Actor {
             pending_revoke: None,
             bridge,
             screen: ScreenPump::new(deps.screen_port),
-            mux: MuxPump::new(deps.instance_id.clone(), deps.hub.clone()),
+            mux: MuxPump::new(&deps),
             last_bridge: None,
             pending_device: None,
             pending_screen: None,

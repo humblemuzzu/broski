@@ -3,6 +3,7 @@
 //! WebSocket and one data stream per watched block, written against the installed server's own
 //! protocol reference (`/llms.txt`, API revision 24). Doc: `docs/architecture/terminals.md` §5.
 
+mod clipboard;
 mod control;
 mod data;
 mod discovery;
@@ -30,8 +31,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use broski_mux_proto::{ProviderCaps, ProviderKind, ReplyError};
 
 use crate::connector::{
-    AttachRequest, Attached, BoxFuture, Connector, CreateRequest, SendOutcome, SendRequest,
-    Uploaded,
+    AttachRequest, Attached, BoxFuture, Connector, CreateRequest, SendOutcome, SendRequest, Upload,
+    UploadRequest,
 };
 use crate::hub::ProviderSink;
 use crate::report::Task;
@@ -54,9 +55,12 @@ const CAPS: ProviderCaps = ProviderCaps {
     groups: true,
     create: true,
     read_screen: true,
+    clipboard: true,
 };
 
-/// What the server's terminal blocks can do, `has` naming the block methods they provide.
+/// What the server's terminal blocks can do, `has` naming the block methods they provide. A copy
+/// is told by Rex's own `clipboard_written` and `selection_copied` events, read whole with
+/// `clipboard_read` and `blob_read` when too large for the event.
 fn caps(has: impl Fn(&str) -> bool) -> ProviderCaps {
     ProviderCaps {
         size_control: has("resize"),
@@ -65,6 +69,7 @@ fn caps(has: impl Fn(&str) -> bool) -> ProviderCaps {
         native_upload: has("upload_begin"),
         status: has("program_status"),
         read_screen: has("format"),
+        clipboard: has("clipboard_read") && has("blob_read"),
         ..CAPS
     }
 }
@@ -170,11 +175,10 @@ impl Connector for RexServer {
     fn upload<'a>(
         &'a self,
         terminal: &'a str,
-        name: &'a str,
-        bytes: Vec<u8>,
-    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>> {
-        Box::pin(async move {
-            upload::upload(&self.shared, &self.shared.at(terminal)?, name, bytes).await
-        })
+        request: UploadRequest,
+    ) -> BoxFuture<'a, Result<Box<dyn Upload>, ReplyError>> {
+        Box::pin(
+            async move { upload::begin(&self.shared, &self.shared.at(terminal)?, request).await },
+        )
     }
 }

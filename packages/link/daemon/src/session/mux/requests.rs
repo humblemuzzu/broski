@@ -5,13 +5,15 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use broski_mux::{AttachRequest, Attachment, CreateRequest, MuxHub, SendOutcome, SendRequest};
+use broski_mux::{
+    AttachRequest, Attachment, CreateRequest, MuxHub, SendOutcome, SendRequest, Upload,
+};
 use broski_mux_proto::limits::{MAX_IN_FLIGHT, REQUEST_DEADLINE};
 use broski_mux_proto::{
     control_frame, AttachParams, ChannelParams, ClaimParams, CloseParams, ControlError,
-    CreateAnswer, CreateParams, ErrorKind, HelloAnswer, HelloParams, Outcome, ProviderSetParams,
+    CreateAnswer, CreateParams, ErrorKind, HandoffParams, HelloParams, Outcome, ProviderSetParams,
     ReadAnswer, ReadParams, Reply, ReplyError, Request, Resize, SendParams, SubscribeParams,
-    TerminalParams,
+    TerminalParams, UploadParams,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -19,13 +21,21 @@ use serde_json::{Map, Value};
 use tokio::task::{Id, JoinError};
 use tracing::debug;
 
-use super::MuxPump;
+use super::{handoff, MuxPump};
 
 /// A request whose answer a task is working out.
 pub(super) struct Asked {
     id: u64,
-    /// The channel an attach holds; it is let go when the attach fails.
-    channel: Option<u32>,
+    /// What the request holds while it works, let go when it fails.
+    held: Option<Held>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Held {
+    /// The channel an attach holds.
+    Channel(u32),
+    /// The upload a begin opens.
+    Upload(u32),
 }
 
 pub(in crate::session) type Work = Result<Answer, ReplyError>;
@@ -33,9 +43,11 @@ pub(in crate::session) type Work = Result<Answer, ReplyError>;
 pub(in crate::session) enum Answer {
     Value(Value),
     Attached(u32, Attachment),
+    /// Upload `id` opened where the hub sends it.
+    Uploading(u32, Box<dyn Upload>),
 }
 
-type Job = Pin<Box<dyn Future<Output = Result<Value, ReplyError>> + Send>>;
+pub(super) type Job = Pin<Box<dyn Future<Output = Result<Value, ReplyError>> + Send>>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -84,10 +96,9 @@ impl MuxPump {
             Ok(Answer::Attached(channel, attachment)) => {
                 Ok(json(&self.channels.fill(channel, attachment)))
             }
+            Ok(Answer::Uploading(upload, opened)) => self.opened(upload, opened),
             Err(error) => {
-                if let Some(channel) = asked.channel {
-                    self.channels.release(channel);
-                }
+                self.let_go(asked.held);
                 Err(error)
             }
         };
@@ -98,12 +109,7 @@ impl MuxPump {
     fn answer(&mut self, request: Request) -> Option<Reply> {
         let Request { id, method, params } = request;
         let outcome = match method.as_str() {
-            "mux.hello" => parse::<HelloParams>(params).map(|_| {
-                json(&HelloAnswer {
-                    instance_id: self.instance_id.clone(),
-                    providers: self.hub.providers(),
-                })
-            }),
+            "mux.hello" => parse::<HelloParams>(params).map(|_| json(&self.hello())),
             "mux.subscribe" => {
                 parse::<SubscribeParams>(params).map(|params| self.subscribe(params))
             }
@@ -114,6 +120,11 @@ impl MuxPump {
                 .and_then(|params| self.channels.claim(params.channel, params.take))
                 .map(|()| empty()),
             "mux.attach" => return self.attach(id, params),
+            "mux.upload_begin" => return self.upload_begin(id, params),
+            "mux.upload_finish" => return self.upload_finish(id, params),
+            "mux.upload_abort" => parse::<UploadParams>(params)
+                .and_then(|params| self.uploads.abort(params.upload))
+                .map(|()| empty()),
             method => match self.job(method, params) {
                 Ok(job) => {
                     return self.spawn(id, None, async move { job.await.map(Answer::Value) })
@@ -138,7 +149,7 @@ impl MuxPump {
             Ok(params) => params,
             Err(error) => return Some(reply(id, Err(error))),
         };
-        let channel = match self.channels.reserve(params.mode) {
+        let channel = match self.channels.reserve(params.terminal.clone(), params.mode) {
             Ok(channel) => channel,
             Err(error) => return Some(reply(id, Err(error))),
         };
@@ -155,7 +166,7 @@ impl MuxPump {
                 .map(|facts| Value::Object(facts).to_string().into_bytes()),
         };
         let hub = self.hub.clone();
-        self.spawn(id, Some(channel), async move {
+        self.spawn(id, Some(Held::Channel(channel)), async move {
             let attachment = hub.attach(&params.terminal, request).await?;
             Ok(Answer::Attached(channel, attachment))
         })
@@ -174,20 +185,25 @@ impl MuxPump {
                 Ok(empty())
             }),
             "mux.create" => job(params, move |params: CreateParams| create(hub, params)),
+            "mux.clipboard_set" => self.clipboard_set(params),
+            "mux.handoff" => {
+                let feed = self.feed.clone();
+                job(params, move |params: HandoffParams| async move {
+                    Ok(json(&handoff::handoff(feed, hub, params).await?))
+                })
+            }
             method => terminal_job(hub, method, params),
         }
     }
 
-    fn spawn(
+    pub(super) fn spawn(
         &mut self,
         id: u64,
-        channel: Option<u32>,
+        held: Option<Held>,
         work: impl Future<Output = Work> + Send + 'static,
     ) -> Option<Reply> {
         if self.asked.len() >= MAX_IN_FLIGHT {
-            if let Some(channel) = channel {
-                self.channels.release(channel);
-            }
+            self.let_go(held);
             let busy = ReplyError::new(
                 ErrorKind::Capacity,
                 format!("{MAX_IN_FLIGHT} requests are in flight"),
@@ -204,12 +220,21 @@ impl MuxPump {
                     ))
                 })
         });
-        self.asked.insert(task.id(), Asked { id, channel });
+        self.asked.insert(task.id(), Asked { id, held });
         None
+    }
+
+    /// What a request held, given back when it failed.
+    fn let_go(&mut self, held: Option<Held>) {
+        match held {
+            Some(Held::Channel(channel)) => self.channels.release(channel),
+            Some(Held::Upload(upload)) => self.uploads.release(upload),
+            None => {}
+        }
     }
 }
 
-fn job<P, F, Fut>(params: Map<String, Value>, run: F) -> Result<Job, ReplyError>
+pub(super) fn job<P, F, Fut>(params: Map<String, Value>, run: F) -> Result<Job, ReplyError>
 where
     P: DeserializeOwned,
     F: FnOnce(P) -> Fut,
@@ -270,7 +295,7 @@ async fn create(hub: MuxHub, params: CreateParams) -> Result<Value, ReplyError> 
     Ok(json(&CreateAnswer { terminal }))
 }
 
-fn parse<P: DeserializeOwned>(params: Map<String, Value>) -> Result<P, ReplyError> {
+pub(super) fn parse<P: DeserializeOwned>(params: Map<String, Value>) -> Result<P, ReplyError> {
     serde_json::from_value(Value::Object(params))
         .map_err(|error| ReplyError::new(ErrorKind::Invalid, format!("params: {error}")))
 }
@@ -290,7 +315,7 @@ fn sent(outcome: SendOutcome) -> Result<Value, ReplyError> {
     Err(ReplyError::new(kind, message))
 }
 
-fn reply(id: u64, outcome: Result<Value, ReplyError>) -> Reply {
+pub(super) fn reply(id: u64, outcome: Result<Value, ReplyError>) -> Reply {
     Reply {
         id,
         outcome: match outcome {
@@ -300,10 +325,10 @@ fn reply(id: u64, outcome: Result<Value, ReplyError>) -> Reply {
     }
 }
 
-fn empty() -> Value {
+pub(super) fn empty() -> Value {
     Value::Object(Map::new())
 }
 
-fn json<T: Serialize>(answer: &T) -> Value {
+pub(super) fn json<T: Serialize>(answer: &T) -> Value {
     serde_json::to_value(answer).expect("a mux answer is plain data and always serializes")
 }

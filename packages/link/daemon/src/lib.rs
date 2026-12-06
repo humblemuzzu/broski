@@ -37,6 +37,7 @@ mod link_key;
 mod mux_settings;
 mod offers;
 pub mod pairing;
+mod pasteboard;
 mod power_policy;
 pub mod push;
 mod qr;
@@ -59,9 +60,12 @@ use crate::tasks::{Parts, Tasks};
 pub use broski_mux::{Always, BroskiTerminals, Discovery, LoginShell};
 pub use config::{DEFAULT_BRIDGE_SOCKET, DEFAULT_LAN_PORT};
 pub use error::{Error, Result};
+pub use pasteboard::{Pasteboard, Pbcopy};
 
 const SHUTDOWN_DRAIN: Duration = Duration::from_secs(3);
 const RELAY_COMMANDS: usize = 64;
+/// Files uploaded into terminals whose provider keeps none itself, under the daemon's home.
+const UPLOADS_DIR: &str = "uploads";
 
 pub struct RunOptions {
     pub home: PathBuf,
@@ -85,6 +89,9 @@ pub struct RunOptions {
     pub mux_sources: Vec<Box<dyn Discovery>>,
     /// The person's home (the login shell's), where a terminal made with no folder starts.
     pub mux_home: PathBuf,
+    /// What `mux.clipboard_set` writes: `Pbcopy` for the person's daemon; `None` answers it
+    /// `unsupported`, so a test that brings none never writes the person's pasteboard.
+    pub pasteboard: Option<Arc<dyn Pasteboard>>,
     pub durations: Durations,
 }
 
@@ -175,6 +182,7 @@ async fn parts(
     let mdns_host = advertisement.as_ref().map(|ad| ad.hostname());
     let hub = broski_mux::MuxHub::start(
         Box::new(mux_settings::MuxSettings::new(&options.home)),
+        broski_mux::UploadDir::new(options.home.join(UPLOADS_DIR)),
         sources,
         options.mux_home.clone(),
     )

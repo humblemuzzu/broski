@@ -5,7 +5,7 @@
 use broski_mux_proto::Reset;
 
 use super::{push_output, size_control, tell, wake, Sizing, State, Viewer, Viewers};
-use crate::connector::Downstream;
+use crate::connector::{Downstream, ProviderEvent};
 use crate::tmux::control::{Events, Reply};
 use crate::tmux::paint::{self, Probe};
 use crate::tmux::server::Cmd;
@@ -92,12 +92,20 @@ impl Viewers {
 }
 
 impl Events for Viewers {
+    /// A pane's bytes without its OSC 52, whose copies are told; tmux passes a pane's program's
+    /// bytes to a control client as the program wrote them.
     fn output(&self, pane: u32, bytes: &[u8]) {
         let mut state = self.lock();
+        let scanned = state.osc52.entry(pane).or_default().scan(bytes);
+        for text in scanned.copies {
+            let terminal = format!("%{pane}");
+            self.report
+                .emit(ProviderEvent::Clipboard { terminal, text });
+        }
         let watching = |viewer: &Viewer| viewer.pane == pane && !viewer.painting();
         for id in self.viewers_where(&state, watching) {
             let viewer = state.list.get_mut(&id).expect("listed");
-            push_output(viewer, bytes);
+            push_output(viewer, &scanned.output);
             wake(viewer);
             if viewer.queued > MAX_BACKLOG {
                 self.repaint(&mut state, id);

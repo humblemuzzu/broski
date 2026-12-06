@@ -2,85 +2,18 @@
 
 mod common;
 
-use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::Duration;
 
-use broski_mux::{
-    Always, AttachRequest, Attached, BroskiTerminals, CreateRequest, Downstream, LoginShell,
-    MuxHub, Subscription, Upstream,
-};
+use broski_mux::{Attached, CreateRequest, Downstream, Subscription, Upstream};
 use broski_mux_proto::{
-    AttachMode, ErrorKind, Event, Foreground, Resize, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
+    AttachMode, ErrorKind, Event, Foreground, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
 };
-use common::{next_event, next_item, read_until, MemorySettings, WAIT};
-use tempfile::TempDir;
+use common::broski::machine;
+use common::{grid, next_event, next_item, read_until, WAIT};
 use tokio::time::Instant;
 
 const RING_BYTES: usize = 512 * 1024;
 const SIGKILL: i32 = 9;
-
-struct Machine {
-    hub: MuxHub,
-    folder: TempDir,
-    home: TempDir,
-}
-
-async fn machine() -> Machine {
-    let home = tempfile::tempdir().expect("home");
-    let shell = LoginShell {
-        program: PathBuf::from("/bin/sh"),
-        home: home.path().to_path_buf(),
-    };
-    let broski = Box::new(Always(Arc::new(BroskiTerminals::new(shell))));
-    let hub = MuxHub::start(
-        Box::new(MemorySettings::default()),
-        vec![broski],
-        home.path().to_path_buf(),
-    )
-    .await;
-    Machine {
-        hub,
-        folder: tempfile::tempdir().expect("folder"),
-        home,
-    }
-}
-
-impl Machine {
-    async fn create(&self, argv: Option<&[&str]>) -> String {
-        let request = CreateRequest {
-            cwd: self.folder.path().to_string_lossy().into_owned(),
-            argv: argv.map(|argv| argv.iter().map(|arg| (*arg).to_owned()).collect()),
-            group: None,
-        };
-        self.hub
-            .create(None, request)
-            .await
-            .expect("the terminal opens")
-    }
-
-    async fn attach(&self, terminal: &str, mode: AttachMode, cols: u16, rows: u16) -> Attached {
-        let request = AttachRequest {
-            mode,
-            size: grid(cols, rows),
-            facts: None,
-        };
-        self.hub
-            .attach(terminal, request)
-            .await
-            .expect("attached")
-            .attached
-    }
-}
-
-fn grid(cols: u16, rows: u16) -> Resize {
-    Resize {
-        cols,
-        rows,
-        cell_w_px: 8,
-        cell_h_px: 16,
-    }
-}
 
 /// Events up to the one reporting that `id` ended.
 async fn until_exited(events: &mut Subscription, id: &str) {

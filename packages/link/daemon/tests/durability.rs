@@ -24,6 +24,7 @@ fn options(home: &Path, bridge_socket: PathBuf) -> RunOptions {
         watch_dialogs: false,
         mux_sources: common::daemon::broski_terminals(home),
         mux_home: common::daemon::terminals_home(home),
+        pasteboard: None,
         durations: broski_link_daemon::durations::Durations::default(),
     }
 }

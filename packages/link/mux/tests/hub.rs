@@ -83,7 +83,7 @@ async fn a_subscriber_that_falls_behind_is_resynchronised_with_the_whole_state()
         ))));
     }
     assert!(matches!(
-        poll_fn(|cx| events.poll_next(cx)).await,
+        poll_fn(|cx| events.poll_next(cx, |_| true)).await,
         Next::Lagged
     ));
     let Event::Resync(state) = decode(&events.resync()) else {
@@ -334,7 +334,10 @@ async fn the_event_log_is_bounded_by_bytes_as_well_as_by_count() {
         tmux.emit(ProviderEvent::Upserted(wide(index)));
     }
     assert!(
-        matches!(poll_fn(|cx| far.poll_next(cx)).await, Next::Lagged),
+        matches!(
+            poll_fn(|cx| far.poll_next(cx, |_| true)).await,
+            Next::Lagged
+        ),
         "300 events of 16 KiB are past the log's 4 MiB, though under its count"
     );
 }

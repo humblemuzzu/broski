@@ -56,6 +56,10 @@ pub struct SessionDeps {
     pub screen_enabled: watch::Sender<bool>,
     pub screen_port: u16,
     pub hub: MuxHub,
+    /// The bridge's feed, which `mux.handoff` asks to let a conversation go.
+    pub feed: crate::feed::Handle,
+    /// Where `mux.clipboard_set` writes; `None` answers it `unsupported`.
+    pub pasteboard: Option<Arc<dyn crate::pasteboard::Pasteboard>>,
     pub shutdown: watch::Receiver<bool>,
     /// How long a session with no phone attached survives.
     pub idle_limit: Duration,

@@ -16,7 +16,7 @@ use broski_mux_proto::{
 
 use crate::connector::{
     AttachRequest, Attached, BoxFuture, Connector, CreateRequest, Discovery, ProviderEvent,
-    SendOutcome, SendRequest, Uploaded,
+    SendOutcome, SendRequest,
 };
 use crate::hub::ProviderSink;
 use crate::Always;
@@ -169,14 +169,6 @@ impl Connector for Scripted {
         refused()
     }
     fn undo_close<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), ReplyError>> {
-        refused()
-    }
-    fn upload<'a>(
-        &'a self,
-        _: &'a str,
-        _: &'a str,
-        _: Vec<u8>,
-    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>> {
         refused()
     }
 }

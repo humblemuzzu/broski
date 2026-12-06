@@ -92,15 +92,18 @@ extension MuxProviderCaps {
     /// Broski's own terminals: replies wanted, the human gate kept, no undo.
     static let broski = MuxProviderCaps(
         passiveAttach: true, sizeControl: true, sizeRelease: true, automaticInput: true, atomicSend: true,
-        undoClose: false, nativeUpload: false, status: false, groups: false, create: true, readScreen: false)
+        undoClose: false, nativeUpload: false, status: false, groups: false, create: true, readScreen: false,
+        clipboard: true)
     /// Rex: answers the program's queries itself, has undo, no human gate.
     static let rex = MuxProviderCaps(
         passiveAttach: true, sizeControl: true, sizeRelease: true, automaticInput: false, atomicSend: true,
-        undoClose: true, nativeUpload: true, status: true, groups: true, create: true, readScreen: true)
+        undoClose: true, nativeUpload: true, status: true, groups: true, create: true, readScreen: true,
+        clipboard: true)
     /// herdr-core: leading is activity, so the size is never given back.
     static let herdrCore = MuxProviderCaps(
         passiveAttach: true, sizeControl: true, sizeRelease: false, automaticInput: true, atomicSend: true,
-        undoClose: false, nativeUpload: true, status: true, groups: true, create: true, readScreen: true)
+        undoClose: false, nativeUpload: true, status: true, groups: true, create: true, readScreen: true,
+        clipboard: false)
 }
 
 extension TerminalSource {

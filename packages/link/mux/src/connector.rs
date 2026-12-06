@@ -12,8 +12,8 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use broski_mux_proto::{
-    AttachMode, Closed, Group, ProviderCaps, ProviderKind, ProviderState, ReplyError, Reset,
-    Resize, SendGate, SizeControl, Status, Terminal,
+    AttachMode, Closed, ErrorKind, Group, ProviderCaps, ProviderKind, ProviderState, ReplyError,
+    Reset, Resize, SendGate, SizeControl, Status, Terminal, Uploaded,
 };
 
 use crate::hub::ProviderSink;
@@ -64,12 +64,36 @@ pub trait Connector: Send + Sync + 'static {
         undo_secs: u32,
     ) -> BoxFuture<'a, Result<(), ReplyError>>;
     fn undo_close<'a>(&'a self, terminal: &'a str) -> BoxFuture<'a, Result<(), ReplyError>>;
+    /// A file for the terminal, its bytes written as they arrive. Called only for a provider whose
+    /// caps say `native_upload`; the hub keeps the file itself for any other.
     fn upload<'a>(
         &'a self,
         terminal: &'a str,
-        name: &'a str,
-        bytes: Vec<u8>,
-    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>>;
+        request: UploadRequest,
+    ) -> BoxFuture<'a, Result<Box<dyn Upload>, ReplyError>> {
+        let _ = (terminal, request);
+        Box::pin(async {
+            Err(ReplyError::new(
+                ErrorKind::Unsupported,
+                "the provider takes no uploads itself",
+            ))
+        })
+    }
+}
+
+/// A file of exactly `size` bytes, named `name` (the phone's name for it, unchecked).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UploadRequest {
+    pub name: String,
+    pub size: u64,
+}
+
+/// One file on its way, written in order. Dropped before `finish`, it is given up and nothing of
+/// it stays.
+pub trait Upload: Send {
+    fn write<'a>(&'a mut self, bytes: &'a [u8]) -> BoxFuture<'a, Result<(), ReplyError>>;
+    /// Every byte was written: where the file landed.
+    fn finish(self: Box<Self>) -> BoxFuture<'static, Result<Uploaded, ReplyError>>;
 }
 
 /// What a connector reports through its `ProviderSink`, with its own ids.
@@ -98,6 +122,12 @@ pub enum ProviderEvent {
     /// The terminal printed since it last said so, so its preview is read again. Once a second is
     /// as often as it is read.
     Printed(String),
+    /// A program in the terminal copied `text` (at most `MAX_CLIPBOARD_BYTES`): offered to the
+    /// phones attached to it.
+    Clipboard {
+        terminal: String,
+        text: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -140,13 +170,6 @@ pub struct CreateRequest {
     pub cwd: String,
     pub argv: Option<Vec<String>>,
     pub group: Option<String>,
-}
-
-/// Where an upload landed on the machine, and whether the provider typed its path itself.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Uploaded {
-    pub path: String,
-    pub pasted: bool,
 }
 
 /// One attach: its output pulled through `feed`, its input pushed through `input`. Dropping it

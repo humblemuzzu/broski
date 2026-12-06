@@ -107,7 +107,13 @@ impl FakeRex {
     pub async fn hub(&self) -> (MuxHub, RexDiscovery) {
         let rex = RexDiscovery::at(Some(self.socket.clone()));
         let settings = Box::new(super::MemorySettings::default());
-        let hub = MuxHub::start(settings, vec![Box::new(rex.clone())], super::home()).await;
+        let hub = MuxHub::start(
+            settings,
+            super::unused_uploads(),
+            vec![Box::new(rex.clone())],
+            super::home(),
+        )
+        .await;
         let deadline = tokio::time::Instant::now() + super::WAIT;
         while !hub
             .providers()

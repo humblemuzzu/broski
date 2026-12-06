@@ -5,6 +5,7 @@ import type {
 	ActionResult,
 	BackendFactory,
 	BackendId,
+	HandoffResult,
 	InteractionAnswer,
 	JsonValue,
 	Located,
@@ -73,6 +74,8 @@ export type ContractSeam = {
 	release(session: SessionRef): void;
 	/** The session a terminal's program runs, for the daemon's feed (`link_locate`); opens nothing. */
 	locate(facts: TerminalFacts): Promise<Located>;
+	/** Lets an idle session go to a terminal, for the daemon's feed (`link_handoff`): how the terminal resumes it. */
+	handoff(session: SessionRef): Promise<HandoffResult>;
 	/** An ask the bridge raises on the session itself, for a tool the agent called; resolves once it ends. */
 	raiseExternalInteraction(
 		session: SessionRef,
@@ -126,6 +129,7 @@ export function createContractSeam(
 		hold: (session) => core.hold(session),
 		release: (session) => core.release(session),
 		locate: (facts) => core.locate(facts),
+		handoff: (session) => core.handoff(session),
 		raiseExternalInteraction: (session, spec, signal) => core.raiseExternalInteraction(session, spec, signal),
 		emitExternalNotice: (session, notice) => core.emitExternalNotice(session, notice),
 		start: () => {

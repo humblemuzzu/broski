@@ -3,6 +3,7 @@ import type {
 	AgentBackend,
 	BackendFactory,
 	BackendId,
+	HandoffResult,
 	InteractionAnswer,
 	JsonValue,
 	Located,
@@ -24,6 +25,7 @@ import {
 	type ExternalNoticeSpec,
 } from "./external-interactions";
 import { CoreFallbacks, type FallbackOptions } from "./fallbacks";
+import { handOff } from "./handoff";
 import { InteractionDesk } from "./interaction-desk";
 import { DEFAULT_IDLE_CLOSE_MS } from "./keep-open";
 import { locateSession } from "./locate";
@@ -199,6 +201,15 @@ export class BridgeCore {
 	locate(facts: TerminalFacts): Promise<Located> {
 		const { clock, log } = this.options;
 		return locateSession(this.registry.all(), facts, clock, log);
+	}
+
+	/**
+	 * Lets the session go to a terminal (core README §27): `busy` while it has work in flight or a holder; else its
+	 * stream ends, its backend ends the process it runs for it, and the answer says how a terminal resumes it.
+	 */
+	handoff(ref: SessionRef): Promise<HandoffResult> {
+		const { registry, hub, externals, options } = this;
+		return handOff({ registry, hub, externals, clock: options.clock, log: options.log }, ref);
 	}
 
 	/**

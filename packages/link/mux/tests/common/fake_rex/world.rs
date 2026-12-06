@@ -44,7 +44,11 @@ pub struct Stream {
 
 pub enum Ticket {
     Terminal(String),
-    Upload { block: String, name: String },
+    Upload {
+        block: String,
+        name: String,
+        size: u64,
+    },
 }
 
 pub struct World {
@@ -59,6 +63,8 @@ pub struct World {
     pub in_flight: usize,
     pub max_in_flight: usize,
     pub uploads: Vec<(String, Vec<u8>)>,
+    /// Copies too large for their event, by id, as `clipboard_read` and `blob_read` serve them.
+    pub copies: HashMap<u64, String>,
     pub held: Vec<String>,
     pub controls: BTreeMap<u64, ControlConn>,
     pub streams: HashMap<String, Stream>,
@@ -103,6 +109,7 @@ impl World {
             in_flight: 0,
             max_in_flight: 0,
             uploads: Vec::new(),
+            copies: HashMap::new(),
             held: Vec::new(),
             controls: BTreeMap::new(),
             streams: HashMap::new(),

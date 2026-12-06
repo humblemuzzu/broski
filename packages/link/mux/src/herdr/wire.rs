@@ -163,13 +163,24 @@ pub(super) fn check(hello: &Value) -> Result<ProviderCaps, String> {
         automatic_input: listed("features", "automatic_input"),
         atomic_send: listed("methods", "terminal.send"),
         undo_close: false,
-        native_upload: listed("methods", "terminal.put"),
+        native_upload: PUT_METHODS.iter().all(|method| listed("methods", method)),
         status: listed("features", "status"),
         groups: true,
         create: listed("methods", "terminal.run"),
         read_screen: listed("methods", "terminal.read"),
+        // An attach streams what herdr-core's own emulator renders, not the program's bytes: OSC 52
+        // copies and queries never reach it (checked on 0.1.23), and herdr-core tells of no copy.
+        clipboard: false,
     })
 }
+
+/// A file taken in pieces as they arrive (`calls.rs`); without them the daemon keeps the file.
+const PUT_METHODS: [&str; 4] = [
+    "terminal.put_begin",
+    "terminal.put_chunk",
+    "terminal.put_finish",
+    "terminal.put_abort",
+];
 
 fn semver(version: &str) -> (u64, u64, u64) {
     let mut parts = version

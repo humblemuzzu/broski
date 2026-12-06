@@ -22,6 +22,7 @@ use super::rpc::BlockAt;
 use super::stream::Piece;
 use super::viewer::Replay;
 use super::Shared;
+use crate::clipboard::Osc52;
 use crate::connector::Upstream;
 use crate::ring::{Mark, Ring};
 
@@ -45,6 +46,9 @@ pub(super) struct Core {
 
 pub(super) struct TapState {
     pub ring: Ring,
+    /// Takes OSC 52 out of the stream: Rex tells of a copy with its own event (`clipboard.rs`),
+    /// and a query must never reach a phone's emulator.
+    osc52: Osc52,
     pub viewers: BTreeMap<u64, Viewer>,
     next_viewer: u64,
     /// The active channel that last took the size: it leads while Rex names this client owner.
@@ -75,6 +79,7 @@ impl Tap {
         let (cols, rows, owner) = shared.grid_of(&at.block);
         let state = TapState {
             ring: Ring::new(RING_BYTES, cols, rows),
+            osc52: Osc52::default(),
             viewers: BTreeMap::new(),
             next_viewer: 1,
             claimant: None,
@@ -141,7 +146,8 @@ impl Core {
         for piece in pieces {
             match piece {
                 Piece::Output(bytes) => {
-                    state.ring.append(&bytes);
+                    let output = state.osc52.scan(&bytes).output;
+                    state.ring.append(&output);
                     printed = true;
                 }
                 Piece::Resize { cols, rows, owner } => {
@@ -311,6 +317,7 @@ impl Core {
     /// The stream started over: what came before cannot be continued, so everyone is repainted.
     pub(super) fn repaint(&self) {
         let mut state = self.lock();
+        state.osc52 = Osc52::default();
         for viewer in state.viewers.values_mut() {
             viewer.replay = Replay::Unpainted;
         }

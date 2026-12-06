@@ -177,6 +177,7 @@ class MuxTransportTest {
             groups = false,
             create = true,
             readScreen = false,
+            clipboard = true,
         )
     }
 }

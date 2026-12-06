@@ -3,14 +3,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
 use broski_mux_proto::{ErrorKind, ReplyError, SendGate};
 use serde_json::{json, Map, Value};
 
 use super::conn::Conn;
 use super::rpc::CallError;
-use crate::connector::{CreateRequest, SendOutcome, SendRequest, Uploaded};
+use crate::connector::{CreateRequest, SendOutcome, SendRequest};
 
 /// herdr-core holds a send while the person types or leaves a draft (up to a minute). Past this,
 /// it is asked to give the send up, and does unless the text is already going in.
@@ -18,8 +16,6 @@ const SEND_HOLD: Duration = Duration::from_secs(8);
 /// Settling output (at most 5 s) and watching the agent start (at most 5 s) fit before it, and it
 /// stays under the daemon's 15 s for the phone's request.
 const SEND_DEADLINE: Duration = Duration::from_secs(14);
-/// What `terminal.put` takes in one call.
-const MAX_UPLOAD: usize = 8 << 20;
 /// What a new terminal says it is, as the Herdr app's terminals do.
 const TERMINAL_ENV: [(&str, &str); 2] = [("TERM", "xterm-256color"), ("COLORTERM", "truecolor")];
 /// `terminal.kill` waits for the program; its record may still read `live` for a moment after.
@@ -134,30 +130,6 @@ pub(super) async fn close(
         ErrorKind::Conflict,
         "the terminal was killed but has not ended",
     ))
-}
-
-/// The file lands in herdr-core's own folder for the terminal; nothing is typed.
-pub(super) async fn upload(
-    conn: &Arc<Conn>,
-    terminal: &str,
-    name: &str,
-    bytes: Vec<u8>,
-) -> Result<Uploaded, ReplyError> {
-    if bytes.len() > MAX_UPLOAD {
-        return Err(ReplyError::new(
-            ErrorKind::Invalid,
-            format!("herdr-core takes files of {} MiB at most", MAX_UPLOAD >> 20),
-        ));
-    }
-    let params = json!({"terminal": terminal, "name": name, "data": STANDARD.encode(bytes)});
-    let put = call(conn, "terminal.put", params).await?;
-    let path = put["path"]
-        .as_str()
-        .ok_or_else(|| ReplyError::new(ErrorKind::ProviderOffline, "terminal.put named no path"))?;
-    Ok(Uploaded {
-        path: path.to_owned(),
-        pasted: false,
-    })
 }
 
 pub(super) fn unsupported(what: &str) -> ReplyError {

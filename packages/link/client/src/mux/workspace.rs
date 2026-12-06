@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use broski_mux_proto::{
-    CloseParams, CreateAnswer, CreateParams, Group, Preview, Provider, ProviderSetParams, Terminal,
-    TerminalParams,
+    ClipboardSetParams, CloseParams, CreateAnswer, CreateParams, Group, HandoffParams,
+    LinkedSession, Preview, Provider, ProviderSetParams, Terminal, TerminalParams, Uploaded,
 };
 use serde::Serialize;
 use tokio::time::Instant;
@@ -137,6 +137,63 @@ impl MuxWorkspace {
     pub async fn undo_close(&self, terminal: String) -> Result<(), ClientError> {
         let params = TerminalParams { terminal };
         self.machine.shared().mux_do("mux.undo_close", params).await
+    }
+
+    /// What the machine serves beside terminals (`FEATURE_*`: `upload`, `clipboard`, `handoff`), as
+    /// its terminal hub said in this link session; known once a snapshot is `live`.
+    pub fn features(&self) -> Vec<String> {
+        self.machine.shared().lock().mux.features.clone()
+    }
+
+    /// Uploads `bytes` as a file named `name` into `terminal`, at most `MAX_UPLOAD_BYTES` (a
+    /// provider may take fewer: herdr-core 8 MiB); where it landed. When `pasted` is false nothing
+    /// was typed: the app may insert `quoted_path(path)` into the terminal.
+    pub async fn upload(
+        &self,
+        terminal: String,
+        name: String,
+        bytes: Vec<u8>,
+    ) -> Result<Uploaded, ClientError> {
+        self.machine
+            .shared()
+            .mux_upload(terminal, name, bytes)
+            .await
+    }
+
+    /// Puts `text` (at most `MAX_CLIPBOARD_BYTES`) on the Mac's pasteboard, as the person asked.
+    pub async fn clipboard_set(&self, text: String) -> Result<(), ClientError> {
+        let params = ClipboardSetParams { text };
+        if let Some(detail) = params.out_of_bounds() {
+            return Err(ClientError::InvalidRequest { detail });
+        }
+        self.machine
+            .shared()
+            .mux_do("mux.clipboard_set", params)
+            .await
+    }
+
+    /// Continues the conversation `session_id` of `backend` in a new terminal of `provider` (else
+    /// the one the machine prefers): the bridge ends its own process of it first, and refuses with
+    /// `Mux { kind: AgentBusy }` while the conversation is working. The new terminal's id.
+    pub async fn handoff(
+        &self,
+        backend: String,
+        session_id: String,
+        provider: Option<String>,
+    ) -> Result<String, ClientError> {
+        let params = HandoffParams {
+            session: LinkedSession {
+                backend,
+                session_id,
+            },
+            provider,
+        };
+        if let Some(detail) = params.out_of_bounds() {
+            return Err(ClientError::InvalidRequest { detail });
+        }
+        let shared = self.machine.shared();
+        let answer: CreateAnswer = shared.mux_call("mux.handoff", params).await?;
+        Ok(answer.terminal)
     }
 
     /// Stops the workspace; dropping it does the same. The machine's subscription stays for the

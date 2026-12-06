@@ -9,11 +9,11 @@ use std::sync::{mpsc, Arc, Mutex};
 use broski_mux::testing::refused;
 use broski_mux::{
     Always, AttachRequest, Attached, BoxFuture, Connector, CreateRequest, MuxHub, ProviderEvent,
-    ProviderSink, SendOutcome, SendRequest, Uploaded,
+    ProviderSink, SendOutcome, SendRequest, Upload, UploadRequest,
 };
 use broski_mux_proto::{ProviderCaps, ProviderKind, ProviderState, ReplyError, SendGate};
 use common::scripted::attach_request;
-use common::{MemorySettings, WAIT};
+use common::{unused_uploads, MemorySettings, WAIT};
 
 const ID: &str = "guarded";
 
@@ -99,9 +99,8 @@ impl Connector for Guarded {
     fn upload<'a>(
         &'a self,
         _: &'a str,
-        _: &'a str,
-        _: Vec<u8>,
-    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>> {
+        _: UploadRequest,
+    ) -> BoxFuture<'a, Result<Box<dyn Upload>, ReplyError>> {
         self.refuse()
     }
 }
@@ -112,6 +111,7 @@ async fn drive() {
     let guarded = Arc::new(Guarded::default());
     let hub = MuxHub::start(
         Box::new(MemorySettings::default()),
+        unused_uploads(),
         vec![Box::new(Always(Arc::clone(&guarded) as Arc<dyn Connector>))],
         common::home(),
     )
@@ -125,6 +125,10 @@ async fn drive() {
         text: "ls".to_owned(),
         submit: true,
         gate: SendGate::RespectHuman,
+    };
+    let upload = UploadRequest {
+        name: "notes.txt".to_owned(),
+        size: 2,
     };
     let create = CreateRequest {
         cwd: "/".to_owned(),
@@ -142,6 +146,7 @@ async fn drive() {
         let _ = hub.read_screen(&terminal, 10).await;
         let _ = hub.close(&terminal, 0).await;
         let _ = hub.undo_close(&terminal).await;
+        let _ = hub.upload(&terminal, upload.clone()).await;
         hub.set_enabled(ID, false).expect("switched off");
         hub.set_enabled(ID, true).expect("switched on");
     }

@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use broski_mux::{
-    AttachRequest, Attachment, CreateRequest, Discovery, Downstream, Feed, MuxHub, RexDiscovery,
-    SendOutcome, SendRequest, Upstream,
+    AttachRequest, Attachment, CreateRequest, Downstream, Feed, MuxHub, RexDiscovery, SendOutcome,
+    SendRequest, Upstream,
 };
 use broski_mux_proto::{AttachMode, FullState, Owner, ProviderState, Resize, SendGate};
 use common::rex_client::RawRex;
-use common::{next_item, MemorySettings, WAIT};
+use common::{next_item, unused_uploads, upload, MemorySettings, WAIT};
 use futures_util::FutureExt;
 use serde_json::json;
 use tokio::time::Instant;
@@ -35,6 +35,7 @@ async fn rex_on_this_mac() {
     let rex = RexDiscovery::from_env();
     let hub = MuxHub::start(
         Box::new(MemorySettings::default()),
+        unused_uploads(),
         vec![Box::new(rex.clone())],
         common::home(),
     )
@@ -55,7 +56,7 @@ async fn rex_on_this_mac() {
     let label = format!("broski-test-{}", std::process::id());
     let made = raw.call("session.create", json!({"label": label})).await;
     let session = made["session_id"].as_str().expect("a session").to_owned();
-    let outcome = std::panic::AssertUnwindSafe(in_own_session(&hub, &rex, &session))
+    let outcome = std::panic::AssertUnwindSafe(in_own_session(&hub, &session))
         .catch_unwind()
         .await;
     raw.call("session.destroy", json!({"session_id": session}))
@@ -143,7 +144,7 @@ async fn repaint(attachment: &mut Attachment) -> (usize, (u16, u16)) {
     (painted, (grid.cols, grid.rows))
 }
 
-async fn in_own_session(hub: &MuxHub, rex: &RexDiscovery, session: &str) {
+async fn in_own_session(hub: &MuxHub, session: &str) {
     let group = format!("{PROVIDER}/{session}");
     until(hub, "the test's session as a group", |state| {
         state.groups.iter().any(|g| g.id == group)
@@ -169,10 +170,7 @@ async fn in_own_session(hub: &MuxHub, rex: &RexDiscovery, session: &str) {
 
     let mut typing = take_and_type(hub, &id).await;
     send_read_interrupt(hub, &id, &mut typing.attached.feed).await;
-    let connector = rex.discover().await.pop().expect("the started connector");
-    let uploaded = connector
-        .upload(native(&id), "broski-upload.txt", b"hello\n".to_vec())
-        .await;
+    let uploaded = upload(hub, &id, "broski-upload.txt", b"hello\n").await;
     let uploaded = uploaded.expect("uploaded");
     assert!(uploaded.pasted && uploaded.path == "broski-upload.txt");
     screen_shows(hub, &id, "broski-upload.txt").await;

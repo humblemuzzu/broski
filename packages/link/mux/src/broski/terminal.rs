@@ -277,7 +277,14 @@ async fn read_output(shared: Arc<Shared>) {
         match shared.pty.read(&mut buf).await {
             Ok(0) => break,
             Ok(read) => {
-                shared.lock().output(&buf[..read]);
+                let mut state = shared.lock();
+                for text in state.output(&buf[..read]) {
+                    let terminal = state.record.id.clone();
+                    shared
+                        .reporter
+                        .emit(ProviderEvent::Clipboard { terminal, text });
+                }
+                drop(state);
                 shared.printed.notify_one();
             }
             Err(error) => {
@@ -286,7 +293,7 @@ async fn read_output(shared: Arc<Shared>) {
             }
         }
     }
-    shared.lock().output_ended = true;
+    shared.lock().end_output();
 }
 
 async fn watch_process(

@@ -24,6 +24,8 @@ pub(crate) enum MuxWaiter {
     Subscribe,
     /// The view `key` attaching.
     Attach(u64),
+    /// Nobody waits: the request's effect is all that matters (giving up an upload).
+    Ignored,
 }
 
 #[derive(Default)]

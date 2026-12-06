@@ -6,12 +6,13 @@ import type { ContractAnswerer } from "./contract-decision";
 import { ContractFeedTap } from "./contract-tap";
 import { createLinkDecisionApplier, type LinkDecisionApplier, parseLinkDecision } from "./decision";
 import { busyMessage, LINK_FEED_PONG } from "./format";
+import { handoffResult, parseLinkHandoff, type SessionHandoff } from "./handoff";
 import { locateResult, parseLinkLocate, type TerminalLocator } from "./locate";
 import { LinkFeedRequests } from "./requests";
 import { LinkRunsTracker } from "./runs";
 import { LinkFeedTracker } from "./tracker";
 
-/** A health check, a decision or a terminal's facts fit well inside this; anything longer is not a feed frame. */
+/** A health check, a decision, a terminal's facts or a session to hand off fit well inside this; anything longer is not a feed frame. */
 const MAX_FEED_MESSAGE_BYTES = 1024;
 
 const LINK_FEED_OVERFLOW_CLOSE_REASON = "link feed frame dropped";
@@ -19,6 +20,7 @@ const LINK_FEED_OVERFLOW_CLOSE_REASON = "link feed frame dropped";
 let activeFeed: ServerWebSocket<unknown> | null = null;
 let applyDecision: LinkDecisionApplier | null = null;
 let locateTerminal: TerminalLocator | null = null;
+let handOffSession: SessionHandoff | null = null;
 let logFeed: (message: string) => void = () => {};
 
 /**
@@ -78,6 +80,11 @@ export function attachLinkLocatePath(locate: TerminalLocator): void {
 	locateTerminal = locate;
 }
 
+/** Answers the daemon's `link_handoff` through the core (`ContractSeam.handoff`). */
+export function attachLinkHandoffPath(handoff: SessionHandoff): void {
+	handOffSession = handoff;
+}
+
 /** The daemon's feed, the one connection that sees every open session instead of a device's view. */
 export function attachLinkFeed(ws: ServerWebSocket<unknown>, log?: (message: string) => void): void {
 	if (log) logFeed = log;
@@ -116,6 +123,12 @@ export function handleLinkFeedMessage(ws: ServerWebSocket<unknown>, raw: string 
 	}
 	if (frame.type === "link_decision" && applyDecision) void applyDecisionFrame(applyDecision, frame);
 	if (frame.type === "link_locate" && locateTerminal) void answerLocate(locateTerminal, frame);
+	if (frame.type === "link_handoff" && handOffSession) void answerHandoff(handOffSession, frame);
+}
+
+async function answerHandoff(handoff: SessionHandoff, frame: Record<string, unknown>): Promise<void> {
+	const ask = parseLinkHandoff(frame);
+	if (ask) sendToFeed(await handoffResult(handoff, ask));
 }
 
 async function answerLocate(locate: TerminalLocator, frame: Record<string, unknown>): Promise<void> {

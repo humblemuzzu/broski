@@ -13,9 +13,9 @@ doctest = false
 # broski-mux-proto — the normalized model, the request shapes and the bounds the hub enforces.
 broski-mux-proto = { path = "../mux-proto" }
 # tokio 1.54.1 — the daemon's pin: PTY reads and writes on AsyncFd and herdr-core's Unix socket
-# (net, io-util), the shell's and tmux's processes and their pipes (process, io-util), timers and
-# locks.
-tokio = { version = "1.54.1", features = ["rt", "macros", "net", "io-util", "process", "sync", "time"] }
+# (net, io-util), the shell's and tmux's processes and their pipes (process, io-util), the files
+# uploads are kept in (fs), timers and locks.
+tokio = { version = "1.54.1", features = ["rt", "macros", "net", "io-util", "process", "fs", "sync", "time"] }
 # serde 1.0.229 — the daemon's pin; the status the control socket reports.
 serde = { version = "1.0.229", features = ["derive"] }
 # serde_json 1.0.154 — the daemon's pin; events are encoded once for every subscriber.

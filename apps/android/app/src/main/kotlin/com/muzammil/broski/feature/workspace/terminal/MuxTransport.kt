@@ -49,7 +49,7 @@ class MuxTransport(
                 }
                 MuxTerminalUpdate.Reattaching -> TerminalEvent.Reattaching
                 is MuxTerminalUpdate.Title -> TerminalEvent.Title(update.title)
-                is MuxTerminalUpdate.Status -> continue
+                is MuxTerminalUpdate.Status, is MuxTerminalUpdate.Clipboard -> continue
                 is MuxTerminalUpdate.Closed -> TerminalEvent.Ended(ended(update))
                 is MuxTerminalUpdate.Failed -> TerminalEvent.Ended(TerminalState.Failed(update.message))
             }

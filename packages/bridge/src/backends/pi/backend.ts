@@ -13,6 +13,7 @@ import { PiCatalogs } from "./catalog/catalogs";
 import { CatalogFeed } from "./catalog-feed";
 import { commandSummaries } from "./commands";
 import { ConfigWatch } from "./config-watch";
+import { handoff } from "./handoff";
 import { parseChildSessionId } from "./ids";
 import { openChildSession } from "./live/child-open";
 import { LiveImageCache } from "./live/image-cache";
@@ -43,6 +44,7 @@ export interface PiBackendOptions {
 
 /** The parts one Pi backend is made of, which `piBackendOf` puts behind the contract. */
 export interface PiParts {
+	readonly install: PiInstall;
 	readonly catalog: CatalogFeed;
 	readonly catalogs: PiCatalogs;
 	readonly store: SessionStore;
@@ -87,6 +89,7 @@ export function createPiParts(host: BackendHost, options: PiBackendOptions): PiP
 	store.watch(hosts);
 	config.attach();
 	return {
+		install,
 		catalog,
 		catalogs,
 		store,
@@ -158,6 +161,7 @@ export function piBackendOf(parts: PiParts): AgentBackend {
 			const sessionId = await parts.terminal.registry.locate(group);
 			return sessionId === undefined || sessionId === "unknown" ? sessionId : { backend: "pi", sessionId };
 		},
+		handoff: (ref) => handoff(parts, ref),
 		dispose: () => disposeParts(parts),
 	};
 }
@@ -208,7 +212,7 @@ function sessionWrites({ store, hosts }: PiParts): Pick<AgentBackend, "open" | "
 				: notFound(ref),
 		delete: async (ref) =>
 			ref.backend === "pi"
-				? hosts.remove(ref.sessionId, (release) => store.remove(ref.sessionId, release))
+				? hosts.whenIdle(ref.sessionId, (release) => store.remove(ref.sessionId, release))
 				: notFound(ref),
 		fork: async (ref, at) => (ref.backend === "pi" ? store.fork(ref.sessionId, at, hosts) : notFound(ref)),
 	};

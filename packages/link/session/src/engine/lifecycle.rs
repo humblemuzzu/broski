@@ -265,6 +265,7 @@ impl Engine {
         self.stop_sockets();
         self.detach_link();
         let dropped = locked(&self.shared.outbound).close();
+        self.shared.outbound_moved.notify_waiters();
         for tag in dropped {
             self.emit_failure(tag, SendFailure::Closed);
         }

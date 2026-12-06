@@ -121,6 +121,26 @@ export class SessionHub {
 		}
 	}
 
+	/**
+	 * Closes the session now, as an idle close would without the wait, and resolves once its `OpenSession` has closed;
+	 * `busy` while it has work in flight, a holder, or an open under way. `farewell` publishes its last event first. Its
+	 * viewers view it no more; nothing is aborted or answered.
+	 */
+	async end(ref: SessionRef, farewell: (live: LiveSession) => void): Promise<ActionResult> {
+		const key = sessionKey(ref);
+		if (this.opening.has(key)) return rejected("busy", "the session is opening");
+		const live = this.live.get(key);
+		if (live && (holdsOpen(live.snapshot) || this.holds.has(key))) {
+			return rejected("busy", "the session has work in flight");
+		}
+		if (live) {
+			farewell(live);
+			this.close(live);
+		}
+		await this.closing.get(key);
+		return { status: "accepted" };
+	}
+
 	/** The backend deleted the session: its stream ends and its viewers are let go. */
 	remove(ref: SessionRef): void {
 		const live = this.live.get(sessionKey(ref));

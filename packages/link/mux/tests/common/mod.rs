@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod broski;
 pub mod fake_herdr;
 pub mod fake_rex;
 pub mod rex_client;
@@ -12,8 +13,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use broski_mux::{Downstream, Feed, MuxHub, Next, Settings, Subscription};
-use broski_mux_proto::{Event, FullState, Preview, Resize, ServerEvent, SizeControl};
+use broski_mux::{
+    Downstream, Feed, MuxHub, Next, Settings, Subscription, UploadDir, UploadRequest,
+};
+use broski_mux_proto::limits::MAX_DATA_BYTES;
+use broski_mux_proto::{
+    Event, FullState, Preview, ReplyError, Resize, ServerEvent, SizeControl, Uploaded,
+};
 use tokio::time::{sleep, timeout, Instant};
 
 pub const WAIT: Duration = Duration::from_secs(10);
@@ -21,6 +27,12 @@ pub const WAIT: Duration = Duration::from_secs(10);
 /// Where a test's hub starts a terminal made with no folder.
 pub fn home() -> PathBuf {
     std::env::temp_dir()
+}
+
+/// The daemon's upload folder for a hub nothing is uploaded through the folder of; a test that
+/// uploads into a tmux or Broski terminal brings a folder of its own.
+pub fn unused_uploads() -> UploadDir {
+    UploadDir::new(std::env::temp_dir().join("broski-mux-tests-unused-uploads"))
 }
 
 /// Settings kept in memory, shared with the test that reads what the hub saved.
@@ -35,6 +47,24 @@ impl Settings for MemorySettings {
     fn save(&self, disabled: &BTreeSet<String>) {
         *self.0.lock().expect("settings") = disabled.clone();
     }
+}
+
+/// `bytes` uploaded into `terminal` through the hub, in the pieces a phone's frames carry.
+pub async fn upload(
+    hub: &MuxHub,
+    terminal: &str,
+    name: &str,
+    bytes: &[u8],
+) -> Result<Uploaded, ReplyError> {
+    let request = UploadRequest {
+        name: name.to_owned(),
+        size: bytes.len() as u64,
+    };
+    let mut upload = hub.upload(terminal, request).await?;
+    for piece in bytes.chunks(MAX_DATA_BYTES) {
+        upload.write(piece).await?;
+    }
+    upload.finish().await
 }
 
 pub async fn next_item(feed: &mut Box<dyn Feed>) -> Downstream {
@@ -125,7 +155,7 @@ pub async fn read_until(feed: &mut Box<dyn Feed>, needle: &str) -> String {
 }
 
 pub async fn next_event(subscription: &mut Subscription) -> Event {
-    let next = timeout(WAIT, poll_fn(|cx| subscription.poll_next(cx)))
+    let next = timeout(WAIT, poll_fn(|cx| subscription.poll_next(cx, |_| true)))
         .await
         .expect("no event");
     match next {

@@ -31,8 +31,8 @@ pub async fn serve(socket: WebSocketStream<UnixStream>, world: Arc<Mutex<World>>
             let ticket = world.lock().expect("world").tickets.remove(&first[1..17]);
             match ticket {
                 Some(Ticket::Terminal(block)) => terminal(sink, source, world, block).await,
-                Some(Ticket::Upload { block, name }) => {
-                    upload(sink, source, world, block, name).await
+                Some(Ticket::Upload { block, name, size }) => {
+                    upload(sink, source, world, block, (name, size)).await
                 }
                 None => {
                     let _ = sink.send(Message::binary(vec![0x82, 0x01])).await;
@@ -179,12 +179,13 @@ async fn pump(
     }
 }
 
+/// Rex keeps the file only when exactly the size `upload_begin` named came; then it types its path.
 async fn upload(
     mut sink: Sink,
     mut source: Source,
     world: Arc<Mutex<World>>,
     block: String,
-    name: String,
+    (name, size): (String, u64),
 ) {
     let token = world.lock().expect("world").random16();
     let _ = sink.send(welcome(token)).await;
@@ -196,13 +197,14 @@ async fn upload(
             _ => return,
         }
     }
-    {
+    let whole = bytes.len() as u64 == size;
+    if whole {
         let mut world = world.lock().expect("world");
         world.output(&block, format!("/uploads/{name} ").as_bytes());
         world.uploads.push((name, bytes));
     }
     let frame = CloseFrame {
-        code: 1000.into(),
+        code: if whole { 1000 } else { 1008 }.into(),
         reason: "".into(),
     };
     let _ = sink.send(Message::Close(Some(frame))).await;

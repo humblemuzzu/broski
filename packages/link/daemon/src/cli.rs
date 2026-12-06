@@ -99,6 +99,7 @@ impl RunArgs {
             watch_dialogs: true,
             mux_home: shell.home.clone(),
             mux_sources: broski_mux::sources(shell),
+            pasteboard: Some(std::sync::Arc::new(crate::Pbcopy)),
             bridge_cmd: self.bridge_cmd,
             home,
             durations: Durations::default(),

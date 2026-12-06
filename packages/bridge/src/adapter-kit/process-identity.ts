@@ -73,3 +73,15 @@ export function pidExists(pid: number): boolean {
 export async function runsAsStarted(pid: number, start: string): Promise<boolean> {
 	return pidExists(pid) && (await processStart(pid)) === start;
 }
+
+const EXIT_POLL_MS = 25;
+
+/** Resolves true once no process has the number `pid`, false if one still does after `ms`. */
+export async function exitedWithin(pid: number, ms: number): Promise<boolean> {
+	const until = Date.now() + ms;
+	while (pidExists(pid)) {
+		if (Date.now() >= until) return false;
+		await new Promise((resolve) => setTimeout(resolve, EXIT_POLL_MS));
+	}
+	return true;
+}

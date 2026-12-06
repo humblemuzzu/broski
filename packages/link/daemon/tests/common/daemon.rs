@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use broski_link_core::crypto::PairingOffer;
-use broski_link_daemon::{run, Always, BroskiTerminals, Discovery, Handle, LoginShell, RunOptions};
+use broski_link_daemon::{
+    run, Always, BroskiTerminals, Discovery, Handle, LoginShell, Pasteboard, RunOptions,
+};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -24,6 +26,8 @@ pub struct Options {
     pub durations: broski_link_daemon::durations::Durations,
     /// The daemon's providers: Broski terminals alone unless a test brings its own.
     pub mux_sources: Option<Vec<Box<dyn Discovery>>>,
+    /// What `mux.clipboard_set` writes; never the person's pasteboard in a test.
+    pub pasteboard: Option<Arc<dyn Pasteboard>>,
 }
 
 impl Default for Options {
@@ -38,6 +42,7 @@ impl Default for Options {
             scan_interfaces: false,
             durations: broski_link_daemon::durations::Durations::default(),
             mux_sources: None,
+            pasteboard: None,
         }
     }
 }
@@ -72,6 +77,7 @@ async fn launch(home: &Path, temp: &Path, options: &mut Options) -> Handle {
             .take()
             .unwrap_or_else(|| broski_terminals(temp)),
         mux_home: terminals_home(temp),
+        pasteboard: options.pasteboard.clone(),
         durations: options.durations,
     })
     .await

@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
+use super::clipboard;
 use super::control::Event;
 use super::mirror::SessionRef;
 use super::sync::{read_facts, refresh};
@@ -86,6 +87,9 @@ fn session_event(shared: &Arc<Shared>, generation: u64, payload: &Value, seq: u6
             }
             if PRINTED_BY.contains(&name) && shared.mirror().at(block).is_some() {
                 shared.printed.mark(block);
+            }
+            if let Some(reader) = clipboard::reader(name) {
+                clipboard::copied(shared, block, reader, &fields["payload"]);
             }
         }
         "block_owner_changed" => {

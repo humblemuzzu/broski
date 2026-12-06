@@ -36,6 +36,7 @@ pub async fn hub_with(providers: &[Arc<Scripted>], settings: MemorySettings) -> 
         .extend(providers.iter().cloned());
     let hub = MuxHub::start(
         Box::new(settings),
+        super::unused_uploads(),
         vec![Box::new(found.clone())],
         super::home(),
     )

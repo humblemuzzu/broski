@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use broski_mux::{
     Attached, BoxFuture, Connector, Discovery, Downstream, LoginShell, MuxHub, TmuxDiscovery,
-    TmuxServer,
+    TmuxServer, UploadDir,
 };
 use broski_mux_proto::{FullState, ProviderState, SizeControl};
 use tempfile::TempDir;
@@ -125,7 +125,13 @@ impl Tmux {
         };
         let tmux = Arc::new(TmuxDiscovery::new(shell, TmuxServer::Socket(self.socket())));
         let sources: Vec<Box<dyn Discovery>> = vec![Box::new(Shared(Arc::clone(&tmux)))];
-        let hub = MuxHub::start(Box::new(MemorySettings::default()), sources, super::home()).await;
+        let hub = MuxHub::start(
+            Box::new(MemorySettings::default()),
+            UploadDir::new(self.dir.path().join("uploads")),
+            sources,
+            super::home(),
+        )
+        .await;
         let deadline = Instant::now() + WAIT;
         loop {
             let connected = hub.providers().iter().any(|provider| {

@@ -167,6 +167,11 @@ impl OutboundQueue {
         self.tiers.iter().all(VecDeque::is_empty)
     }
 
+    /// Bytes the bulk tier holds that the link has not taken; `None` once the queue closed.
+    pub(crate) fn bulk_queued(&self) -> Option<usize> {
+        (!self.closed).then_some(self.bytes[Tier::Bulk as usize])
+    }
+
     /// Sends until no tier's head can move, always from the highest tier that can. Returns the
     /// tags of the messages the link refused outright.
     pub(crate) fn pump(&mut self, sink: &mut impl Sink) -> Vec<Option<String>> {

@@ -1,5 +1,6 @@
 //! A device session's terminal channels: one provider attach each, numbered from 1 and never
-//! reused within a link session, so a late frame for a detached channel cannot reach another.
+//! reused within a link session, so a late frame for a detached channel cannot reach another. An
+//! upload takes its number from the same count, so it never names a channel either.
 
 use std::collections::BTreeMap;
 use std::ops::Bound;
@@ -22,6 +23,8 @@ pub(super) struct Channels {
 }
 
 struct Channel {
+    /// The terminal's scoped id: a copy made in it reaches this session.
+    terminal: String,
     mode: AttachMode,
     /// The last size a passive channel asked for, sent upstream when it takes the size.
     parked: Option<Resize>,
@@ -30,25 +33,43 @@ struct Channel {
 }
 
 impl Channels {
-    /// Holds a channel number for an attach on its way.
-    pub(super) fn reserve(&mut self, mode: AttachMode) -> Result<u32, ReplyError> {
+    /// Holds a channel number for an attach to `terminal` on its way.
+    pub(super) fn reserve(
+        &mut self,
+        terminal: String,
+        mode: AttachMode,
+    ) -> Result<u32, ReplyError> {
         if self.open.len() >= MAX_CHANNELS {
             return Err(ReplyError::new(
                 ErrorKind::Capacity,
                 format!("{MAX_CHANNELS} terminals are attached already"),
             ));
         }
-        self.last = self.last.checked_add(1).unwrap_or(1);
-        while self.open.contains_key(&self.last) {
-            self.last = self.last.checked_add(1).unwrap_or(1);
-        }
+        let number = self.next_number();
         let channel = Channel {
+            terminal,
             mode,
             parked: None,
             attachment: None,
         };
-        self.open.insert(self.last, channel);
-        Ok(self.last)
+        self.open.insert(number, channel);
+        Ok(number)
+    }
+
+    /// The next number no channel holds and this link session never gave out.
+    pub(super) fn next_number(&mut self) -> u32 {
+        self.last = self.last.checked_add(1).unwrap_or(1);
+        while self.open.contains_key(&self.last) {
+            self.last = self.last.checked_add(1).unwrap_or(1);
+        }
+        self.last
+    }
+
+    /// A channel is attached to `terminal`, or attaching.
+    pub(super) fn shows(&self, terminal: &str) -> bool {
+        self.open
+            .values()
+            .any(|channel| channel.terminal == terminal)
     }
 
     pub(super) fn fill(&mut self, channel: u32, attachment: Attachment) -> AttachAnswer {
@@ -121,7 +142,7 @@ impl Channels {
                 Ok(focus) => Upstream::Focus(focus.focused),
                 Err(_) => return true,
             },
-            Kind::Close | Kind::SizeControl | Kind::Reset => return true,
+            Kind::Close | Kind::SizeControl | Kind::Reset | Kind::UploadData => return true,
         };
         open.forward(upstream);
         true

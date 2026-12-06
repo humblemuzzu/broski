@@ -113,7 +113,7 @@ fn answer(world: &mut World, method: &str, payload: &Value) -> Answer {
         "session.list" => Ok(json!({"sessions": sessions(world)})),
         "block_creator.list" => Ok(json!({"creators": [{"name": "com.superlogical.terminal",
             "api": {"methods": {"write": {}, "resize": {}, "format": {}, "upload_begin": {},
-                "program_status": {}}}}]})),
+                "program_status": {}, "clipboard_read": {}, "blob_read": {}}}}]})),
         "session.view" => Ok(world.view(&session)),
         "session.attach" | "session.detach" => Ok(json!({})),
         "session.own_block" | "session.disown_block" => {
@@ -168,6 +168,7 @@ fn terminal_method(world: &mut World, method: &str, block: &str, args: &Value) -
         "program_status" => Ok(json!({"records": found.status})),
         "format" if args["format"] == "vt" => Ok(json!({"content": format!("<paint of {block}>")})),
         "format" => Ok(json!({"content": found.screen})),
+        "clipboard_read" | "blob_read" => copy_page(world, args),
         "write" => {
             let data = args["data"].as_str().unwrap_or_default().to_owned();
             world.in_flight -= 1;
@@ -184,11 +185,30 @@ fn terminal_method(world: &mut World, method: &str, block: &str, args: &Value) -
         }
         "upload_begin" => {
             let name = args["name"].as_str().unwrap_or_default().to_owned();
+            let size = args["size"].as_u64().unwrap_or_default();
             let block = block.to_owned();
-            Ok(ticket(world, Ticket::Upload { block, name }))
+            Ok(ticket(world, Ticket::Upload { block, name, size }))
         }
         _ => Err(("method_not_found", format!("no block method {method}"))),
     }
+}
+
+/// A page of a stored copy, `max_bytes` from `offset`, as Rex pages it.
+fn copy_page(world: &World, args: &Value) -> Answer {
+    let id = args["id"].as_u64().unwrap_or_default();
+    let Some(text) = world.copies.get(&id) else {
+        return Err(("not_found", "no such copy".to_owned()));
+    };
+    let offset = usize::try_from(args["offset"].as_u64().unwrap_or(0)).unwrap_or(usize::MAX);
+    let max = usize::try_from(args["max_bytes"].as_u64().unwrap_or(49_152)).unwrap_or(49_152);
+    let page: String = text
+        .get(offset..)
+        .unwrap_or_default()
+        .chars()
+        .take(max / 4)
+        .collect();
+    let eof = offset + page.len() >= text.len();
+    Ok(json!({"id": id, "data": page, "total": text.len(), "eof": eof}))
 }
 
 fn ticket(world: &mut World, ticket: Ticket) -> Value {

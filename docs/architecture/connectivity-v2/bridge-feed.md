@@ -19,8 +19,8 @@ own) and answers **403** for a missing or wrong key, logging the rejection and n
 bridge started without a key file is the dev case: it keeps the old unkeyed behaviour and says so
 once. The feed is no device — out of `state.sockets`, no broadcasts, not counted
 against `linkMaxClients`, no bridge requests — and everything it writes is ignored except
-`{"type":"link_feed_ping"}` → `{"type":"link_feed_pong"}`, `link_decision` and `link_locate` (Terminals,
-below), none of them longer than 1024 bytes. One at a time: a new feed closes the old with **4001**.
+`{"type":"link_feed_ping"}` → `{"type":"link_feed_pong"}`, `link_decision`, `link_locate` (Terminals, below) and
+`link_handoff` (Handoff, below), none of them longer than 1024 bytes. One at a time: a new feed closes the old with **4001**.
 
 ## Messages
 
@@ -177,12 +177,34 @@ its asks and its end, or knows its run only from the catalog (a terminal's run n
 the feed pushes nothing for. The daemon keeps a terminal's own alert quiet only for a session `observed` now or within
 the last moments, never for one the list names from its catalog alone.
 
+## Handoff
+
+The person asks, from the phone, to continue a conversation the bridge hosts in one of the Mac's terminals
+(`mux.handoff`, `docs/architecture/terminals.md` §7, plan §7.3). The daemon asks the bridge to let the session go:
+
+```json
+{"type":"link_handoff","request":"h-3","backend":"claude-code","session":"<id>"}
+{"type":"link_handoff_result","request":"h-3","cwd":"/Users/me/src","argv":["/Users/me/.local/bin/claude","--resume","<id>"]}
+{"type":"link_handoff_result","request":"h-3","error":"busy"}
+```
+
+`request` is the daemon's own id (at most 64 characters), echoed by the answer, which it matches as it matches a
+`link_decision_result`; `backend` and `session` are a `SessionRef` (a frame whose pair is not one is not answered). The
+request goes to `ContractSeam.handoff` (`BridgeCore.handoff`, core README §27), which refuses a session with work in
+flight or a holder before anything ends, closes the open session (its viewers read a last notice), and has the backend
+end its own process of it and answer how a terminal resumes it. `error` is `busy` (work in flight, a process that has
+not ended, another process running the session), `not_found` (no such session or backend), `unsupported` (a backend
+without `handoff`, a subagent's conversation) or `failed` (anything else: a backend that threw or did not answer in
+8 s). The bridge reads and answers the frame in `server/link-feed/handoff.ts`. The daemon waits 10 s for the answer, then
+opens `argv` in `cwd` as a new terminal (`daemon/src/session/mux/handoff.rs`); no answer is `provider_offline` on the
+phone. Nothing is answered or aborted on anyone's behalf.
+
 ## Tap points
 
 Contract sessions: `contractFeedObserver` (`server/link-feed/feed.ts`), handed to `BridgeCore` by
 `server/contract-seam.ts` as its `observer`; the core calls it from the hub, after an event has reached every viewer
 (core README §19). The seam's `answer` is passed to `attachLinkDecisionPath` and its `locate` to `attachLinkLocatePath`
-by `server.ts`.
+by `server.ts`, and its `handoff` to `attachLinkHandoffPath`.
 
 ## Known gaps
 

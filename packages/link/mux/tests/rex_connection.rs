@@ -9,7 +9,7 @@ use std::time::Duration;
 use broski_mux::{AttachRequest, Attachment, Downstream, MuxHub, RexDiscovery};
 use broski_mux_proto::{AttachMode, Resize, CLOSE_PROVIDER_GONE};
 use common::fake_rex::FakeRex;
-use common::{next_item, MemorySettings};
+use common::{next_item, unused_uploads, MemorySettings};
 
 const T1: &str = "rex:default/block:b1";
 
@@ -86,6 +86,7 @@ async fn a_server_that_cannot_be_read_is_dialed_ever_less_often() {
     let rex = RexDiscovery::at(Some(fake.socket.clone()));
     let _hub = MuxHub::start(
         Box::new(MemorySettings::default()),
+        unused_uploads(),
         vec![Box::new(rex)],
         common::home(),
     )

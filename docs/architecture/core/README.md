@@ -66,6 +66,7 @@ What it does not do: anything backend-specific. For an adapter's runs, blocks, t
 | `fallbacks.ts` | `CoreFallbacks`: routes a prompt, a queue cancel or a fork to a fallback when it is on and the backend lacks the capability, and describes the backend with what the fallbacks add (§24). |
 | `bridge-queue.ts`, `steer-fallback.ts`, `portable-fork.ts` | The three fallbacks: a queue, stop-and-start steering, a fork with a context handoff (§24). |
 | `run-clock.ts`, `cache-clock.ts` | `RunClock` (each active session's `runStartedAt`) and `CacheClock` (each session's `Usage.cache`) (§25). |
+| `locate.ts`, `handoff.ts` | Which session a terminal's program runs (§26); a session let go to a terminal (§27). |
 
 Outside `core/`: `server/contract-seam.ts` (the seam, §4; it installs the observer and exposes `answer`, §19, and gives the core the workspace, §22), `server/json-lines-journal.ts` (a journal file) with `contract-prompt-journal.ts` and `contract-replacement-journal.ts` (the two it keeps), and `workspace/workspace-host.ts` (the `WorkspaceHost` the seam passes).
 
@@ -97,6 +98,7 @@ The rest of the bridge knows the core only through `server/contract-seam.ts` (`C
 | `disconnect(ws)` | A client socket closed. |
 | `answer(session, answer)` | The daemon's feed relays a lock-screen decision (§19). |
 | `hold(session)`, `release(session)` | The Claude Code hook receiver (§20). |
+| `locate(facts)`, `handoff(session)` | The daemon's feed: `link_locate` (§26) and `link_handoff` (§27). |
 | `raiseExternalInteraction(session, spec, signal)`, `emitExternalNotice(session, notice)` | The bridge's MCP server (`src/mcp/`, through its `McpBridgeSink`) (§23). Nothing mounts that server on a listener yet. |
 | `start()`, `stop()` | `server.ts` starts the backends once the listeners are bound, and stops the core among the shutdown's disposals, inside the teardown budget. |
 
@@ -341,3 +343,30 @@ foreground process group and, when its provider knows them, its folder and agent
    answer counts as one. When no backend names a session, the core answers `"unknown"` if any could not tell, and
    none only when every backend recognised nothing, so the daemon never unlinks a terminal because a listing failed.
 4. **The seam** exposes it as `ContractSeam.locate`, which `server.ts` hands to the feed's `link_locate` path.
+
+## 27. A session let go to a terminal
+
+The person may continue a conversation the bridge hosts in a terminal on the Mac (plan §7.3,
+[bridge-feed.md](../connectivity-v2/bridge-feed.md#handoff)). The terminal runs the agent's own CLI on the session, so
+the bridge must first stop running it itself: two processes writing one conversation would split it. Only a backend
+knows how its process of a session ends and how its CLI resumes one, so the question goes through the contract:
+`AgentBackend.handoff?(ref)` (contract README §5 rule 16).
+
+1. **`BridgeCore.handoff(ref)`** (`handoff.ts`) reaches the backend (`not_found` when the bridge serves none of that id,
+   `unsupported` when it has no `handoff`), then asks the hub to end the session (`SessionHub.end`).
+2. **Keep-open first.** The hub refuses `busy` while the session holds open (a run, an ask, a compaction, a retry, queued
+   input, a task in the background), while a holder pins it (§20), or while an open of it is under way; the backend is
+   not asked. Nothing is aborted to make room: the person waits for the run to end, or stops it themselves.
+3. **The stream ends with a notice.** An open session gets one last `notice` (info: the conversation goes on in a
+   terminal on the Mac), so a phone still viewing it reads why it went quiet; then its stream retires as an idle close
+   retires it, its viewers are let go, and its `OpenSession` closes. The hub resolves once that close has (§5's close
+   deadline bounds it). A session that was not open has nothing to close.
+4. **Then the backend.** `handoff` ends the process it runs for the session with no grace and answers `{cwd, argv}`; the
+   core waits for it at most `HANDOFF_DEADLINE_MS` (8 s, inside the daemon's 15 s for the phone's request) and refuses a
+   throw, a timeout or an answer with no runnable command (an empty `argv`, a word past the path bound, more than 64
+   words) as `backend_error`, logged. A backend's own refusal (`busy` because its process is still at work, or another
+   process runs the session) passes through.
+5. **Nothing answers for anyone.** No ask is answered, withdrawn or expired by a handoff; a session with one is `busy`.
+6. **The seam** exposes it as `ContractSeam.handoff`, which `server.ts` hands to the feed's `link_handoff` path. A phone
+   that attaches to the session afterwards opens it again by its backend's own rule for a session another process runs
+   (watch-only while that process works: Claude Code D28, Pi §11, Antigravity §10).

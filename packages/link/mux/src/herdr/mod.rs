@@ -10,6 +10,7 @@ mod events;
 mod layout;
 mod paint;
 mod publish;
+mod put;
 mod record;
 mod rpc;
 mod session;
@@ -23,8 +24,8 @@ use broski_mux_proto::{ErrorKind, ProviderCaps, ProviderKind, ReplyError};
 use tokio::task::JoinHandle;
 
 use crate::connector::{
-    AttachRequest, Attached, BoxFuture, Connector, CreateRequest, SendOutcome, SendRequest,
-    Uploaded,
+    AttachRequest, Attached, BoxFuture, Connector, CreateRequest, SendOutcome, SendRequest, Upload,
+    UploadRequest,
 };
 use crate::hub::ProviderSink;
 use conn::Conn;
@@ -213,11 +214,10 @@ impl Connector for HerdrCore {
     fn upload<'a>(
         &'a self,
         terminal: &'a str,
-        name: &'a str,
-        bytes: Vec<u8>,
-    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>> {
+        request: UploadRequest,
+    ) -> BoxFuture<'a, Result<Box<dyn Upload>, ReplyError>> {
         Box::pin(async move {
-            calls::upload(&self.shared.live_for(terminal)?.conn, terminal, name, bytes).await
+            put::begin(&self.shared.live_for(terminal)?.conn, terminal, request).await
         })
     }
 }

@@ -173,6 +173,17 @@ environment, which holds secrets: never argv, never a file) and closes it. The h
   spares them.
 - **Supervisors**: launchd kills a job's process group, which a holder has left.
 
+### 1.2 Letting a session go to a terminal
+
+`handoff` (contract README §5 rule 16, core README §27; `handoff.ts`, `SessionHosts.whenIdle`) stops this bridge running
+a session so a terminal's `pi` can. Under the session lock, as a delete is: a host reconnecting to its holder or with
+work in flight is `busy`; a session a terminal `pi` has open (the terminal link's registry) is `busy`; one with no file
+or no folder is `not_found`; a subagent's child session is `unsupported`. Otherwise an idle host ends at once (its
+`pi` stopped through its holder's ladder before the lock frees) and the answer is the session's folder and
+`[<the user's pi>, …, "--session", <id or file>]` as Pi's own resume command names a session (pi-coding-agent 1.8.0
+`docs/terminal-setup.md`, Program resume): `--agent-dir <dir>` when the bridge's agent folder is not the default one,
+the session's id when its file lies in that folder's `sessions/`, else its file (`pi/live_handoff.test.ts`).
+
 ## 2. Status
 
 `status.ts`: `pi` found or not (with the fix), `pi --version` (cached by the file's stamp; a warning below 1.5.1, the

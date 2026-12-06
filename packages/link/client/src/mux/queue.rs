@@ -1,6 +1,6 @@
 //! One terminal view's updates not handed to the UI yet. Output, resets and sizes stay in the order
 //! they came, adjacent output joined into one update; the title and the status are the newest value
-//! each, handed over before the stream. The output it holds is bounded: a UI that stops pulling past
+//! each, handed over before the stream, and so are the last `MAX_COPIES` copies its programs made. The output it holds is bounded: a UI that stops pulling past
 //! `MAX_VIEW_BYTES` loses the whole stream at once, never bytes from its middle, and gets a fresh
 //! repaint when it pulls again (`ViewState`).
 
@@ -15,6 +15,8 @@ use super::view::MuxTerminalUpdate;
 /// Output a view holds for a UI that is not pulling: more than any provider's repaint (a Broski
 /// terminal replays at most 512 KiB), so a UI that pulls keeps up with a reattach.
 pub(crate) const MAX_VIEW_BYTES: usize = 1024 * 1024;
+/// Copies a view holds for a UI that is not pulling; an older one goes first.
+const MAX_COPIES: usize = 4;
 
 pub(crate) enum Item {
     Output(Vec<u8>),
@@ -35,6 +37,7 @@ pub(crate) struct ViewQueue {
     bytes: usize,
     title: Option<String>,
     status: Option<Option<Status>>,
+    copies: VecDeque<String>,
     end: Option<MuxTerminalUpdate>,
     finished: bool,
 }
@@ -47,6 +50,7 @@ impl ViewQueue {
             bytes: 0,
             title: None,
             status: None,
+            copies: VecDeque::new(),
             end: None,
             finished: false,
         }
@@ -85,6 +89,14 @@ impl ViewQueue {
         self.notify.notify_one();
     }
 
+    pub(crate) fn copied(&mut self, text: String) {
+        if self.copies.len() == MAX_COPIES {
+            self.copies.pop_front();
+        }
+        self.copies.push_back(text);
+        self.notify.notify_one();
+    }
+
     /// The last update: what the stream still holds goes first.
     pub(crate) fn end(&mut self, end: MuxTerminalUpdate) {
         if self.end.is_none() && !self.finished {
@@ -102,6 +114,9 @@ impl ViewQueue {
         }
         if let Some(status) = self.status.take() {
             return Taken::Update(MuxTerminalUpdate::Status { status });
+        }
+        if let Some(text) = self.copies.pop_front() {
+            return Taken::Update(MuxTerminalUpdate::Clipboard { text });
         }
         if let Some(item) = self.items.pop_front() {
             return Taken::Update(match item {
@@ -176,6 +191,25 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn copies_come_before_the_stream_and_only_the_newest_are_kept() {
+        let mut queue = ViewQueue::new();
+        assert!(queue.push(Item::Output(b"x".to_vec())));
+        for n in 0..6 {
+            queue.copied(format!("copy {n}"));
+        }
+        let updates: Vec<MuxTerminalUpdate> = std::iter::from_fn(|| taken(&mut queue)).collect();
+        let mut expected: Vec<MuxTerminalUpdate> = (2..6)
+            .map(|n| MuxTerminalUpdate::Clipboard {
+                text: format!("copy {n}"),
+            })
+            .collect();
+        expected.push(MuxTerminalUpdate::Output {
+            data: b"x".to_vec(),
+        });
+        assert_eq!(updates, expected);
     }
 
     #[test]

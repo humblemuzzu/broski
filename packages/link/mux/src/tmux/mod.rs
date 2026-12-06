@@ -24,7 +24,7 @@ use tokio::sync::Notify;
 
 use crate::connector::{
     AttachRequest, Attached, BoxFuture, Connector, CreateRequest, ProviderEvent, SendOutcome,
-    SendRequest, Uploaded,
+    SendRequest,
 };
 use crate::hub::ProviderSink;
 use crate::report::{Reporter, Task};
@@ -49,6 +49,7 @@ const CAPS: ProviderCaps = ProviderCaps {
     groups: true,
     create: true,
     read_screen: true,
+    clipboard: true,
 };
 
 pub(crate) struct TmuxTerminals {
@@ -225,15 +226,6 @@ impl Connector for TmuxTerminals {
 
     fn undo_close<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), ReplyError>> {
         Box::pin(async { Err(unsupported("undo a close")) })
-    }
-
-    fn upload<'a>(
-        &'a self,
-        _: &'a str,
-        _: &'a str,
-        _: Vec<u8>,
-    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>> {
-        Box::pin(async { Err(unsupported("take uploads")) })
     }
 }
 

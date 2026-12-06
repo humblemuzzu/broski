@@ -89,8 +89,9 @@ pub fn hello(features: &[&str]) -> Value {
     json!({
         "generation": 1, "version": "0.1.23", "framed": true, "core": {"id": "c", "name": "studio"},
         "methods": ["hello", "terminal.attach", "terminal.send", "terminal.read", "terminal.run",
-            "terminal.kill", "terminal.rm", "terminal.put", "terminal.interrupt", "doc.get",
-            "events.subscribe"],
+            "terminal.kill", "terminal.rm", "terminal.put", "terminal.put_begin",
+            "terminal.put_chunk", "terminal.put_finish", "terminal.put_abort", "terminal.interrupt",
+            "doc.get", "events.subscribe"],
         "features": features,
     })
 }
@@ -129,7 +130,13 @@ impl FakeCore {
     pub async fn hub(&self) -> MuxHub {
         let core = HerdrCore::new("default", self.socket.clone());
         let sources: Vec<Box<dyn broski_mux::Discovery>> = vec![Box::new(Always(Arc::new(core)))];
-        MuxHub::start(Box::new(MemorySettings::default()), sources, super::home()).await
+        MuxHub::start(
+            Box::new(MemorySettings::default()),
+            super::unused_uploads(),
+            sources,
+            super::home(),
+        )
+        .await
     }
 
     /// A hub whose one provider is this core, once it lists the core's terminals.
@@ -171,6 +178,13 @@ impl FakeCore {
                 .await
                 .unwrap_or_else(|_| panic!("the fake never saw {what}"));
         }
+    }
+
+    /// Every call of `method` so far, oldest first.
+    pub fn calls(&self, method: &str) -> Vec<Value> {
+        let fake = self.lock();
+        let called = fake.calls.iter().filter(|(called, _)| called == method);
+        called.map(|(_, params)| params.clone()).collect()
     }
 
     pub async fn call(&self, method: &str) -> Value {

@@ -14,6 +14,7 @@ use super::server::Server;
 use super::structure::Pane;
 use super::viewers::Viewers;
 use crate::connector::{AttachRequest, Attached, Downstream, Feed, Upstream, UpstreamHandle};
+use crate::report::Reporter;
 
 pub(super) struct Client {
     pub(super) viewers: Arc<Viewers>,
@@ -21,9 +22,14 @@ pub(super) struct Client {
 }
 
 impl Client {
-    pub(super) fn start(server: &Server, session: u32, nudge: Arc<Notify>) -> io::Result<Client> {
+    pub(super) fn start(
+        server: &Server,
+        session: u32,
+        nudge: Arc<Notify>,
+        report: Reporter,
+    ) -> io::Result<Client> {
         let (commands, wiring) = Commands::new();
-        let viewers = Viewers::new(session, Arc::clone(&commands), nudge);
+        let viewers = Viewers::new(session, Arc::clone(&commands), nudge, report);
         let events = Arc::clone(&viewers);
         control::start(server, session, Arc::clone(&commands), wiring, events)?;
         Ok(Client { viewers, commands })

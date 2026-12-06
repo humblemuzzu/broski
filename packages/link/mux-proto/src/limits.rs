@@ -36,6 +36,11 @@ pub const MAX_GRID: u16 = 500;
 /// The last lines of a terminal's screen a preview shows, and the UTF-8 bytes they take at most.
 pub const PREVIEW_LINES: usize = 10;
 pub const MAX_PREVIEW_BYTES: usize = 2 * 1024;
+/// UTF-8 bytes of clipboard text either way: a terminal's copy a phone is offered, and the text
+/// `mux.clipboard_set` puts on the machine's pasteboard. A longer copy is not offered.
+pub const MAX_CLIPBOARD_BYTES: usize = 32 * 1024;
+/// Bytes of one uploaded file; a provider may take fewer (herdr-core 8 MiB).
+pub const MAX_UPLOAD_BYTES: u64 = 25 * 1024 * 1024;
 /// Previews one `previews` event carries: with every preview at its bounds, the event still fits
 /// one message from the machine.
 pub const MAX_PREVIEWS_PER_EVENT: usize = 32;

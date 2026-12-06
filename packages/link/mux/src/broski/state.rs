@@ -8,6 +8,7 @@ use broski_mux_proto::{AttachMode, Closed, Terminal};
 
 use super::paste::PasteMode;
 use super::pty::Grid;
+use crate::clipboard::Osc52;
 use crate::ring::Ring;
 
 /// The output kept for a viewer that attaches late or falls behind.
@@ -21,6 +22,8 @@ pub(super) struct TermState {
     pub leader: Option<u64>,
     pub grid: Grid,
     pub paste: PasteMode,
+    /// Takes OSC 52 out of the output before anything keeps it.
+    osc52: Osc52,
     pub human_at: Option<Instant>,
     pub last_output: Instant,
     pub output_ended: bool,
@@ -52,6 +55,7 @@ impl TermState {
             leader: None,
             grid,
             paste: PasteMode::default(),
+            osc52: Osc52::default(),
             human_at: None,
             last_output: Instant::now(),
             output_ended: false,
@@ -76,7 +80,24 @@ impl TermState {
         id
     }
 
-    pub(super) fn output(&mut self, bytes: &[u8]) {
+    /// What the program printed, without its OSC 52; the texts it copied.
+    pub(super) fn output(&mut self, bytes: &[u8]) -> Vec<String> {
+        let scanned = self.osc52.scan(bytes);
+        self.keep(&scanned.output);
+        scanned.copies
+    }
+
+    /// The output ended: what was held as the start of an OSC 52 is output after all.
+    pub(super) fn end_output(&mut self) {
+        let held = self.osc52.flush();
+        self.keep(&held);
+        self.output_ended = true;
+    }
+
+    fn keep(&mut self, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
         self.ring.append(bytes);
         self.paste.scan(bytes);
         self.last_output = Instant::now();

@@ -18,9 +18,12 @@ phone ── link ── session actor ── MuxPump (per device session: chann
 
 ## 1. The hub
 
-`MuxHub::start(settings, sources)` runs once per daemon (`lib.rs` → `Parts` → `SessionDeps`), scans
-its sources before the first phone can ask, and `MuxHub::run` asks them again every 5 s until shutdown,
-then shuts every provider down (Broski terminals end with the daemon).
+`MuxHub::start(settings, uploads, sources, home)` runs once per daemon (`lib.rs` → `Parts` →
+`SessionDeps`), scans its sources before the first phone can ask, and `MuxHub::run` asks them again every
+5 s and clears out uploads older than a day every hour until shutdown, then shuts every provider down
+(Broski terminals end with the daemon). `uploads` is the daemon's own folder for uploaded files
+(`<daemon home>/uploads`, §10); a test passes a temp one. `home` is the person's, where a terminal made
+with no folder starts (Routing).
 
 - **Sources.** A `Discovery` returns the providers it finds now; `Always` is a provider that is
   always there. `broski_mux::sources(shell)` lists every source, one line per connector; the daemon
@@ -76,6 +79,13 @@ then shuts every provider down (Broski terminals end with the daemon).
   and so has one resynchronised after it lagged (the previews it skipped are in no state, and the hub
   would hold back a text it already sent). Broski terminals cannot read their screen, so they have no
   previews; the apps show a terminal's title, folder and status instead.
+- **Copies** (§10): `ProviderEvent::Clipboard {terminal, text}` becomes a `clipboard` event, which like
+  previews changes no state and carries no `seq`, and reaches only a subscription attached to its
+  terminal: `Subscription::poll_next(cx, attached)` asks the reader whether it holds a channel on the
+  copy's terminal (the daemon's pump answers from its channels; the daemon's own tasks answer no). A copy
+  of a terminal the state does not hold, an empty one or one past `MAX_CLIPBOARD_BYTES` is dropped.
+- **Uploads** (§10): `MuxHub::upload(terminal, {name, size})` opens the file at the terminal's provider
+  when its caps say `native_upload`, else in the daemon's folder; at most `MAX_UPLOAD_BYTES` (25 MiB).
 - **One message.** A full state answers `mux.subscribe` and is the data of `resync`, so it must fit one
   message from the Mac: `MAX_MACHINE_CONTROL_BYTES` (1 MiB; a request from the phone keeps
   `MAX_CONTROL_BYTES`, 64 KiB). The hub keeps 64 KiB for the providers (at most 16, every string of
@@ -118,7 +128,8 @@ return a boxed future (`BoxFuture`), the one cost of `dyn`.
 | `attach(terminal, AttachRequest{mode, size, facts})` | an `Attached`: `cols`, `rows`, `leads`, a `Feed` of `Downstream` and an `UpstreamHandle` for `Upstream`; dropping it detaches |
 | `send(terminal, SendRequest{text, submit, gate})` | `Sent`, `HumanTyping`, `Busy`, `Blocked` or `Unsupported`; `text` is never empty: `MuxHub::send` answers an empty one `invalid` for every provider (Enter alone is a keystroke, which an attached channel types) |
 | `read_screen(terminal, lines)` | the terminal's text: with `lines` 0 the screen alone, which reads only what is drawn (what previews ask); more reaches that far back into the history too (`mux.read`) |
-| `interrupt`, `create`, `close(terminal, undo_secs)`, `undo_close`, `upload` | the rest of §3.2 of the plan; `create` always gets an absolute folder (§1, Routing) |
+| `interrupt`, `create`, `close(terminal, undo_secs)`, `undo_close` | the rest of §3.2 of the plan; `create` always gets an absolute folder (§1, Routing) |
+| `upload(terminal, UploadRequest{name, size})` | an `Upload` written in order as the bytes arrive (`write`), whose `finish` answers where the file landed and whether the provider typed its path; dropped before `finish`, it keeps nothing. Called only for a provider whose caps say `native_upload`; the default answers `unsupported` |
 
 The caps a phone acts on beside those the plan lists: `size_release` says `claim(false)` hands the size
 back so another screen leads again (Rex `disown_block`, tmux `ignore-size`, Broski's leader cleared);
@@ -127,6 +138,7 @@ herdr-core has no release, so its caps say `false` and the apps offer no Give Si
 Caps come only with a state: `ProviderEvent::State {state, detail, caps}`. A provider can do nothing
 until its first report, and a connector that finds a method missing reports its state again without
 the capability (herdr-core learns its features from `hello`, Rex from its method list).
+`ProviderEvent::Clipboard {terminal, text}` says a program in it copied text (§10).
 `ProviderEvent::Printed(terminal)` says a terminal printed since it last said so: it is what marks a
 terminal's preview to be read again, so a connector that can read screens reports it; one that cannot
 never needs to. Connectors report it through `report::Printed`, at most once a second per terminal
@@ -147,8 +159,9 @@ must credit its own upstream (herdr-core) credits as items are taken.
 
 `BroskiTerminals` (`mux/src/broski/`) are PTYs the daemon owns, for a Mac that runs no multiplexer. They
 outlive the bridge and every phone and end with the daemon. Caps: passive attach, size control,
-automatic input, atomic send, create; no status, groups, undo, upload or screen reads (those answer
-`unsupported`, and the caps say `read_screen: false`, so they have no previews).
+automatic input, atomic send, create, clipboard (§10); no status, groups, undo, native upload (files go to
+the daemon's folder, §10) or screen reads (those answer `unsupported`, and the caps say
+`read_screen: false`, so they have no previews).
 
 - **The shell** (`login.rs`): `LoginShell::of_this_user()` takes the passwd entry's shell and home, else
   `$SHELL` and `$HOME`, else `/bin/zsh` and `/`. Tests pass their own (`/bin/sh` and a temp HOME) through
@@ -164,6 +177,7 @@ automatic input, atomic send, create; no status, groups, undo, upload or screen 
   PIPE, an empty signal mask. Reads and writes go through tokio's `AsyncFd`; reading stops at EOF or EIO.
 - **Always read**: one task reads each terminal from the start, watched or not, into a 512 KiB ring at
   absolute offsets (`mux/src/ring.rs`, which Rex shares), with the size changes made between its bytes.
+  OSC 52 is taken out first (§10), so the ring, every replay and the paste-mode scan never see it.
 - **One writer** (`writer.rs`): keystrokes, pastes and Ctrl+C reach the program in order, in 16 KiB
   writes that wait out EAGAIN and retry EINTR; at most 1 MiB waits for a program that is not reading.
 - **The end, once**: one task waits for the process and is the only one that signals it, so no signal
@@ -304,8 +318,14 @@ daemon, every phone and herdr-core's own restarts; Broski only lets go of them.
   `create` is `terminal.run` with the folder, the argv if any, `TERM=xterm-256color`,
   `COLORTERM=truecolor` and `keep: true` as the Herdr app runs its terminals, and for a group the
   labels that make the app show it in that space or tab; `close` is `terminal.kill` then
-  `terminal.rm`; `upload` is `terminal.put` (8 MiB at most), which answers where the file landed
-  and types nothing.
+  `terminal.rm`; `upload` (`put.rs`) is herdr-core's chunked put: `terminal.put_begin` with the size
+  and a transfer id of 32 hex digits, `terminal.put_chunk` with each whole 1 MiB piece at exactly the
+  offset received so far, the rest at the end, then `terminal.put_finish`, which answers where the file
+  landed and types nothing (8 MiB at most); dropped before its finish it is given up with
+  `terminal.put_abort`. A core without the four methods has `native_upload: false`, and its uploads go to
+  the daemon's folder. Clipboard: `false`. An attach streams what herdr-core's own emulator renders, not
+  the program's bytes: a program's OSC 52 copy and query reached no attach (checked on 0.1.23), and
+  herdr-core tells of no copy.
 - **Previews**: `terminal.read {lines: 0}` reads the screen; DATA on an attach is reported as `Printed`.
   herdr-core tells of output only on an attach (its events, as 0.1.23's `hc schema` lists them, are
   `created`, `lost`, `restarted`, `keep`, `finished`, `removed`, `status`, `turn`, `title`,
@@ -327,9 +347,9 @@ daemon, every phone and herdr-core's own restarts; Broski only lets go of them.
 `RexServer` (`mux/src/rex/`), provider `rex:default`, is written against the installed server's own
 reference (`GET /llms.txt` on its socket and `rex api describe`, API revision 24, server 0.1.0 build
 2181) and checked against the live server. Caps: passive attach, size control, atomic send, undo
-close, native upload, status, groups, create; no automatic input. A terminal block method the server
-lacks (`block_creator.list`) turns its capability off, and when that list cannot be read every
-capability resting on a block method is off.
+close, native upload, status, groups, create, clipboard (with `clipboard_read` and `blob_read`); no
+automatic input. A terminal block method the server lacks (`block_creator.list`) turns its capability
+off, and when that list cannot be read every capability resting on a block method is off.
 
 - **Finding it** (`discovery.rs`): the socket `REX_SERVER` names when it names one (a path or
   `unix://…`), else `~/Library/Application Support/rex/server.sock`. Rex is a provider while connected,
@@ -415,9 +435,15 @@ capability resting on a block method is off.
   `mux.undo_close` is `client.undo_close {}`, which reopens the caller's newest close, so only
   Broski's newest close still within its time is undone (else `conflict`), and the reopened block,
   which Rex gives to its closer, is handed back with `disown_block`. An upload is
-  `upload_begin {ref: "upload:<uuid v4>", name, size}`, the bytes on a `rex.data.bytes.v1` stream and
-  an empty message to half-close it; Rex types the file's path (shell-escaped, a space after it) and
-  ends the stream with 1000.
+  `upload_begin {ref: "upload:<uuid v4>", name, size}` (the session held while it runs), the bytes on a
+  `rex.data.bytes.v1` stream as they arrive, in messages of at most 64 KiB, and an empty message to
+  half-close it; Rex keeps the file only when exactly `size` bytes came, types its path (shell-escaped,
+  a space after it) and ends the stream with 1000. An upload dropped before its end leaves the stream
+  cut, and Rex keeps nothing.
+- **Copies** (`clipboard.rs`): `clipboard_written` (a program's OSC 52) and `selection_copied` (the
+  person's selection) become copies, their `text`, or when Rex left it out of an event too large for it,
+  the whole copy read in pages with `clipboard_read` or `blob_read` by its `id`, unless its `bytes` or
+  `total` pass `MAX_CLIPBOARD_BYTES`. The held stream's own OSC 52 is taken out (§10) and not told again.
 - **Previews**: `mux.read` above reads the screen. Rex streams a block's output only to a client
   holding its stream, so output marks a block `Printed` only while a phone watches it; for every other
   block the signs are the terminal creator's events that come from what its programs write: `bell`,
@@ -427,17 +453,17 @@ capability resting on a block method is off.
   changed what Broski reports. A program that only prints text raises none of them.
 - **Approximate or impossible**: output between the snapshot point and the render can show twice;
   no human-typing gate; no automatic-input path; a paint past 2 MiB loses the oldest scrollback and
-  the modes set before it; Rex answers no upload path, so the one reported is the file's name;
-  clipboard events wait for Phase 7.
+  the modes set before it; Rex answers no upload path, so the one reported is the file's name.
 
 ## 6. tmux
 
 `TmuxTerminals` (`mux/src/tmux/`) shares the panes of the person's tmux server as `tmux:default`.
-Caps: passive attach, size control, atomic send, groups, create, screen reads. No automatic input: tmux is the
+Caps: passive attach, size control, atomic send, groups, create, screen reads, clipboard (a pane's OSC 52
+while a channel watches it, §10). No automatic input: tmux is the
 terminal of its panes and answers their queries (DA, DSR, colours) itself, so the phone's emulator
 replies are dropped. No status: tmux has no status protocol, and OSC 7501 would only be bytes inside
-an attached pane's output, so its terminals carry none. No undo, no uploads, `require_idle`
-`unsupported`.
+an attached pane's output, so its terminals carry none. No undo, no native uploads (files go to the
+daemon's folder, §10), `require_idle` `unsupported`.
 
 - **Finding it** (`source.rs`): launchd gives the daemon a fixed PATH, so `tmux` is looked for on the
   login shell's PATH, then the daemon's. The login shell is asked once, in the background, so a slow
@@ -479,7 +505,9 @@ an attached pane's output, so its terminals carry none. No undo, no uploads, `re
   callback runs in the reader, at its place in the stream. Bounded: a line 1 MiB, a block 2 MiB
   (newest lines kept), 1 MiB of commands waiting.
 - **Output**: `%output` and `%extended-output` are unescaped (`\ooo`) and handed on as bytes, never
-  decoded, so a character tmux splits across two lines reaches the phone whole. The output of a pane
+  decoded, so a character tmux splits across two lines reaches the phone whole. tmux hands a control
+  client a pane's bytes as its program wrote them, OSC 52 included: each pane's are scanned (§10) before
+  they reach its channels, and its copies told. The output of a pane
   no channel watches is read and dropped: never `refresh-client -A %N:off`, which stops tmux reading a
   pane only control clients watch.
 - **Repaints** (`paint.rs`, `viewers/repaint.rs`): tmux never repaints a control client. A channel is
@@ -542,10 +570,11 @@ an attached pane's output, so its terminals carry none. No undo, no uploads, `re
   active and sends the kept RESIZE, then the claim. `take: false` gives the size back and makes it
   passive. An observing channel forwards only FACTS. Input for a channel that is not open is answered
   with CLOSE `unsupported`; a CLOSE from the phone detaches.
-- **Requests** (`requests.rs`): every request gets exactly one answer. `mux.hello`, `mux.subscribe`,
-  `mux.detach` and `mux.claim` are answered at once; `mux.attach`, `mux.create`, `mux.send`,
-  `mux.interrupt`, `mux.close`, `mux.read`, `mux.undo_close`, `mux.provider_set` and `mux.rescan` by a
-  task bounded by 15 s (`provider_offline` past it, or when the task fails), at most 64 in flight
+- **Requests** (`requests.rs`, `transfers.rs`): every request gets exactly one answer. `mux.hello`
+  (with `features`: `upload`, `handoff`, and `clipboard` when the daemon has a pasteboard, §10),
+  `mux.subscribe`, `mux.detach`, `mux.claim` and `mux.upload_abort` are answered at once; `mux.attach`, `mux.create`, `mux.send`,
+  `mux.interrupt`, `mux.close`, `mux.read`, `mux.undo_close`, `mux.provider_set`, `mux.rescan`,
+  `mux.upload_begin`, `mux.upload_finish`, `mux.clipboard_set` and `mux.handoff` by a task bounded by 15 s (`provider_offline` past it, or when the task fails), at most 64 in flight
   (`capacity`). A request that names its id is answered `invalid` when it is malformed, nested past
   `MAX_JSON_DEPTH` or larger than `MAX_CONTROL_BYTES` (64 KiB, at any size the link carries: the id
   is read in one pass over the rest without parsing it; `invalid`, not `capacity`, since sending it
@@ -566,9 +595,14 @@ an attached pane's output, so its terminals carry none. No undo, no uploads, `re
   round-robin from the one after the last read, so one busy terminal cannot starve another. The phone's
   echo therefore waits behind at most 512 KiB of output, measured at under 0.3 s in a debug build behind
   an endless flood (`daemon/tests/terminals.rs`).
-- **Fresh sessions**: a fresh link session releases every attach, drops the requests still running, the
-  subscription and `pending_mux_data`, and numbers channels from 1 again; a resumed session keeps all of
-  it. A device session that ends releases its attaches with it. Terminals run on either way.
+- **Uploads, copies and handoff** (`uploads.rs`, `handoff.rs`; §10): one upload per device session, its
+  `UPLOAD_DATA` frames (stream 4 only) routed to a writer task, never to a channel; a copy read from the
+  subscription only for a terminal a channel of this session shows; `mux.clipboard_set` to the
+  daemon's `Pasteboard`; `mux.handoff` through the bridge's feed, then `MuxHub::create`.
+- **Fresh sessions**: a fresh link session releases every attach, gives up an upload under way, drops the
+  requests still running, the subscription and `pending_mux_data`, and numbers channels from 1 again; a
+  resumed session keeps all of it. A device session that ends releases its attaches and its upload with
+  it. Terminals run on either way.
 
 ## 8. Status
 
@@ -669,6 +703,32 @@ terminals broski connected (2)  1 attached
   pushing nothing for what it lists; a linked terminal kept quiet while and just after the bridge
   reports its session `observed`, and pushing past that memory or for a session listed only from the
   catalog.
+- `mux/src/clipboard/osc52_tests.rs`: copies ended by BEL and by ST taken out and offered, a copy cut at
+  every byte across two reads found with nothing else held, a query dropped, oversized and broken copies
+  taken out unoffered, CAN abandoning a copy and an ESC ending one. `mux/src/uploads/`: names reduced
+  (`../x`, `a;b $(…)`, `résumé 🙂.pdf`, `..`, a hidden name, a long one) and the sweep of a day's files.
+- `mux/tests/clipboard.rs`: a copy reaching only the subscription attached to its terminal (too large,
+  empty and unknown copies dropped); a Broski terminal's printed OSC 52 offered and never in its stream or
+  its ring's replay, its query dropped (fails with the scanner bypassed); Rex's `clipboard_written` with
+  its text, a 32 KiB `selection_copied` read in pages, and one past the bound neither read nor offered.
+- `mux/tests/uploads.rs`: a Broski terminal's files in the daemon's folder, named safely, `0600` in a
+  `0700` folder, the 25 MiB cap and an unknown terminal refused, a dropped upload leaving nothing; a
+  private tmux's pane the same, and its OSC 52 told and taken out of the stream (fails with the scanner
+  bypassed). `herdr_calls.rs`: an upload in 1 MiB pieces at each offset, the 8 MiB cap, a dropped one
+  given up with `put_abort`; `rex_calls.rs`: an upload streamed and half-closed, a dropped one kept by
+  nothing.
+- `daemon/tests/transfers.rs`: a test phone over the real link and the real daemon — an upload in
+  `UPLOAD_DATA` frames, one at a time (a new begin replacing the old), abort mid-way, bytes past the
+  size and a size past the cap refused, no part left, an upload's number below the next channel's, and
+  `cat` of the quoted path in the terminal; one copy reaching the attached phone and not a second phone
+  attached to nothing (fails with the pump's filter removed), then both once it attaches;
+  `mux.clipboard_set` to a pasteboard the test gives, 32 KiB refused, and `unsupported` with none; a
+  handoff the scripted feed refuses `busy` or names no session of, and one it answers opened in a Broski
+  terminal in its folder running its command.
+- `client/tests/terminal_transfers.rs`: 3 MB uploaded through the client and the real daemon into a
+  Broski terminal's folder (paced frames, `finish` only once every frame is in the link: without that
+  wait it failed with 2,752,512 of 3,000,000 bytes), its quoted path read back by `cat`; a program's OSC
+  52 reaching the attached view as `Clipboard` and never as bytes.
 - `mux/tests/tmux.rs`, `tmux_send.rs`, `tmux_size.rs` and `tmux_previews.rs`: a real tmux server on
   a private socket (`-f /dev/null`, `/bin/sh`, a temp HOME, killed with the test), never the
   person's own, found by a `TmuxDiscovery` on its socket. What it lists (sessions, windows, panes
@@ -692,3 +752,44 @@ terminals broski connected (2)  1 attached
   server: listed after a rescan, a passive attach with its paint, `mux.send` and `mux.read`, typing
   that takes the size (SIZE_CONTROL inline, `stty size` and the window agree), the provider in the
   status, and close with CLOSE `closed`.
+
+## 10. Clipboard, uploads and handoff
+
+Plan §7.3. What the phone may offer is in `mux.hello`'s `features` and each provider's caps (`clipboard`,
+`native_upload`).
+
+- **OSC 52** (`mux/src/clipboard/osc52.rs`): one scanner per stream takes every
+  `ESC ] 52 ; <selections> ; <data> (BEL | ESC \)` out of the output before anything keeps it, a copy or a
+  query alike. A copy of at most `MAX_CLIPBOARD_BYTES` (32 KiB) of valid UTF-8 (base64 padded or not) is
+  told as `ProviderEvent::Clipboard`; a longer or broken one is dropped; a query (`?`) is dropped
+  unanswered, so no phone's emulator ever answers a Mac program with the phone's clipboard or writes the
+  phone's pasteboard by itself. A sequence cut across reads is found: the bytes that could begin one (at
+  most `ESC ] 5 2`) wait for the next read and are output after all when the output ends; CAN and SUB
+  abandon a sequence, and an ESC that is not ST ends it and begins what follows. Broski terminals scan
+  before the ring, tmux each pane before its channels, Rex its held stream (whose copies Rex tells with its
+  own events instead, §5). herdr-core's attach never carries OSC 52 (§4).
+- **Copies to the phone**: a `clipboard` event to each device session with a channel on the terminal
+  (§1, §7); the phone core hands it to that terminal's views as `MuxTerminalUpdate::Clipboard`.
+- **Text to the Mac** (`daemon/src/pasteboard.rs`): `mux.clipboard_set {text}` writes the `Pasteboard`
+  `RunOptions` gives: `Pbcopy` for the person's daemon (`/usr/bin/pbcopy`, the text on stdin,
+  `LANG=en_US.UTF-8` its whole environment, killed after 2 s; the daemon is a LaunchAgent in the person's
+  GUI session, which gives `pbcopy` their pasteboard), `None` for every test daemon, which answers
+  `unsupported`. Nothing reads the Mac's pasteboard.
+- **Uploads**: `mux.upload_begin {terminal, name, size}` (`size` at most `MAX_UPLOAD_BYTES`, 25 MiB)
+  reserves a number from the channels' count and opens the file through `MuxHub::upload`: at the
+  provider for `native_upload` (herdr-core's chunked put, §4; Rex's bytes stream, §5), else in the
+  daemon's folder (`mux/src/uploads/files.rs`: `<uuid v4>-<name>`, the name its last component with every
+  character outside `[A-Za-z0-9._-]` as `_`, no leading dot, at most 100 characters; created `O_EXCL`
+  `0600` as `.part` in a folder set `0700`, renamed once whole; a dropped upload's part removed; every
+  file older than a day removed hourly). The bytes arrive as `UPLOAD_DATA` frames, counted by the pump: one
+  past the size fails the upload, and the writer task keeps no more than that waiting.
+  `mux.upload_finish` answers `{path, pasted}` once the last byte landed (`invalid` when fewer came than
+  the size); `pasted` is Rex's typing of the path. A new begin, `mux.upload_abort`, a fresh link session
+  or the session's end gives the upload up, and nothing of it stays.
+- **Handoff** (`daemon/src/session/mux/handoff.rs`): `mux.handoff {session: {backend, session_id},
+  provider?}` asks the bridge `link_handoff` on the feed (10 s;
+  [bridge-feed.md](connectivity-v2/bridge-feed.md#handoff)), which lets the session go only when it has no
+  work in flight (core README §27) and answers `{cwd, argv}`; the daemon opens that with
+  `MuxHub::create` in the provider named, else the preferred one, and answers `{terminal}`. The bridge's
+  `busy`, `not_found`, `unsupported` and `failed` reach the phone as `agent_busy`, `not_found`,
+  `unsupported` and `provider_offline`; no answer is `provider_offline`.

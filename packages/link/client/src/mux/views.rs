@@ -124,6 +124,14 @@ impl ViewState {
         }
     }
 
+    /// A program in the terminal copied `text`: offered to the UI, never put on the phone's
+    /// pasteboard here.
+    pub(crate) fn copied(&mut self, text: String) {
+        if self.phase != Phase::Done {
+            self.queue.copied(text);
+        }
+    }
+
     pub(crate) fn fail(&mut self, message: String) {
         self.end(MuxTerminalUpdate::Failed { message });
     }

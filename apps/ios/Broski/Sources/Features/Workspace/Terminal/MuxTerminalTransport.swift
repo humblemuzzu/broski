@@ -5,12 +5,12 @@ extension MuxTerminalView: TerminalChannel {}
 
 nonisolated extension MuxTerminalViewProtocol {
     func nextEvents() async -> [TerminalTransportEvent]? {
-        await nextUpdate().map { [TerminalTransportEvent($0)] }
+        await nextUpdate().map { update in TerminalTransportEvent(update).map { [$0] } ?? [] }
     }
 }
 
 nonisolated extension TerminalTransportEvent {
-    init(_ update: MuxTerminalUpdate) {
+    init?(_ update: MuxTerminalUpdate) {
         switch update {
         case .output(let data): self = .output(data)
         case .reset(let history): self = .reset(historyBytes: Int(history))
@@ -20,6 +20,7 @@ nonisolated extension TerminalTransportEvent {
         case .status(let status): self = .status(status)
         case .closed(let reason, let code, let signal): self = .end(TerminalEnd(closed: reason, code: code, signal: signal))
         case .failed(let message): self = .end(.failed(message))
+        case .clipboard: return nil
         }
     }
 }

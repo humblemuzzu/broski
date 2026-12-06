@@ -38,7 +38,9 @@ pub(crate) fn read(control: bool, bytes: &[u8]) -> Option<Incoming> {
             })
         }
         Kind::Close => ChannelItem::Closed(Closed::decode(frame.payload).ok()?),
-        Kind::Resize | Kind::Focus | Kind::Facts | Kind::AutomaticInput => return None,
+        Kind::Resize | Kind::Focus | Kind::Facts | Kind::AutomaticInput | Kind::UploadData => {
+            return None
+        }
     };
     Some(Incoming::Channel(frame.channel, item))
 }

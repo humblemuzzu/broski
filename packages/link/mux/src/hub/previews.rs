@@ -16,6 +16,7 @@ use tokio::task::JoinSet;
 use tokio::time::MissedTickBehavior;
 use tracing::debug;
 
+use super::log::Audience;
 use super::routing::running;
 use super::state::State;
 use super::{normalize, MuxHub};
@@ -169,8 +170,10 @@ impl State {
     pub(super) fn emit_previews(&mut self, previews: Vec<Preview>) {
         let previews = self.previews.fresh(previews);
         if !previews.is_empty() {
-            self.log
-                .push(Event::Previews(Previews { previews }).encode(), true);
+            self.log.push(
+                Event::Previews(Previews { previews }).encode(),
+                Audience::Previews,
+            );
         }
     }
 }

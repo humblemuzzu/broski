@@ -135,6 +135,18 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		await this.closing.get(sessionId);
 	}
 
+	/**
+	 * Closes the session's host now, without the unviewed grace, so a terminal `agy` can go on with it: `session/close`
+	 * ends its worker, then its presence lock goes. `busy` while it has work, or while another process holds the lock.
+	 */
+	async letGo(sessionId: string): Promise<Rejected | undefined> {
+		await this.loading.get(sessionId);
+		const host = this.host(sessionId);
+		if (host !== undefined && !host.idle()) return rejected("busy", "the session has work under way");
+		await this.closeSession(sessionId);
+		return this.locks.heldElsewhere(sessionId) ? rejected("busy", "a terminal runs this session already") : undefined;
+	}
+
 	async history(sessionId: string): Promise<readonly TranscriptItem[] | undefined> {
 		await this.closing.get(sessionId);
 		await this.loading.get(sessionId);

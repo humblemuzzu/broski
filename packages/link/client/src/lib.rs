@@ -43,7 +43,7 @@ pub use crate::inbox::{
     PendingAsk, SeenMarker, SeenState, TerminalRow, UnreadSession,
 };
 pub use crate::machine::{ContractState, Machine, MachineEvent, MachineStatus};
-pub use crate::mux::{MuxSnapshot, MuxTerminalUpdate, MuxTerminalView, MuxWorkspace};
+pub use crate::mux::{quoted_path, MuxSnapshot, MuxTerminalUpdate, MuxTerminalView, MuxWorkspace};
 pub use crate::phone::{new_identity_secret, Phone, PhoneConfig};
 pub use crate::screen::{ScreenUpdate, ScreenView};
 pub use crate::stats::merge_stats_summaries;
