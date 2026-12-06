@@ -4,7 +4,6 @@
 mod login;
 mod paste;
 mod pty;
-mod ring;
 mod state;
 mod terminal;
 mod viewer;
@@ -15,13 +14,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use broski_mux_proto::{
     Closed, ErrorKind, ProviderCaps, ProviderKind, ProviderState, ReplyError, CLOSE_PROVIDER_GONE,
 };
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::task::JoinSet;
 
 use crate::connector::{
     AttachRequest, Attached, BoxFuture, Connector, CreateRequest, ProviderEvent, SendOutcome,
     SendRequest, Uploaded,
 };
 use crate::hub::ProviderSink;
+use crate::report::Reporter;
 pub use login::LoginShell;
 use terminal::{Shared, Slot};
 
@@ -44,6 +44,7 @@ const CAPS: ProviderCaps = ProviderCaps {
 pub struct BroskiTerminals {
     shell: LoginShell,
     slots: Mutex<Slots>,
+    /// Locked after a terminal's own lock, never before.
     report: Reporter,
 }
 
@@ -51,36 +52,6 @@ pub struct BroskiTerminals {
 struct Slots {
     list: Vec<Slot>,
     born: u64,
-}
-
-/// Where the provider reports while it is on. Locked after a terminal's own lock, never before.
-#[derive(Clone, Default)]
-struct Reporter(Arc<Mutex<Option<ProviderSink>>>);
-
-impl Reporter {
-    fn set(&self, sink: Option<ProviderSink>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = sink;
-    }
-
-    fn emit(&self, event: ProviderEvent) {
-        if let Some(sink) = self
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-        {
-            sink.emit(event);
-        }
-    }
-}
-
-/// A task that ends with its owner.
-struct Task(JoinHandle<()>);
-
-impl Drop for Task {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
 }
 
 impl BroskiTerminals {

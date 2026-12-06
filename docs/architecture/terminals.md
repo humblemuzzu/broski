@@ -10,8 +10,9 @@ plain terminal bytes on streams 3 and 4, never through the bridge. What crosses 
 phone ── link ── session actor ── MuxPump (per device session: channels, requests, subscription)
                                      │
                                      └── MuxHub (one per daemon: providers, merged state, events)
-                                            ├── herdr-core (one framed connection per session socket)
-                                            └── Broski terminals (daemon-owned PTYs)
+                                            ├── herdr-core (one framed connection per session socket, §4)
+                                            ├── Rex (WebSockets over its Unix socket, §5)
+                                            └── Broski terminals (daemon-owned PTYs, §3)
 ```
 
 ## 1. The hub
@@ -21,8 +22,10 @@ its sources before the first phone can ask, and `MuxHub::run` asks them again ev
 then shuts every provider down (Broski terminals end with the daemon).
 
 - **Sources.** A `Discovery` returns the providers it finds now; `Always` is a provider that is always
-  there. `broski_mux::sources(shell)` lists every source, one line per connector. A provider its source
-  stops finding is unregistered with everything it reported; one found again is started again.
+  there. `broski_mux::sources(shell)` lists every source, one line per connector; the daemon takes its
+  sources in `RunOptions.mux_sources`, so a test daemon keeps to Broski terminals and never reaches a
+  multiplexer the person runs. A provider its source stops finding is unregistered with everything
+  it reported; one found again is started again.
 - **State.** Providers in their order, groups and terminals in the order they first appeared, with
   ids scoped `<provider>/<native id>` by the hub (a connector only ever sees its own ids). Every string
   is cut to its bound, control characters removed, and a record whose scoped id would pass
@@ -49,8 +52,9 @@ then shuts every provider down (Broski terminals end with the daemon).
   atomic, `0600`, a corrupt file moved aside and every provider on).
 - **Routing.** A terminal id names its provider by the part before the first `/`; the hub hands the
   rest to that connector, refusing a provider that is unknown (`not_found`), off or not running
-  (`provider_offline`). `mux.create` with no provider uses the first running one that can create, in
-  the order herdr-core, Rex, tmux, Broski.
+  (`provider_offline`). `mux.create` goes to the provider named, else to the one whose group it names
+  (a group id names its provider the same way, and reaches the connector in its own ids), else to the
+  first running one that can create, in the order herdr-core, Rex, tmux, Broski.
 - **Locks.** The hub never calls into a connector while holding its own lock: it reads a found
   connector's `id`, `kind` and `label` before it locks, knows its caps only from its reports, and
   lets the connectors it drops (a provider gone, a duplicate a source found again) go after
@@ -105,7 +109,7 @@ automatic input, atomic send, create; no status, groups, undo, upload or screen 
   async-signal-safe calls: `setsid`, `TIOCSCTTY`, default dispositions for CHLD HUP INT QUIT TERM ALRM
   PIPE, an empty signal mask. Reads and writes go through tokio's `AsyncFd`; reading stops at EOF or EIO.
 - **Always read**: one task reads each terminal from the start, watched or not, into a 512 KiB ring at
-  absolute offsets (`ring.rs`), with the size changes made between its bytes.
+  absolute offsets (`mux/src/ring.rs`, which Rex shares), with the size changes made between its bytes.
 - **One writer** (`writer.rs`): keystrokes, pastes and Ctrl+C reach the program in order, in 16 KiB
   writes that wait out EAGAIN and retry EINTR; at most 1 MiB waits for a program that is not reading.
 - **The end, once**: one task waits for the process and is the only one that signals it, so no signal
@@ -238,7 +242,102 @@ daemon, every phone and herdr-core's own restarts; Broski only lets go of them.
   detaches); arrange spaces and tabs (it has no such API, and the app's document is read only);
   paste without Enter.
 
-## 5. The daemon's mux pump
+## 5. Rex
+
+`RexServer` (`mux/src/rex/`), provider `rex:default`, is written against the installed server's own
+reference (`GET /llms.txt` on its socket and `rex api describe`, API revision 24, server 0.1.0 build
+2181) and checked against the live server. Caps: passive attach, size control, atomic send, undo
+close, native upload, status, groups, create; no automatic input. A terminal block method the server
+lacks (`block_creator.list`) turns its capability off.
+
+- **Finding it** (`discovery.rs`): the socket `REX_SERVER` names when it names one (a path or
+  `unix://…`), else `~/Library/Application Support/rex/server.sock`. Rex is a provider while connected,
+  or while it answers a hello within 500 ms; the source finds the same connector every time. Every dial
+  (control, data, probe) first checks the socket (`socket::check_owned`): this user's, in a folder no
+  other user can write.
+- **Control** (`control.rs`, `sync.rs`, `events.rs`): a WebSocket at `/api/control` over the socket,
+  subprotocol `rex.control.v1`, no Origin, no compression offered; a hello under 512 bytes
+  (`api_revision` and `api_min_revision` 24, client `Broski`); requests matched by id within 10 s.
+  `session.bootstrap {event_scope: "all", attach_session_ids: []}` brings every session's events, a
+  block's own included, without joining a session; then every session's `session.view` and each
+  terminal's `title`, `pwd`, `process`, `size` and `program_status`. Events apply in order; an event
+  and an answer keep whichever is newer by `seq` (an answer holds every event up to its own), per
+  field and per status record. A gap in `seq` starts the connection over. A drop reconnects (250 ms
+  doubling to 5 s) with the reconnect token: a resumed client keeps its channels, a new one (the token
+  lasts a minute) ends them with `provider_gone`, and either way everything is read again. `stop`
+  closes with a close frame, so Rex ends the client at once instead of holding it a minute.
+- **The picture** (`mirror.rs`, `facts.rs`, `status.rs`): sessions are groups in Rex's order
+  (`session_moved` lists them again), windows are their child groups, and the terminal blocks
+  (`com.superlogical.terminal`) of the views are terminals. A detached block, or one an undoable close
+  holds, is not shown, as Rex.app shows neither; only Broski's own undoable close stays, with
+  `undo_until_ms`. Title: the program's, else the block's label, else the foreground process. Folder:
+  the OSC 7 `file://` URL decoded, else the foreground process's. Status: the most urgent OSC 7501
+  record (blocked, error, working, done, idle; the newest among equals), dated from its RFC 3339 time.
+  Agent: that record's app, else the foreground process's name. Owner: this phone while Rex names
+  Broski's client, another screen for any other client.
+- **Sessions joined only while used** (`hold.rs`): a data connection, an ownership call, an undoable
+  close and an upload need this client attached to the session, and every attachment lists Broski
+  among the session's clients; a session is attached at the first such use and detached when the last
+  lets go.
+- **One stream per block** (`tap.rs`, `pump.rs`, `stream.rs`): Rex refuses a client a second data
+  connection to a block, so every channel watching a block shares one, read always into a 512 KiB ring
+  with its size marks (the ring Broski terminals use, `mux/src/ring.rs`): `data.connect` for a ticket,
+  `/api/data` with `rex.data.terminal.v1`, HELLO, WELCOME. The stream starts with a snapshot in
+  Ghostty's private format: everything up to the first record carrying this stream's nonce is dropped.
+  Records: `resize` becomes SIZE_CONTROL, `child_exited` ends the channels as `exited` once read,
+  `theme` and unknown types are skipped; an APC with another nonce is the program's output. A drop is
+  resumed with the exact count of bytes used; a refused resume or close 1013 opens a new stream with a
+  new ticket and repaints every channel; 4000 or 1000 ends them as `closed`, 1008 as `unsupported`;
+  three quick failures in a row as `provider_gone`. The last channel to detach ends the stream with
+  1000 (any other close leaves Rex holding it a minute).
+- **Repaint** (`viewer.rs`, `paint.rs`): each attach starts with RESET, the size in effect, then the
+  screen as `com.superlogical.terminal.format {format: "vt"}` renders it with every `extra_*` but the
+  palette (the phone keeps its own colors, as it skips `theme` records), read in pages with
+  `blob_read` up to 2 MiB, then the ring from where it stood when the paint was asked for. The paint
+  asks nothing of the emulator, but RESET counts all of it as history all the same. A channel that
+  falls behind the ring is repainted the same way.
+- **Size**: a passive or observing attach makes no ownership call at all. An active attach, a take,
+  or a keystroke on a channel that does not lead sends `session.own_block {mode: "take"}` then
+  `com.superlogical.terminal.resize` with the phone's grid and cell size. The channel that took leads
+  while Rex names Broski the owner; an owner change sends no size record, so the lead is marked from
+  `own_block`'s answer and `block_owner_changed`. A resize from the leader resizes the block; from any
+  other channel it is kept for its next take. Giving the size back, or the leader detaching, sends
+  `session.disown_block`, and the block passes to whoever is next in line (Rex.app). Typing on a
+  channel the Mac took the size back from takes it again: activity leads, as on Broski terminals and
+  herdr-core.
+- **Input** (`lane.rs`): Rex runs `write` calls in any order, so each block has one line: one request
+  at a time, what is typed meanwhile coalesced into the next, takes, resizes, give-backs and pastes in
+  the same line. Text goes as UTF-8 (a character cut at the end waits for its other half; bytes that
+  are not UTF-8 become U+FFFD) in writes of at most an eighth of Rex's message bound. FOCUS and FACTS
+  are not forwarded. Emulator replies are dropped: Rex's server runs the terminal and answers the
+  program's queries itself (checked live: a DA1 query was answered with no client replying), so the
+  phone's replies would reach the program twice; hence `automatic_input: false`.
+- **`mux.send`**: `respect_human` is `unsupported`, as Rex has no human-typing signal; `require_idle`
+  reads `program_status` now and refuses `agent_blocked` or `agent_busy`. The text goes as
+  `block.event {type: "paste"}` (Rex brackets it when the program asked for that), then Enter as
+  `write "\r"`, both in the block's line so no other input from Broski splits them. Enter is the
+  carriage return a keyboard's Enter key sends: a `\n` reaches a program that reads keys as Ctrl+J
+  (checked live: a raw-mode reader got bytes 120, 10 for `write "x\n"`), which it need not take for
+  Enter.
+- **The rest** (`methods.rs`, `upload.rs`): `mux.interrupt` writes Ctrl+C in the line. `mux.read` is
+  `format {format: "text", trim, unwrap}`, at most its last 256 KiB, cut to the lines asked for.
+  `mux.create` opens a window kept in the background (`focus: false`) in the session its group names
+  (the session, or the one holding the window), else in a session labelled `Broski` made the first
+  time; `argv` becomes the flavor's `command`, run through the person's shell (its window closes when
+  it exits, Rex's default). `mux.close` with `undo_secs` is `block.close {undoable: true}`, Broski
+  staying attached to the session that long (at most a minute, Rex's hold; leaving frees a held block);
+  `mux.undo_close` is `client.undo_close {}`, which reopens the caller's newest close, so only
+  Broski's newest close still within its time is undone (else `conflict`), and the reopened block,
+  which Rex gives to its closer, is handed back with `disown_block`. An upload is
+  `upload_begin {ref: "upload:<uuid v4>", name, size}`, the bytes on a `rex.data.bytes.v1` stream and
+  an empty message to half-close it; Rex types the file's path (shell-escaped, a space after it) and
+  ends the stream with 1000.
+- **Approximate or impossible**: output between the snapshot point and the render can show twice;
+  no human-typing gate; no automatic-input path; a paint past 2 MiB loses the oldest scrollback and
+  the modes set before it; Rex answers no upload path, so the one reported is the file's name;
+  clipboard events wait for Phase 7.
+
+## 6. The daemon's mux pump
 
 `MuxPump` (`daemon/src/session/mux/`) is one device session's end of streams 3 and 4, used only when
 `CAP_MUX` was negotiated.
@@ -277,7 +376,7 @@ daemon, every phone and herdr-core's own restarts; Broski only lets go of them.
   subscription and `pending_mux_data`, and numbers channels from 1 again; a resumed session keeps all of
   it. A device session that ends releases its attaches with it. Terminals run on either way.
 
-## 6. Status
+## 7. Status
 
 `control.sock`'s `status` answer carries `mux: {providers: [{id, state, enabled, terminals}], channels}`,
 and `broski-link status` prints it as one line:
@@ -286,7 +385,7 @@ and `broski-link status` prints it as one line:
 terminals broski connected (2)  1 attached
 ```
 
-## 7. Tests
+## 8. Tests
 
 - `mux/tests/hub.rs`: a provider the test reports for — scoped ids and one gapless `seq`, a lagging
   subscriber resynchronised, a switch that persists across a restart and drops stale reports, a sink
@@ -310,6 +409,22 @@ terminals broski connected (2)  1 attached
   terminal the person runs that gets its size and paint and leaves its grid as it was, then a
   terminal of its own in a temporary folder: typed into, resized, sent to (and refused while not
   idle), read, interrupted, killed and removed.
+- `mux/tests/rex.rs`, `mux/tests/rex_calls.rs`: the Rex connector through the hub against a fake Rex
+  server (`tests/common/fake_rex/`: a private socket speaking the control and data protocols, every
+  request kept) — groups and terminals with their facts and events; a passive attach whose snapshot
+  (with another stream's record inside it, cut across messages) never reaches the phone, whose
+  repaint RESET counts the paint, whose program look-alike APC stays output, and which sends no
+  `own_block`, `disown_block` or `resize`; 40 keystrokes reaching Rex in order with never two writes
+  in flight; claim and release; a dropped stream resumed from the exact byte, a start-over repainted
+  and a closed block ending the channel; gated sends, Ctrl+C and screen reads; create in the group
+  named or in Broski's own session; only the newest undoable close undone and handed back; an
+  upload half-closed; a dropped control connection resumed with its token, and a new client ending
+  the channels.
+- `mux/tests/rex_live.rs`, opt in with `BROSKI_TEST_REX=1`: the Mac's real Rex — the snapshot's
+  shapes; a passive attach to one of the person's terminals that repaints while their size, owner and
+  requested sizes stay unchanged and no ownership change happens; then, in a session the test makes
+  and destroys, create with a command, an active attach that leads, typing, a gated send, a screen
+  read, Ctrl+C, an upload Rex types the path of, close with undo and the undo. It prints counts only.
 - `mux/tests/broski.rs`: real `/bin/sh` on real PTYs with a temp HOME — echo, `stty size` following the
   leader, a passive attach that never resizes, an exit reported once after its output, SIGKILL after an
   ignored SIGTERM, the 20-terminal cap, and a late viewer's replay of a scrolled ring that its RESET

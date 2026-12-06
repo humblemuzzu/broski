@@ -40,3 +40,27 @@ pub(crate) fn check_owned(path: &Path) -> io::Result<()> {
 fn refused(why: String) -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, why)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::UnixListener;
+
+    use super::*;
+
+    #[test]
+    fn a_socket_in_a_folder_others_can_write_is_refused() {
+        let home = tempfile::tempdir().expect("temp dir");
+        let folder = home.path().join("run");
+        std::fs::create_dir(&folder).expect("folder");
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).expect("0700");
+        let path = folder.join("server.sock");
+        let _listener = UnixListener::bind(&path).expect("socket");
+        check_owned(&path).expect("this user's socket in a private folder");
+
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o777)).expect("0777");
+        let refused = check_owned(&path).expect_err("a folder anyone can write to");
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        assert!(check_owned(&folder.join("missing.sock")).is_err());
+    }
+}

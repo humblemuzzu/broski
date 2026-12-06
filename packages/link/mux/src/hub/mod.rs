@@ -224,13 +224,18 @@ impl MuxHub {
         connector.read_screen(&native, lines).await
     }
 
-    /// The new terminal's id.
+    /// The new terminal's id. A group is named in the hub's ids and handed to its provider in
+    /// that provider's own.
     pub async fn create(
         &self,
         provider: Option<&str>,
-        request: CreateRequest,
+        mut request: CreateRequest,
     ) -> Result<String, ReplyError> {
-        let connector = self.inner.lock().creator(provider)?;
+        let (connector, group) = self
+            .inner
+            .lock()
+            .creator(provider, request.group.as_deref())?;
+        request.group = group;
         let native = connector.create(request).await?;
         Ok(format!("{}/{native}", connector.id()))
     }

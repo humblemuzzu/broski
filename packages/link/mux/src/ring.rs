@@ -8,7 +8,7 @@ const MAX_MARKS: usize = 64;
 
 /// The grid and its leader from `offset` on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Mark {
+pub(crate) struct Mark {
     pub seq: u64,
     pub offset: u64,
     pub cols: u16,
@@ -16,7 +16,7 @@ pub(super) struct Mark {
     pub leader: Option<u64>,
 }
 
-pub(super) struct Ring {
+pub(crate) struct Ring {
     bytes: VecDeque<u8>,
     /// The offset of `bytes[0]`.
     start: u64,
@@ -27,7 +27,7 @@ pub(super) struct Ring {
 }
 
 impl Ring {
-    pub(super) fn new(capacity: usize, cols: u16, rows: u16) -> Ring {
+    pub(crate) fn new(capacity: usize, cols: u16, rows: u16) -> Ring {
         let first = Mark {
             seq: 0,
             offset: 0,
@@ -44,15 +44,15 @@ impl Ring {
         }
     }
 
-    pub(super) fn start(&self) -> u64 {
+    pub(crate) fn start(&self) -> u64 {
         self.start
     }
 
-    pub(super) fn end(&self) -> u64 {
+    pub(crate) fn end(&self) -> u64 {
         self.start + self.bytes.len() as u64
     }
 
-    pub(super) fn append(&mut self, data: &[u8]) {
+    pub(crate) fn append(&mut self, data: &[u8]) {
         self.bytes.extend(data);
         let excess = self.bytes.len().saturating_sub(self.capacity);
         if excess > 0 {
@@ -65,7 +65,7 @@ impl Ring {
     }
 
     /// The bytes from `from` to `to`, both inside the ring.
-    pub(super) fn read(&self, from: u64, to: u64) -> Vec<u8> {
+    pub(crate) fn read(&self, from: u64, to: u64) -> Vec<u8> {
         let at = |offset: u64| usize::try_from(offset - self.start).expect("inside the ring");
         let (from, to) = (at(from), at(to));
         let (front, back) = self.bytes.as_slices();
@@ -80,7 +80,7 @@ impl Ring {
     }
 
     /// Records a new grid or leader from the end on. False when neither changed.
-    pub(super) fn mark(&mut self, cols: u16, rows: u16, leader: Option<u64>) -> bool {
+    pub(crate) fn mark(&mut self, cols: u16, rows: u16, leader: Option<u64>) -> bool {
         let last = self.current();
         if (last.cols, last.rows, last.leader) == (cols, rows, leader) {
             return false;
@@ -104,16 +104,16 @@ impl Ring {
     }
 
     /// The mark in effect at `start`: where a replay begins.
-    pub(super) fn base(&self) -> Mark {
+    pub(crate) fn base(&self) -> Mark {
         self.marks[0]
     }
 
-    pub(super) fn current(&self) -> Mark {
+    pub(crate) fn current(&self) -> Mark {
         *self.marks.back().expect("never empty")
     }
 
     /// The first mark after the one numbered `seq`.
-    pub(super) fn after(&self, seq: u64) -> Option<Mark> {
+    pub(crate) fn after(&self, seq: u64) -> Option<Mark> {
         self.marks.iter().find(|mark| mark.seq > seq).copied()
     }
 }

@@ -71,10 +71,27 @@ impl State {
         Ok((running(entry)?, native.to_owned()))
     }
 
-    /// The provider a new terminal opens in: the one named, else the first running one by
+    /// The provider a new terminal opens in, and the group in that provider's own ids: the
+    /// provider named, else the one whose group is named, else the first running one by
     /// `CREATE_PREFERENCE` that can.
-    pub(super) fn creator(&self, provider: Option<&str>) -> Result<Arc<dyn Connector>, ReplyError> {
-        let entry = match provider {
+    pub(super) fn creator(
+        &self,
+        provider: Option<&str>,
+        group: Option<&str>,
+    ) -> Result<(Arc<dyn Connector>, Option<String>), ReplyError> {
+        let group = group
+            .map(|group| {
+                group
+                    .split_once('/')
+                    .filter(|(owner, native)| {
+                        !native.is_empty() && provider.is_none_or(|p| p == *owner)
+                    })
+                    .ok_or_else(|| {
+                        ReplyError::new(ErrorKind::NotFound, format!("no group {group}"))
+                    })
+            })
+            .transpose()?;
+        let entry = match provider.or(group.map(|(owner, _)| owner)) {
             Some(provider) => self.entry(provider).ok_or_else(|| no_provider(provider))?,
             None => CREATE_PREFERENCE
                 .iter()
@@ -98,7 +115,7 @@ impl State {
                 format!("{} cannot open terminals", entry.provider.id),
             ));
         }
-        Ok(connector)
+        Ok((connector, group.map(|(_, native)| native.to_owned())))
     }
 }
 

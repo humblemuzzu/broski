@@ -19,8 +19,8 @@ use super::login::LoginShell;
 use super::pty::{self, Grid, Pty};
 use super::state::TermState;
 use super::writer::Writer;
-use super::{Reporter, Task};
 use crate::connector::{ProviderEvent, SendOutcome, SendRequest};
+use crate::report::{Reporter, Task};
 
 const READ_CHUNK: usize = 64 * 1024;
 const START_GRID: Grid = Grid {
