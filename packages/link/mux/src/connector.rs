@@ -1,6 +1,9 @@
 //! What every terminal provider implements. The hub and the phone never branch on the provider,
-//! only on its `ProviderCaps`. Ids a connector reports and takes are its own; the hub prefixes
-//! them with the provider id on the way out and strips the prefix on the way in.
+//! only on the `ProviderCaps` it reports. Ids a connector reports and takes are its own; the hub
+//! prefixes them with the provider id on the way out and strips the prefix on the way in.
+//!
+//! The hub never calls a connector while it holds its own lock, so a connector may report from
+//! inside any of its methods and while holding any lock of its own.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -8,8 +11,8 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use broski_mux_proto::{
-    AttachMode, Closed, Group, ProviderCaps, ProviderKind, ProviderState, ReplyError, Resize,
-    SendGate, SizeControl, Status, Terminal,
+    AttachMode, Closed, Group, ProviderCaps, ProviderKind, ProviderState, ReplyError, Reset,
+    Resize, SendGate, SizeControl, Status, Terminal,
 };
 
 use crate::hub::ProviderSink;
@@ -21,10 +24,9 @@ pub trait Connector: Send + Sync + 'static {
     fn id(&self) -> &str;
     fn kind(&self) -> ProviderKind;
     fn label(&self) -> &str;
-    fn caps(&self) -> ProviderCaps;
-    /// Starts reporting through `sink`: its state, then what it has (a `Snapshot`, or one
-    /// `Upserted` per terminal), then every change, until `stop`. Never called while the hub holds
-    /// its own lock, so it may report at once. `caps` is read again with every state it reports.
+    /// Starts reporting through `sink`: its state with what it can do, then what it has (a
+    /// `Snapshot`, or one `Upserted` per terminal), then every change, until `stop`. It may report
+    /// at once.
     fn start(&self, sink: ProviderSink);
     /// Stops reporting, and ends every channel attached through it with `CLOSE_PROVIDER_GONE`.
     fn stop(&self);
@@ -69,9 +71,13 @@ pub trait Connector: Send + Sync + 'static {
 /// What a connector reports through its `ProviderSink`, with its own ids.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProviderEvent {
+    /// What the provider can do comes with its state, so a connector that finds a method missing
+    /// reports its state again without that capability. Until its first report a provider can do
+    /// nothing.
     State {
         state: ProviderState,
         detail: Option<String>,
+        caps: ProviderCaps,
     },
     /// Everything the provider has, replacing what it reported before.
     Snapshot {
@@ -153,8 +159,11 @@ pub enum Downstream {
     Output(Vec<u8>),
     /// Applies to the bytes after it.
     SizeControl(SizeControl),
-    /// What follows is a full repaint: the phone resets its emulator first.
-    Reset,
+    /// What follows is a full repaint: the phone resets its emulator first. Its `history_bytes`
+    /// of `Output` after it are history the phone answers no queries in: a provider that repaints
+    /// from its raw output counts that output; one that paints the screen it renders counts its
+    /// paint, or 0.
+    Reset(Reset),
     Closed(Closed),
 }
 

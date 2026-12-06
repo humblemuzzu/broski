@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::limits::{MAX_CONTROL_BYTES, MAX_DATA_BYTES, MAX_MACHINE_CONTROL_BYTES};
+use crate::limits::{MAX_CONTROL_BYTES, MAX_DATA_BYTES};
 
 /// `[channel u32][kind u8]`; the link already delimits messages, so there is no length field.
 pub const HEADER_LEN: usize = 5;
@@ -9,7 +9,7 @@ pub const CONTROL_CHANNEL: u32 = 0;
 const RESIZE_LEN: usize = 8;
 const FOCUS_LEN: usize = 1;
 const SIZE_CONTROL_LEN: usize = 5;
-const RESET_LEN: usize = 0;
+const RESET_LEN: usize = 4;
 /// The reason a CLOSE carries for a channel this machine never opened.
 pub const CLOSE_UNSUPPORTED: &str = "unsupported";
 /// The terminal's process ended; `exit_code` or `signal` says how.
@@ -52,13 +52,12 @@ impl Kind {
     }
 
     /// CLOSE is bounded, not fixed: one decoder reads both directions, and only the machine's
-    /// carries a reason. Channel 0 takes the machine's larger bound for the same reason; a request
-    /// past its own bound is refused when it is read (`Request::decode`).
+    /// carries a reason. Channel 0 is bounded by the link alone: its message is bounded when it is
+    /// read (`Request::decode`, `FromMachine::decode`), which knows its direction and still reads
+    /// the `id` of a request past its bound, so that request is answered.
     fn payload_len(self, channel: u32) -> PayloadLen {
         match self {
-            Kind::Data if channel == CONTROL_CHANNEL => {
-                PayloadLen::AtMost(MAX_MACHINE_CONTROL_BYTES)
-            }
+            Kind::Data if channel == CONTROL_CHANNEL => PayloadLen::Any,
             Kind::Data | Kind::AutomaticInput => PayloadLen::AtMost(MAX_DATA_BYTES),
             Kind::Close | Kind::Facts => PayloadLen::AtMost(MAX_CONTROL_BYTES),
             Kind::Resize => PayloadLen::Exactly(RESIZE_LEN),
@@ -70,6 +69,7 @@ impl Kind {
 }
 
 enum PayloadLen {
+    Any,
     AtMost(usize),
     Exactly(usize),
 }
@@ -129,7 +129,7 @@ impl<'a> Frame<'a> {
                     expected,
                 })
             }
-            PayloadLen::AtMost(_) | PayloadLen::Exactly(_) => {}
+            PayloadLen::Any | PayloadLen::AtMost(_) | PayloadLen::Exactly(_) => {}
         }
         Ok(Frame {
             channel,
@@ -227,6 +227,28 @@ impl SizeControl {
             rows: u16::from_le_bytes([bytes[2], bytes[3]]),
             phone_leads: flags & PHONE_LEADS != 0,
             repaint_follows: flags & REPAINT_FOLLOWS != 0,
+        })
+    }
+}
+
+/// RESET, machine → phone: what follows is a full repaint, so the phone resets its emulator first.
+/// The first `history_bytes` bytes of DATA after it are history: the phone feeds them without
+/// answering the queries in them, which the program asked long ago, and answers what comes after.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reset {
+    pub history_bytes: u32,
+}
+
+impl Reset {
+    pub fn encode(&self) -> [u8; RESET_LEN] {
+        self.history_bytes.to_le_bytes()
+    }
+
+    pub fn decode(payload: &[u8]) -> Result<Reset, FrameError> {
+        let bytes: &[u8; RESET_LEN] = exact(Kind::Reset, payload)?;
+        Ok(Reset {
+            history_bytes: u32::from_le_bytes(*bytes),
         })
     }
 }

@@ -1,161 +1,17 @@
 //! The hub against a provider the test reports for: merging, numbering, lagging subscribers,
-//! switches that persist, the bounds, and providers coming and going.
+//! switches that persist, stale sinks, the bounds, and providers coming and going.
 
 mod common;
 
 use std::future::poll_fn;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
-use broski_mux::{
-    AttachRequest, Attached, BoxFuture, Connector, CreateRequest, Discovery, MuxHub, Next,
-    ProviderEvent, ProviderSink, SendOutcome, SendRequest, Uploaded,
-};
+use broski_mux::{Next, ProviderEvent};
 use broski_mux_proto::limits::{MAX_MACHINE_CONTROL_BYTES, MAX_TERMINALS};
-use broski_mux_proto::{
-    ErrorKind, Event, Group, ProviderCaps, ProviderKind, ProviderState, Reply, ReplyError, Terminal,
-};
+use broski_mux_proto::{ErrorKind, Event, Group, ProviderState, Reply};
+use common::scripted::{attach_request, hub_with, terminal, Scripted};
 use common::{decode, next_event, MemorySettings};
-
-/// A provider whose reports the test makes through the sink the hub gave it.
-#[derive(Default)]
-struct Scripted {
-    id: &'static str,
-    sink: Mutex<Option<ProviderSink>>,
-    starts: AtomicUsize,
-    stops: AtomicUsize,
-}
-
-impl Scripted {
-    fn new(id: &'static str) -> Arc<Scripted> {
-        Arc::new(Scripted {
-            id,
-            ..Scripted::default()
-        })
-    }
-
-    fn emit(&self, event: ProviderEvent) {
-        self.sink
-            .lock()
-            .expect("sink")
-            .as_ref()
-            .expect("started")
-            .emit(event);
-    }
-}
-
-fn refused<T>() -> BoxFuture<'static, Result<T, ReplyError>> {
-    Box::pin(async { Err(ReplyError::new(ErrorKind::Unsupported, "scripted")) })
-}
-
-impl Connector for Scripted {
-    fn id(&self) -> &str {
-        self.id
-    }
-    fn kind(&self) -> ProviderKind {
-        ProviderKind::Tmux
-    }
-    fn label(&self) -> &str {
-        "Scripted"
-    }
-    fn caps(&self) -> ProviderCaps {
-        ProviderCaps::default()
-    }
-    fn start(&self, sink: ProviderSink) {
-        sink.emit(ProviderEvent::State {
-            state: ProviderState::Connected,
-            detail: None,
-        });
-        *self.sink.lock().expect("sink") = Some(sink);
-        self.starts.fetch_add(1, Ordering::Relaxed);
-    }
-    fn stop(&self) {
-        self.stops.fetch_add(1, Ordering::Relaxed);
-    }
-    fn attach<'a>(
-        &'a self,
-        _: &'a str,
-        _: AttachRequest,
-    ) -> BoxFuture<'a, Result<Attached, ReplyError>> {
-        refused()
-    }
-    fn send<'a>(
-        &'a self,
-        _: &'a str,
-        _: SendRequest,
-    ) -> BoxFuture<'a, Result<SendOutcome, ReplyError>> {
-        refused()
-    }
-    fn read_screen<'a>(&'a self, _: &'a str, _: u32) -> BoxFuture<'a, Result<String, ReplyError>> {
-        refused()
-    }
-    fn interrupt<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), ReplyError>> {
-        refused()
-    }
-    fn create(&self, _: CreateRequest) -> BoxFuture<'_, Result<String, ReplyError>> {
-        refused()
-    }
-    fn close<'a>(&'a self, _: &'a str, _: u32) -> BoxFuture<'a, Result<(), ReplyError>> {
-        refused()
-    }
-    fn undo_close<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), ReplyError>> {
-        refused()
-    }
-    fn upload<'a>(
-        &'a self,
-        _: &'a str,
-        _: &'a str,
-        _: Vec<u8>,
-    ) -> BoxFuture<'a, Result<Uploaded, ReplyError>> {
-        refused()
-    }
-}
-
-/// A source that finds whatever the test put in it.
-#[derive(Clone, Default)]
-struct Found(Arc<Mutex<Vec<Arc<Scripted>>>>);
-
-impl Discovery for Found {
-    fn discover(&self) -> BoxFuture<'_, Vec<Arc<dyn Connector>>> {
-        let found = self
-            .0
-            .lock()
-            .expect("found")
-            .iter()
-            .map(|c| Arc::clone(c) as Arc<dyn Connector>)
-            .collect();
-        Box::pin(async move { found })
-    }
-}
-
-fn terminal(id: &str, title: &str) -> Terminal {
-    Terminal {
-        id: id.to_owned(),
-        provider: String::new(),
-        group: Some("g1".to_owned()),
-        title: title.to_owned(),
-        cwd: None,
-        cols: 80,
-        rows: 24,
-        agent: None,
-        foreground: None,
-        status: None,
-        owner: None,
-        exited: None,
-        undo_until_ms: None,
-    }
-}
-
-async fn hub_with(providers: &[Arc<Scripted>], settings: MemorySettings) -> (MuxHub, Found) {
-    let found = Found::default();
-    found
-        .0
-        .lock()
-        .expect("found")
-        .extend(providers.iter().cloned());
-    let hub = MuxHub::start(Box::new(settings), vec![Box::new(found.clone())]).await;
-    (hub, found)
-}
 
 #[tokio::test]
 async fn reports_merge_under_scoped_ids_and_one_gapless_seq() {
@@ -370,15 +226,50 @@ async fn a_provider_its_source_no_longer_finds_leaves_with_its_terminals() {
     assert_eq!(hub.providers().len(), 1);
 }
 
-fn attach_request() -> AttachRequest {
-    AttachRequest {
-        mode: broski_mux_proto::AttachMode::Passive,
-        size: broski_mux_proto::Resize {
-            cols: 80,
-            rows: 24,
-            cell_w_px: 0,
-            cell_h_px: 0,
-        },
-        facts: None,
+#[tokio::test]
+async fn a_sink_from_an_earlier_registration_reports_nowhere() {
+    let tmux = Scripted::new("tmux:default");
+    let (hub, found) = hub_with(&[Arc::clone(&tmux)], MemorySettings::default()).await;
+    let old = tmux.sink.lock().expect("sink").clone().expect("started");
+
+    found.0.lock().expect("found").clear();
+    hub.rescan().await;
+    found.0.lock().expect("found").push(Arc::clone(&tmux));
+    hub.rescan().await;
+    assert_eq!(tmux.starts.load(Ordering::Relaxed), 2);
+
+    old.emit(ProviderEvent::Upserted(Box::new(terminal("%9", "stale"))));
+    assert!(
+        hub.subscribe().0.terminals.is_empty(),
+        "a report through the sink of the first registration is dropped"
+    );
+    tmux.emit(ProviderEvent::Upserted(Box::new(terminal("%1", "zsh"))));
+    assert_eq!(hub.subscribe().0.terminals.len(), 1);
+}
+
+#[tokio::test]
+async fn the_event_log_is_bounded_by_bytes_as_well_as_by_count() {
+    let tmux = Scripted::new("tmux:default");
+    let (hub, _) = hub_with(&[Arc::clone(&tmux)], MemorySettings::default()).await;
+    let wide = |index: usize| {
+        let mut record = terminal("%1", &format!("title {index}"));
+        record.cwd = Some("\u{10348}".repeat(4_096));
+        Box::new(record)
+    };
+    let (_, mut near) = hub.subscribe();
+    for index in 0..200 {
+        tmux.emit(ProviderEvent::Upserted(wide(index)));
     }
+    for _ in 0..200 {
+        next_event(&mut near).await;
+    }
+
+    let (_, mut far) = hub.subscribe();
+    for index in 0..300 {
+        tmux.emit(ProviderEvent::Upserted(wide(index)));
+    }
+    assert!(
+        matches!(poll_fn(|cx| far.poll_next(cx)).await, Next::Lagged),
+        "300 events of 16 KiB are past the log's 4 MiB, though under its count"
+    );
 }

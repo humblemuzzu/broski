@@ -1,13 +1,14 @@
 //! One attach to a Broski terminal. Its feed reads the terminal's ring at its own offset, so a
 //! slow phone never holds the terminal back: one that falls behind the ring gets a reset and
-//! what the ring still holds.
+//! what the ring still holds. The reset counts the ring as history, so the phone answers none of
+//! the queries in it.
 
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Instant;
 
 use broski_mux_proto::limits::DATA_CHUNK_BYTES;
-use broski_mux_proto::{AttachMode, ErrorKind, ReplyError, SizeControl};
+use broski_mux_proto::{AttachMode, ErrorKind, ReplyError, Reset, SizeControl};
 
 use super::pty::Grid;
 use super::ring::Mark;
@@ -86,7 +87,9 @@ impl ViewerFeed {
             Replay::Reset => {
                 self.at = ring.start();
                 self.replay = Replay::Size(ring.base());
-                return Some(Downstream::Reset);
+                let history_bytes =
+                    u32::try_from(ring.end() - ring.start()).expect("the ring holds under 4 GiB");
+                return Some(Downstream::Reset(Reset { history_bytes }));
             }
             Replay::Size(mark) => return Some(self.size(mark)),
             Replay::Live => {}
@@ -130,17 +133,14 @@ struct ViewerInput {
 
 impl UpstreamHandle for ViewerInput {
     fn send(&self, upstream: Upstream) -> Result<(), ReplyError> {
-        let shared = &self.shared;
-        let mut state = shared.lock();
-        let answers_queries = state.answers_queries(self.viewer);
-        let Some(viewer) = state.viewers.get_mut(&self.viewer) else {
+        let mut state = self.shared.lock();
+        let Some(viewer) = state.viewers.get(&self.viewer) else {
             return Err(ReplyError::new(
                 ErrorKind::NotFound,
                 "the channel is detached",
             ));
         };
-        let mode = viewer.mode;
-        if mode == AttachMode::Observe
+        if viewer.mode == AttachMode::Observe
             && matches!(upstream, Upstream::Input(_) | Upstream::Claim(true))
         {
             return Err(ReplyError::new(
@@ -149,39 +149,57 @@ impl UpstreamHandle for ViewerInput {
             ));
         }
         match upstream {
-            Upstream::Input(bytes) => {
-                live(&state)?;
-                state.human_at = Some(Instant::now());
-                shared.lead(&mut state, self.viewer);
-                shared.writer.write(bytes)
+            Upstream::Input(bytes) => self.typed(&mut state, bytes),
+            Upstream::AutomaticInput(bytes) => self.replied(&state, bytes),
+            Upstream::Facts(_) => Ok(()),
+            sizing @ (Upstream::Resize(_) | Upstream::Focus(_) | Upstream::Claim(_)) => {
+                self.size(&mut state, &sizing);
+                Ok(())
             }
-            Upstream::AutomaticInput(bytes) if answers_queries => {
-                live(&state)?;
-                shared.writer.write(bytes)
-            }
+        }
+    }
+}
+
+impl ViewerInput {
+    fn typed(&self, state: &mut TermState, bytes: Vec<u8>) -> Result<(), ReplyError> {
+        live(state)?;
+        state.human_at = Some(Instant::now());
+        self.shared.lead(state, self.viewer);
+        self.shared.writer.write(bytes)
+    }
+
+    /// Emulator replies are written from one viewer only, so a query is answered once.
+    fn replied(&self, state: &TermState, bytes: Vec<u8>) -> Result<(), ReplyError> {
+        if !state.answers_queries(self.viewer) {
+            return Ok(());
+        }
+        live(state)?;
+        self.shared.writer.write(bytes)
+    }
+
+    /// Resizes, focus and claims: who leads the size.
+    fn size(&self, state: &mut TermState, sizing: &Upstream) {
+        let viewer = state
+            .viewers
+            .get_mut(&self.viewer)
+            .expect("attached: checked under this lock");
+        let active = viewer.mode == AttachMode::Active;
+        match sizing {
             Upstream::Resize(size) => {
-                viewer.grid = Grid::new(size);
-                if mode == AttachMode::Active {
-                    shared.lead(&mut state, self.viewer);
+                viewer.grid = Grid::new(*size);
+                if active {
+                    self.shared.lead(state, self.viewer);
                 }
-                Ok(())
             }
-            Upstream::Focus(true) if mode == AttachMode::Active => {
-                shared.lead(&mut state, self.viewer);
-                Ok(())
-            }
-            Upstream::Claim(true) => {
-                shared.lead(&mut state, self.viewer);
-                Ok(())
-            }
+            Upstream::Focus(true) if active => self.shared.lead(state, self.viewer),
+            Upstream::Claim(true) => self.shared.lead(state, self.viewer),
             Upstream::Claim(false) => {
-                if mode == AttachMode::Active {
+                if active {
                     viewer.mode = AttachMode::Passive;
                 }
-                shared.release(&mut state, self.viewer);
-                Ok(())
+                self.shared.release(state, self.viewer);
             }
-            Upstream::AutomaticInput(_) | Upstream::Focus(_) | Upstream::Facts(_) => Ok(()),
+            _ => {}
         }
     }
 }

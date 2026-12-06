@@ -24,13 +24,25 @@ pub enum ErrorKind {
     Conflict,
 }
 
+/// `id` is the one the message named, when it named one: such a request can still be answered.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ControlError {
     #[error("a control message of {len} bytes is over its bound of {max}")]
-    TooLarge { len: usize, max: usize },
-    /// `id` is the one the message named, when it named one: such a request can still be answered.
+    TooLarge {
+        id: Option<u64>,
+        len: usize,
+        max: usize,
+    },
     #[error("a malformed control message: {detail}")]
     Malformed { id: Option<u64>, detail: String },
+}
+
+impl ControlError {
+    pub fn id(&self) -> Option<u64> {
+        match self {
+            ControlError::TooLarge { id, .. } | ControlError::Malformed { id, .. } => *id,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -181,9 +193,11 @@ pub fn control_frame(json: &[u8]) -> Vec<u8> {
     .encode()
 }
 
+/// A message past its bound or its depth is never parsed, though its `id` is still read.
 fn parse(bytes: &[u8], max: usize) -> Result<Value, ControlError> {
     if bytes.len() > max {
         return Err(ControlError::TooLarge {
+            id: named_id(bytes),
             len: bytes.len(),
             max,
         });
@@ -210,8 +224,9 @@ fn typed<T: for<'de> Deserialize<'de>>(
     })
 }
 
-/// The `id` of a message that is valid JSON with an object outermost, however deep or misshapen
-/// the rest: serde_json skips an ignored value without recursing, so its depth limit never applies.
+/// The `id` of a message that is valid JSON with an object outermost, however deep, large or
+/// misshapen the rest: serde_json skips an ignored value in one pass, without recursing and without
+/// copying its strings, so neither its depth limit nor the size of the rest costs anything.
 /// `None` for anything else, a repeated `id` included.
 fn named_id(bytes: &[u8]) -> Option<u64> {
     #[derive(Deserialize)]

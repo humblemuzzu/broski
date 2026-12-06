@@ -3,6 +3,7 @@ mod common;
 use std::time::Duration;
 
 use broski_link_core::{STREAM_BRIDGE, STREAM_MUX_CTRL, STREAM_MUX_DATA};
+use broski_mux_proto::limits::{MAX_CONTROL_BYTES, MAX_MACHINE_CONTROL_BYTES};
 use broski_mux_proto::{
     control_frame, Closed, ErrorKind, Frame, FromMachine, FullState, HelloAnswer, Kind, Outcome,
     ProviderState, Reply, CLOSE_UNSUPPORTED,
@@ -197,6 +198,29 @@ async fn an_over_deep_request_is_answered_invalid_once() {
     );
     let next = ask(&mut phone, 10, "mux.hello", json!({})).await;
     assert!(matches!(next.outcome, Outcome::Result(_)), "{next:?}");
+
+    daemon.stop().await;
+}
+
+/// A prompt too long for one request, past the request bound and past the bound of the machine's
+/// own messages: each names its id, so each is answered `invalid` once instead of left to the
+/// phone's deadline.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_oversized_request_is_answered_invalid_once() {
+    let daemon = TestDaemon::start(Options::default()).await;
+    let mut phone = pair_lan_phone(&daemon).await;
+    for (id, len) in [(11, MAX_CONTROL_BYTES), (12, MAX_MACHINE_CONTROL_BYTES)] {
+        let params = json!({"terminal": "broski/t1", "text": "x".repeat(len), "submit": true});
+        let refused = ask(&mut phone, id, "mux.send", params).await;
+        assert_eq!(refusal(&refused), ErrorKind::Invalid, "{len} bytes of text");
+    }
+    let next = ask(&mut phone, 13, "mux.hello", json!({})).await;
+    assert!(matches!(next.outcome, Outcome::Result(_)), "{next:?}");
+    assert!(
+        phone.messages.is_empty(),
+        "one answer each: {:?}",
+        phone.messages
+    );
 
     daemon.stop().await;
 }

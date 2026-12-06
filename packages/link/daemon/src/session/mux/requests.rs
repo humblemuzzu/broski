@@ -6,7 +6,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
-use broski_mux::{AttachRequest, Attachment, CreateRequest, SendOutcome, SendRequest};
+use broski_mux::{AttachRequest, Attachment, CreateRequest, MuxHub, SendOutcome, SendRequest};
 use broski_mux_proto::{
     control_frame, AttachParams, ChannelParams, ClaimParams, CloseParams, ControlError,
     CreateAnswer, CreateParams, ErrorKind, HelloAnswer, HelloParams, Outcome, ProviderSetParams,
@@ -45,23 +45,25 @@ type Job = Pin<Box<dyn Future<Output = Result<Value, ReplyError>> + Send>>;
 struct NoParams {}
 
 impl MuxPump {
+    /// A request that names its id is answered, however malformed, deep or large it is; one
+    /// past its bound is `invalid` rather than `capacity`, since sending it again cannot help.
     pub(super) fn control(&mut self, payload: &[u8]) -> Option<Vec<u8>> {
         let reply = match Request::decode(payload) {
             Ok(request) => self.answer(request)?,
-            Err(ControlError::Malformed {
-                id: Some(id),
-                detail,
-            }) => {
-                debug!(id, detail, "mux request refused");
-                Reply::error(
-                    id,
-                    ErrorKind::Invalid,
-                    "the request is not {id, method, params}",
-                )
-            }
             Err(error) => {
-                debug!(%error, "mux control message dropped");
-                return None;
+                let Some(id) = error.id() else {
+                    debug!(%error, "mux control message dropped");
+                    return None;
+                };
+                debug!(id, %error, "mux request refused");
+                let message = match error {
+                    ControlError::TooLarge { .. } => error.to_string(),
+                    // serde's detail can quote the request back, at any length.
+                    ControlError::Malformed { .. } => {
+                        "the request is not {id, method, params}".to_owned()
+                    }
+                };
+                Reply::error(id, ErrorKind::Invalid, message)
             }
         };
         Some(control_frame(&reply.encode()))
@@ -177,47 +179,8 @@ impl MuxPump {
                 hub.rescan().await;
                 Ok(empty())
             }),
-            "mux.send" => job(params, move |params: SendParams| async move {
-                let request = SendRequest {
-                    text: params.text,
-                    submit: params.submit,
-                    gate: params.gate,
-                };
-                sent(hub.send(&params.terminal, request).await?)
-            }),
-            "mux.interrupt" => job(params, move |params: TerminalParams| async move {
-                hub.interrupt(&params.terminal).await.map(|()| empty())
-            }),
-            "mux.read" => job(params, move |params: ReadParams| async move {
-                let text = hub.read_screen(&params.terminal, params.lines).await?;
-                Ok(json(&ReadAnswer { text }))
-            }),
-            "mux.create" => job(params, move |params: CreateParams| async move {
-                if let Some(why) = params.out_of_bounds() {
-                    return Err(ReplyError::new(ErrorKind::Invalid, why));
-                }
-                let CreateParams {
-                    provider,
-                    cwd,
-                    argv,
-                    group,
-                } = params;
-                let request = CreateRequest { cwd, argv, group };
-                let terminal = hub.create(provider.as_deref(), request).await?;
-                Ok(json(&CreateAnswer { terminal }))
-            }),
-            "mux.close" => job(params, move |params: CloseParams| async move {
-                hub.close(&params.terminal, params.undo_secs)
-                    .await
-                    .map(|()| empty())
-            }),
-            "mux.undo_close" => job(params, move |params: TerminalParams| async move {
-                hub.undo_close(&params.terminal).await.map(|()| empty())
-            }),
-            _ => Err(ReplyError::new(
-                ErrorKind::Unsupported,
-                "this Mac does not offer that method",
-            )),
+            "mux.create" => job(params, move |params: CreateParams| create(hub, params)),
+            method => terminal_job(hub, method, params),
         }
     }
 
@@ -259,6 +222,54 @@ where
     Fut: Future<Output = Result<Value, ReplyError>> + Send + 'static,
 {
     Ok(Box::pin(run(parse(params)?)))
+}
+
+/// The work of a request about one terminal.
+fn terminal_job(hub: MuxHub, method: &str, params: Map<String, Value>) -> Result<Job, ReplyError> {
+    match method {
+        "mux.send" => job(params, move |params: SendParams| async move {
+            let request = SendRequest {
+                text: params.text,
+                submit: params.submit,
+                gate: params.gate,
+            };
+            sent(hub.send(&params.terminal, request).await?)
+        }),
+        "mux.interrupt" => job(params, move |params: TerminalParams| async move {
+            hub.interrupt(&params.terminal).await.map(|()| empty())
+        }),
+        "mux.read" => job(params, move |params: ReadParams| async move {
+            let text = hub.read_screen(&params.terminal, params.lines).await?;
+            Ok(json(&ReadAnswer { text }))
+        }),
+        "mux.close" => job(params, move |params: CloseParams| async move {
+            hub.close(&params.terminal, params.undo_secs)
+                .await
+                .map(|()| empty())
+        }),
+        "mux.undo_close" => job(params, move |params: TerminalParams| async move {
+            hub.undo_close(&params.terminal).await.map(|()| empty())
+        }),
+        _ => Err(ReplyError::new(
+            ErrorKind::Unsupported,
+            "this Mac does not offer that method",
+        )),
+    }
+}
+
+async fn create(hub: MuxHub, params: CreateParams) -> Result<Value, ReplyError> {
+    if let Some(why) = params.out_of_bounds() {
+        return Err(ReplyError::new(ErrorKind::Invalid, why));
+    }
+    let CreateParams {
+        provider,
+        cwd,
+        argv,
+        group,
+    } = params;
+    let request = CreateRequest { cwd, argv, group };
+    let terminal = hub.create(provider.as_deref(), request).await?;
+    Ok(json(&CreateAnswer { terminal }))
 }
 
 fn parse<P: DeserializeOwned>(params: Map<String, Value>) -> Result<P, ReplyError> {

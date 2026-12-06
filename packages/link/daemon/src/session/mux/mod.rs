@@ -158,7 +158,7 @@ fn output(channel: u32, item: Downstream) -> Outgoing {
     match item {
         Downstream::Output(bytes) => Outgoing::Data(frame(Kind::Data, &bytes)),
         Downstream::SizeControl(size) => Outgoing::Data(frame(Kind::SizeControl, &size.encode())),
-        Downstream::Reset => Outgoing::Data(frame(Kind::Reset, &[])),
+        Downstream::Reset(reset) => Outgoing::Data(frame(Kind::Reset, &reset.encode())),
         Downstream::Closed(closed) => Outgoing::Control(frame(Kind::Close, &closed.encode())),
     }
 }

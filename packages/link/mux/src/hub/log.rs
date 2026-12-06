@@ -6,12 +6,18 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
+use broski_mux_proto::limits::MAX_MACHINE_CONTROL_BYTES;
+
 const CAPACITY: usize = 1024;
+/// Encoded bytes kept: an event can be as large as a whole state, so the count alone could hold a
+/// gigabyte. The newest event is always kept.
+const CAPACITY_BYTES: usize = 4 * MAX_MACHINE_CONTROL_BYTES;
 
 pub(super) struct Log {
     /// The seq of `events[0]`; events are numbered without gaps.
     first: u64,
     events: VecDeque<Arc<[u8]>>,
+    bytes: usize,
     wakers: Vec<Waker>,
 }
 
@@ -28,15 +34,19 @@ impl Log {
         Log {
             first: 1,
             events: VecDeque::new(),
+            bytes: 0,
             wakers: Vec::new(),
         }
     }
 
     pub(super) fn push(&mut self, seq: u64, json: Vec<u8>) {
         debug_assert_eq!(seq, self.first + self.events.len() as u64);
+        self.bytes += json.len();
         self.events.push_back(json.into());
-        if self.events.len() > CAPACITY {
-            self.events.pop_front();
+        while self.events.len() > CAPACITY || (self.bytes > CAPACITY_BYTES && self.events.len() > 1)
+        {
+            let oldest = self.events.pop_front().expect("more than one event");
+            self.bytes -= oldest.len();
             self.first += 1;
         }
         self.wakers.drain(..).for_each(Waker::wake);

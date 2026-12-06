@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod scripted;
+
 use std::collections::BTreeSet;
 use std::future::poll_fn;
 use std::sync::{Arc, Mutex};
@@ -45,7 +47,7 @@ pub async fn read_until(feed: &mut Box<dyn Feed>, needle: &str) -> String {
         match item {
             Downstream::Output(bytes) => seen.extend_from_slice(&bytes),
             Downstream::Closed(closed) => panic!("closed ({closed:?}) before {needle:?}"),
-            Downstream::Reset | Downstream::SizeControl(_) => {}
+            Downstream::Reset(_) | Downstream::SizeControl(_) => {}
         }
         let text = String::from_utf8_lossy(&seen);
         if text.contains(needle) {

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use broski_mux::{
-    AttachRequest, Attached, CreateRequest, Downstream, LoginShell, MuxHub, Upstream,
+    AttachRequest, Attached, CreateRequest, Downstream, LoginShell, MuxHub, Subscription, Upstream,
 };
 use broski_mux_proto::{
     AttachMode, ErrorKind, Event, Resize, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
@@ -58,12 +58,7 @@ impl Machine {
     async fn attach(&self, terminal: &str, mode: AttachMode, cols: u16, rows: u16) -> Attached {
         let request = AttachRequest {
             mode,
-            size: Resize {
-                cols,
-                rows,
-                cell_w_px: 8,
-                cell_h_px: 16,
-            },
+            size: grid(cols, rows),
             facts: None,
         };
         self.hub
@@ -71,6 +66,28 @@ impl Machine {
             .await
             .expect("attached")
             .attached
+    }
+}
+
+fn grid(cols: u16, rows: u16) -> Resize {
+    Resize {
+        cols,
+        rows,
+        cell_w_px: 8,
+        cell_h_px: 16,
+    }
+}
+
+/// Events up to the one reporting that `id` ended.
+async fn until_exited(events: &mut Subscription, id: &str) {
+    let deadline = Instant::now() + WAIT;
+    loop {
+        assert!(Instant::now() < deadline, "{id} never ended");
+        if let Event::TerminalUpserted(upserted) = next_event(events).await {
+            if upserted.terminal.id == id && upserted.terminal.exited.is_some() {
+                return;
+            }
+        }
     }
 }
 
@@ -109,7 +126,10 @@ async fn a_terminal_echoes_typing_and_takes_the_size_of_who_leads() {
 
     let mut active = machine.attach(&id, AttachMode::Active, 100, 30).await;
     assert_eq!((active.cols, active.rows, active.leads), (100, 30, true));
-    assert_eq!(next_item(&mut active.feed).await, Downstream::Reset);
+    assert!(matches!(
+        next_item(&mut active.feed).await,
+        Downstream::Reset(_)
+    ));
     active
         .input
         .send(typed("echo pre$((40+2))post\r"))
@@ -117,15 +137,9 @@ async fn a_terminal_echoes_typing_and_takes_the_size_of_who_leads() {
     read_until(&mut active.feed, "pre42post").await;
     stty_size(&mut active, "30 100").await;
 
-    let resize = Resize {
-        cols: 120,
-        rows: 40,
-        cell_w_px: 8,
-        cell_h_px: 16,
-    };
     active
         .input
-        .send(Upstream::Resize(resize))
+        .send(Upstream::Resize(grid(120, 40)))
         .expect("resized");
     let size = next_size(&mut active).await;
     assert_eq!((size.cols, size.rows, size.phone_leads), (120, 40, true));
@@ -138,7 +152,7 @@ async fn a_terminal_echoes_typing_and_takes_the_size_of_who_leads() {
     );
     passive
         .input
-        .send(Upstream::Resize(Resize { cols: 60, ..resize }))
+        .send(Upstream::Resize(grid(60, 40)))
         .expect("ignored");
     stty_size(&mut active, "40 120").await;
 
@@ -236,13 +250,7 @@ async fn the_twenty_first_terminal_takes_the_place_of_one_that_ended() {
     let machine = machine().await;
     let (_, mut events) = machine.hub.subscribe();
     let ended = machine.create(Some(&["true"])).await;
-    loop {
-        if let Event::TerminalUpserted(upserted) = next_event(&mut events).await {
-            if upserted.terminal.id == ended && upserted.terminal.exited.is_some() {
-                break;
-            }
-        }
-    }
+    until_exited(&mut events, &ended).await;
     for _ in 0..19 {
         machine.create(None).await;
     }
@@ -271,18 +279,12 @@ async fn a_late_viewer_gets_a_reset_and_the_newest_output() {
     let machine = machine().await;
     let (_, mut events) = machine.hub.subscribe();
     let id = machine.create(Some(&["seq", "1", "300000"])).await;
-    let deadline = Instant::now() + WAIT;
-    loop {
-        assert!(Instant::now() < deadline, "seq never ended");
-        if let Event::TerminalUpserted(upserted) = next_event(&mut events).await {
-            if upserted.terminal.exited.is_some() {
-                break;
-            }
-        }
-    }
+    until_exited(&mut events, &id).await;
 
     let mut viewer = machine.attach(&id, AttachMode::Passive, 80, 24).await;
-    assert_eq!(next_item(&mut viewer.feed).await, Downstream::Reset);
+    let Downstream::Reset(reset) = next_item(&mut viewer.feed).await else {
+        panic!("a replay starts with a reset");
+    };
     let mut replay = Vec::new();
     loop {
         match next_item(&mut viewer.feed).await {
@@ -291,9 +293,14 @@ async fn a_late_viewer_gets_a_reset_and_the_newest_output() {
                 assert_eq!(closed.reason, CLOSE_EXITED);
                 break;
             }
-            Downstream::Reset | Downstream::SizeControl(_) => {}
+            Downstream::Reset(_) | Downstream::SizeControl(_) => {}
         }
     }
+    assert_eq!(
+        reset.history_bytes as usize,
+        replay.len(),
+        "the whole replay of an ended terminal is history"
+    );
     let text = String::from_utf8_lossy(&replay);
     assert!(
         replay.len() <= RING_BYTES,

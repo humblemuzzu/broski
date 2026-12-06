@@ -1,11 +1,12 @@
 //! `MuxHub`: one per daemon. It owns the providers its sources find, keeps their merged state,
 //! fans its events out to every device session, and routes each call to the provider a terminal
-//! id names. It never calls a connector while it holds its own lock, so a connector may report
-//! from inside any call.
+//! id names. It never calls a connector while it holds its own lock, nor drops one there, so a
+//! connector may report from inside any call and while holding any lock of its own.
 
 mod log;
 mod normalize;
 mod records;
+mod routing;
 mod state;
 
 use std::collections::BTreeSet;
@@ -24,8 +25,9 @@ use crate::connector::{
     SendRequest,
 };
 pub use log::Next;
+use routing::Switch;
 pub use state::ProviderStatus;
-use state::{State, Switch};
+use state::{Found, State};
 
 /// How often the sources are asked again, beside `mux.rescan`.
 const DISCOVERY_INTERVAL: Duration = Duration::from_secs(5);
@@ -178,7 +180,7 @@ impl MuxHub {
         let (switch, disabled) = {
             let mut state = self.inner.lock();
             let switch = state.set_enabled(provider, enabled)?;
-            (switch, state.disabled())
+            (switch, state.disabled.clone())
         };
         match switch {
             Switch::Same => return Ok(()),
@@ -268,20 +270,23 @@ impl MuxHub {
         while stopping.join_next().await.is_some() {}
     }
 
+    /// `found` outlives the lock: a connector found again is a duplicate the hub lets go of, and
+    /// its drop is a call into it.
     fn reconcile(&self, source: usize, found: Vec<Arc<dyn Connector>>) {
+        let found: Vec<Found> = found.into_iter().map(Found::read).collect();
         let (gone, new) = {
             let mut state = self.inner.lock();
             let gone: Vec<Arc<dyn Connector>> = state
                 .found_by(source)
                 .iter()
-                .filter(|id| !found.iter().any(|connector| connector.id() == id.as_str()))
+                .filter(|id| !found.iter().any(|found| found.id == **id))
                 .filter_map(|id| state.unregister(id))
                 .collect();
             let new: Vec<(Arc<dyn Connector>, u64)> = found
-                .into_iter()
-                .filter_map(|connector| {
-                    let epoch = state.register(Arc::clone(&connector), source)?;
-                    Some((connector, epoch))
+                .iter()
+                .filter_map(|found| {
+                    let epoch = state.register(found, source)?;
+                    Some((Arc::clone(&found.connector), epoch))
                 })
                 .collect();
             (gone, new)

@@ -236,17 +236,21 @@ declared capabilities. Settled in Phase 2 (`mux/src/connector.rs`; [terminals.md
   match arms. A `Discovery` returns the connectors it finds now (`Always` for a provider that is always there).
 - identity: `id()` (`herdr-core:default`, `rex:default`, `tmux:default`, `broski`; never containing `/`), `kind()`,
   `label()`.
-- `caps() -> ProviderCaps`: `passive_attach`, `size_control`, `automatic_input`, `atomic_send`, `undo_close`,
-  `native_upload`, `status` (OSC 7501), `groups` (has spaces/sessions), `create`. Read again whenever the provider
-  reports its state, so a connector that finds a method missing turns its capability off.
+- `ProviderCaps` (`passive_attach`, `size_control`, `automatic_input`, `atomic_send`, `undo_close`,
+  `native_upload`, `status` (OSC 7501), `groups` (has spaces/sessions), `create`) travel only in
+  `ProviderEvent::State {state, detail, caps}`: a provider can do nothing until it first reports, and a connector
+  that finds a method missing reports its state again without that capability. There is no `caps()` to call: the
+  hub never calls into a connector while holding its own lock (it reads `id`, `kind` and `label` before it locks),
+  so a connector may report from inside any call and while holding any lock of its own.
 - `start(ProviderSink)`, `stop()`, `shutdown()` instead of a pulled snapshot: the connector reports its state, what
   it has (`ProviderEvent::Snapshot`, or one `Upserted` per terminal), then every change (upserted, removed, status,
   groups), always with its own ids; the hub scopes them as `<provider>/<native>`. `stop` ends every channel attached
-  through it.
+  through it. A sink reports only while it is current: every registration and every switch hands out a new epoch
+  from one counter.
 - `attach(terminal, AttachRequest {mode: Active|Passive|Observe, size, facts})` → `Attached {cols, rows, leads,
-  feed, input}`: `Feed::poll_next` yields `Downstream { Output(≤ 16 KiB), SizeControl, Reset, Closed }` in byte order
-  and `UpstreamHandle::send` takes `Upstream { Input, AutomaticInput, Resize, Focus, Facts, Claim(take) }`; dropping it
-  detaches. Flow control is by the reader: the pump polls a feed only while the device's mux data gate is open; a
+  feed, input}`: `Feed::poll_next` yields `Downstream { Output(≤ 16 KiB), SizeControl, Reset(history_bytes), Closed }`
+  in byte order, and `UpstreamHandle::send` takes
+  `Upstream { Input, AutomaticInput, Resize, Focus, Facts, Claim(take) }`; dropping it detaches. Flow control is by the reader: the pump polls a feed only while the device's mux data gate is open; a
   connector that must credit its upstream (herdr-core) does so as items are taken.
 - `send(terminal, SendRequest {text, submit, gate: RespectHuman|RequireIdle})` → `Sent | HumanTyping | Busy | Blocked |
   Unsupported`.
@@ -334,12 +338,23 @@ the daemon per device session.
 | 5 | FACTS | 3 | phone → Mac | JSON display facts `{fg, bg, cursor, cell:[w,h], size?:{cols,rows}}` — never claims |
 | 6 | AUTOMATIC_INPUT | 3 | phone → Mac | emulator-generated query replies; never claims, never counts as human typing |
 | 7 | SIZE_CONTROL | 4 (inline, in byte order) | Mac → phone | `u16 cols, u16 rows, u8 flags` (bit 0 phone leads, bit 1 a repaint follows) |
-| 8 | RESET | 4 | Mac → phone | empty: what follows is a full repaint; the phone resets its emulator first |
+| 8 | RESET | 4 | Mac → phone | `u32 history_bytes` LE: what follows is a full repaint; the phone resets its emulator first, and the first `history_bytes` of DATA after it are history |
+
+**History is never answered.** A repaint replays what the program printed before the phone was there, and any
+terminal query inside it (DA1, DSR, mode 2048, color queries) was asked long ago: answered now, the reply would
+reach the live program as stray input. So the phone feeds exactly `history_bytes` bytes of the DATA after a RESET
+(SIZE_CONTROL frames between them apply as usual and are not counted) into its emulator without answering anything
+(iOS's `receiveReplay` path), then everything after them normally; a new RESET starts a new count. What a provider
+counts: Broski terminals replay the program's raw output and count all of it; a provider whose repaint is a screen it
+renders rather than the program's output (herdr-core's paint, Rex's `format vt`, tmux's `capture-pane`) counts its
+paint, or sends 0 when the paint carries no queries. The daemon forwards what the phone sends upstream as it comes;
+deciding which replies to send is the phone's.
 
 Kind 1 is reserved (herdr-core's CREDIT never crosses the link). A frame shorter than its 5-byte header, a reserved or
 unknown kind, a kind other than DATA on channel 0, a payload past its bound (64 KiB for DATA and AUTOMATIC_INPUT,
-`MAX_MACHINE_CONTROL_BYTES` for channel 0, `MAX_CONTROL_BYTES` for CLOSE and FACTS), or a fixed kind of any other length (RESIZE 8, FOCUS 1,
-SIZE_CONTROL 5, RESET 0) is a decode error and the frame is dropped. CLOSE is bounded rather than fixed because one
+`MAX_CONTROL_BYTES` for CLOSE and FACTS), or a fixed kind of any other length (RESIZE 8, FOCUS 1, SIZE_CONTROL 5,
+RESET 4) is a decode error and the frame is dropped. Channel 0 is bounded by the link alone at this layer: its message
+is bounded when it is read (§4.4), which knows the direction and can still answer a request past its bound. CLOSE is bounded rather than fixed because one
 decoder reads both directions; the Mac treats any CLOSE from the phone as a detach. DATA, RESIZE, FOCUS, FACTS or
 AUTOMATIC_INPUT for a channel that is not open is answered with a CLOSE `{reason: "unsupported"}`; a CLOSE for one, or
 a kind only the Mac sends, is dropped.
@@ -350,11 +365,15 @@ Requests `{"id": u64, "method": "...", "params": {...}}`, answers `{"id", "resul
 "message"}}` with `kind` from: `not_found, provider_offline, finished, human_typing, agent_busy, agent_blocked,
 unsupported, invalid, capacity, conflict`, and events `{"event": "...", "data": {...}}`. Every request gets exactly
 one answer, within a deadline the daemon owns (15 s; at most 64 in flight per device session); a request whose `id` can
-be read but whose shape is wrong is answered `invalid`, and only a message with no readable `id` is dropped. A request
-is at most `MAX_CONTROL_BYTES` (64 KiB); an answer or event from the Mac at most `MAX_MACHINE_CONTROL_BYTES` (1 MiB),
-because a full state travels as one message: the hub admits groups and terminals only while the whole state still fits
-it, keeping 64 KiB for the providers and the envelope ([terminals.md §1](terminals.md#1-the-hub)). The frame decoder
-gives channel 0 the larger bound in both directions; `Request::decode` applies the smaller one. A message nests at most `MAX_JSON_DEPTH` (32) objects and arrays, the
+be read but whose shape is wrong, whose depth is past its bound or whose size is past its bound is answered `invalid`,
+and only a message with no readable `id` is dropped. A request is at most `MAX_CONTROL_BYTES` (64 KiB); an answer or
+event from the Mac at most `MAX_MACHINE_CONTROL_BYTES` (1 MiB), because a full state travels as one message: the hub
+admits groups and terminals only while the whole state still fits it, keeping 64 KiB for the providers and the envelope
+([terminals.md §1](terminals.md#1-the-hub)). The frame decoder leaves channel 0 to the link's bound;
+`Request::decode` and `FromMachine::decode` apply their own. Past its bound a request is never parsed, but its
+top-level `id` is still read in one pass that skips the rest without recursing or copying it, so a `mux.send` with a
+prompt too long for one request is answered `invalid` (not `capacity`: sending it again cannot help) instead of
+waiting out the phone's deadline. A message nests at most `MAX_JSON_DEPTH` (32) objects and arrays, the
 outermost counted, checked by a bracket scan before the JSON parser runs (whose own limit of 128 would fail the
 message before its `id` is read); a deeper message that is valid JSON with an object outermost still has its top-level
 `id` read and is answered `invalid`.
@@ -454,7 +473,7 @@ slave as stdio, the master `O_NONBLOCK | FD_CLOEXEC`. Keep the bridge PTY's beha
 size from cell size), cwd falling back to HOME, resize = `TIOCSWINSZ` + `SIGWINCH`, read until EOF or EIO, writes in
 16 KiB chunks retrying EAGAIN, exit reported once after output settles, kill = SIGTERM then SIGKILL, at most 20
 terminals, everything read whether or not anyone watches. A 512 KiB output ring with absolute offsets; attach sends
-RESET + the ring. They outlive bridge restarts and die with the daemon.
+RESET counting the ring as history, then the ring. They outlive bridge restarts and die with the daemon.
 They replace the bridge's PTYs in Phase 8. The phone's "New terminal" goes to the person's chosen provider (default:
 herdr-core if running, else Rex, else tmux, else Broski; `mux.create` with no provider picks the same way).
 

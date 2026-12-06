@@ -1,5 +1,7 @@
 use broski_mux_proto::limits::{MAX_CONTROL_BYTES, MAX_DATA_BYTES, MAX_MACHINE_CONTROL_BYTES};
-use broski_mux_proto::{Closed, Focus, Frame, FrameError, Kind, Resize, SizeControl, HEADER_LEN};
+use broski_mux_proto::{
+    Closed, Focus, Frame, FrameError, Kind, Reset, Resize, SizeControl, HEADER_LEN,
+};
 
 fn frame(channel: u32, kind: Kind, payload: &[u8]) -> Vec<u8> {
     Frame {
@@ -21,7 +23,7 @@ fn every_kind_round_trips() {
         (7, Kind::Facts, br#"{"fg":"ffffff"}"#),
         (7, Kind::AutomaticInput, b"\x1b[?62c"),
         (7, Kind::SizeControl, &[0; 5]),
-        (7, Kind::Reset, b""),
+        (7, Kind::Reset, &[0; 4]),
     ];
     for (channel, kind, payload) in kinds {
         let bytes = frame(channel, kind, payload);
@@ -54,6 +56,10 @@ fn the_header_is_little_endian_unlike_the_link_header() {
         repaint_follows: true,
     };
     assert_eq!(size.encode(), [0x00, 0x01, 40, 0, 0b11]);
+    let reset = Reset {
+        history_bytes: 0x0008_0000,
+    };
+    assert_eq!(reset.encode(), [0, 0, 0x08, 0]);
 }
 
 #[test]
@@ -83,7 +89,6 @@ fn the_control_channel_carries_data_only() {
 #[test]
 fn payloads_past_their_bound_are_refused() {
     let cases = [
-        (0, Kind::Data, MAX_MACHINE_CONTROL_BYTES),
         (3, Kind::Data, MAX_DATA_BYTES),
         (3, Kind::Close, MAX_CONTROL_BYTES),
         (3, Kind::Facts, MAX_CONTROL_BYTES),
@@ -102,13 +107,24 @@ fn payloads_past_their_bound_are_refused() {
     }
 }
 
+/// A control message is bounded when it is read, so a request past its bound still has its id read.
+#[test]
+fn the_control_channel_is_bounded_by_the_link_alone() {
+    let payload = vec![b' '; 4 * MAX_MACHINE_CONTROL_BYTES];
+    let bytes = frame(0, Kind::Data, &payload);
+    assert_eq!(
+        Frame::decode(&bytes).map(|frame| frame.payload.len()),
+        Ok(payload.len())
+    );
+}
+
 #[test]
 fn a_fixed_kind_of_any_other_length_is_refused() {
     let cases = [
         (Kind::Resize, 8),
         (Kind::Focus, 1),
         (Kind::SizeControl, 5),
-        (Kind::Reset, 0),
+        (Kind::Reset, 4),
     ];
     for (kind, expected) in cases {
         assert!(Frame::decode(&frame(3, kind, &vec![0; expected])).is_ok());
@@ -157,6 +173,15 @@ fn fixed_payloads_decode_only_at_their_exact_length() {
         SizeControl::decode(&[80, 0, 24, 0, 0b100]),
         Err(FrameError::Flags(0b100))
     );
+
+    for history_bytes in [0, 512 * 1024, u32::MAX] {
+        let reset = Reset { history_bytes };
+        assert_eq!(Reset::decode(&reset.encode()), Ok(reset));
+    }
+    assert!(matches!(
+        Reset::decode(&[]),
+        Err(FrameError::Length { expected: 4, .. })
+    ));
 }
 
 #[test]

@@ -125,23 +125,43 @@ fn an_answer_may_be_larger_than_a_request_up_to_its_own_bound() {
     assert_eq!(
         FromMachine::decode(&past),
         Err(ControlError::TooLarge {
+            id: Some(1),
             len: past.len(),
             max: MAX_MACHINE_CONTROL_BYTES
         })
     );
 }
 
+/// Past its bound a request is never parsed, but its id is read, at any size the link carries,
+/// so it can be answered.
 #[test]
-fn a_control_message_past_its_bound_is_refused_unread() {
-    let padding = "x".repeat(MAX_CONTROL_BYTES);
-    let bytes = json!({"id": 1, "method": padding, "params": {}}).to_string();
-    assert_eq!(
-        Request::decode(bytes.as_bytes()),
-        Err(ControlError::TooLarge {
-            len: bytes.len(),
-            max: MAX_CONTROL_BYTES
-        })
-    );
+fn a_request_past_its_bound_is_refused_unparsed_with_its_id() {
+    for len in [MAX_CONTROL_BYTES, 4 * MAX_MACHINE_CONTROL_BYTES] {
+        let text = "\\\"[{".repeat(len / 4);
+        let bytes = format!(
+            r#"{{"method":"mux.send","params":{{"text":"{text}","lines":[[[1]]]}},"id":7}}"#
+        );
+        let refused = Request::decode(bytes.as_bytes());
+        assert_eq!(
+            refused,
+            Err(ControlError::TooLarge {
+                id: Some(7),
+                len: bytes.len(),
+                max: MAX_CONTROL_BYTES
+            })
+        );
+        assert_eq!(refused.unwrap_err().id(), Some(7));
+    }
+    let nameless = json!({"method": "x".repeat(MAX_CONTROL_BYTES)}).to_string();
+    assert!(matches!(
+        Request::decode(nameless.as_bytes()),
+        Err(ControlError::TooLarge { id: None, .. })
+    ));
+    let cut = format!(r#"{{"id":7,"text":"{}"#, "x".repeat(MAX_CONTROL_BYTES));
+    assert!(matches!(
+        Request::decode(cut.as_bytes()),
+        Err(ControlError::TooLarge { id: None, .. })
+    ));
 }
 
 /// A request whose params are `levels` objects, one inside the next.

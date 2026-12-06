@@ -6,7 +6,7 @@ use std::time::Duration;
 use broski_link_core::{STREAM_MUX_CTRL, STREAM_MUX_DATA};
 use broski_mux_proto::{
     control_frame, Closed, ErrorKind, Event, Frame, FromMachine, Kind, Outcome, Reply, Request,
-    Resize, SizeControl,
+    Reset, Resize, SizeControl,
 };
 use serde_json::{Map, Value};
 use tokio::time::Instant;
@@ -106,7 +106,7 @@ pub async fn event(phone: &mut Phone, matches: impl Fn(&Event) -> bool) -> Event
 pub enum Out {
     Data(Vec<u8>),
     Size(SizeControl),
-    Reset,
+    Reset(Reset),
     Close(Closed),
 }
 
@@ -120,7 +120,7 @@ fn of_channel(channel: u32, stream: u32, bytes: &[u8]) -> Option<Out> {
         (STREAM_MUX_DATA, Kind::SizeControl) => {
             SizeControl::decode(frame.payload).ok().map(Out::Size)
         }
-        (STREAM_MUX_DATA, Kind::Reset) => Some(Out::Reset),
+        (STREAM_MUX_DATA, Kind::Reset) => Reset::decode(frame.payload).ok().map(Out::Reset),
         (STREAM_MUX_CTRL, Kind::Close) => Closed::decode(frame.payload).ok().map(Out::Close),
         _ => None,
     }
@@ -158,6 +158,40 @@ pub async fn until_output(phone: &mut Phone, channel: u32, needle: &str) -> (Str
         if output.contains(needle) {
             return (output.into_owned(), seen);
         }
+    }
+}
+
+/// The history a RESET announced: exactly its `history_bytes` of output, sizes aside, and none
+/// after it while the terminal stays quiet.
+pub async fn history(phone: &mut Phone, channel: u32, reset: Reset) -> Vec<u8> {
+    let len = reset.history_bytes as usize;
+    let mut history = Vec::new();
+    while history.len() < len {
+        match next_out(phone, channel).await {
+            Out::Data(bytes) => history.extend_from_slice(&bytes),
+            Out::Size(_) => {}
+            other => panic!("{other:?} inside the history"),
+        }
+    }
+    assert_eq!(
+        history.len(),
+        len,
+        "the RESET counts the replay that follows"
+    );
+    idle(phone, Duration::from_millis(300)).await;
+    let more = phone
+        .messages
+        .iter()
+        .any(|(stream, bytes)| matches!(of_channel(channel, *stream, bytes), Some(Out::Data(_))));
+    assert!(!more, "a quiet terminal sent output past its history");
+    history
+}
+
+/// Steps the link for `wait`, so the phone keeps acknowledging what arrives.
+pub async fn idle(phone: &mut Phone, wait: Duration) {
+    let until = Instant::now() + wait;
+    while Instant::now() < until {
+        phone.step().await;
     }
 }
 

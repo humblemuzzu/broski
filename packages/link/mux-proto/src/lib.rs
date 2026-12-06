@@ -20,7 +20,7 @@ pub use event::{
     Event, GroupsChanged, ProvidersChanged, TerminalRemoved, TerminalStatus, TerminalUpserted,
 };
 pub use frame::{
-    Closed, Focus, Frame, FrameError, Kind, Resize, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
+    Closed, Focus, Frame, FrameError, Kind, Reset, Resize, SizeControl, CLOSE_CLOSED, CLOSE_EXITED,
     CLOSE_PROVIDER_GONE, CLOSE_UNSUPPORTED, CONTROL_CHANNEL, HEADER_LEN,
 };
 pub use model::{

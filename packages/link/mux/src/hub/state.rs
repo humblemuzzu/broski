@@ -5,9 +5,8 @@ use std::sync::Arc;
 
 use broski_mux_proto::limits::{MAX_LABEL_CHARS, MAX_PROVIDERS};
 use broski_mux_proto::{
-    ErrorKind, Event, FullState, Group, GroupsChanged, Provider, ProviderKind, ProviderState,
-    ProvidersChanged, ReplyError, Status, Terminal, TerminalRemoved, TerminalStatus,
-    TerminalUpserted,
+    Event, FullState, Group, GroupsChanged, Provider, ProviderCaps, ProviderKind, ProviderState,
+    ProvidersChanged, Status, Terminal, TerminalRemoved, TerminalStatus, TerminalUpserted,
 };
 use serde::Serialize;
 use tracing::warn;
@@ -17,34 +16,42 @@ use super::normalize;
 use super::records::Records;
 use crate::connector::{Connector, ProviderEvent};
 
-/// Which provider `mux.create` uses when the phone names none.
-const CREATE_PREFERENCE: [ProviderKind; 4] = [
-    ProviderKind::HerdrCore,
-    ProviderKind::Rex,
-    ProviderKind::Tmux,
-    ProviderKind::Broski,
-];
-
 pub(super) struct State {
     seq: u64,
-    providers: Vec<Entry>,
+    pub(super) providers: Vec<Entry>,
     records: Records,
     pub(super) log: Log,
-    disabled: BTreeSet<String>,
+    pub(super) disabled: BTreeSet<String>,
+    /// Every registration and every switch takes the next epoch, so no sink handed out before
+    /// either is ever current again.
+    last_epoch: u64,
 }
 
-struct Entry {
-    provider: Provider,
-    connector: Arc<dyn Connector>,
-    /// Bumped whenever the provider is switched, so a report from before the switch is dropped.
-    epoch: u64,
+pub(super) struct Entry {
+    pub(super) provider: Provider,
+    pub(super) connector: Arc<dyn Connector>,
+    /// The reports accepted are those through the sink handed out with this epoch.
+    pub(super) epoch: u64,
     source: usize,
 }
 
-pub(super) enum Switch {
-    Same,
-    Stop(Arc<dyn Connector>),
-    Start(Arc<dyn Connector>, u64),
+/// A provider a source found, with what the hub reads of it before it takes its own lock.
+pub(super) struct Found {
+    pub(super) connector: Arc<dyn Connector>,
+    pub(super) id: String,
+    kind: ProviderKind,
+    label: String,
+}
+
+impl Found {
+    pub(super) fn read(connector: Arc<dyn Connector>) -> Found {
+        Found {
+            id: connector.id().to_owned(),
+            kind: connector.kind(),
+            label: connector.label().to_owned(),
+            connector,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -63,6 +70,7 @@ impl State {
             records: Records::default(),
             log: Log::new(),
             disabled,
+            last_epoch: 0,
         }
     }
 
@@ -94,10 +102,6 @@ impl State {
             .collect()
     }
 
-    pub(super) fn disabled(&self) -> BTreeSet<String> {
-        self.disabled.clone()
-    }
-
     pub(super) fn found_by(&self, source: usize) -> Vec<String> {
         self.providers
             .iter()
@@ -107,9 +111,9 @@ impl State {
     }
 
     /// Takes in a provider a source found. The epoch to start it with, when it is new and on.
-    pub(super) fn register(&mut self, connector: Arc<dyn Connector>, source: usize) -> Option<u64> {
-        let id = connector.id().to_owned();
-        if self.entry(&id).is_some() {
+    pub(super) fn register(&mut self, found: &Found, source: usize) -> Option<u64> {
+        let id = &found.id;
+        if self.entry(id).is_some() {
             return None;
         }
         let valid = !id.is_empty()
@@ -120,25 +124,21 @@ impl State {
             warn!(provider = %id, "provider left out: its id is not valid or the list is full");
             return None;
         }
-        let enabled = !self.disabled.contains(&id);
+        let enabled = !self.disabled.contains(id);
         let mut provider = Provider {
-            state: if enabled {
-                ProviderState::NotRunning
-            } else {
-                ProviderState::Disabled
-            },
-            id,
-            kind: connector.kind(),
-            label: connector.label().to_owned(),
+            id: id.clone(),
+            kind: found.kind,
+            label: found.label.clone(),
+            state: idle_state(enabled),
             detail: None,
             enabled,
-            caps: connector.caps(),
+            caps: ProviderCaps::default(),
         };
         normalize::provider(&mut provider);
-        let epoch = 1;
+        let epoch = self.next_epoch();
         self.providers.push(Entry {
             provider,
-            connector,
+            connector: Arc::clone(&found.connector),
             epoch,
             source,
         });
@@ -158,39 +158,7 @@ impl State {
         Some(entry.connector)
     }
 
-    pub(super) fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<Switch, ReplyError> {
-        let entry = self
-            .providers
-            .iter_mut()
-            .find(|entry| entry.provider.id == id)
-            .ok_or_else(|| no_provider(id))?;
-        if entry.provider.enabled == enabled {
-            return Ok(Switch::Same);
-        }
-        entry.epoch += 1;
-        entry.provider.enabled = enabled;
-        entry.provider.detail = None;
-        entry.provider.state = if enabled {
-            ProviderState::NotRunning
-        } else {
-            ProviderState::Disabled
-        };
-        let (connector, epoch) = (Arc::clone(&entry.connector), entry.epoch);
-        if enabled {
-            self.disabled.remove(id);
-        } else {
-            self.disabled.insert(id.to_owned());
-            self.clear(id);
-        }
-        self.providers_changed();
-        Ok(if enabled {
-            Switch::Start(connector, epoch)
-        } else {
-            Switch::Stop(connector)
-        })
-    }
-
-    /// One report from a connector; one from before its provider was last switched is dropped.
+    /// One report from a connector; one through a sink that is no longer current is dropped.
     pub(super) fn apply(&mut self, provider: &str, epoch: u64, event: ProviderEvent) {
         if !self
             .entry(provider)
@@ -199,7 +167,11 @@ impl State {
             return;
         }
         match event {
-            ProviderEvent::State { state, detail } => self.set_state(provider, state, detail),
+            ProviderEvent::State {
+                state,
+                detail,
+                caps,
+            } => self.set_state(provider, state, detail, caps),
             ProviderEvent::Snapshot { groups, terminals } => {
                 self.replace_groups(provider, groups);
                 self.snapshot(provider, terminals);
@@ -221,74 +193,22 @@ impl State {
         }
     }
 
-    /// The connector of a provider that is on and running.
-    pub(super) fn connector(&self, provider: &str) -> Result<Arc<dyn Connector>, ReplyError> {
-        let entry = self.entry(provider).ok_or_else(|| no_provider(provider))?;
-        let offline =
-            |why: &str| ReplyError::new(ErrorKind::ProviderOffline, format!("{provider} is {why}"));
-        if !entry.provider.enabled {
-            return Err(offline("switched off on this Mac"));
-        }
-        if entry.provider.state != ProviderState::Connected {
-            return Err(offline("not running"));
-        }
-        Ok(Arc::clone(&entry.connector))
-    }
-
-    /// The connector a terminal id names, and the id its provider knows it by.
-    pub(super) fn route(&self, terminal: &str) -> Result<(Arc<dyn Connector>, String), ReplyError> {
-        let Some((provider, native)) = terminal
-            .split_once('/')
-            .filter(|(_, native)| !native.is_empty())
-        else {
-            return Err(ReplyError::new(
-                ErrorKind::NotFound,
-                format!("no terminal {terminal}"),
-            ));
-        };
-        Ok((self.connector(provider)?, native.to_owned()))
-    }
-
-    /// The provider a new terminal opens in: the one named, else the first running one by
-    /// `CREATE_PREFERENCE`.
-    pub(super) fn creator(&self, provider: Option<&str>) -> Result<Arc<dyn Connector>, ReplyError> {
-        let connector = match provider {
-            Some(provider) => self.connector(provider)?,
-            None => CREATE_PREFERENCE
-                .iter()
-                .flat_map(|kind| {
-                    self.providers
-                        .iter()
-                        .filter(move |entry| entry.provider.kind == *kind)
-                })
-                .find_map(|entry| {
-                    self.connector(&entry.provider.id)
-                        .ok()
-                        .filter(|connector| connector.caps().create)
-                })
-                .ok_or_else(|| {
-                    ReplyError::new(
-                        ErrorKind::ProviderOffline,
-                        "no running provider can open a terminal",
-                    )
-                })?,
-        };
-        if !connector.caps().create {
-            return Err(ReplyError::new(
-                ErrorKind::Unsupported,
-                format!("{} cannot open terminals", connector.id()),
-            ));
-        }
-        Ok(connector)
-    }
-
-    fn entry(&self, id: &str) -> Option<&Entry> {
+    pub(super) fn entry(&self, id: &str) -> Option<&Entry> {
         self.providers.iter().find(|entry| entry.provider.id == id)
     }
 
-    /// Caps are read again with every state a provider reports: a connector that finds a method
-    /// missing turns its capability off and reports its state.
-    fn set_state(&mut self, id: &str, state: ProviderState, detail: Option<String>) {
+    pub(super) fn next_epoch(&mut self) -> u64 {
+        self.last_epoch += 1;
+        self.last_epoch
+    }
+
+    fn set_state(
+        &mut self,
+        id: &str,
+        state: ProviderState,
+        detail: Option<String>,
+        caps: ProviderCaps,
+    ) {
         let Some(entry) = self
             .providers
             .iter_mut()
@@ -299,7 +219,7 @@ impl State {
         let mut provider = Provider {
             state,
             detail,
-            caps: entry.connector.caps(),
+            caps,
             ..entry.provider.clone()
         };
         normalize::provider(&mut provider);
@@ -309,7 +229,7 @@ impl State {
         }
     }
 
-    fn clear(&mut self, provider: &str) {
+    pub(super) fn clear(&mut self, provider: &str) {
         for id in self.records.terminal_ids(provider) {
             self.remove(&id);
         }
@@ -383,7 +303,7 @@ impl State {
         }
     }
 
-    fn providers_changed(&mut self) {
+    pub(super) fn providers_changed(&mut self) {
         let providers = self.providers();
         self.emit(|seq| Event::ProvidersChanged(ProvidersChanged { seq, providers }));
     }
@@ -395,6 +315,11 @@ impl State {
     }
 }
 
-fn no_provider(id: &str) -> ReplyError {
-    ReplyError::new(ErrorKind::NotFound, format!("no provider {id}"))
+/// What a provider shows until it reports: switched off, or not running yet.
+pub(super) fn idle_state(enabled: bool) -> ProviderState {
+    if enabled {
+        ProviderState::NotRunning
+    } else {
+        ProviderState::Disabled
+    }
 }

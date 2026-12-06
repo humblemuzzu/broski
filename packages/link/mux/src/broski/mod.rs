@@ -188,10 +188,6 @@ impl Connector for BroskiTerminals {
         LABEL
     }
 
-    fn caps(&self) -> ProviderCaps {
-        CAPS
-    }
-
     /// Reports each terminal under its own lock, so a change racing the start is never undone.
     fn start(&self, sink: ProviderSink) {
         let slots = self.lock();
@@ -199,6 +195,7 @@ impl Connector for BroskiTerminals {
         self.report.emit(ProviderEvent::State {
             state: ProviderState::Connected,
             detail: None,
+            caps: CAPS,
         });
         slots.list.iter().for_each(|slot| slot.shared.report());
     }
