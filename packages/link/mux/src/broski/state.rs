@@ -8,7 +8,7 @@ use broski_mux_proto::{AttachMode, Closed, Terminal};
 
 use super::paste::PasteMode;
 use super::pty::Grid;
-use super::ring::Ring;
+use crate::ring::Ring;
 
 /// The output kept for a viewer that attaches late or falls behind.
 const RING_BYTES: usize = 512 * 1024;

@@ -1,9 +1,14 @@
 //! Shared terminals on the Mac: the terminal hub the daemon runs once, the interface every
-//! terminal provider implements, and Broski's own terminals. Doc: `docs/architecture/terminals.md`.
+//! terminal provider implements, Broski's own terminals and the connectors to the multiplexers
+//! people run. Doc: `docs/architecture/terminals.md`.
 
 mod broski;
 mod connector;
 mod hub;
+mod report;
+mod rex;
+mod ring;
+mod socket;
 
 use std::sync::Arc;
 
@@ -15,8 +20,12 @@ pub use connector::{
 pub use hub::{
     Attachment, HubStatus, MuxHub, Next, ProviderSink, ProviderStatus, Settings, Subscription,
 };
+pub use rex::RexDiscovery;
 
 /// Every source of providers the machine looks at. A connector is registered by its one line here.
 pub fn sources(shell: LoginShell) -> Vec<Box<dyn Discovery>> {
-    vec![Box::new(Always(Arc::new(BroskiTerminals::new(shell))))]
+    vec![
+        Box::new(Always(Arc::new(BroskiTerminals::new(shell)))),
+        Box::new(RexDiscovery::from_env()),
+    ]
 }

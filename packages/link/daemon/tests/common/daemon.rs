@@ -1,8 +1,9 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use broski_link_core::crypto::PairingOffer;
-use broski_link_daemon::{run, Handle, LoginShell, RunOptions};
+use broski_link_daemon::{run, Always, BroskiTerminals, Discovery, Handle, LoginShell, RunOptions};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -38,8 +39,15 @@ impl Default for Options {
     }
 }
 
+/// A test daemon's only provider: Broski terminals, never a multiplexer the person runs.
+pub fn broski_terminals(dir: &Path) -> Vec<Box<dyn Discovery>> {
+    vec![Box::new(Always(Arc::new(BroskiTerminals::new(
+        login_shell(dir),
+    ))))]
+}
+
 /// What a test daemon's terminals run: `/bin/sh`, with a HOME of their own under `dir`.
-pub fn login_shell(dir: &Path) -> LoginShell {
+fn login_shell(dir: &Path) -> LoginShell {
     let home = dir.join("home");
     std::fs::create_dir_all(&home).expect("the terminals' home");
     LoginShell {
@@ -77,7 +85,7 @@ impl TestDaemon {
             scan_interfaces: options.scan_interfaces,
             screen_port: 5900,
             watch_dialogs: false,
-            login_shell: login_shell(temp.path()),
+            mux_sources: broski_terminals(temp.path()),
             durations: options.durations,
         })
         .await

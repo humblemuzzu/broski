@@ -23,8 +23,20 @@ serde_json = "1.0.154"
 tracing = "0.1.44"
 # libc 0.2.191 — the daemon's pin; openpty, ioctl, signals and the passwd entry.
 libc = "0.2.191"
-# getrandom 0.3.4 — the daemon's pin; Broski terminal ids.
+# getrandom 0.3.4 — the daemon's pin; Broski terminal ids and Rex upload refs.
 getrandom = "0.3.4"
+# tokio-tungstenite 0.29.0 — the daemon's pin; Rex's control and data connections are WebSockets
+# over its Unix socket (handshake only: no TLS, no compression offered).
+tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
+# futures-util 0.3.34 — the daemon's pin; a Rex WebSocket's sending and reading halves.
+futures-util = "0.3.34"
+# base64 0.22.1 — the daemon's pin; Rex data tickets are 16 bytes in base64url.
+base64 = "0.22.1"
+# percent-encoding 2.3.2 — already in the lockfile (axum's); a Rex terminal reports its folder as
+# a file:// URL.
+percent-encoding = "2.3.2"
+# time 0.3.55 — already in the lockfile (the relay's); Rex dates agent status in RFC 3339.
+time = { version = "0.3.55", features = ["parsing"] }
 
 [dev-dependencies]
 # tokio 1.54.1 — the multi-thread runtime the tests drive real shells on.

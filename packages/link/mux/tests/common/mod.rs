@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod fake_rex;
+pub mod rex_client;
 pub mod scripted;
 
 use std::collections::BTreeSet;
