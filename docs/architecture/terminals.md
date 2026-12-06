@@ -10,6 +10,7 @@ plain terminal bytes on streams 3 and 4, never through the bridge. What crosses 
 phone ── link ── session actor ── MuxPump (per device session: channels, requests, subscription)
                                      │
                                      └── MuxHub (one per daemon: providers, merged state, events)
+                                            ├── herdr-core (one framed connection per session socket)
                                             └── Broski terminals (daemon-owned PTYs)
 ```
 
@@ -131,7 +132,113 @@ automatic input, atomic send, create; no status, groups, undo, upload or screen 
   keystroke; `require_idle` is `unsupported`, since a Broski terminal reports no agent status.
   `mux.interrupt` writes Ctrl+C.
 
-## 4. The daemon's mux pump
+## 4. herdr-core
+
+`HerdrCore` (`mux/src/herdr/`) is herdr-core, the terminal runtime under the Herdr app
+(`github.com/herdrdev/herdr-core`, Apache-2.0). The client is written from herdr-core's own spec
+(`schema/README.md`, `hc schema`) and checked against the installed 0.1.23; no herdr-core or
+Herdr app code is copied. herdr-core keeps its terminals in holder processes, so they outlive the
+daemon, every phone and herdr-core's own restarts; Broski only lets go of them.
+
+- **Discovery** (`discover.rs`): `HerdrSessions` finds every session's socket where herdr-core puts
+  it: `HC_SOCKET`; `$XDG_RUNTIME_DIR/herdr-core/<session>.sock` when that is set; else
+  `<state>/<session>/<session>.sock`, `<state>` being `$XDG_STATE_HOME/herdr-core` or
+  `~/.local/state/herdr-core` with `~` the person's home from the passwd entry
+  (`LoginShell.home`). Holder sockets beside them (`<session>.holder.<id>.sock`) speak another
+  protocol and are skipped; a `socket` set in herdr-core's own `config.toml` is not read. Each
+  socket is a provider `herdr-core:<session>`, labelled `Herdr` (`Herdr (<session>)` for another
+  session), whether or not its core answers: one that does not is `not_running`.
+- **Before each dial** (`mux/src/socket.rs`, `check_owned`): herdr-core's socket has no auth, so
+  the boundary is the user. The socket, symlinks resolved, must be owned by the daemon's uid and sit
+  in a directory nobody else may write to (owned by that uid or root, not group- or world-writable);
+  otherwise the provider is `error` with the reason, and the socket is never dialed.
+- **The connection** (`session.rs`, `conn.rs`, `wire.rs`, `rpc.rs`): `hello {framed: true,
+  generation: 1}` in plain mode, answered within 500 ms; frames start at the byte after the
+  answer's newline. The answer must say generation 1, a version from 0.1.11 (the oldest core the
+  Herdr app runs on), framed mode, and `terminal.attach` and `events.subscribe` among its methods;
+  else the provider is `error` saying which. The caps come from the same answer: `size_control`,
+  `automatic_input` and `status` from its features, `atomic_send`, `native_upload` and `create` from
+  its methods (`terminal.send`, `terminal.put`, `terminal.run`), `passive_attach` and `groups`
+  always, `undo_close` never. One connection carries everything: JSON-RPC on channel 0 (ids, answers
+  in any order, 10 s for each; a call given up is cancelled with `$/cancelRequest`, and a channel
+  its late answer opens is closed at once), the event stream, and every attach. A channel an answer
+  opens is routed before the next frame is read, so none of its frames arrives unrouted. Typing is
+  refused while more than 4 MiB waits for herdr-core to read it. When the connection ends the
+  provider is `not_running` ("herdr-core went away"), lists nothing, every channel closes with
+  `provider_gone`, and the core is dialed again after 250 ms, then backing off to 5 s while it stays
+  away (`hc update` restarts it while the holders keep every terminal).
+- **The list** (`events.rs`, `record.rs`, `publish.rs`): one `events.subscribe {}`, which hears
+  every terminal and every document (naming a document narrows a subscription to documents), with
+  1 MiB of credit at once beside its 256 KiB window, as the Herdr app grants it, and each frame
+  credited back as it is read: a stream left at its window stalls without a word. Its JSON lines,
+  split anywhere across frames, are joined back (at most 16 MiB each) and applied in `seq` order; a
+  `missed` replaces everything and the layout is read again. Listed are this machine's live
+  terminals, what `terminal.list` shows by default: a finished terminal leaves the list (an attach
+  to it learns how it ended from its CLOSE), and terminals of machines this core added
+  (`machine/t7`) never come in. After each batch of events the hub is told only what changed: a
+  snapshot first, then groups, upserts, removals, and a status that changed alone as a status.
+- **A terminal** as the phone sees it: its title is the program's own (OSC title), else its name,
+  else what runs in it, else its program; its folder is the foreground process's, else where it
+  started. herdr-core's records carry no agent: it is the app the program reports (OSC 7501
+  `app`), else what runs in it now, else its program, as `hc ls` derives it. The status is the
+  root OSC 7501 report (a word outside idle, working, blocked, done and error is left out), timed by
+  `status_ms`. The owner is left out: herdr-core tells only a terminal's viewers who leads it.
+- **Groups** (`layout.rs`): the Herdr app's layout is the document `herdr-app`, read with `doc.get`
+  (after subscribing, and again on each of its `doc` events) and never written. Each space is a
+  group `space:<id>` named by its name, else what the app calls it (its terminals' `where` label,
+  `<space> / <tab>`), else its folder; each tab a group `tab:<id>` under it, named, else by its
+  place (1, 2, …). A terminal belongs to the tab whose block tree shows it; spaces on another
+  machine are left out. A terminal the document does not show is placed by the `herdr.space` and
+  `herdr.tab` labels the app gives its terminals.
+- **Attach** (`attach.rs`, `stream.rs`): one `terminal.attach` per Broski channel, on the
+  provider's connection, with 1,000 lines of history, the phone's colors and cell size as
+  `display`, and `size_control: true` when the core has it.
+
+  | mode | `terminal.attach` |
+  |---|---|
+  | active | the phone's grid, `resumed: false`: it leads at once |
+  | passive | the terminal's own grid, `resumed: true`: it leads only once it types, resizes, focuses or claims, and when herdr-core gives the size to it anyway (no other screen shows the terminal) the grid does not change |
+  | observe | `observe: true`: herdr-core never lets it type or size |
+
+  herdr-core's frames become the hub's in byte order: DATA → `Output` (16 KiB pieces); SIZE_CONTROL
+  → `SizeControl`, `leads` from its bit 0; a paint → `Reset {history_bytes: 0}`, then the paint as
+  output (a paint is the screen herdr-core renders, never the program's bytes, so it holds no query
+  to answer late); CLOSE → `Closed`, `exited` with the code or signal when the program ended,
+  `closed` when it was killed, `provider_gone` otherwise (lost with its holder, the core
+  stopping). A paint is told by its first byte, CAN, on the first DATA after attaching and on the
+  first after the stream's window ran out: only a viewer that stalled can have had its backlog
+  replaced by herdr-core's repaint. herdr-core is credited as the pump takes output, in 64 KiB
+  steps, never as it arrives, so a phone that falls behind falls behind inside herdr-core, which
+  drops a backlog past 4 MiB and repaints. The other way: `Input` → DATA; `AutomaticInput` → kind 6
+  when both the core's features and the attach answer say `automatic_input`, else dropped (as
+  DATA it would take the size, and herdr-core answers the program's queries itself); `Resize` →
+  RESIZE; `Focus` → FOCUS; `Facts` → FACTS as the phone sent them; `Claim(true)` → a RESIZE to the
+  phone's grid (herdr-core leads by activity: the typing viewer that last sent DATA, RESIZE or
+  FOCUS(1)). An observing channel refuses typing and claims.
+- **Without `size_control`** (0.1.23 as installed has no SIZE_CONTROL): the size is told from what
+  herdr-core reports, the attach answer's grid first, then each `size` event of the terminal, and
+  this phone leads while it was the last to type, resize, focus or claim and the grid is its own.
+  The caps then say `size_control: false`.
+- **Calls** (`calls.rs`): `send` is `terminal.send`, which pastes and presses Enter: `respect_human`
+  is herdr-core's own gate (it waits for 3 s without a key, or up to a minute for a draft the
+  person leaves), `require_idle` adds `if: "idle"`. A send still held after 8 s is cancelled, which
+  herdr-core honours unless the text is already going in: `human_typing`. `blocked` answers
+  `agent_blocked` (never `force`: nothing answers a prompt for the person), `status_mismatch`
+  answers `agent_busy`, and a send without submit is `unsupported`. `read_screen` is
+  `terminal.read`; `interrupt` is `terminal.interrupt` with no wait for its effect (herdr-core
+  presses the program's own stop key: Esc for an agent that reports its status, Ctrl+C otherwise);
+  `create` is `terminal.run` with the folder, the argv if any, `TERM=xterm-256color`,
+  `COLORTERM=truecolor` and `keep: true` as the Herdr app runs its terminals, and for a group the
+  labels that make the app show it in that space or tab; `close` is `terminal.kill` then
+  `terminal.rm`; `upload` is `terminal.put` (8 MiB at most), which answers where the file landed
+  and types nothing.
+- **What herdr-core cannot do**: undo a close (`undo_close` answers `unsupported`, as does
+  `close` with `undo_secs`); give the size back (there is no release: `mux.claim {take: false}`
+  does nothing, and the size stays until the Mac types, resizes or focuses there, or the channel
+  detaches); arrange spaces and tabs (it has no such API, and the app's document is read only);
+  paste without Enter.
+
+## 5. The daemon's mux pump
 
 `MuxPump` (`daemon/src/session/mux/`) is one device session's end of streams 3 and 4, used only when
 `CAP_MUX` was negotiated.
@@ -170,7 +277,7 @@ automatic input, atomic send, create; no status, groups, undo, upload or screen 
   subscription and `pending_mux_data`, and numbers channels from 1 again; a resumed session keeps all of
   it. A device session that ends releases its attaches with it. Terminals run on either way.
 
-## 5. Status
+## 6. Status
 
 `control.sock`'s `status` answer carries `mux: {providers: [{id, state, enabled, terminals}], channels}`,
 and `broski-link status` prints it as one line:
@@ -179,7 +286,7 @@ and `broski-link status` prints it as one line:
 terminals broski connected (2)  1 attached
 ```
 
-## 6. Tests
+## 7. Tests
 
 - `mux/tests/hub.rs`: a provider the test reports for — scoped ids and one gapless `seq`, a lagging
   subscriber resynchronised, a switch that persists across a restart and drops stale reports, a sink
@@ -188,6 +295,21 @@ terminals broski connected (2)  1 attached
 - `mux/tests/hub_locks.rs`: a connector whose caps sit behind its own mutex, reporting while holding it
   from another thread and from inside every call, against every hub call that reaches a provider; a
   deadlock fails it after 10 s instead of hanging.
+- `mux/tests/herdr.rs`, `herdr_attach.rs`, `herdr_calls.rs`: a scripted herdr-core on a real Unix
+  socket laid out as herdr-core lays out a session (`common/fake_herdr/`), crediting streams as
+  herdr-core does — the list with its groups, agents and statuses, finished and other machines'
+  terminals left out, events split across 5-byte frames, an old `seq` dropped, the layout read
+  again on its `doc` event, `missed`, reconnecting with channels closed `provider_gone`, the socket
+  check refusing a group-writable directory without dialing, a core of another generation or too
+  old, discovery skipping holder sockets; every attach param per mode, every frame both ways, no
+  more than the window before the feed takes any, a repaint after falling behind turned into one
+  `Reset`, the size inferred on a core without `size_control`; every call, and a send held for the
+  person given up after 8 s.
+- `mux/tests/herdr_live.rs`, opt in with `BROSKI_TEST_HERDR_CORE=1`: this Mac's own herdr-core —
+  the list (counts and shapes only, nothing a terminal shows is printed), an observing attach to a
+  terminal the person runs that gets its size and paint and leaves its grid as it was, then a
+  terminal of its own in a temporary folder: typed into, resized, sent to (and refused while not
+  idle), read, interrupted, killed and removed.
 - `mux/tests/broski.rs`: real `/bin/sh` on real PTYs with a temp HOME — echo, `stty size` following the
   leader, a passive attach that never resizes, an exit reported once after its output, SIGKILL after an
   ignored SIGTERM, the 20-terminal cap, and a late viewer's replay of a scrolled ring that its RESET
