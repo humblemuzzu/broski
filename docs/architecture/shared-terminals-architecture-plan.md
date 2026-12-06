@@ -396,7 +396,8 @@ a kind only the Mac sends, is dropped.
 Requests `{"id": u64, "method": "...", "params": {...}}`, answers `{"id", "result"}` or `{"id", "error":{"kind",
 "message"}}` with `kind` from: `not_found, provider_offline, finished, human_typing, agent_busy, agent_blocked,
 unsupported, invalid, capacity, conflict`, and events `{"event": "...", "data": {...}}`. Every request gets exactly
-one answer, within a deadline the daemon owns (15 s; at most 64 in flight per device session); a request whose `id` can
+one answer, within a deadline the daemon owns (15 s; at most 64 in flight per device, across its link sessions; a change the Mac started finishes even if the
+session that asked ends, and only its answer is dropped); a request whose `id` can
 be read but whose shape is wrong, whose depth is past its bound or whose size is past its bound is answered `invalid`,
 and only a message with no readable `id` is dropped. A request is at most `MAX_CONTROL_BYTES` (64 KiB); an answer or
 event from the Mac at most `MAX_MACHINE_CONTROL_BYTES` (1 MiB), because a full state travels as one message: the hub
