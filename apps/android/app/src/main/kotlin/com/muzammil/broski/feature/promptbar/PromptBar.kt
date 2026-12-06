@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -31,11 +33,15 @@ import uniffi.broski_core.Machine
 /** The folder whose names dictation gives the model: its entries and git's changed files. */
 class PromptFolder(val machine: Machine, val machineId: String, val cwd: String)
 
-/** What is written in a prompt bar, kept by its screen so it outlives the bar while the key bar takes its place. */
+/**
+ * What is written in a prompt bar, kept by its screen so it outlives the bar while the key bar takes its
+ * place, and saved with the screen's state so it outlives the activity too.
+ */
 @Composable
 fun rememberPromptState(draft: String = ""): ComposerState {
     val scope = rememberCoroutineScope()
-    return remember { ComposerState(draft, scope) {} }
+    val saver = Saver<ComposerState, String>(save = { it.input.text.toString() }, restore = { ComposerState(it, scope) {} })
+    return rememberSaveable(saver = saver) { ComposerState(draft, scope) {} }
 }
 
 /**

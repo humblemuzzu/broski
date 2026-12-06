@@ -31,6 +31,16 @@ data class SessionTarget(val machineId: String, val backend: String, val session
     }
 }
 
+/** A Mac terminal, as its agent's pushes name it (`terminal`). */
+data class TerminalTarget(val machineId: String, val terminal: String)
+
+/** The chat and the Mac terminal on screen, whose notifications stay quiet. */
+data class OnScreen(val session: SessionTarget?, val terminal: TerminalTarget?) {
+    /** [alert] is about what the person is looking at: its session, or the terminal its agent runs in. */
+    fun shows(alert: Alert): Boolean =
+        (alert.session != null && alert.session == session) || (alert.terminalTarget != null && alert.terminalTarget == terminal)
+}
+
 /**
  * One notification to post, before any words are looked up. A push about a session is tagged by
  * the request it asks about (else the session), so a newer push about the same thing replaces the
@@ -59,6 +69,9 @@ data class Alert(
      * session of the backend `terminal`. A linked terminal's push names its conversation, and opens the chat.
      */
     val opensTerminal: String? get() = terminal?.takeIf { session?.backend == TERMINAL_BACKEND }
+
+    /** The Mac terminal the push is about, linked to a conversation or not. */
+    val terminalTarget: TerminalTarget? get() = terminal?.let { id -> session?.let { TerminalTarget(it.machineId, id) } }
 
     /** About a session the person muted; a machine's own alerts are never muted with its sessions. */
     fun mutedBy(muted: Set<SessionKey>): Boolean = session?.key in muted

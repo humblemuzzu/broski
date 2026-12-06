@@ -55,9 +55,15 @@ class RealMachine private constructor(val offer: String, val root: String, priva
     val agentName: String
         get() = phone.machines.value.agent(machineId, BackendIds.PI).name
 
-    /** A session with one finished exchange in the served folder (test-machine's `seed`). */
-    fun seed(title: String): SessionRef {
-        val answer = command(buildJsonObject { put("seed", title) })
+    /**
+     * A session with one finished exchange in the served folder (test-machine's `seed`); [external], one
+     * another client made (a terminal), which this phone may only watch.
+     */
+    fun seed(title: String, external: Boolean = false): SessionRef {
+        val answer = command(buildJsonObject {
+            put("seed", title)
+            if (external) put("external", true)
+        })
         return session(requireNotNull(answer["seeded"]?.jsonObject) { "seeded: $answer" })
     }
 

@@ -58,6 +58,10 @@ class PhoneSession internal constructor(
     private val machineStates = MutableStateFlow<List<MachineState>>(emptyList())
     private val unreadable = MutableStateFlow(unreadableRecords)
     private val catalog = MutableSharedFlow<CatalogChange>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val delivered = MutableSharedFlow<DeliveredDraft>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Chat drafts their terminal has now sent (`draftDelivered`), for a chat still open to let go of. */
+    val deliveredDrafts: SharedFlow<DeliveredDraft> = delivered.asSharedFlow()
 
     /** Needs you, working, done, idle; newest first within each, as the core orders them. */
     val inboxRows: StateFlow<List<InboxRow>> = rows.asStateFlow()
@@ -171,6 +175,18 @@ class PhoneSession internal constructor(
             } catch (error: IOException) {
                 Log.e(TAG, "a draft could not be stored", error)
             }
+        }
+    }
+
+    /**
+     * The terminal running [session]'s conversation sent [text], a message its chat kept as its draft
+     * while the terminal would not take it: the draft goes, in an open chat and in the store, unless the
+     * person has written something else there since.
+     */
+    fun draftDelivered(machineId: String, session: SessionRef, text: String) {
+        delivered.tryEmit(DeliveredDraft(machineId, session, text))
+        scope.launch {
+            if (draft(machineId, session)?.trim() == text.trim()) saveDraft(machineId, session, "")
         }
     }
 
@@ -338,3 +354,6 @@ class PhoneSession internal constructor(
 
 /** [backend]'s catalog on a machine changed; `null` when the machine's list of backends did. */
 data class CatalogChange(val machineId: String, val backend: String?)
+
+/** A chat's message that the terminal running its conversation sent from its own screen. */
+data class DeliveredDraft(val machineId: String, val session: SessionRef, val text: String)

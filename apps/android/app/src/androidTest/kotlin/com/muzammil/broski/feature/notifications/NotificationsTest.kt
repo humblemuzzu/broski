@@ -197,6 +197,28 @@ class NotificationsTest {
         assertEquals(SessionRoute(machine, "claude-code", "s-1"), opened("claude-code", "s-1"))
     }
 
+    @Test
+    fun aTerminalOnScreenTakesDownWhatItsAgentRaisedLinkedToAConversationOrNot() {
+        val notifier = Notifier(context)
+        val terminal = "herdr-core:default/t1"
+        fun alert(backend: String, session: String, request: String, on: String) =
+            Alert.of(machine, PushKind.Attention, PushNotification("attention", "Claude Code", "Waiting for you", "studio", backend, session, request, 1u, on))
+        val linked = alert("claude-code", "s-1", "t-1", terminal)
+        val alone = alert(Alert.TERMINAL_BACKEND, terminal, "t-2", terminal)
+        val elsewhere = alert("claude-code", "s-2", "t-3", "herdr-core:default/t2")
+        listOf(linked, alone, elsewhere).forEach { notifier.post(it) }
+        listOf(linked, alone, elsewhere).forEach { posted(it.tag) }
+
+        notifier.cancelTerminal(TerminalTarget(machine, terminal))
+        val deadline = SystemClock.uptimeMillis() + POST_WAIT_MS
+        while (manager.activeNotifications.any { it.tag == linked.tag || it.tag == alone.tag }) {
+            check(SystemClock.uptimeMillis() < deadline) { "the terminal's alerts stayed" }
+            Thread.sleep(POLL_MS)
+        }
+        val left = manager.activeNotifications.mapNotNull { it.tag }.filter { machine in it }
+        assertEquals(listOf(elsewhere.tag, "group:${elsewhere.group}").sorted(), left.sorted())
+    }
+
     private companion object {
         const val POST_WAIT_MS = 5_000L
         const val POLL_MS = 100L

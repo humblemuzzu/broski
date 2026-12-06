@@ -27,7 +27,7 @@ class PushHandler(
     private val enabled: suspend () -> Set<NotificationKind>,
     private val remoteScreenEnabled: suspend () -> Boolean = { false },
     private val notifier: Notifier = Notifier(context),
-    private val visibleSession: () -> SessionTarget? = { null },
+    private val visible: () -> OnScreen = { OnScreen(null, null) },
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val seen: PushDedup = SharedDedup,
 ) {
@@ -62,9 +62,7 @@ class PushHandler(
         if (opened.kind in FINISHES && opened.atMs != null && nowMs() - opened.atMs > DONE_STALE_MS) {
             return dropped("stale done push")
         }
-        if (alert.session != null && alert.session == visibleSession()) {
-            return dropped("session is open in foreground")
-        }
+        if (visible().shows(alert)) return dropped("its session or terminal is on screen")
         notifier.post(alert)
         return alert
     }

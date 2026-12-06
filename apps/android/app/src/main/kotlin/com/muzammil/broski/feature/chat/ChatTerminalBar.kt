@@ -27,9 +27,9 @@ import com.muzammil.broski.feature.promptbar.PromptBar
 import com.muzammil.broski.feature.promptbar.PromptFolder
 
 /**
- * The composer of a conversation a Mac terminal runs: Open Live Terminal over a prompt bar whose
- * message goes into that terminal while its agent is idle, and otherwise opens the terminal with the
- * message waiting in its prompt bar.
+ * The composer of a conversation this phone may only watch while a Mac terminal runs it: Open Live
+ * Terminal over a prompt bar whose message goes into that terminal while its agent is idle, and
+ * otherwise opens the terminal with the message waiting in its prompt bar, kept here until sent.
  */
 @Composable
 fun LiveTerminalComposer(model: ChatViewModel, live: LiveTerminal, openTerminal: (MuxTerminalRoute) -> Unit) {
@@ -46,7 +46,7 @@ fun LiveTerminalComposer(model: ChatViewModel, live: LiveTerminal, openTerminal:
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f).padding(vertical = 12.dp),
                 )
-                TextButton(onClick = { openTerminal(MuxTerminalRoute(model.machineId, live.id, cwd)) }) {
+                TextButton(onClick = { openTerminal(live.route(model.machineId, header.cwd)) }) {
                     Text(stringResource(R.string.session_open_live_terminal))
                 }
             }

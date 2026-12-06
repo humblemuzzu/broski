@@ -18,22 +18,27 @@ import uniffi.broski_core.Machine
 import uniffi.broski_core.MuxSnapshot
 import uniffi.broski_core.MuxWorkspace
 import uniffi.broski_core.muxFeatureHandoff
-import uniffi.broski_mux_proto.MuxAttachMode
 import uniffi.broski_mux_proto.MuxErrorKind
 import uniffi.broski_mux_proto.MuxSendGate
 
 /** The Mac terminal whose program runs the chat's conversation, and the folder it runs in. */
-data class LiveTerminal(val id: String, val cwd: String?)
+data class LiveTerminal(val id: String, val cwd: String?) {
+    /** Its screen on [machineId], in [cwd] or else [fallbackCwd], with [waiting] in its prompt bar. */
+    fun route(machineId: String, fallbackCwd: String?, waiting: WaitingMessage? = null) =
+        MuxTerminalRoute(machineId, id, cwd ?: fallbackCwd, waiting = waiting)
+}
 
 /**
  * The chat's side of the Mac's terminals, followed while the chat is open: the terminal whose program
- * runs the conversation (Open Live Terminal, and where a message goes while there is one), whether the
+ * runs the conversation (Open Live Terminal, and where a watch-only chat's message goes), whether the
  * Mac continues a conversation in a terminal, and doing so. Nothing is answered for the person: a
- * message the terminal does not take opens the terminal with it waiting in the prompt bar.
+ * message the terminal does not take opens the terminal with it waiting in the prompt bar, and it
+ * stays the chat's draft ([draft]'s) until the terminal sends it.
  */
 class ChatTerminal(
     private val machine: Machine,
     private val machineId: String,
+    private val draft: SessionRef,
     private val session: () -> SessionRef,
     private val scope: CoroutineScope,
     private val events: MutableSharedFlow<ChatEvent>,
@@ -56,16 +61,17 @@ class ChatTerminal(
 
     /**
      * The person's message, pasted into the live terminal with Enter only while its agent is idle;
-     * `true` once it left the chat, into the terminal or into its screen's prompt bar.
+     * `true` once the terminal took it. One it would not take now opens the terminal with the message in
+     * its prompt bar, and stays here as the draft until the terminal sends it.
      */
     suspend fun send(text: String): Boolean {
         val terminal = live.value ?: return false
         return when (val delivery = sendInto(terminal.id, text)) {
             Delivery.Sent -> true
             is Delivery.Waiting -> {
-                val waiting = WaitingMessage(text, delivery.why)
-                events.emit(ChatEvent.OpenTerminal(MuxTerminalRoute(machineId, terminal.id, terminal.cwd, waiting = waiting)))
-                true
+                val waiting = WaitingMessage(text, delivery.why, draft.backend, draft.sessionId)
+                events.emit(ChatEvent.OpenTerminal(terminal.route(machineId, null, waiting)))
+                false
             }
             Delivery.Failed -> false
         }
@@ -88,27 +94,13 @@ class ChatTerminal(
         }
     }
 
-    /**
-     * Sends through a view that only observes, so nothing is sized or typed beyond the one paste. The
-     * facade sends only through a view, whose attach also starts the terminal's stream; it is let go at once.
-     */
-    private suspend fun sendInto(terminal: String, text: String): Delivery {
-        val view = try {
-            machine.attachTerminal(terminal, MuxAttachMode.OBSERVE, OBSERVED_COLS, OBSERVED_ROWS, 0u, 0u)
-        } catch (error: ClientException) {
-            events.emit(ChatEvent.TerminalFailed(WorkspaceFailure.of(error)))
-            return Delivery.Failed
-        }
-        return try {
-            view.send(text, true, MuxSendGate.REQUIRE_IDLE)
-            Delivery.Sent
-        } catch (error: ClientException) {
-            waitingWhy(error)?.let { return Delivery.Waiting(it) }
+    private suspend fun sendInto(terminal: String, text: String): Delivery = try {
+        onWorkspace { it.send(terminal, text, true, MuxSendGate.REQUIRE_IDLE) }
+        Delivery.Sent
+    } catch (error: ClientException) {
+        waitingWhy(error)?.let { Delivery.Waiting(it) } ?: run {
             events.emit(ChatEvent.TerminalFailed(WorkspaceFailure.of(error)))
             Delivery.Failed
-        } finally {
-            view.detach()
-            view.close()
         }
     }
 
@@ -154,10 +146,6 @@ class ChatTerminal(
 
     private companion object {
         const val TAG = "ChatTerminal"
-
-        /** An observing view never sizes the terminal: its grid is a placeholder. */
-        const val OBSERVED_COLS: UShort = 80u
-        const val OBSERVED_ROWS: UShort = 24u
     }
 }
 

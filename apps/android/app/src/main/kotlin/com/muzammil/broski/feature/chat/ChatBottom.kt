@@ -69,8 +69,9 @@ import com.muzammil.broski.feature.workspace.Answer
 /**
  * Everything pinned at the bottom: what runs in the background, notices, the queue, the commands list
  * and the composer. An ask takes the composer's place, its answers where the thumb is; folded, it
- * becomes a pill over the composer. While a Mac terminal runs the conversation, what is written goes
- * to that terminal, under the way to open it.
+ * becomes a pill over the composer. A conversation this phone may only watch, which a Mac terminal
+ * runs, sends what is written to that terminal, under the way to open it; one it drives keeps its
+ * composer, linked or not.
  */
 @Composable
 fun ChatBottom(model: ChatViewModel, openDiff: (FileChange) -> Unit, openVoiceSettings: () -> Unit, openTerminal: (MuxTerminalRoute) -> Unit, modifier: Modifier) {
@@ -134,7 +135,7 @@ fun ChatBottom(model: ChatViewModel, openDiff: (FileChange) -> Unit, openVoiceSe
                     ask?.let { AskPill(it, bottom.interactions.size) { folded = null } }
                     val live = liveTerminal
                     when {
-                        live != null -> LiveTerminalComposer(model, live, openTerminal)
+                        capabilities?.controllable == false && live != null -> LiveTerminalComposer(model, live, openTerminal)
                         capabilities?.controllable == false -> WatchOnly(canAnswer = capabilities.answer)
                         else -> ChatComposer(model, bottom = bottom, openVoiceSettings = openVoiceSettings)
                     }

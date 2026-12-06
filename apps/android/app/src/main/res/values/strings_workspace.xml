@@ -145,6 +145,7 @@
     <string name="terminal_upload_file">Choose File</string>
     <string name="terminal_upload_reading">Getting the file ready…</string>
     <string name="terminal_upload_sending">Sending %1$s…</string>
+    <string name="terminal_upload_cancelled">Cancelled</string>
     <string name="terminal_upload_typed">%1$s is in the terminal.</string>
     <string name="terminal_upload_too_large">%1$s is over 25 MB, more than a terminal takes.</string>
     <string name="terminal_upload_unreadable">That file couldn\'t be read on this phone.</string>

@@ -11,10 +11,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,7 +83,7 @@ fun SendToMacMenu(onPicked: ((Uri) -> Unit)?, onSendClipboard: (() -> Unit)?) {
     AttachButton(choices, stringResource(R.string.terminal_send_to_mac_menu), enabled = choices.isNotEmpty())
 }
 
-/** The file on its way into the terminal, with Cancel. */
+/** The file on its way into the terminal, how much of it went, and Cancel; "Cancelled" a moment once cancelled. */
 @Composable
 fun UploadBar(uploading: Uploading?, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     AnimatedVisibility(
@@ -86,22 +92,33 @@ fun UploadBar(uploading: Uploading?, onCancel: () -> Unit, modifier: Modifier = 
         exit = fadeOut(BroskiMotion.spring()) + scaleOut(BroskiMotion.spring(), targetScale = 0.96f),
         modifier = modifier,
     ) {
-        val name = uploading?.name
+        val shown = uploading ?: return@AnimatedVisibility
+        val name = shown.name
         Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp, shadowElevation = 6.dp) {
-            Row(
-                Modifier.padding(start = 16.dp, end = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Orb(OrbState.WORKING, size = 18.dp)
-                Text(
-                    if (name == null) stringResource(R.string.terminal_upload_reading) else stringResource(R.string.terminal_upload_sending, name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.MiddleEllipsis,
-                    modifier = Modifier.widthIn(max = 220.dp),
-                )
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+            Column(Modifier.width(IntrinsicSize.Max).padding(start = 16.dp, end = 8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!shown.cancelled) Orb(OrbState.WORKING, size = 18.dp)
+                    Text(
+                        when {
+                            shown.cancelled -> stringResource(R.string.terminal_upload_cancelled)
+                            name == null -> stringResource(R.string.terminal_upload_reading)
+                            else -> stringResource(R.string.terminal_upload_sending, name)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.MiddleEllipsis,
+                        modifier = Modifier.widthIn(max = 220.dp).padding(vertical = if (shown.cancelled) 14.dp else 0.dp),
+                    )
+                    if (!shown.cancelled) TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+                }
+                shown.sent?.takeUnless { shown.cancelled }?.let { sent ->
+                    val progress by animateFloatAsState(sent, BroskiMotion.spring(), label = "upload progress")
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 12.dp),
+                        drawStopIndicator = {},
+                    )
+                }
             }
         }
     }

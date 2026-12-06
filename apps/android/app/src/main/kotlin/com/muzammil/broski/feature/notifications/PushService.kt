@@ -21,7 +21,7 @@ class PushService : FirebaseMessagingService() {
             vault = core.vault,
             enabled = { core.settings.filterNotNull().first().notifications },
             remoteScreenEnabled = { core.settings.filterNotNull().first().remoteScreen },
-            visibleSession = Notifications::visibleForegroundSession,
+            visible = Notifications::visibleInForeground,
         )
         runBlocking { handler.handle(message.data) }
     }

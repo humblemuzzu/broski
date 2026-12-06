@@ -103,7 +103,7 @@ class ChatViewModel(
     val catalog = CatalogReader(machine, viewModelScope)
     val actions = ChatActions(this, attachments, mutableEvents)
     val images = ChatImageStore(feed.client, workspace, viewModelScope)
-    val terminal = ChatTerminal(machine, machineId, { feed.session }, viewModelScope, mutableEvents)
+    val terminal = ChatTerminal(machine, machineId, route, { feed.session }, viewModelScope, mutableEvents)
 
     val events: SharedFlow<ChatEvent> = mutableEvents.asSharedFlow()
     private val mutableJumps = MutableStateFlow(0)
@@ -191,6 +191,11 @@ class ChatViewModel(
         phone.markSeen(machineId, route)
         feed.start()
         viewModelScope.launch { phone.draft(machineId, route)?.let { composer.prepend(listOf(it)) } }
+        viewModelScope.launch {
+            phone.deliveredDrafts.collect { sent ->
+                if (sent.machineId == machineId && sent.session == route) composer.sentElsewhere(sent.text)
+            }
+        }
         viewModelScope.launch { readSummary() }
         viewModelScope.launch {
             feed.live.first { it.ended is ViewEnd.Removed }

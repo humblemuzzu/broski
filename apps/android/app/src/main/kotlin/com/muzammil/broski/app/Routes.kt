@@ -123,10 +123,15 @@ data class MuxTerminalRoute(
     val waiting: WaitingMessage? = null,
 ) : Route
 
-/** A chat's message for the terminal running its conversation, which the terminal would not take then, and why. */
+/**
+ * A chat's message for the terminal running its conversation, which the terminal would not take then,
+ * and why. It stays the draft of the chat ([backend], [sessionId]) until the terminal sends it.
+ */
 @Serializable
-data class WaitingMessage(val text: String, val why: Why) {
+data class WaitingMessage(val text: String, val why: Why, val backend: String, val sessionId: String) {
     enum class Why { AgentBusy, AgentAsking, SomeoneTyping, NoIdleCheck }
+
+    val chat: SessionRef get() = SessionRef(backend, sessionId)
 }
 
 /** The navigation bar's destinations, in its order, each drawn as its icon alone; [label] is what TalkBack reads. */

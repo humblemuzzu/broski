@@ -13,6 +13,7 @@ import uniffi.broski_core.Machine
 import uniffi.broski_core.MuxSnapshot
 import uniffi.broski_core.MuxTerminalUpdate
 import uniffi.broski_core.MuxTerminalView
+import uniffi.broski_core.MuxUpload
 import uniffi.broski_core.MuxWorkspace
 import uniffi.broski_core.muxFeatureClipboard
 import uniffi.broski_core.muxFeatureUpload
@@ -20,7 +21,6 @@ import uniffi.broski_mux_proto.MuxAttachMode
 import uniffi.broski_mux_proto.MuxErrorKind
 import uniffi.broski_mux_proto.MuxProviderCaps
 import uniffi.broski_mux_proto.MuxSendGate
-import uniffi.broski_mux_proto.MuxUploaded
 
 /**
  * One of the Mac's own terminals (herdr-core, Rex, tmux, Broski's) over the link. Keystrokes and
@@ -135,7 +135,7 @@ class MuxTransport(
     /** `false` when the provider did not stop the program, so the screen types Ctrl+C instead. */
     override suspend fun interrupt(): Boolean = failureOf { view.interrupt() } == null
 
-    override suspend fun upload(name: String, bytes: ByteArray): Answer<MuxUploaded> = try {
+    override fun upload(name: String, bytes: ByteArray): Answer<MuxUpload> = try {
         Answer.Done(workspace.upload(terminal, name, bytes))
     } catch (error: ClientException) {
         Answer.Failed(WorkspaceFailure.of(error))

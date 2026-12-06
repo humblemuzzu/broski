@@ -43,9 +43,8 @@ import com.muzammil.broski.core.MachineState
 import com.muzammil.broski.core.isOnline
 import com.muzammil.broski.design.Haptic
 import com.muzammil.broski.design.perform
-import com.muzammil.broski.feature.notifications.Alert
-import com.muzammil.broski.feature.notifications.SessionTarget
-import com.muzammil.broski.feature.notifications.VisibleSession
+import com.muzammil.broski.feature.notifications.TerminalTarget
+import com.muzammil.broski.feature.notifications.VisibleTerminal
 import com.muzammil.broski.feature.promptbar.PromptBar
 import com.muzammil.broski.feature.promptbar.PromptFolder
 import com.muzammil.broski.feature.promptbar.rememberPromptState
@@ -76,7 +75,7 @@ fun TerminalScreen(context: FeatureContext, route: TerminalRoute) {
  */
 @Composable
 fun MuxTerminalScreen(context: FeatureContext, route: MuxTerminalRoute) {
-    VisibleSession(SessionTarget(route.machineId, Alert.TERMINAL_BACKEND, route.terminalId))
+    VisibleTerminal(TerminalTarget(route.machineId, route.terminalId))
     MachineGate(context.phone, route.machineId, ready = MachineState::terminalsReachable) { machine, machineState ->
         val terminal = viewModel(key = "mux-terminal:${route.machineId}:${route.terminalId}") {
             TerminalViewModel { MuxTransport.open(machine, route.terminalId, route.lead) }
@@ -91,7 +90,8 @@ fun MuxTerminalScreen(context: FeatureContext, route: MuxTerminalRoute) {
 
 /**
  * Where a terminal runs, whether the keyboard comes up as it opens (one the person just made), and
- * what its prompt bar starts with (a chat's message the terminal did not take, and why).
+ * what its prompt bar starts with (a chat's message the terminal did not take, and why; the chat keeps
+ * it as its draft until this prompt bar sends it).
  */
 class TerminalPlace(val machineId: String, val cwd: String?, val folder: PromptFolder?, val raiseKeyboard: Boolean, val waiting: WaitingMessage? = null)
 
@@ -169,7 +169,14 @@ private fun TerminalContent(
                     state = prompt,
                     enabled = state == TerminalState.Live,
                     folder = place.folder,
-                    onSend = { text -> terminal.send(text).also { taken -> if (taken) waiting = null } },
+                    onSend = { text ->
+                        terminal.send(text).also { taken ->
+                            if (taken && waiting != null) {
+                                place.waiting?.let { context.phone.draftDelivered(place.machineId, it.chat, it.text) }
+                                waiting = null
+                            }
+                        }
+                    },
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp).onFocusChanged { writing = it.hasFocus },
                     attach = sendToMac(terminal, facts, clipboard),
                 )

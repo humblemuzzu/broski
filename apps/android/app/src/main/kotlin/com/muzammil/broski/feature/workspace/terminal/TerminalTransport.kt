@@ -4,7 +4,7 @@ import com.muzammil.broski.feature.workspace.Answer
 import com.muzammil.broski.feature.workspace.WorkspaceFailure
 import kotlinx.coroutines.flow.StateFlow
 import uniffi.broski_contract.SessionRef
-import uniffi.broski_mux_proto.MuxUploaded
+import uniffi.broski_core.MuxUpload
 
 /**
  * What a terminal screen talks to, whoever carries its bytes: the bridge's terminals over the
@@ -43,8 +43,11 @@ interface TerminalTransport {
     /** What the Mac says of the terminal beside its bytes, kept current. */
     val facts: StateFlow<TerminalFacts>
 
-    /** A file into the terminal; where it landed. Called only while [facts] say `upload`. */
-    suspend fun upload(name: String, bytes: ByteArray): Answer<MuxUploaded>
+    /**
+     * Starts sending a file into the terminal: its progress, Cancel and where it landed; refused at
+     * once past what the Mac takes. Called only while [facts] say `upload`.
+     */
+    fun upload(name: String, bytes: ByteArray): Answer<MuxUpload>
 
     /** Text onto the Mac's pasteboard; why not, when it was not. Called only while [facts] say `clipboard`. */
     suspend fun copyToMac(text: String): WorkspaceFailure?

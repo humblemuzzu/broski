@@ -79,6 +79,20 @@ class Notifier(private val context: Context) {
         }
     }
 
+    /**
+     * Takes down what the terminal's agent raised, linked to a conversation or not: the person is
+     * looking at the terminal. A group left with no alert loses its summary too.
+     */
+    fun cancelTerminal(terminal: TerminalTarget) {
+        val active = manager.activeNotifications.filter { it.id == ID && it.tag != null }
+        val about = active.filter { it.tag.startsWith("${terminal.machineId}/") && it.notification.extras.getString(TERMINAL) == terminal.terminal }
+        about.forEach { cancel(it.tag) }
+        val left = active - about.toSet()
+        for (group in about.mapNotNull { it.notification.group }.toSet()) {
+            if (left.none { it.notification.group == group && it.tag != SUMMARY_PREFIX + group }) cancel(SUMMARY_PREFIX + group)
+        }
+    }
+
     private fun alertTags(): List<String> = manager.activeNotifications.filter { it.id == ID }.mapNotNull { it.tag }
 
     private fun base(alert: Alert): NotificationCompat.Builder = NotificationCompat.Builder(context, alert.channel.id)
@@ -90,6 +104,7 @@ class Notifier(private val context: Context) {
         .setAutoCancel(true)
         .setCategory(if (alert.channel == Channel.NeedsYou) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_STATUS)
         .setContentIntent(open(alert))
+        .addExtras(Bundle().apply { alert.terminal?.let { putString(TERMINAL, it) } })
 
     private fun summary(alert: Alert) = NotificationCompat.Builder(context, alert.channel.id)
         .setSmallIcon(R.drawable.ic_notification)
@@ -153,5 +168,8 @@ class Notifier(private val context: Context) {
 
         /** Marks the notification that says how an Allow or Deny went: it is the answer, not a request, and stays its few seconds. */
         private const val DECIDED = "broski.decided"
+
+        /** The Mac terminal an alert is about, which its tag does not name when the terminal runs a conversation. */
+        private const val TERMINAL = "broski.terminal"
     }
 }

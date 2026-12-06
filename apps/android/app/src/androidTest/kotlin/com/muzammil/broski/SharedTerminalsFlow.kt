@@ -26,11 +26,13 @@ import uniffi.broski_contract.SessionRef
 
 /**
  * A conversation and the Mac terminal that runs it, against the real daemon and bridge: once the bridge
- * recognises the terminal's process group as the session's, the inbox row offers Open Live Terminal;
- * the terminal takes a file picked from the prompt bar's `+` and puts its path in the draft; a copy a
- * program makes there is offered and lands on the phone's clipboard only on Copy Here; Reader opens
- * the chat, whose message goes back to the terminal's prompt bar because a Broski terminal cannot say
- * whether its program is idle. Last, Continue in a Terminal on a backend that cannot is refused in words.
+ * recognises the terminal's process group as a session another client made (so watched only here), the
+ * inbox row offers Open Live Terminal; the terminal takes a file picked from the prompt bar's `+` and
+ * puts its path in the draft; a copy a program makes there is offered and lands on the phone's clipboard
+ * only on Copy Here; Reader opens the chat, whose message goes to the terminal's prompt bar because a
+ * Broski terminal cannot say whether its program is idle, and stays the chat's draft until the terminal
+ * sends it. A conversation this phone drives keeps its own composer though a terminal runs it, with Open
+ * Live Terminal in its overflow. Last, Continue in a Terminal on a backend that cannot is refused in words.
  */
 @OptIn(ExperimentalTestApi::class)
 class SharedTerminalsFlow(private val ui: WorkspaceUiDriver, private val machine: RealMachine) {
@@ -39,7 +41,7 @@ class SharedTerminalsFlow(private val ui: WorkspaceUiDriver, private val machine
 
     fun run() {
         val title = "Run in a terminal $token"
-        val session = machine.seed(title)
+        val session = machine.seed(title, external = true)
         val (terminal, group) = machine.newTerminal()
         try {
             machine.linkTerminal(group, session)
@@ -50,6 +52,7 @@ class SharedTerminalsFlow(private val ui: WorkspaceUiDriver, private val machine
         } finally {
             machine.closeTerminal(terminal)
         }
+        aChatThisPhoneDrivesKeepsItsComposer()
         continueInATerminalIsRefusedInWords()
     }
 
@@ -113,6 +116,10 @@ class SharedTerminalsFlow(private val ui: WorkspaceUiDriver, private val machine
         ui.compose.waitUntilDoesNotExist(hasText(ui.string(R.string.terminal_copied_on_mac)), WorkspaceUiDriver.TIMEOUT_MS)
     }
 
+    /**
+     * The message the terminal would not take waits in its prompt bar and stays in the chat: left unsent,
+     * it is the chat's draft again; sent from the terminal, it leaves the chat too.
+     */
     private fun readerOpensTheChatWhoseMessageWaitsInTheTerminal() {
         ui.tapIcon(ui.string(R.string.terminal_reader))
         ui.waitFor(hasText(ui.string(R.string.live_terminal_place)))
@@ -121,19 +128,61 @@ class SharedTerminalsFlow(private val ui: WorkspaceUiDriver, private val machine
         val message = "echo chat \$((6*7+1))"
         ui.compose.onAllNodes(hasSetTextAction())[0].performTextInput(message)
         send()
-        ui.waitFor(hasContentDescription(ui.string(R.string.terminal_reader)))
+        waitInTheTerminal(message)
+        ui.back()
+        ui.waitFor(hasText(ui.string(R.string.live_terminal_place)))
         ui.waitFor(hasSetTextAction() and hasText(message))
-        ui.waitFor(hasText(ui.string(R.string.terminal_waiting_no_idle_check)))
+        Shots.save("chat-keeps-the-waiting-message")
+        send()
+        waitInTheTerminal(message)
         Shots.save("terminal-message-from-chat")
         send()
         ui.waitFor(ui.terminalShowing("chat 43"))
         ui.compose.waitUntilDoesNotExist(hasText(ui.string(R.string.terminal_waiting_no_idle_check)), WorkspaceUiDriver.TIMEOUT_MS)
+        ui.back()
+        ui.waitFor(hasText(ui.string(R.string.live_terminal_place)))
+        ui.compose.waitUntilDoesNotExist(hasSetTextAction() and hasText(message), WorkspaceUiDriver.TIMEOUT_MS)
+    }
+
+    private fun waitInTheTerminal(message: String) {
+        ui.waitFor(hasContentDescription(ui.string(R.string.terminal_reader)))
+        ui.waitFor(hasSetTextAction() and hasText(message))
+        ui.waitFor(hasText(ui.string(R.string.terminal_waiting_no_idle_check)))
+    }
+
+    /** A chat the phone drives, linked to a terminal, sends through the bridge as ever: its composer, model pill and all. */
+    private fun aChatThisPhoneDrivesKeepsItsComposer() {
+        val title = "Driven from here $token"
+        val session = machine.seed(title)
+        val (terminal, group) = machine.newTerminal()
+        try {
+            machine.linkTerminal(group, session)
+            ui.compose.waitUntil(LINK_TIMEOUT_MS) {
+                machine.phone.inboxRows.value.any { it.session == session && it.liveTerminal == terminal }
+            }
+            backToTheInbox()
+            ui.tap(hasContentDescription(title, substring = true) and hasClickAction())
+            ui.touch(hasSetTextAction())
+            ui.waitFor(hasContentDescription(ui.string(R.string.composer_model_pill, ""), substring = true) and hasClickAction())
+            assertEquals(0, ui.compose.onAllNodes(hasText(ui.string(R.string.live_terminal_place))).fetchSemanticsNodes().size)
+            Shots.save("chat-driven-linked-keeps-composer")
+            ui.tapIcon(ui.string(R.string.chat_more))
+            ui.tapText(ui.string(R.string.session_open_live_terminal))
+            ui.waitFor(hasContentDescription(ui.string(R.string.terminal_reader)) and hasClickAction())
+            ui.waitFor(ui.terminalDrawn())
+        } finally {
+            machine.closeTerminal(terminal)
+        }
+    }
+
+    private fun backToTheInbox() {
+        val inbox = hasContentDescription(ui.string(R.string.nav_inbox)) and hasClickAction()
+        repeat(SCREENS_DEEP) { if (ui.compose.onAllNodes(inbox).fetchSemanticsNodes().isEmpty()) ui.back() }
+        ui.tap(inbox)
     }
 
     private fun continueInATerminalIsRefusedInWords() {
-        val inbox = hasContentDescription(ui.string(R.string.nav_inbox)) and hasClickAction()
-        repeat(SCREENS_OPENED) { if (ui.compose.onAllNodes(inbox).fetchSemanticsNodes().isEmpty()) ui.back() }
-        ui.tap(inbox)
+        backToTheInbox()
         val title = "Stays here $token"
         machine.seed(title)
         ui.tap(hasContentDescription(title, substring = true) and hasClickAction())
@@ -173,7 +222,7 @@ class SharedTerminalsFlow(private val ui: WorkspaceUiDriver, private val machine
         /** The daemon asks about every terminal with a process in front at least every 10 s. */
         const val LINK_TIMEOUT_MS = 30_000L
 
-        /** The live terminal, the chat Reader opened and the terminal holding the chat's message. */
-        const val SCREENS_OPENED = 3
+        /** The most screens a step leaves over the inbox: a terminal, the chat Reader opened and the terminal holding its message. */
+        const val SCREENS_DEEP = 3
     }
 }

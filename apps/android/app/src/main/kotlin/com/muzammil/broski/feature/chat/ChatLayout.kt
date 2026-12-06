@@ -202,7 +202,7 @@ private fun Header(model: ChatViewModel, context: FeatureContext, dialogs: ChatD
     var modelOpen by rememberSaveable { mutableStateOf(false) }
     var infoOpen by rememberSaveable { mutableStateOf(false) }
     val copier = rememberChatCopier(snackbar)
-    val actions = sessionMenuActions(model, dialogs, snackbar, copier, folderLinks(model, context, header.cwd, snackbar), { modelOpen = true }) { infoOpen = true }
+    val actions = sessionMenuActions(model, dialogs, snackbar, copier, folderLinks(model, context, header.cwd, snackbar), context.navigate, { modelOpen = true }) { infoOpen = true }
     ChatTopBar(
         header = header,
         contextPercent = percent,

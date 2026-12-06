@@ -62,17 +62,20 @@ class TerminalExchangeTest {
     }
 
     @Test
-    fun oneFileGoesAtATimeAndCancelGivesItUpSayingNothing() = runBlocking {
+    fun oneFileGoesAtATimeShowingHowMuchWentAndCancelGivesItUpOnTheMacSayingCancelled() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         val transport = ScriptedTransport(sharesSize = true, uploadGate = gate)
         val exchange = TerminalExchange(transport, scope)
         exchange.upload(file("first.txt"))
-        withTimeout(TIMEOUT_MS) { exchange.uploading.first { it?.name == "first.txt" } }
+        val going = withTimeout(TIMEOUT_MS) { exchange.uploading.first { it?.sent == 1f / 3 } }
+        assertEquals("first.txt", going?.name)
         exchange.upload(file("second.txt"))
         exchange.cancelUpload()
+        assertEquals(going?.copy(cancelled = true), exchange.uploading.value)
+        assertTrue("Cancel reaches the core's upload, which gives it up on the Mac", transport.begun.single().cancelled)
         withTimeout(TIMEOUT_MS) { exchange.uploading.first { it == null } }
         assertEquals(listOf("first.txt" to 3), transport.uploads)
-        assertNull("a cancel is the person's own: nothing to say", withTimeoutOrNull(SETTLE_MS) { exchange.uploadEnds.first() })
+        assertNull("a cancel is the person's own: nothing more to say", withTimeoutOrNull(SETTLE_MS) { exchange.uploadEnds.first() })
 
         gate.complete(Unit)
         exchange.upload(file("third.txt"))

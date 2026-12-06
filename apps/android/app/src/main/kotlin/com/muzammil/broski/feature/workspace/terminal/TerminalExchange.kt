@@ -6,13 +6,18 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import uniffi.broski_core.ClientException
+import uniffi.broski_core.MuxUpload
 import uniffi.broski_core.muxQuotedPath
 
 /** A file the person picked: its name, and its bytes unless it is larger than the Mac takes. */
@@ -23,8 +28,11 @@ fun interface UploadSource {
     suspend fun read(limit: Int): PickedFile
 }
 
-/** A file on its way into the terminal; [name] is `null` while it is still being read on the phone. */
-data class Uploading(val name: String?)
+/**
+ * A file on its way into the terminal: its [name] once read on the phone, the share of it [sent] (0 to
+ * 1, once it goes), and whether the person [cancelled] it.
+ */
+data class Uploading(val name: String?, val sent: Float? = null, val cancelled: Boolean = false)
 
 /** How an upload ended. */
 sealed interface UploadEnd {
@@ -54,15 +62,16 @@ sealed interface MacCopy {
 
 /**
  * What crosses between the phone and the Mac beside typing: files into the terminal, one at a time and
- * given up when the person cancels; what a program copied on the Mac, offered until the person copies
- * it here or lets it go; and text the person sends to the Mac's pasteboard. Nothing reaches either
- * clipboard without the person's tap.
+ * given up on the Mac when the person cancels; what a program copied on the Mac, offered until the
+ * person copies it here or lets it go; and text the person sends to the Mac's pasteboard. Nothing
+ * reaches either clipboard without the person's tap.
  */
 class TerminalExchange(private val transport: TerminalTransport, private val scope: CoroutineScope) {
     private val mutableUploading = MutableStateFlow<Uploading?>(null)
     private val ends = Channel<UploadEnd>(Channel.BUFFERED)
     private val mutableOffer = MutableStateFlow<String?>(null)
     private var job: Job? = null
+    private var upload: MuxUpload? = null
 
     val uploading: StateFlow<Uploading?> = mutableUploading.asStateFlow()
 
@@ -78,16 +87,18 @@ class TerminalExchange(private val transport: TerminalTransport, private val sco
         mutableUploading.value = Uploading(null)
         job = scope.launch {
             try {
-                ends.send(send(source))
+                send(source)?.let { ends.send(it) }
+                if (cancelled) delay(CANCELLED_SHOWN_MS)
             } finally {
                 mutableUploading.value = null
             }
         }
     }
 
-    /** Gives up the file on its way; the Mac keeps nothing of it. */
+    /** Gives up the file on its way, which the Mac then keeps nothing of; the card says so a moment. */
     fun cancelUpload() {
-        job?.cancel()
+        mutableUploading.update { it?.copy(cancelled = true) }
+        upload?.cancel()
     }
 
     fun copied(text: String) {
@@ -107,18 +118,50 @@ class TerminalExchange(private val transport: TerminalTransport, private val sco
         else -> transport.copyToMac(text)?.let(MacCopy::Failed) ?: MacCopy.Sent
     }
 
-    private suspend fun send(source: UploadSource): UploadEnd {
+    private val cancelled: Boolean get() = mutableUploading.value?.cancelled == true
+
+    /** How [source]'s file ended; `null` once the person cancelled it, which needs no words. */
+    private suspend fun send(source: UploadSource): UploadEnd? {
         val file = try {
             source.read(MAX_UPLOAD_BYTES)
         } catch (_: IOException) {
             return UploadEnd.Unreadable
         }
+        if (cancelled) return null
         val bytes = file.bytes ?: return UploadEnd.TooLarge(file.name)
-        mutableUploading.value = Uploading(file.name)
-        return when (val sent = transport.upload(file.name, bytes)) {
-            is Answer.Done -> if (sent.value.pasted) UploadEnd.Typed(file.name) else UploadEnd.Landed(file.name, muxQuotedPath(sent.value.path))
-            is Answer.Failed -> UploadEnd.Refused(file.name, sent.failure)
+        mutableUploading.update { it?.copy(name = file.name, sent = 0f) }
+        val begun = when (val started = transport.upload(file.name, bytes)) {
+            is Answer.Done -> started.value
+            is Answer.Failed -> return UploadEnd.Refused(file.name, started.failure)
         }
+        return begun.use { handle ->
+            upload = handle
+            try {
+                landed(file.name, handle)
+            } finally {
+                upload = null
+            }
+        }
+    }
+
+    /**
+     * How [handle] ended, its progress followed until then; `null` once the person cancelled it. Leaving
+     * the screen closes the handle, which gives the upload up as well.
+     */
+    private suspend fun landed(name: String, handle: MuxUpload): UploadEnd? = coroutineScope {
+        launch {
+            while (true) {
+                val progress = handle.nextProgress() ?: break
+                val share = if (progress.total == 0uL) 1f else progress.sent.toFloat() / progress.total.toFloat()
+                mutableUploading.update { it?.copy(sent = share) }
+            }
+        }
+        val end = try {
+            handle.finish()?.let { if (it.pasted) UploadEnd.Typed(name) else UploadEnd.Landed(name, muxQuotedPath(it.path)) }
+        } catch (error: ClientException) {
+            UploadEnd.Refused(name, WorkspaceFailure.of(error))
+        }
+        end.takeUnless { cancelled }
     }
 
     companion object {
@@ -127,6 +170,9 @@ class TerminalExchange(private val transport: TerminalTransport, private val sco
 
         /** The most its pasteboard takes from the phone (`mux.clipboard_set`'s 32 KiB). */
         const val MAX_COPY_BYTES = 32 * 1024
+
+        /** How long a cancelled file's card says so before it goes. */
+        const val CANCELLED_SHOWN_MS = 1_500L
     }
 }
 

@@ -100,7 +100,8 @@ projects from every agent's sessions and what it starts with before and after th
   Terminals tab's providers and groups in their own order (`TerminalsModelTest`); what crosses to and
   from the Mac beside typing (`TerminalExchangeTest`, the core's own quoting): a landed file's path
   into the draft as one shell word, nothing inserted where the terminal's app typed it, a file too
-  large or unreadable never leaving the phone, one upload at a time and Cancel giving it up unsaid, a
+  large or unreadable never leaving the phone, one upload at a time with the share of it sent, and Cancel
+  reaching the core's upload with the card saying Cancelled and nothing more, a
   Mac copy offered until taken or let go (the newest replacing the older), only text the pasteboard
   takes sent to it; a copy the screen offers and the emulator never shows (`TerminalViewModelTest`);
   every refusal of Continue in a Terminal in its own words and which refusals hold a chat's message in
@@ -171,14 +172,17 @@ New Terminal opens one in the Mac's home (the hub finds it) that runs typed `ech
 right after another screen on the terminal (a view through the app's core, as the Mac's window) typed is refused
 with its draft kept and the size left with that screen, and sent once the typing gate passes, the tab in dark, a swipe closes
 the newest after asking, and Settings › Machines lists the Mac's terminal apps; (y) once the bridge
-recognises a Broski terminal's process group as a seeded session's (test-machine's `locate`), the
+recognises a Broski terminal's process group as a session another client made, which the phone may only
+watch (test-machine's `locate` and `{"seed":…,"external":true}`), the
 session's row offers Open Live Terminal in its menu and opens the terminal with Reader, a file picked
 through the prompt bar's `+` › Choose File (the documents picker answered by an `ActivityMonitor` with a
 file of the app's own) lands and its path waits in the draft after `cat `, which prints the file, a
 program's OSC 52 copy is offered and reaches the phone's clipboard only on Copy Here, Reader opens the
-chat, whose message goes back into the terminal's prompt bar with why (a Broski terminal cannot say
-its program is idle) and runs from there, and Continue in a Terminal on the fake backend is refused in
-words. Screenshots of each screen (the inbox's row actions, light, dark, font scale 2.0, the
+chat, whose message goes into the terminal's prompt bar with why (a Broski terminal cannot say its
+program is idle) and stays the chat's draft: back in the chat unsent, and gone from it once it runs from
+the terminal; a session the phone drives, linked to a second terminal, keeps its own composer (the model
+pill under the touched field, no terminal bar) and opens that terminal from its overflow's Open Live
+Terminal; and Continue in a Terminal on the fake backend is refused in words. Screenshots of each screen (the inbox's row actions, light, dark, font scale 2.0, the
 shade) land in `app/build/outputs/real-machine-shots`.
 Without the arguments these tests are skipped.
 
@@ -320,17 +324,22 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
   (`InboxRow.liveTerminal`) wears the same mark and offers Open Live Terminal first in its menu and to
   TalkBack.
 - **The chat of a conversation a terminal runs** (`ChatTerminal`, following the machine's terminals while
-  the chat is open and asking `Machine.liveTerminal`): Open Live Terminal over a prompt bar on the chat's
-  own draft, whose message goes into that terminal through `mux.send` with `RequireIdle` (an observing
-  view, let go at once: the facade sends only through a view); someone typing, a busy or asking agent, or
-  a provider with no idle gate opens the terminal with the message waiting in its prompt bar and why
-  (`MuxTerminalRoute.waiting`), never answering anything. A conversation the bridge hosts on a Mac whose hub
+  the chat is open and asking `Machine.liveTerminal`): the overflow offers Open Live Terminal. A chat this
+  phone may only watch (`controllable` false) shows Open Live Terminal over a prompt bar on the chat's
+  own draft, whose message goes into that terminal through `MuxWorkspace.send` with `RequireIdle` (no view
+  attached); someone typing, a busy or asking agent, or a provider with no idle gate opens the terminal
+  with the message waiting in its prompt bar and why (`MuxTerminalRoute.waiting`), never answering
+  anything, and the message stays the chat's draft until that prompt bar sends it
+  (`PhoneSession.draftDelivered`, which the chat and the stored draft let go of); the prompt bar's text and
+  why are saved with the screen's state. A chat the phone drives keeps its composer and sends through
+  the bridge, linked or not. A conversation the bridge hosts on a Mac whose hub
   lists `handoff` offers Continue in a Terminal in the overflow: "Moving to a terminal on <Mac>…"
   while it goes, the new terminal opened sized for this phone, each refusal in its own words.
 - **What crosses beside typing** (`TerminalExchange`, over the transport's `TerminalFacts`): the prompt
   bar's `+` sends a photo or video (the photo picker), a photo (the camera app) or any file (the documents
-  picker) into the terminal where the Mac lists `upload`, one at a time under a floating "Sending …" with
-  Cancel (leaving the screen gives it up too, and the Mac keeps nothing of it), and puts
+  picker) into the terminal where the Mac lists `upload`, one at a time under a floating "Sending …" over
+  how much of it went (`MuxUpload.nextProgress`), with Cancel (`MuxUpload.cancel`: the card says Cancelled
+  a moment; leaving the screen closes the handle, which gives it up too, and the Mac keeps nothing of it), and puts
   `muxQuotedPath(path)` into the draft unless the terminal's app typed it (`pasted`); and, where the Mac
   lists `clipboard`, Send Clipboard to Mac with the phone's clipboard. A program's copy on
   the Mac (`MuxTerminalUpdate.Clipboard`) floats as "Copied on your Mac · Copy Here" and reaches the
@@ -429,8 +438,10 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
   you, high; Done; Mac offline), tagged by the request or session so a newer push replaces the older, and
   grouped by session under a summary. A terminal's push carries `terminal`: one that runs no conversation
   Broski knows (backend `terminal`) opens that terminal (`OpenTerminal`, `MuxTerminalRoute`), a linked one
-  names its conversation and opens the chat; a terminal's screen, like a chat, takes its notifications
-  down while it shows (`VisibleSession`). A notification shows when it reached the phone, not the Mac's `at`:
+  names its conversation and opens the chat. A chat takes its session's notifications down while it shows
+  and keeps new ones quiet (`VisibleSession`); a terminal's screen does the same for every alert its agent
+  raised, linked to a conversation or not, by the sealed `terminal` each carries (`VisibleTerminal`,
+  `OnScreen`, `Notifier.cancelTerminal` reading the id the notification keeps in its extras). A notification shows when it reached the phone, not the Mac's `at`:
   the clocks differ, and Android drops a notification dated more than two weeks back.
 - **Allow / Deny** on an approval (Allow needs the phone unlocked, `setAuthenticationRequired`) reach
   `DecisionReceiver`, which shows "Allowing…" at once and enqueues expedited `DecisionWorker`:

@@ -8,9 +8,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import uniffi.broski_contract.ActionResult
 import uniffi.broski_core.ClientException
+import uniffi.broski_core.MuxUpload
 import uniffi.broski_core.TerminalUpdate
 import uniffi.broski_core.TerminalView
-import uniffi.broski_mux_proto.MuxUploaded
 
 /**
  * A terminal the bridge runs, over the contract's `term.*` (until Phase 8 removes them): the phone
@@ -74,7 +74,7 @@ class ContractTransport(private val view: TerminalView) : TerminalTransport {
 
     override val facts: StateFlow<TerminalFacts> = MutableStateFlow(TerminalFacts()).asStateFlow()
 
-    override suspend fun upload(name: String, bytes: ByteArray): Answer<MuxUploaded> = Answer.Failed(UNSUPPORTED)
+    override fun upload(name: String, bytes: ByteArray): Answer<MuxUpload> = Answer.Failed(UNSUPPORTED)
 
     override suspend fun copyToMac(text: String): WorkspaceFailure? = UNSUPPORTED
 

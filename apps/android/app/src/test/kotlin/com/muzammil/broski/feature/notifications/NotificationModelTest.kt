@@ -112,6 +112,23 @@ class NotificationModelTest {
         assertTrue("muting the conversation mutes its terminal", linked.mutedBy(setOf(SessionKey(machine, BackendIds.CLAUDE_CODE, "s-1"))))
     }
 
+    @Test
+    fun aTerminalOnScreenQuietsItsAgentsPushesWhetherOrNotTheyNameItsConversation() {
+        val alone = Alert.of(machine, PushKind.Attention, terminalPush(Alert.TERMINAL_BACKEND, TERMINAL))
+        val linked = Alert.of(machine, PushKind.Attention, terminalPush(BackendIds.CLAUDE_CODE, "s-1"))
+        val shown = OnScreen(session = null, terminal = TerminalTarget(machine, TERMINAL))
+        assertTrue(shown.shows(alone))
+        assertTrue("a linked terminal's push names its conversation, and still its terminal", shown.shows(linked))
+        assertFalse(
+            "the terminal's id as a session matches only a push naming no conversation",
+            OnScreen(SessionTarget(machine, Alert.TERMINAL_BACKEND, TERMINAL), terminal = null).shows(linked),
+        )
+        assertTrue("its chat on screen quiets it too", OnScreen(SessionTarget(machine, BackendIds.CLAUDE_CODE, "s-1"), null).shows(linked))
+        assertFalse(OnScreen(null, TerminalTarget(machine, "herdr-core:default/t2")).shows(linked))
+        assertFalse("the same id on another Mac is another terminal", OnScreen(null, TerminalTarget("ffeeddccbbaa99887766554433221100", TERMINAL)).shows(linked))
+        assertFalse("a session's own push names no terminal", shown.shows(linked.copy(terminal = null)))
+    }
+
     private fun row(
         session: String,
         state: InboxState,

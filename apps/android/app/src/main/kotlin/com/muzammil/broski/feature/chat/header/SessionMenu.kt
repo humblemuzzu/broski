@@ -33,6 +33,8 @@ class SessionMenuActions(
     val openFiles: (() -> Unit)?,
     val openChanges: (() -> Unit)?,
     val openTerminal: (() -> Unit)?,
+    /** Opens the Mac terminal whose program runs the conversation, while one does. */
+    val openLiveTerminal: (() -> Unit)?,
     /** Moves the conversation from the bridge into a new terminal on the Mac, where the Mac can. */
     val continueInTerminal: (() -> Unit)?,
     val openModel: (() -> Unit)?,
@@ -52,7 +54,7 @@ class SessionMenuActions(
 
 /**
  * The overflow: how full the context is, the session's folder (its files, what changed, a terminal in
- * it) and moving the conversation to a terminal, the session itself, then its conversation with Export holding Share and Copy, then Delete apart
+ * it), the terminal running the conversation and moving the conversation to a terminal, the session itself, then its conversation with Export holding Share and Copy, then Delete apart
  * from the rest.
  */
 @Composable
@@ -72,10 +74,11 @@ fun SessionMenu(expanded: Boolean, actions: SessionMenuActions, contextPercent: 
             )
             HorizontalDivider()
         }
-        if (actions.openFiles != null || actions.continueInTerminal != null) {
+        if (actions.openFiles != null || actions.openLiveTerminal != null || actions.continueInTerminal != null) {
             MenuItem(R.string.chat_menu_files, R.drawable.ic_folder_open, actions.openFiles, onDismiss)
             MenuItem(R.string.chat_menu_changes, R.drawable.ic_difference, actions.openChanges, onDismiss)
             MenuItem(R.string.chat_menu_terminal, R.drawable.ic_terminal, actions.openTerminal, onDismiss)
+            MenuItem(R.string.session_open_live_terminal, R.drawable.ic_terminal, actions.openLiveTerminal, onDismiss)
             MenuItem(R.string.chat_menu_continue_in_terminal, R.drawable.ic_open_in_new, actions.continueInTerminal, onDismiss)
             HorizontalDivider()
         }

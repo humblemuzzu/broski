@@ -34,6 +34,7 @@ class Notifications(private val context: Context, private val core: AppCore) {
         val notifier = Notifier(context)
         if (FirebasePush.start(context)) scope.launch { FirebasePush.token()?.let { pushToken.value = it } }
         scope.launch { currentSession.filterNotNull().collect(notifier::cancelSession) }
+        scope.launch { currentTerminal.filterNotNull().collect(notifier::cancelTerminal) }
         scope.launch {
             core.state.collectLatest { state ->
                 val phone = (state as? CoreState.Ready)?.session ?: return@collectLatest
@@ -49,30 +50,34 @@ class Notifications(private val context: Context, private val core: AppCore) {
     }
 
     companion object {
-        private val currentSession = MutableStateFlow<SessionTarget?>(null)
+        /** The chat on screen: its session's notifications come down and new ones stay quiet. */
+        internal val currentSession = MutableStateFlow<SessionTarget?>(null)
 
-        /** Set by the chat while it shows a session: its notifications come down and new ones stay quiet. */
-        fun setVisibleSession(session: SessionTarget?) {
-            currentSession.value = session
-        }
+        /** The Mac terminal on screen: the same for its agent's, whether or not they name a conversation. */
+        internal val currentTerminal = MutableStateFlow<TerminalTarget?>(null)
 
-        /** The session currently open while the app is in the foreground, or null. */
-        fun visibleForegroundSession(): SessionTarget? =
+        /** What is on screen while the app is in the foreground; nothing while it is not. */
+        fun visibleInForeground(): OnScreen =
             if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                currentSession.value
+                OnScreen(currentSession.value, currentTerminal.value)
             } else {
-                null
+                OnScreen(null, null)
             }
     }
 }
 
-/** While on screen, [target]'s notifications come down and new ones stay quiet: a chat, or a Mac terminal's screen. */
+/** While on screen, [target]'s notifications come down and new ones stay quiet. */
 @Composable
-fun VisibleSession(target: SessionTarget) {
+fun VisibleSession(target: SessionTarget) = OnScreenWhileShown(Notifications.currentSession, target)
+
+/** While a Mac terminal's screen shows, the notifications its agent raised come down and new ones stay quiet. */
+@Composable
+fun VisibleTerminal(target: TerminalTarget) = OnScreenWhileShown(Notifications.currentTerminal, target)
+
+@Composable
+private fun <T : Any> OnScreenWhileShown(current: MutableStateFlow<T?>, target: T) {
     DisposableEffect(target) {
-        Notifications.setVisibleSession(target)
-        onDispose {
-            if (Notifications.visibleForegroundSession() == target) Notifications.setVisibleSession(null)
-        }
+        current.value = target
+        onDispose { current.compareAndSet(target, null) }
     }
 }

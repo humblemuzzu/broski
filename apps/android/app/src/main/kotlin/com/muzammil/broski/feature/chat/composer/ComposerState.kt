@@ -60,6 +60,11 @@ class ComposerState(initialText: String, private val scope: CoroutineScope, priv
         }
     }
 
+    /** [text] was sent from elsewhere (the terminal it waited in): it leaves the field, unless something else was written there since. */
+    fun sentElsewhere(text: String) {
+        if (input.text.toString().trim() == text.trim()) input.clearText()
+    }
+
     /** The `/` command the person picked: the field keeps only its arguments. */
     fun pick(command: CommandSummary) {
         mutableCommand.value = command

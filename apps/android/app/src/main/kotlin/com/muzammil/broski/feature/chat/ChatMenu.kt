@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muzammil.broski.R
+import com.muzammil.broski.app.MuxTerminalRoute
 import com.muzammil.broski.core.SessionMark
 import com.muzammil.broski.design.Haptic
 import com.muzammil.broski.design.perform
@@ -75,6 +76,7 @@ fun sessionMenuActions(
     snackbar: SnackbarHostState,
     copier: ChatCopier,
     folder: FolderLinks?,
+    openTerminal: (MuxTerminalRoute) -> Unit,
     openModel: () -> Unit,
     openInfo: () -> Unit,
 ): SessionMenuActions {
@@ -96,6 +98,7 @@ fun sessionMenuActions(
         openFiles = folder?.files,
         openChanges = folder?.changes,
         openTerminal = folder?.terminal,
+        openLiveTerminal = liveTerminal?.let { live -> { openTerminal(live.route(model.machineId, header.cwd)) } },
         continueInTerminal = { model.terminal.continueInTerminal(header.cwd) }.takeIf {
             offersHandoff && liveTerminal == null && live.capabilities?.controllable == true
         },
