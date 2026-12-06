@@ -28,23 +28,25 @@ import com.muzammil.broski.design.MachineStatusChip
 import uniffi.broski_core.Machine
 
 /**
- * Shows [content] once the machine is online, and keeps it through a later reconnect (requests
- * wait for the link; a banner says why). Before that, the machine's status, so nothing is sent to a
- * Mac that cannot answer.
+ * Shows [content] once the machine is [ready] (online, for what its bridge serves), and keeps it
+ * through a later reconnect (requests wait for the link; a banner says why). Before that, the
+ * machine's status, so nothing is sent to a Mac that cannot answer.
  */
 @Composable
 fun MachineGate(
     phone: PhoneSession,
     machineId: String,
     modifier: Modifier = Modifier,
+    ready: (MachineState) -> Boolean = { it.health.isOnline },
     content: @Composable (machine: Machine, state: MachineState) -> Unit,
 ) {
     val machines by phone.machines.collectAsStateWithLifecycle()
     val state = machines.firstOrNull { it.id == machineId }
     val machine = phone.machine(machineId)
+    val isReady = state != null && ready(state)
     var reached by rememberSaveable(machineId) { mutableStateOf(false) }
-    LaunchedEffect(state?.health) {
-        if (state?.health?.isOnline == true) reached = true
+    LaunchedEffect(isReady) {
+        if (isReady) reached = true
     }
     when {
         state == null || machine == null -> EmptyState(
@@ -52,7 +54,7 @@ fun MachineGate(
             body = stringResource(R.string.workspace_not_paired_body),
             modifier = modifier,
         )
-        reached || state.health.isOnline -> content(machine, state)
+        reached || isReady -> content(machine, state)
         else -> MachineWaiting(state, modifier)
     }
 }
@@ -75,10 +77,10 @@ private fun MachineWaiting(state: MachineState, modifier: Modifier) {
     }
 }
 
-/** The machine's status over a screen that already shows its content, while it is not online. */
+/** The machine's status over a screen that already shows its content, while it is not [reachable]. */
 @Composable
-fun MachineBanner(state: MachineState, modifier: Modifier = Modifier) {
-    if (!state.health.isOnline) {
+fun MachineBanner(state: MachineState, modifier: Modifier = Modifier, reachable: Boolean = state.health.isOnline) {
+    if (!reachable) {
         MachineStatusChip(state.health, state.name, modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     }
 }

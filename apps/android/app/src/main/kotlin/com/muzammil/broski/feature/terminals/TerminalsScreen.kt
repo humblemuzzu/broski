@@ -36,7 +36,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muzammil.broski.R
 import com.muzammil.broski.app.FeatureContext
 import com.muzammil.broski.app.MuxTerminalRoute
-import com.muzammil.broski.core.isOnline
 import com.muzammil.broski.design.Grouped
 import com.muzammil.broski.design.Haptic
 import com.muzammil.broski.design.LocalTabBarClearance
@@ -107,7 +106,7 @@ private class TerminalsActions(
 
 private fun LazyListScope.macSection(mac: MacTerminals, showsName: Boolean, actions: TerminalsActions) {
     val id = mac.machine.id
-    val online = mac.machine.health.isOnline
+    val online = mac.machine.linkConnected
     if (showsName && (mac.count > 0 || mac.needsUpdate || !online)) {
         item(key = "mac:$id", contentType = "mac") { MacHeader(mac.machine.name) }
     }

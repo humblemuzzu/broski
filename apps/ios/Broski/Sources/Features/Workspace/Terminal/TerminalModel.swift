@@ -3,6 +3,7 @@ import Foundation
 import GhosttyTerminal
 import Observation
 import SwiftUI
+import os
 
 /// One terminal on a machine, opened here or attached from a list: the emulator, the pump that
 /// feeds it, and the transport keystrokes, sizes and prompts go back through. The terminal is
@@ -10,10 +11,11 @@ import SwiftUI
 /// repaint.
 ///
 /// Size (plan §6.3): a terminal another screen may show opens passive and is drawn at the host's
-/// grid. The first interaction (the keyboard, a prompt) takes the size: the phone's grid goes out,
-/// then the claim, and from then on the emulator's bytes go as typing. Until then they go as the
-/// emulator's replies, which never take the size: GhosttyKit hands keystrokes and replies to one
-/// `write` closure, so which one a byte is follows from whether the phone has the size.
+/// grid. The first interaction (the keyboard, a prompt the Mac took) takes the size: the phone's
+/// grid goes out, then the claim, and from then on the emulator's bytes go as typing. Until then
+/// they go as the emulator's replies, which never take the size: GhosttyKit hands keystrokes and
+/// replies to one `write` closure, so which one a byte is follows from whether the phone has the
+/// size.
 @Observable
 final class TerminalModel {
     enum Phase: Equatable {
@@ -35,6 +37,16 @@ final class TerminalModel {
     private(set) var lead = TerminalLead(phoneLeads: false)
     /// Counts the times the size went back to the Mac, so the screen lets go of the keyboard.
     private(set) var sizeReturns = 0
+    /// The terminal's channel went away and the core attaches it again: nothing typed reaches it
+    /// until the repaint that follows.
+    private(set) var reattaching = false
+
+    /// Attached, and typing reaches the terminal.
+    var isLive: Bool { phase == .attached && !reattaching }
+
+    /// Before its attach answers a terminal has drawn nothing, so no emulator reply can be among
+    /// the bytes: all are keystrokes, kept up to this many.
+    private static let maxTypedEarly = 64 * 1024
 
     @ObservationIgnored let state: TerminalViewState
     @ObservationIgnored private var applied: TerminalSettings
@@ -51,6 +63,9 @@ final class TerminalModel {
     @ObservationIgnored private var made = false
     /// Counts attaches, so the end of a pump that was let go is not taken for the current one's.
     @ObservationIgnored private var attachment = 0
+    @ObservationIgnored private var focused = false
+    /// Keystrokes before the view's attach answered, sent once it has.
+    @ObservationIgnored private var typedEarly = Data()
 
     init(id: String?, source: TerminalSource, settings: TerminalSettings) {
         self.id = id
@@ -75,6 +90,8 @@ final class TerminalModel {
     }
 
     var traits: TerminalTraits? { transport?.traits }
+
+    var throughBridge: Bool { source.throughBridge }
 
     /// The host's grid while the Mac sets the size: the screen draws the terminal at it, fitted.
     var fittedGrid: TerminalHostGrid? {
@@ -145,6 +162,7 @@ final class TerminalModel {
         pump?.cancel()
         pump = nil
         transport = nil
+        typedEarly = Data()
         if phase == .attached { phase = .detached }
     }
 
@@ -167,39 +185,51 @@ final class TerminalModel {
     }
 
     func focusChanged(_ focused: Bool) {
+        self.focused = focused
         if focused { take() }
         if lead.phoneLeads { transport?.focus(focused) }
     }
 
-    /// The prompt bar's text and Enter; false keeps the draft, with the refusal shown. A provider
-    /// that cannot tell whether someone is typing (`unsupported`) takes it when its agent is idle.
+    /// The prompt bar's text and Enter, through the provider's human-typing gate; false keeps the
+    /// draft, with the refusal shown. Only a prompt the Mac took takes the size: a refused one
+    /// leaves the Mac's grid alone. A provider with no such gate, or no one-step send, gets the
+    /// prompt typed as the keyboard would.
     func send(_ text: String) async -> Bool {
-        guard let transport, phase == .attached else { return false }
-        take()
-        guard transport.traits.sendsAtomically else {
-            state.paste(text: text)
-            state.sendKey(.enter)
-            return true
-        }
+        guard let transport, isLive else { return false }
+        guard transport.traits.sendsAtomically else { return type(text) }
         do throws(WorkspaceProblem) {
-            do throws(WorkspaceProblem) {
-                try await transport.send(text, gate: .respectHuman)
-            } catch where error.muxKind == .unsupported {
-                try await transport.send(text, gate: .requireIdle)
-            }
-            problem = nil
-            return true
+            try await transport.send(text, gate: .respectHuman)
+        } catch where error.muxKind == .unsupported {
+            return type(text)
         } catch {
             problem = error
             return false
         }
+        take()
+        problem = nil
+        return true
     }
 
-    /// Stops the program the provider's own way.
+    /// Typing takes the size first, so the emulator's bytes go as typing.
+    private func type(_ text: String) -> Bool {
+        take()
+        state.paste(text: text)
+        state.sendKey(.enter)
+        problem = nil
+        return true
+    }
+
+    /// Stops the program the provider's own way, else with Ctrl+C typed.
     func interrupt() {
         guard let transport else { return }
         Task { [weak self] in
-            do throws(WorkspaceProblem) { try await transport.interrupt() } catch { self?.problem = error }
+            do throws(WorkspaceProblem) {
+                try await transport.interrupt()
+            } catch {
+                guard let self, isLive else { return }
+                take()
+                state.sendKey(.c, modifiers: .ctrl)
+            }
         }
     }
 
@@ -216,13 +246,14 @@ final class TerminalModel {
         lead = TerminalLead(phoneLeads: made || !transport.traits.opensPassive)
         made = false
         if lead.phoneLeads, let layoutGrid { transport.resize(layoutGrid) }
-        phase = .attached
+        phase = .opening
         problem = nil
+        reattaching = false
         attachment += 1
         pump = Task { [weak self, emulator, attachment] in
             let end = await TerminalPump.run(
                 transport.channel, into: emulator, answering: { transport.traits.answersQueries },
-                signal: { self?.signal($0) })
+                drawnAt: { self?.fittedGrid }, signal: { self?.signal($0) })
             self?.ended(end, attachment: attachment)
         }
     }
@@ -231,11 +262,28 @@ final class TerminalModel {
         switch event {
         case .size(let grid, let leads):
             if lead.hostSized(grid, leads: leads) { sizeReturns += 1 }
+            answered()
+        case .reattaching:
+            reattaching = true
+        case .reset:
+            reattaching = false
+            answered()
         case .title(let title):
             self.title = title.isEmpty ? nil : title
-        case .reset, .output, .status, .end:
+        case .output, .status, .end:
             break
         }
+    }
+
+    /// The view's first size or repaint: the terminal is there, and what was typed meanwhile goes,
+    /// taking the size as typing does.
+    private func answered() {
+        guard phase == .opening, let transport else { return }
+        phase = .attached
+        if focused || !typedEarly.isEmpty { take() }
+        if focused, lead.phoneLeads { transport.focus(true) }
+        if !typedEarly.isEmpty { transport.type(typedEarly) }
+        typedEarly = Data()
     }
 
     /// A view another view of this terminal replaced is `detached`; one this screen let go of is
@@ -252,8 +300,17 @@ final class TerminalModel {
     func forward(_ item: TerminalOutgoing) {
         switch item {
         case .input(let data):
-            if lead.phoneLeads { transport?.type(data) } else { transport?.answer(data) }
+            if phase == .opening, transport != nil {
+                if typedEarly.count + data.count <= Self.maxTypedEarly { typedEarly.append(data) }
+            } else if reattaching {
+                if lead.phoneLeads { problem = .typedWhileReattaching }
+            } else if lead.phoneLeads {
+                transport?.type(data)
+            } else {
+                transport?.answer(data)
+            }
         case .resize(let grid):
+            emulator.resized(to: TerminalHostGrid(cols: Int(grid.cols), rows: Int(grid.rows)))
             if fittedGrid == nil { layoutGrid = grid }
             if lead.phoneLeads { transport?.resize(grid) }
         }
@@ -262,10 +319,32 @@ final class TerminalModel {
 
 /// The emulator a terminal's output is drawn into.
 final class GhosttyScreen: TerminalDisplay {
+    /// How long output waits for the emulator to reach a new grid before it is written anyway.
+    static let settleLimit = Duration.seconds(1)
+
     private let session: InMemoryTerminalSession
+    /// The grid the emulator last reported. Ghostty reports a resize from its IO thread right
+    /// before it resizes the terminal, after the surface was laid out at the new size.
+    private(set) var grid: TerminalHostGrid?
 
     init(session: InMemoryTerminalSession) {
         self.session = session
+    }
+
+    func resized(to grid: TerminalHostGrid) {
+        self.grid = grid
+    }
+
+    func settle(at grid: TerminalHostGrid) async {
+        guard self.grid != grid else { return }
+        let start = ContinuousClock.now
+        while self.grid != grid, ContinuousClock.now - start < Self.settleLimit, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(8))
+        }
+        let held = (ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds]))
+        let reached = self.grid.map { "\($0.cols)x\($0.rows)" } ?? "none"
+        Logger.core.info(
+            "terminal output held \(held, privacy: .public) for the host's \(grid.cols)x\(grid.rows), emulator at \(reached, privacy: .public)")
     }
 
     /// A reset drops whatever the emulator has not parsed yet and replays behind RIS (ESC c), which

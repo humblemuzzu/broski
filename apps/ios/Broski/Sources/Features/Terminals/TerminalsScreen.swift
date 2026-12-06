@@ -11,10 +11,10 @@ struct TerminalsScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var path: [Route] = []
 
-    /// The Mac picked, else the first that is connected, else the first paired.
+    /// The Mac picked, else the first whose terminals can be reached, else the first paired.
     private var machine: MachineModel? {
         model.terminals.selectedMachineId.flatMap(model.machine(id:))
-            ?? model.machines.first { $0.summary.isReady } ?? model.machines.first
+            ?? model.machines.first(where: \.terminalsReachable) ?? model.machines.first
     }
 
     var body: some View {
@@ -69,7 +69,7 @@ private struct TerminalsTitle: View {
             Menu {
                 Picker("Mac", selection: Binding { machine.id } set: { model.terminals.selectedMachineId = $0 }) {
                     ForEach(model.machines) { paired in
-                        Label(paired.name, systemImage: paired.summary.isReady ? "laptopcomputer" : "laptopcomputer.slash")
+                        Label(paired.name, systemImage: paired.terminalsReachable ? "laptopcomputer" : "laptopcomputer.slash")
                             .tag(paired.id)
                     }
                 }
@@ -99,8 +99,8 @@ private struct TerminalsTitle: View {
     }
 }
 
-/// New Terminal in the Mac's home: a tap lets the Mac pick the provider; with several that can
-/// make one, a long press offers them.
+/// New Terminal in the Mac's home, which the hub finds itself: a tap lets the Mac pick the
+/// provider; with several that can make one, a long press offers them.
 private struct NewTerminalButton: View {
     let machine: MachineModel
     let terminals: MachineTerminals
@@ -125,13 +125,11 @@ private struct NewTerminalButton: View {
                 Button("New Terminal", systemImage: "plus") { create(provider: nil) }
             }
         }
-        .disabled(creators.isEmpty || !machine.summary.isReady)
+        .disabled(creators.isEmpty || !machine.terminalsReachable)
         .accessibilityIdentifier("terminals.new")
     }
 
     private func create(provider: String?) {
-        Task {
-            if let home = await terminals.home() { open(.newMuxTerminal(cwd: home, provider: provider)) }
-        }
+        open(.newMuxTerminal(cwd: nil, provider: provider))
     }
 }

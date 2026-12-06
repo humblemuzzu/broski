@@ -113,11 +113,11 @@ struct TerminalScreen: View {
     private var bottomBar: some View {
         if typing {
             TerminalKeyBar(state: model.state, actions: actions)
-                .disabled(model.phase != .attached)
+                .disabled(!model.isLive)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else {
             PromptBar(
-                id: "terminal:\(machineId)", isEnabled: model.phase == .attached,
+                id: "terminal:\(machineId)", isEnabled: model.isLive,
                 draft: $draft, focus: $writing, folder: model.folder.map { PromptFolder(machine: machine, machineId: machineId, cwd: $0) }
             ) { text in
                 await model.send(text)
@@ -126,8 +126,9 @@ struct TerminalScreen: View {
         }
     }
 
-    /// Attached only while on screen, in front, and reachable; a backgrounded app keeps no pull.
-    private var active: Bool { scenePhase == .active && reachable }
+    /// Attached only while on screen and in front, a backgrounded app keeps no pull; a bridge
+    /// terminal only while the bridge is ready.
+    private var active: Bool { scenePhase == .active && (reachable || !model.throughBridge) }
 
     @ViewBuilder
     private var statusStrip: some View {
@@ -135,6 +136,9 @@ struct TerminalScreen: View {
         case .opening:
             TerminalNote(text: "Opening…", symbol: "hourglass")
         case .attached:
+            if model.reattaching {
+                TerminalNote(text: "Reconnecting…", symbol: "arrow.triangle.2.circlepath")
+            }
             if let problem = model.problem {
                 Banner(problem: problem).padding(Spacing.s)
             }

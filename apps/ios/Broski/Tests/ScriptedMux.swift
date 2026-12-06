@@ -23,13 +23,15 @@ nonisolated final class ScriptedMuxView: MuxTerminalViewProtocol, TerminalChanne
     private var isDetached = false
     private var recorded: [Sent] = []
     private let refusing: [MuxSendGate: MuxErrorKind]
+    private let refusesInterrupt: Bool
 
     var sent: [Sent] { lock.withLock { recorded } }
     var detached: Bool { lock.withLock { isDetached } }
 
-    init(updates: [MuxTerminalUpdate] = [], refusing: [MuxSendGate: MuxErrorKind] = [:]) {
+    init(updates: [MuxTerminalUpdate] = [], refusing: [MuxSendGate: MuxErrorKind] = [:], refusesInterrupt: Bool = false) {
         self.updates = updates
         self.refusing = refusing
+        self.refusesInterrupt = refusesInterrupt
     }
 
     func push(_ update: MuxTerminalUpdate) {
@@ -71,7 +73,10 @@ nonisolated final class ScriptedMuxView: MuxTerminalViewProtocol, TerminalChanne
     func resize(cols: UInt16, rows: UInt16, cellW: UInt16, cellH: UInt16) throws { record(.resize(cols: cols, rows: rows)) }
     func focus(focused: Bool) throws { record(.focus(focused)) }
     func claim(take: Bool) async throws { record(.claim(take)) }
-    func interrupt() async throws { record(.interrupt) }
+    func interrupt() async throws {
+        record(.interrupt)
+        if refusesInterrupt { throw ClientError.Mux(kind: .unsupported, detail: "") }
+    }
 
     func send(text: String, submit: Bool, gate: MuxSendGate) async throws {
         record(.send(text, gate))
@@ -86,18 +91,23 @@ nonisolated final class ScriptedMuxView: MuxTerminalViewProtocol, TerminalChanne
 extension MuxProviderCaps {
     /// Broski's own terminals: replies wanted, the human gate kept, no undo.
     static let broski = MuxProviderCaps(
-        passiveAttach: true, sizeControl: true, automaticInput: true, atomicSend: true, undoClose: false,
-        nativeUpload: false, status: false, groups: false, create: true, readScreen: false)
+        passiveAttach: true, sizeControl: true, sizeRelease: true, automaticInput: true, atomicSend: true,
+        undoClose: false, nativeUpload: false, status: false, groups: false, create: true, readScreen: false)
     /// Rex: answers the program's queries itself, has undo, no human gate.
     static let rex = MuxProviderCaps(
-        passiveAttach: true, sizeControl: true, automaticInput: false, atomicSend: true, undoClose: true,
-        nativeUpload: true, status: true, groups: true, create: true, readScreen: true)
+        passiveAttach: true, sizeControl: true, sizeRelease: true, automaticInput: false, atomicSend: true,
+        undoClose: true, nativeUpload: true, status: true, groups: true, create: true, readScreen: true)
+    /// herdr-core: leading is activity, so the size is never given back.
+    static let herdrCore = MuxProviderCaps(
+        passiveAttach: true, sizeControl: true, sizeRelease: false, automaticInput: true, atomicSend: true,
+        undoClose: false, nativeUpload: true, status: true, groups: true, create: true, readScreen: true)
 }
 
 extension TerminalSource {
     /// A source whose every attach is `view` under `caps`.
     static func scripted(_ view: ScriptedMuxView, caps: MuxProviderCaps) -> TerminalSource {
         TerminalSource(
+            throughBridge: false,
             open: nil,
             attach: { _, _, _, refused in MuxTerminalTransport(view: view, caps: { caps }, refused: refused) },
             close: { _ in },

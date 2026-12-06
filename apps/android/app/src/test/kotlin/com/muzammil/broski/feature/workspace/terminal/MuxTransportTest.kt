@@ -5,6 +5,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.broski_core.ClientException
@@ -81,6 +83,33 @@ class MuxTransportTest {
         assertEquals(SendOutcome.TypeIt, MuxTransport(ScriptedView(), ScriptedWorkspace(caps(atomicSend = false)), PROVIDER).send("ls"))
     }
 
+    @Test
+    fun aViewAttachingAgainAndATerminalTheMacCannotStreamAreSaid() = runBlocking {
+        val view = ScriptedView()
+        val transport = MuxTransport(view, ScriptedWorkspace(caps()), PROVIDER)
+        view.updates.send(MuxTerminalUpdate.Reattaching)
+        view.updates.send(MuxTerminalUpdate.Closed("unsupported", null, null))
+        assertEquals(TerminalEvent.Reattaching, transport.next())
+        assertEquals(TerminalEvent.Ended(TerminalState.Unsupported), transport.next())
+    }
+
+    @Test
+    fun whatTheViewCannotCarryIsRefusedNeverDroppedUnseen() = runBlocking {
+        val view = ScriptedView(detached = true)
+        val transport = MuxTransport(view, ScriptedWorkspace(caps()), PROVIDER)
+        view.updates.send(MuxTerminalUpdate.SizeControl(80u, 24u, false))
+        transport.next()
+        assertEquals("a keystroke with no channel to go on", SendRefusal.Reconnecting, transport.type("ls".toByteArray()))
+        assertNotNull("a claim the Mac did not take", transport.claim(true))
+        assertFalse("a stop the provider did not make leaves Ctrl+C to the screen", transport.interrupt())
+    }
+
+    @Test
+    fun theSizeGoesBackOnlyWhereTheProviderReleasesIt() {
+        assertTrue(MuxTransport(ScriptedView(), ScriptedWorkspace(caps(sizeRelease = true)), PROVIDER).givesSizeBack)
+        assertFalse(MuxTransport(ScriptedView(), ScriptedWorkspace(caps(sizeRelease = false)), PROVIDER).givesSizeBack)
+    }
+
     /** An answer waits for the attach, which the view's first update says is done. */
     private suspend fun answerOnceAttached(view: ScriptedView, caps: MuxProviderCaps) {
         val transport = MuxTransport(view, ScriptedWorkspace(caps), PROVIDER)
@@ -89,7 +118,8 @@ class MuxTransportTest {
         transport.answer("answer".toByteArray())
     }
 
-    private class ScriptedView(private val refusal: MuxErrorKind? = null) : MuxTerminalView(NoHandle) {
+    /** [detached] views have no channel: their frames and requests fail as the core's do while it attaches again. */
+    private class ScriptedView(private val refusal: MuxErrorKind? = null, private val detached: Boolean = false) : MuxTerminalView(NoHandle) {
         val updates = Channel<MuxTerminalUpdate>(Channel.UNLIMITED)
         val input = mutableListOf<String>()
         val automatic = mutableListOf<String>()
@@ -98,7 +128,16 @@ class MuxTransportTest {
         override suspend fun nextUpdate(): MuxTerminalUpdate? = updates.receiveCatching().getOrNull()
 
         override fun sendInput(data: ByteArray) {
+            if (detached) throw ClientException.InvalidRequest("the terminal is not attached")
             input += data.decodeToString()
+        }
+
+        override suspend fun claim(take: Boolean) {
+            if (detached) throw ClientException.InvalidRequest("the terminal is not attached")
+        }
+
+        override suspend fun interrupt() {
+            if (detached) throw ClientException.Mux(MuxErrorKind.PROVIDER_OFFLINE, "offline")
         }
 
         override fun sendAutomaticInput(data: ByteArray) {
@@ -126,9 +165,10 @@ class MuxTransportTest {
     private companion object {
         const val PROVIDER = "broski"
 
-        fun caps(automaticInput: Boolean = true, atomicSend: Boolean = true) = MuxProviderCaps(
+        fun caps(automaticInput: Boolean = true, atomicSend: Boolean = true, sizeRelease: Boolean = true) = MuxProviderCaps(
             passiveAttach = true,
             sizeControl = true,
+            sizeRelease = sizeRelease,
             automaticInput = automaticInput,
             atomicSend = atomicSend,
             undoClose = false,

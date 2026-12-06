@@ -44,10 +44,10 @@ struct MachineTerminalsList: View {
             }
         }
         .listStyle(.insetGrouped)
-        .dimmed(!machine.summary.isReady && !machine.lacksTerminals)
+        .dimmed(!machine.terminalsReachable && !machine.lacksTerminals)
         .overlay { placeholder(empty: sections.isEmpty) }
         .safeAreaBar(edge: .top) {
-            if !machine.summary.isReady, terminals.snapshot != nil {
+            if !machine.terminalsReachable, !machine.lacksTerminals, terminals.snapshot != nil {
                 MachineStatusStrip(summary: machine.summary)
             }
         }
@@ -72,13 +72,13 @@ struct MachineTerminalsList: View {
             } description: {
                 Text("\(machine.name) runs a Broski that can't share its terminals yet. Update it, then come back here.")
             }
-        } else if terminals.snapshot == nil, machine.summary.health == .settling {
+        } else if terminals.snapshot == nil, !machine.terminalsReachable, machine.summary.health == .settling {
             ContentUnavailableView {
                 Label { Text("Connecting to \(machine.name)…") } icon: { Orb(.connecting, side: 64) }
             } description: {
                 Text(machine.summary.line)
             }
-        } else if terminals.snapshot == nil, !machine.summary.isReady {
+        } else if terminals.snapshot == nil, !machine.terminalsReachable {
             ContentUnavailableView {
                 Label(machine.summary.line, systemImage: "laptopcomputer.trianglebadge.exclamationmark")
             } description: {

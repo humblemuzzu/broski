@@ -44,9 +44,10 @@ class TerminalsFlow(private val ui: WorkspaceUiDriver, private val machine: Real
     }
 
     /**
-     * Someone typing on the Mac a moment ago holds a prompt back and the draft stays; once the gate
-     * passes it goes. The Mac's keystroke comes from another screen on the terminal, typed just
-     * before the send, so the refusal never depends on how fast the device is.
+     * Someone typing on the Mac a moment ago holds a prompt back, the draft stays and the size stays
+     * with the Mac; once the gate passes it goes, and then the phone takes the size. The Mac's
+     * keystroke comes from another screen on the terminal, typed just before the send, so the refusal
+     * never depends on how fast the device is.
      */
     private fun promptThroughTheTypingGate() {
         val prompt = "echo sent \$((2+3))"
@@ -61,10 +62,13 @@ class TerminalsFlow(private val ui: WorkspaceUiDriver, private val machine: Real
             ui.touch(send)
             ui.waitFor(hasText(ui.string(R.string.terminal_refused_typing)))
             ui.waitFor(hasSetTextAction() and hasText(prompt))
+            Thread.sleep(SETTLE_MS)
+            ui.waitFor(hasText(ui.string(R.string.terminal_sized_by_mac, MAC_COLS, MAC_ROWS)))
             Shots.save("terminal-prompt-refused-light")
             Thread.sleep(TYPING_GATE_MS)
             ui.touch(send)
             ui.waitFor(ui.terminalShowing("sent 5"))
+            ui.waitFor(hasText(ui.string(R.string.terminal_sized_by_phone)))
             ui.compose.waitUntilDoesNotExist(hasSetTextAction() and hasText(prompt), WorkspaceUiDriver.TIMEOUT_MS)
             assertEquals(0, ui.compose.onAllNodes(hasText(ui.string(R.string.terminal_refused_typing))).fetchSemanticsNodes().size)
             Shots.save("terminal-prompt-sent-light")
@@ -116,5 +120,8 @@ class TerminalsFlow(private val ui: WorkspaceUiDriver, private val machine: Real
 
         /** Broski terminals refuse a prompt within 3 s of a keystroke (terminals.md §3). */
         const val TYPING_GATE_MS = 3_500L
+
+        /** Long enough for a claim the refused prompt made to come back as the size. */
+        const val SETTLE_MS = 1_000L
     }
 }

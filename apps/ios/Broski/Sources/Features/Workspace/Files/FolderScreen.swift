@@ -14,6 +14,7 @@ struct FolderScreen: View {
     @State private var closing: MuxTerminal?
     @State private var query = ""
     @Environment(\.workspaceReachable) private var reachable
+    @Environment(AppModel.self) private var app
 
     init(machineId: String, path: String, requests: WorkspaceRequests, terminals: MachineTerminals) {
         self.machineId = machineId
@@ -127,10 +128,13 @@ struct FolderScreen: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Menu {
-                NavigationLink(value: Route.workspace(machineId: machineId, place: .newMuxTerminal(cwd: model.path, provider: nil))) {
-                    Label("Open Terminal Here", systemImage: "apple.terminal")
+                if let machine = app.machine(id: machineId) {
+                    let terminal = WorkspacePlace.terminal(in: model.path, on: machine)
+                    NavigationLink(value: Route.workspace(machineId: machineId, place: terminal)) {
+                        Label("Open Terminal Here", systemImage: "apple.terminal")
+                    }
+                    .disabled(!terminal.isReachable(on: machine))
                 }
-                .disabled(!reachable)
                 Toggle("Show Hidden Files", systemImage: "eye", isOn: $model.showsHidden)
                 Button("Copy Path", systemImage: "doc.on.doc") {
                     UIPasteboard.general.string = model.path

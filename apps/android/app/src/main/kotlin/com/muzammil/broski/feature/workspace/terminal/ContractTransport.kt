@@ -1,6 +1,7 @@
 package com.muzammil.broski.feature.workspace.terminal
 
 import android.util.Log
+import com.muzammil.broski.feature.workspace.WorkspaceFailure
 import uniffi.broski_contract.ActionResult
 import uniffi.broski_core.ClientException
 import uniffi.broski_core.TerminalUpdate
@@ -14,6 +15,8 @@ class ContractTransport(private val view: TerminalView) : TerminalTransport {
     private var pending: TerminalEvent? = null
 
     override val sharesSize = false
+
+    override val givesSizeBack = false
 
     override suspend fun run() = Unit
 
@@ -34,16 +37,19 @@ class ContractTransport(private val view: TerminalView) : TerminalTransport {
         }
     }
 
-    override suspend fun type(bytes: ByteArray) {
+    override suspend fun type(bytes: ByteArray): SendRefusal? {
         var offset = 0
         while (offset < bytes.size) {
             val end = minOf(bytes.size, offset + MAX_INPUT_BYTES)
-            deliver(bytes.copyOfRange(offset, end))
+            deliver(bytes.copyOfRange(offset, end))?.let { return SendRefusal.Failed(it) }
             offset = end
         }
+        return null
     }
 
-    override suspend fun answer(bytes: ByteArray) = type(bytes)
+    override suspend fun answer(bytes: ByteArray) {
+        type(bytes)
+    }
 
     override suspend fun resize(size: TerminalSize) {
         try {
@@ -55,7 +61,7 @@ class ContractTransport(private val view: TerminalView) : TerminalTransport {
 
     override fun focus(focused: Boolean) = Unit
 
-    override suspend fun claim(take: Boolean) = Unit
+    override suspend fun claim(take: Boolean): WorkspaceFailure? = null
 
     override suspend fun send(text: String) = SendOutcome.TypeIt
 
@@ -66,13 +72,10 @@ class ContractTransport(private val view: TerminalView) : TerminalTransport {
         view.close()
     }
 
-    private suspend fun deliver(bytes: ByteArray) {
-        try {
-            val result = view.input(bytes)
-            if (result is ActionResult.Rejected) Log.i(TAG, "input refused: ${result.v1.rejection.message}")
-        } catch (error: ClientException) {
-            Log.i(TAG, "input not delivered", error)
-        }
+    private suspend fun deliver(bytes: ByteArray): WorkspaceFailure? = try {
+        (view.input(bytes) as? ActionResult.Rejected)?.let { WorkspaceFailure.of(it.v1.rejection) }
+    } catch (error: ClientException) {
+        WorkspaceFailure.of(error)
     }
 
     private companion object {

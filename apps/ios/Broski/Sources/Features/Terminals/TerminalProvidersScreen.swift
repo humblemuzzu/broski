@@ -41,7 +41,7 @@ private struct ProvidersList: View {
                                 .foregroundStyle(provider.state == .error ? AnyShapeStyle(Palette.caution) : AnyShapeStyle(.secondary))
                         }
                     }
-                    .disabled(switching.contains(provider.id) || !machine.summary.isReady)
+                    .disabled(switching.contains(provider.id) || !machine.terminalsReachable)
                 }
             } footer: {
                 Text("Broski shows the terminals these apps keep open on \(machine.name). Switch one off to keep its terminals off every phone.")
@@ -54,7 +54,7 @@ private struct ProvidersList: View {
                         checking = false
                     }
                 }
-                .disabled(checking || !machine.summary.isReady)
+                .disabled(checking || !machine.terminalsReachable)
             }
         }
         .listStyle(.insetGrouped)

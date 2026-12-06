@@ -122,6 +122,9 @@
     <string name="terminal_exited_signal_number">Ended by signal %1$d</string>
     <string name="terminal_closed">Closed</string>
     <string name="terminal_provider_gone">The app that ran this terminal on your Mac stopped.</string>
+    <string name="terminal_reconnecting">Reconnecting…</string>
+    <string name="terminal_unsupported">This terminal can\'t be shown on a phone.</string>
+    <string name="terminal_refused_reconnecting">Reconnecting to this terminal. What you typed wasn\'t sent.</string>
     <string name="terminal_refused_typing">Someone is typing in this terminal. Send it again in a moment.</string>
     <string name="terminal_refused_busy">The program is busy. Send it again once it\'s done.</string>
     <string name="terminal_refused_blocked">The program is waiting for an answer on your Mac.</string>

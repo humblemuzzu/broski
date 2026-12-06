@@ -168,10 +168,22 @@ final class RecordingScreen: TerminalDisplay {
 
     private(set) var writes: [Write] = []
     private(set) var text = ""
+    struct Settled: Equatable {
+        let grid: TerminalHostGrid
+        /// How many writes came before the wait.
+        let afterWrites: Int
+    }
+
+    /// The grids the pump waited for the emulator to reach, in order.
+    private(set) var settled: [Settled] = []
 
     func show(_ data: Data, replay: Bool, reset: Bool) {
         let chunk = String(decoding: data, as: UTF8.self)
         writes.append(replay ? .replay(chunk, reset: reset) : .live(chunk))
         text = reset ? chunk : text + chunk
+    }
+
+    func settle(at grid: TerminalHostGrid) async {
+        settled.append(Settled(grid: grid, afterWrites: writes.count))
     }
 }

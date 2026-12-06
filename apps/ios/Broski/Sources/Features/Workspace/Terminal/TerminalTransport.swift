@@ -8,6 +8,7 @@ struct TerminalTraits: Equatable {
     /// False when the provider answers the program's queries itself: all output is then replayed,
     /// which answers nothing.
     var answersQueries: Bool
+    /// `claim(false)` hands the size back to the Mac (the provider's `size_release`).
     var givesSizeBack: Bool
     /// The prompt goes as one step, text and Enter, which the provider may refuse.
     var sendsAtomically: Bool
@@ -33,6 +34,10 @@ protocol TerminalTransport: AnyObject {
 /// Where a terminal screen's terminal comes from: the bridge's terminals (until Phase 8 removes
 /// them) or the Mac's terminal hub.
 struct TerminalSource {
+    /// The terminal lives on the bridge, so it is attached only while the bridge is ready; the
+    /// Mac's own stay attached through the link's drops, which the core rides out and attaches
+    /// again after.
+    var throughBridge: Bool
     /// For a screen that opens a new terminal: makes it and answers its id.
     var open: ((TerminalGrid?) async throws(WorkspaceProblem) -> String)?
     /// `made` when this screen opened the terminal, which no other screen sizes yet.

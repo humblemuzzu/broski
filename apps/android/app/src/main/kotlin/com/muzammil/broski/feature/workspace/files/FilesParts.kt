@@ -196,7 +196,7 @@ fun SearchField(query: String, onQuery: (String) -> Unit, prompt: String, modifi
 @Composable
 fun FolderMenu(
     showHidden: Boolean,
-    reachable: Boolean,
+    opensTerminal: Boolean,
     onShowHidden: (Boolean) -> Unit,
     onCopyPath: () -> Unit,
     onTerminal: () -> Unit,
@@ -207,7 +207,7 @@ fun FolderMenu(
             Icon(painterResource(R.drawable.ic_more_horiz), contentDescription = stringResource(R.string.files_more))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            MenuItem(R.string.files_open_terminal, R.drawable.ic_terminal, enabled = reachable) {
+            MenuItem(R.string.files_open_terminal, R.drawable.ic_terminal, enabled = opensTerminal) {
                 open = false
                 onTerminal()
             }

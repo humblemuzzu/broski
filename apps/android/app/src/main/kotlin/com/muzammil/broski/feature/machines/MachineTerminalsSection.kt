@@ -11,7 +11,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.muzammil.broski.R
 import com.muzammil.broski.core.MachineState
-import com.muzammil.broski.core.isOnline
 import com.muzammil.broski.feature.settings.FormButtonRow
 import com.muzammil.broski.feature.settings.FormFooter
 import com.muzammil.broski.feature.settings.FormHeader
@@ -33,7 +32,7 @@ fun LazyListScope.terminalsSection(
     onRescan: () -> Unit,
 ) {
     val providers = snapshot?.takeIf { it.live && machine.servesTerminals }?.providers
-    if (providers == null && !machine.health.isOnline) return
+    if (providers == null && !machine.linkConnected) return
     item(key = "terminals:${machine.id}") {
         FormHeader(stringResource(R.string.machines_terminals_header, machine.name), prominent = false)
         if (providers == null) {
@@ -43,9 +42,17 @@ fun LazyListScope.terminalsSection(
         }
         val count = providers.size + 1
         providers.forEachIndexed { index, provider ->
-            FormToggle(index, count, provider.label, provider.enabled, { onEnabled(provider.id, it) }, detail = providerState(provider))
+            FormToggle(
+                index,
+                count,
+                provider.label,
+                provider.enabled,
+                { onEnabled(provider.id, it) },
+                enabled = machine.terminalsReachable,
+                detail = providerState(provider),
+            )
         }
-        FormButtonRow(providers.size, count, stringResource(R.string.machines_terminals_rescan), onRescan, leading = {
+        FormButtonRow(providers.size, count, stringResource(R.string.machines_terminals_rescan), onRescan, enabled = machine.terminalsReachable, leading = {
             Icon(painterResource(R.drawable.ic_sync), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         })
         FormFooter(stringResource(R.string.machines_terminals_footer))

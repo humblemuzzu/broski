@@ -110,13 +110,15 @@ fun TerminalNote(state: TerminalState, modifier: Modifier = Modifier) {
         TerminalState.Opening -> NoteLine(R.drawable.ic_schedule, stringResource(R.string.terminal_opening), modifier)
         is TerminalState.Exited -> NoteLine(R.drawable.ic_stop, terminalEndText(state), modifier)
         TerminalState.Closed -> NoteLine(R.drawable.ic_stop, stringResource(R.string.terminal_closed), modifier)
+        TerminalState.Reconnecting -> NoteLine(R.drawable.ic_sync, stringResource(R.string.terminal_reconnecting), modifier)
         TerminalState.ProviderGone -> NoteLine(R.drawable.ic_warning, stringResource(R.string.terminal_provider_gone), modifier)
+        TerminalState.Unsupported -> NoteLine(R.drawable.ic_warning, stringResource(R.string.terminal_unsupported), modifier)
         is TerminalState.Failed -> NoteLine(R.drawable.ic_warning, state.message ?: stringResource(R.string.workspace_failure_closed), modifier)
         TerminalState.Live -> Unit
     }
 }
 
-/** Why the Mac did not take the last prompt; the prompt bar still holds it. */
+/** Why the Mac did not take the last prompt (the prompt bar still holds it), keystroke or claim of the size. */
 @Composable
 fun RefusalNote(refusal: SendRefusal?, modifier: Modifier = Modifier) {
     val text = when (refusal) {
@@ -124,6 +126,7 @@ fun RefusalNote(refusal: SendRefusal?, modifier: Modifier = Modifier) {
         SendRefusal.HumanTyping -> stringResource(R.string.terminal_refused_typing)
         SendRefusal.AgentBusy -> stringResource(R.string.terminal_refused_busy)
         SendRefusal.AgentBlocked -> stringResource(R.string.terminal_refused_blocked)
+        SendRefusal.Reconnecting -> stringResource(R.string.terminal_refused_reconnecting)
         is SendRefusal.Failed -> refusal.failure.sentence()
     }
     NoteLine(R.drawable.ic_info, text, modifier)

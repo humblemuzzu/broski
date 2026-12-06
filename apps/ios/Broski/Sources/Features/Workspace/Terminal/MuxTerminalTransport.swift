@@ -15,6 +15,7 @@ nonisolated extension TerminalTransportEvent {
         case .output(let data): self = .output(data)
         case .reset(let history): self = .reset(historyBytes: Int(history))
         case .sizeControl(let cols, let rows, let leads): self = .size(TerminalHostGrid(cols: Int(cols), rows: Int(rows)), leads: leads)
+        case .reattaching: self = .reattaching
         case .title(let title): self = .title(title)
         case .status(let status): self = .status(status)
         case .closed(let reason, let code, let signal): self = .end(TerminalEnd(closed: reason, code: code, signal: signal))
@@ -24,11 +25,13 @@ nonisolated extension TerminalTransportEvent {
 }
 
 nonisolated extension TerminalEnd {
-    /// A CLOSE's reason: `exited`, `closed` (on purpose) or `provider_gone`.
+    /// A CLOSE's reason: `exited`, `closed` (on purpose), `provider_gone` or `unsupported` (a
+    /// terminal the Mac cannot stream).
     init(closed reason: String, code: Int32?, signal: Int32?) {
         switch reason {
         case "exited": self = .exited(code: code.map(Int64.init), signal: signal.map(Self.signalName))
         case "provider_gone": self = .failed("The app that runs this terminal on your Mac stopped.")
+        case "unsupported": self = .failed("This terminal can't be shown on a phone.")
         default: self = .closed
         }
     }
@@ -72,11 +75,18 @@ final class MuxTerminalTransport: TerminalTransport {
         let caps = caps()
         return TerminalTraits(
             opensPassive: caps?.passiveAttach ?? true, answersQueries: caps?.automaticInput ?? false,
-            givesSizeBack: caps?.sizeControl ?? false, sendsAtomically: caps?.atomicSend ?? false, interrupts: true)
+            givesSizeBack: caps?.sizeRelease ?? false, sendsAtomically: caps?.atomicSend ?? false, interrupts: true)
     }
 
+    /// A keystroke the view has no channel for (it attaches again) is refused in those words.
     func type(_ data: Data) {
-        perform { try view.sendInput(data: data) }
+        do {
+            try view.sendInput(data: data)
+        } catch ClientError.InvalidRequest {
+            refused(.typedWhileReattaching)
+        } catch {
+            refused(WorkspaceProblem(error))
+        }
     }
 
     func answer(_ data: Data) {
@@ -114,10 +124,11 @@ final class MuxTerminalTransport: TerminalTransport {
 }
 
 extension TerminalSource {
-    /// A terminal on the hub, or one made there in `cwd` (by `provider`, else the one the hub
-    /// picks) for a screen that opens a new one.
-    static func mux(_ terminals: MachineTerminals, opening new: (cwd: String, provider: String?)? = nil) -> TerminalSource {
+    /// A terminal on the hub, or one made there in `cwd` (the Mac's home without one; by
+    /// `provider`, else the one the hub picks) for a screen that opens a new one.
+    static func mux(_ terminals: MachineTerminals, opening new: (cwd: String?, provider: String?)? = nil) -> TerminalSource {
         TerminalSource(
+            throughBridge: false,
             open: new.map { new in
                 { _ async throws(WorkspaceProblem) in try await terminals.create(provider: new.provider, cwd: new.cwd) }
             },

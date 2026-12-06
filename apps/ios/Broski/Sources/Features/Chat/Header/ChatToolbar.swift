@@ -70,7 +70,7 @@ struct ChatToolbar: ToolbarContent {
         Section {
             Button("Files", systemImage: "folder") { open(.folder(cwd)) }
             Button("Changes", systemImage: "arrow.triangle.branch") { open(.git(cwd: cwd)) }
-            Button("Terminal", systemImage: "apple.terminal") { open(.newTerminal(cwd: cwd)) }
+            Button("Terminal", systemImage: "apple.terminal") { open(.terminal(in: cwd, on: machine)) }
         }
     }
 

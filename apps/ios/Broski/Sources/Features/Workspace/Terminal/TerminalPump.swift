@@ -9,6 +9,9 @@ nonisolated enum TerminalTransportEvent: Equatable, Sendable {
     case output(Data)
     /// The grid the bytes after it are drawn at, and whether this phone sets it.
     case size(TerminalHostGrid, leads: Bool)
+    /// The terminal's channel went away and the view attaches again by itself; nothing typed
+    /// reaches the terminal until the reset that starts the new attach.
+    case reattaching
     case title(String)
     case status(MuxStatus?)
     case end(TerminalEnd)
@@ -33,6 +36,9 @@ protocol TerminalDisplay: AnyObject {
     /// `replay` bytes are parsed without answering the queries in them; `reset` clears the
     /// screen and its scrollback first, in the same write, and comes only with a replay.
     func show(_ data: Data, replay: Bool, reset: Bool)
+    /// Returns once the emulator is at `grid`, or after a moment if it never gets there: bytes
+    /// written before would be parsed at the grid it had.
+    func settle(at grid: TerminalHostGrid) async
 }
 
 /// How a terminal view ended.
@@ -46,13 +52,16 @@ nonisolated enum TerminalEnd: Equatable, Sendable {
 }
 
 enum TerminalPump {
-    /// Writes every output of `channel` to `screen` and hands the rest to `signal`, until the view
-    /// ends. History after a reset is replayed unanswered; so is everything when `answering` says
-    /// the terminal's provider answers queries itself. Cancelling the calling task detaches the
-    /// view, which is what ends the pull (mobile-packaging.md §1).
+    /// Writes every output of `channel` to `screen` and hands every other event to `signal`, until
+    /// the view ends. History after a reset is replayed unanswered; so is everything when
+    /// `answering` says the terminal's provider answers queries itself. A size the screen draws
+    /// the terminal at (`drawnAt`, once `signal` has seen it) holds the output after it until the
+    /// emulator is at that grid: the surface takes a new grid only once it is laid out again,
+    /// and a repaint parsed at the old one comes out garbled. Cancelling the calling task
+    /// detaches the view, which is what ends the pull (mobile-packaging.md §1).
     static func run(
         _ channel: some TerminalChannel, into screen: some TerminalDisplay, answering: () -> Bool,
-        signal: (TerminalTransportEvent) -> Void
+        drawnAt: () -> TerminalHostGrid? = { nil }, signal: (TerminalTransportEvent) -> Void
     ) async -> TerminalEnd {
         var feed = HistoryFeed()
         return await withTaskCancellationHandler {
@@ -61,11 +70,15 @@ enum TerminalPump {
                     switch event {
                     case .reset(let history):
                         feed.reset(history: history)
+                        signal(event)
                     case .output(let data):
                         feed.write(data, to: screen, answering: answering())
                     case .end(let end):
                         return end
-                    case .size, .title, .status:
+                    case .size:
+                        signal(event)
+                        if let grid = drawnAt() { await screen.settle(at: grid) }
+                    case .reattaching, .title, .status:
                         signal(event)
                     }
                 }

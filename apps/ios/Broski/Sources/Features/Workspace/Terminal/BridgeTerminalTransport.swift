@@ -60,11 +60,12 @@ final class BridgeTerminalTransport: TerminalTransport {
 }
 
 extension TerminalSource {
-    /// A bridge terminal, opened in `cwd` when one is given.
-    static func bridge(machine: Machine, requests: WorkspaceRequests, cwd: String?) -> TerminalSource {
+    /// A bridge terminal opened in `cwd`, on a Mac whose Broski predates its terminal hub.
+    static func bridge(machine: Machine, requests: WorkspaceRequests, cwd: String) -> TerminalSource {
         TerminalSource(
-            open: cwd.map { cwd in
-                { grid async throws(WorkspaceProblem) in try await requests.openTerminal(cwd: cwd, size: grid ?? .standard).id }
+            throughBridge: true,
+            open: { grid async throws(WorkspaceProblem) in
+                try await requests.openTerminal(cwd: cwd, size: grid ?? .standard).id
             },
             attach: { id, _, _, refused throws(WorkspaceProblem) in
                 do {

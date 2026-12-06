@@ -11,12 +11,26 @@ enum WorkspacePlace: Hashable {
     case branches(cwd: String)
     /// A terminal on the Mac's terminal hub.
     case muxTerminal(id: String)
-    /// A terminal the hub opens in `cwd` when the screen appears, by `provider` or the one it picks.
-    case newMuxTerminal(cwd: String, provider: String?)
-    /// A bridge terminal (contract `term.*`), which nothing opens since the hub's terminals took
-    /// over; Phase 8 removes it with the bridge's terminals.
-    case terminal(id: String)
+    /// A terminal the hub opens when the screen appears, in `cwd` or the Mac's home, by
+    /// `provider` or the one it picks.
+    case newMuxTerminal(cwd: String?, provider: String?)
+    /// A terminal the bridge opens in `cwd` (contract `term.*`), on a Mac whose Broski predates
+    /// its terminal hub; Phase 8 removes it with the bridge's terminals.
     case newTerminal(cwd: String)
+
+    /// A new terminal in `cwd` on `machine`: on its terminal hub, else, on an older Broski, by its
+    /// bridge.
+    static func terminal(in cwd: String, on machine: MachineModel) -> WorkspacePlace {
+        machine.servesTerminals ? .newMuxTerminal(cwd: cwd, provider: nil) : .newTerminal(cwd: cwd)
+    }
+
+    /// The hub's terminals need the link alone; everything else the Mac's bridge.
+    func isReachable(on machine: MachineModel) -> Bool {
+        switch self {
+        case .muxTerminal, .newMuxTerminal: machine.terminalsReachable
+        default: machine.summary.isReady
+        }
+    }
 }
 
 extension EnvironmentValues {
@@ -34,13 +48,14 @@ struct WorkspaceDestination: View {
 
     var body: some View {
         if let machine = model.machine(id: machineId) {
+            let reachable = place.isReachable(on: machine)
             screen(machine)
                 .safeAreaBar(edge: .top) {
-                    if !machine.summary.isReady {
+                    if !reachable {
                         MachineStatusStrip(summary: machine.summary)
                     }
                 }
-                .environment(\.workspaceReachable, machine.summary.isReady)
+                .environment(\.workspaceReachable, reachable)
         } else {
             ContentUnavailableView(
                 "This Mac isn't paired anymore", systemImage: "laptopcomputer.slash",
@@ -71,9 +86,6 @@ struct WorkspaceDestination: View {
             TerminalScreen(
                 machine: machine, machineId: machineId, id: nil,
                 source: .mux(terminals, opening: (cwd: cwd, provider: provider)), terminals: terminals)
-        case .terminal(let id):
-            TerminalScreen(
-                machine: machine, machineId: machineId, id: id, source: .bridge(machine: machine, requests: requests, cwd: nil))
         case .newTerminal(let cwd):
             TerminalScreen(
                 machine: machine, machineId: machineId, id: nil, source: .bridge(machine: machine, requests: requests, cwd: cwd))

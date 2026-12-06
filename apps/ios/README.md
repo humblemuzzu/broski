@@ -50,11 +50,15 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   The terminal on the Mac's terminal hub (`MuxTerminalTests`, over `ScriptedMuxView`, a stand-in for
   the core's `MuxTerminalView`): a reset's `historyBytes` replayed unanswered and the rest live, a
   size between them not counted; everything replayed for a provider that answers queries itself;
-  closes worded; a passive view's emulator bytes sent as automatic input (none for such a provider)
-  and its grid kept back, then typing, the claim and the phone's grid once the person reaches for it;
-  the Mac taking the size back only after the phone led, and leaving detaching; a refused prompt
-  returning false with its words, `unsupported` sent again as `require_idle`; the host frame holding
-  exactly the host's grid. The bridge terminal (`TerminalTests`, over a scripted `BridgeTerminal`,
+  closes worded (`unsupported` too); a passive view's emulator bytes sent as automatic input (none for
+  such a provider) and its grid kept back, then typing, the claim and the phone's grid once the person
+  reaches for it; keystrokes before the attach answers sent once it has; the Mac taking the size back
+  only after the phone led, and leaving detaching; a refused prompt returning false with its words and
+  taking no size, an accepted one taking it after, `unsupported` typed as paste and Enter; a view
+  attaching again refusing typing in words until its repaint; a refused stop typed as Ctrl+C; Give Size
+  Back only where the caps say `size_release`; output after a size the screen draws at held until the
+  emulator reports that grid, and no longer than a moment; the host frame holding exactly the host's
+  grid. The bridge terminal (`TerminalTests`, over a scripted `BridgeTerminal`,
   until Phase 8): a repaint replayed whole, cancelling the pump detaching the view, keystrokes one
   request at a time joined while one is out and sizes replaced, a refused keystroke worded. The
   Terminals tab (`TerminalsTabTests`): sections by provider then group in their order with a closing
@@ -122,8 +126,9 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   Open Terminal Here opening one of the Mac's own terminals in `project/` (the test daemon's Broski
   terminals), where `echo broski | tee broski.txt` is typed and the file appears on the machine, then
   the terminal again from the folder's list, watching at the Mac's size; dark and the largest text
-  size. `TerminalsEndToEndTests`: the Terminals tab empty, New Terminal in the served root (the
-  bridge's home), typing whose file appears on the machine, the tab's row, the terminal opened from
+  size; the chat's Terminal opening one of the Mac's own terminals in the session's folder (it says who
+  sets the size, runs what is typed there, and the folder lists it). `TerminalsEndToEndTests`: the Terminals tab empty, New Terminal in the Mac's home (the test
+  machine's, which its bridge serves as the root; the hub finds it, no bridge call), typing whose file appears on the machine, the tab's row, the terminal opened from
   it watching ("Your Mac sets the size") until a tap takes the size and typing goes on, a close by
   swipe and confirm emptying the tab; the terminal, the tab and the Mac's terminal providers in dark;
   a terminal sized in landscape and opened in portrait from the list, drawn at the landscape grid and
@@ -273,10 +278,15 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   provider and rescan go through the held workspace or one opened for that request. Without
   `CAP_MUX` (`MachineModel.lacksTerminals`, from `machine.caps()` at each status) the screens say
   "Update Broski on this Mac". A refusal's `ClientError.Mux` kind is worded in `WorkspaceProblem`.
+  The hub needs the link alone (`MachineModel.terminalsReachable`: connected with `CAP_MUX`), never
+  the bridge: the Terminals tab, New Terminal (no folder: the hub opens it in the Mac's home), the
+  providers' switches and a hub terminal's screen go on while the bridge is down. A new terminal in a
+  folder (Files, the chat's Terminal) opens on the hub, or, on a Mac without `CAP_MUX`, by its bridge
+  (`WorkspacePlace.terminal(in:on:)`, the same rule as Android's `TerminalOpener`).
 - **Terminal** (`TerminalModel`): `TerminalSurfaceView` over `InMemoryTerminalSession`, one screen on
   two transports behind `TerminalTransport`: `MuxTerminalTransport` (a hub terminal, `MuxTerminalView`)
-  and `BridgeTerminalTransport` (the bridge's `term.*` `TerminalView`, which nothing opens any more and
-  Phase 8 removes). `TerminalPump` pulls the transport's channel inside
+  and `BridgeTerminalTransport` (the bridge's `term.*` `TerminalView`, opened only on a Mac without
+  `CAP_MUX`, until Phase 8 removes it). `TerminalPump` pulls the transport's channel inside
   `withTaskCancellationHandler` (cancel → `detach()`): a reset drops what Ghostty has not parsed and
   replays behind RIS (`ESC c`) the reset's `historyBytes` through `receiveReplay`, which answers no
   query, then the rest through `receive`; for a provider whose caps say no `automatic_input` (Rex,
@@ -286,16 +296,26 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   **Size** (plan §6.3, `TerminalLead`): a terminal opened from a list attaches passive and is drawn
   at the host's grid (`TerminalFittedSurface`: the frame sized in the surface's own cells plus its
   padding, which Ghostty reads at 96 DPI off macOS, and half a cell, checked against the grid the
-  surface measured and nudged, then scaled to fit, never reflowed); one this screen opened attaches active. GhosttyKit hands keystrokes and
+  surface measured and nudged, then scaled to fit, never reflowed); one this screen opened attaches active.
+  The surface takes a new grid only once it is laid out again, and Ghostty reports it from its IO thread
+  just before it resizes the terminal, while `receive` parses at once: so the output after a size the
+  screen draws at waits until the emulator reports that grid (`GhosttyScreen.settle`, at most 1 s;
+  the app logs how long). GhosttyKit hands keystrokes and
   replies to one `write` closure, so while the Mac leads its bytes go as `sendAutomaticInput`; the
   keyboard taking focus, Fit to This iPhone or a prompt sends the phone's grid, then `claim(true)`,
   and from then on its bytes go as `sendInput`. A size from the host saying another screen leads,
-  once the phone led, hands it back (the keyboard goes down); Give Size Back (where the caps say
-  `size_control`) is `claim(false)`. The prompt bar sends `mux.send` with `respect_human`, again
-  with `require_idle` where the provider has no human gate (`unsupported`); the draft stays until it
-  is taken and a refusal shows in the screen's banner. Keystrokes, sizes and focus are frames sent
-  at once; on the bridge transport they go one request at a time through `TerminalOutbox`. Attached
-  only while the screen shows, the app is active and the machine is ready; leaving detaches.
+  once the phone led, hands it back (the keyboard goes down, and nothing is sent until the person
+  reaches for it again); Give Size Back (where the caps say `size_release`; herdr-core has none) is
+  `claim(false)`. The prompt bar sends `mux.send` with `respect_human` and takes the size only once
+  the Mac took the prompt; a provider with no such gate (`unsupported`) or no one-step send gets it
+  typed as paste and Enter, which takes the size as typing does; the draft stays until it is taken
+  and a refusal shows in the screen's banner. Stop is the provider's own, else Ctrl+C typed.
+  Keystrokes, sizes and focus are frames sent at once (those before the attach answers are kept and
+  sent once it has); on the bridge transport they go one request at a time through
+  `TerminalOutbox`. A view the core attaches again (`Reattaching`) says "Reconnecting…" and refuses
+  typing in words until its repaint. A hub terminal is attached while the screen shows and the app
+  is active, through the link's drops; a bridge terminal only while the bridge is ready. Leaving
+  detaches.
 - **Chat** (`ChatModel`, one per open chat): `machine.attach(session:)` when the chat first
   appears, pulled for the chat's life (a diff or a subagent's session pushed over it keeps it);
   the model's end cancels the pull, whose cancellation handler detaches the view.
@@ -426,10 +446,11 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   the agent's mark (or the terminal symbol for a shell), the title on one line, the agent's status
   message (orange when it waits for the person) or the folder, the age of its status and its state
   mark, then the last lines of its screen in small monospaced type while the list is on screen (the
-  only time previews are asked for). New Terminal opens one in the Mac's home, by the provider the
+  only time previews are asked for). New Terminal opens one in the Mac's home (the hub finds it), by the provider the
   Mac picks, or held, by one the person picks; swipe or long-press closes, with Undo where the
   provider keeps a closed terminal, else after a confirm. States: no terminals, connecting, out of
-  reach, and "Update Broski on this Mac" without `CAP_MUX`. A row opens the terminal screen.
+  reach (the link down; a bridge down leaves the tab as it is), and "Update Broski on this Mac" without
+  `CAP_MUX`. A row opens the terminal screen.
 - **Machines**: per Mac its link (LAN / relay / waiting and why / revoked), last seen, bridge and
   agent versions, Terminals (each provider with its state and a switch the Mac keeps for every
   phone, Check Again), Restart Bridge when the bridge is down or crashed, Forget with the confirm
@@ -448,7 +469,7 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   them, loads held, actions off). **Files**: a repository row when the folder is in one, the Mac's
   terminals running in it or below (`FolderTerminalsSection`, from the hub's snapshot by the
   folder's path and its resolved one; swipe to close), `fs.list` a page at a time (the next page loads as the list ends), hidden
-  files on request, search by name under the folder (`fs.search`) in a field that stays at the top (one list through loading, entries and matches, so the field never shows then folds away), Open Terminal Here (a terminal the Mac's hub opens in the folder); the viewer (`FileTextView`: numbered monospaced lines coloured by the language
+  files on request, search by name under the folder (`fs.search`) in a field that stays at the top (one list through loading, entries and matches, so the field never shows then folds away), Open Terminal Here (a terminal the Mac's hub opens in the folder, its bridge on an older Mac; the chat's Terminal does the same); the viewer (`FileTextView`: numbered monospaced lines coloured by the language
   the name says; images inline; "Binary file · size"; how much a truncated read shows), Copy Path,
   Copy Text, Share. **Git**: branch and ahead/behind, Staged / Changes / Untracked with letters and
   +/− counts, swipe or menu to stage and unstage, Stage All / Unstage All, tap for the diff

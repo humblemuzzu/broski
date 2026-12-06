@@ -86,11 +86,17 @@ projects from every agent's sessions and what it starts with before and after th
   words; file text by line and cut reads, diff rows, every rejection's reason; cell metrics and the grid,
   key events to the encoder's keys. The terminal screen's model over a scripted transport and the real
   emulator (`TerminalViewModelTest`): a query inside a reset's history is never answered and one after
-  it is, the Mac's grid holds while it leads and the phone's once it does, a refused prompt keeps the
-  draft and says why after taking the size, a prompt with no one-step send is typed as paste and Enter;
-  the link's transport over the facade's fake view and workspace (`MuxTransportTest`): updates in order,
-  typing held until the attach (not the workspace's title), answers as automatic input only to a
-  provider whose caps take them, each refusal, and the one-step send through the human-typing gate; the
+  it is, the Mac's grid holds while it leads and the phone's once it does, once the Mac took the size
+  back a phone resize or focus sends nothing until typing takes it at the phone's grid (it fails with
+  the resize gate removed), a refused prompt keeps the draft, says why and takes no size, an accepted
+  one takes it after, a refused claim is said, a prompt with no one-step send is typed as paste and
+  Enter, typing while the view attaches again is refused in words, a stop the provider refuses is
+  Ctrl+C, Give Size Back only where the provider releases the size; the link's transport over the
+  facade's fake view and workspace (`MuxTransportTest`): updates in order (`Reattaching`, `unsupported`
+  too), typing held until the attach (not the workspace's title), answers as automatic input only to a
+  provider whose caps take them, a keystroke, claim or stop the view cannot carry refused rather than
+  dropped, `size_release` read from the caps, each refusal, and the one-step send through the
+  human-typing gate; the
   Terminals tab's providers and groups in their own order (`TerminalsModelTest`). Notifications: the facade's pinned push opened into an approval with
   its decision target, done and question pushes, a muted session's push silenced while another session on
   the machine still alerts, the relay's offline alert, a decision crossing from the
@@ -150,9 +156,9 @@ commands list; (v) the `background` run's open bar stops one task while the run 
 run's Stop ends the run and spares the other, which is stopped last; (w) an attach, a prompt and a new
 session (light and dark) refused as an agent whose sign-in ended (`refuse`) each show the agent's words, and a
 touch on their link opens the browser over the app; (x) the Terminals tab lists Broski's terminals,
-New Terminal opens one that runs typed `echo broski $((6*7))`, a prompt sent right after another screen on the
-terminal (a view through the app's core, as the Mac's window) typed is refused with its draft kept,
-the phone having taken the size back first, and sent once the typing gate passes, the tab in dark, a swipe closes
+New Terminal opens one in the Mac's home (the hub finds it) that runs typed `echo broski $((6*7))`, a prompt sent
+right after another screen on the terminal (a view through the app's core, as the Mac's window) typed is refused
+with its draft kept and the size left with that screen, and sent once the typing gate passes, the tab in dark, a swipe closes
 the newest after asking, and Settings › Machines lists the Mac's terminal apps. Screenshots of each screen (the inbox's row actions, light, dark, font scale 2.0, the
 shade) land in `app/build/outputs/real-machine-shots`.
 Without the arguments these tests are skipped.
@@ -251,8 +257,11 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
   a time, a prompt is typed as paste and Enter. `MuxTransport` wraps `MuxTerminalView` (the Mac's own
   terminals over the link, [mobile-core.md](../../docs/architecture/mobile-core.md#terminals-over-the-link)):
   keystrokes and sizes go out as frames at once, held only until the attach answers (its first
-  `SizeControl`; the `Title` before it is the workspace's). The canvas, key bar, menus and prompt bar
-  are the same for both. `MuxTerminalRoute` opens the second, `TerminalRoute` the first.
+  `SizeControl`; the `Title` before it is the workspace's); a keystroke, claim or stop the view cannot
+  carry comes back as a failure the screen shows, never dropped unseen. When the core attaches the view
+  again (`Reattaching`) the screen says "Reconnecting…" and refuses typing in words until the repaint.
+  The canvas, key bar, menus and prompt bar are the same for both. `MuxTerminalRoute` opens the second,
+  `TerminalRoute` the first (only on a Mac without `CAP_MUX`, until Phase 8).
 - **History is never answered.** After `Reset{historyBytes}` the emulator takes exactly that many bytes
   of output and what `vt.write` answers for them is dropped; past them answers go out as automatic
   input, and only to a provider whose caps say `automatic_input` (one that answers its programs itself
@@ -260,25 +269,32 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
 - **Size** (plan §6.3): a terminal opens passive and never resizes the Mac. Every `SizeControl` is
   applied in byte order: the emulator takes the Mac's grid at the phone's cell size, and while another
   screen leads the canvas draws it scaled down to fit (never reflowed; touches are scaled back to
-  cells). The phone's own grid is always told to the Mac, which keeps it for a passive channel. Keyboard
-  focus, a keystroke, a prompt or Fit to This Phone takes the size (the grid, then `claim(true)` or the
-  keystroke itself); the bar's second line says who sizes it ("Sized on your Mac · 160×50", "Sized for
-  this phone") and Give Size Back sends `claim(false)`; leaving detaches. A terminal this phone just
-  opened attaches active and raises the keyboard.
+  cells). While another screen leads the phone sends no resize or focus (on a channel that led once,
+  either would take the size back from the person typing on the Mac) and, once the Mac took the size
+  back from it, lets go of the keyboard, as iOS does. Keyboard focus, a keystroke, a prompt the Mac took
+  or Fit to This Phone takes the size (the phone's grid, then `claim(true)` or the keystroke itself);
+  the bar's second line says who sizes it ("Sized on your Mac · 160×50", "Sized for this phone") and
+  Give Size Back sends `claim(false)`, offered only where the caps say `size_release` (not herdr-core);
+  leaving detaches. A terminal this phone just opened attaches active and raises the keyboard.
 - **Prompts** go through `mux.send` behind the provider's human-typing gate (`RespectHuman`); the prompt
-  bar keeps the draft until the Mac takes it, and a refusal (someone typing, the program busy or
-  waiting on the Mac) shows under the bar in plain words. A provider with no one-step send, or no such
-  gate (`Unsupported`), gets the prompt typed as paste and Enter, as the keyboard would.
+  bar keeps the draft until the Mac takes it, a refusal (someone typing, the program busy or waiting on
+  the Mac) shows under the bar in plain words, and only a prompt the Mac took takes the size. A provider
+  with no one-step send, or no such gate (`Unsupported`), gets the prompt typed as paste and Enter, as the
+  keyboard would (typing takes the size). Stop is the provider's own, else Ctrl+C typed.
 - **The Terminals tab** (`feature/terminals/`): `MachineTerminals` holds one `MuxWorkspace` per Mac that
   serves terminals, only while the tab is started (previews on), so nothing is read for a tab nobody
   sees. Rows follow the inbox's anatomy (the agent's mark or a terminal glyph, the title, the agent's
   message or the folder, the age and state of its OSC 7501 report) under their provider and group, with
   the screen's last lines in mono where the provider reads them. New Terminal opens in the person's home
-  folder (a menu when several apps can), a swipe or long press closes (Undo for a provider with
-  `undo_close`, else a confirmation), and a Mac without `CAP_MUX` says "Update Broski on …".
+  folder, which the hub finds itself (a menu when several apps can), a swipe or long press closes (Undo
+  for a provider with `undo_close`, else a confirmation), and a Mac without `CAP_MUX` says "Update
+  Broski on …". The hub needs the link alone (`MachineState.terminalsReachable`: connected with
+  `CAP_MUX`), never the bridge: the tab, New Terminal, the terminal screen (`MachineGate` with that
+  readiness) and the apps' switches go on while the bridge is down.
 - **Files** open terminals on the link when the Mac serves them (`rememberTerminalOpener`,
-  `LinkFolderTerminals`), and the bridge's on an older Mac. **Settings › Machines** lists each Mac's
-  terminal apps with a switch (`mux.provider_set`) and Look for Terminal Apps Again (`mux.rescan`).
+  `LinkFolderTerminals`), and the bridge's on an older Mac; iOS keeps the same rule. **Settings ›
+  Machines** lists each Mac's terminal apps with a switch (`mux.provider_set`) and Look for Terminal
+  Apps Again (`mux.rescan`), both enabled while its terminals can be reached.
 
 ## Core wiring
 

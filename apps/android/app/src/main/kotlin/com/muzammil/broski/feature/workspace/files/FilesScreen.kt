@@ -127,7 +127,7 @@ private fun FilesScaffold(
             PathTopBar(lastComponent(route.path), route.path, actions.onBack, scrollBehavior, containerColor = Grouped.screen) {
                 FolderMenu(
                     showHidden = state.showHidden,
-                    reachable = machineState.health.isOnline,
+                    opensTerminal = machineState.opensTerminals,
                     onShowHidden = viewModel::showHidden,
                     onCopyPath = { copy(route.path) },
                     onTerminal = actions.onTerminal,

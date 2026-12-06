@@ -2,7 +2,6 @@ package com.muzammil.broski.feature.terminals
 
 import androidx.compose.runtime.Immutable
 import com.muzammil.broski.core.MachineState
-import com.muzammil.broski.core.isOnline
 import uniffi.broski_core.MuxSnapshot
 import uniffi.broski_mux_proto.MuxGroup
 import uniffi.broski_mux_proto.MuxProvider
@@ -26,7 +25,7 @@ data class MacTerminals(
     val previews: Map<String, String>,
 ) {
     /** Connected, but on a Broski too old to serve its terminals over the link. */
-    val needsUpdate: Boolean get() = machine.health.isOnline && !machine.servesTerminals
+    val needsUpdate: Boolean get() = machine.linkConnected && !machine.servesTerminals
 
     val count: Int get() = providers.sumOf { provider -> provider.cards.sumOf { it.terminals.size } }
 
@@ -50,14 +49,14 @@ data class NewTerminalChoice(val machineId: String, val machineName: String, val
 @Immutable
 data class TerminalsUiState(val macs: List<MacTerminals>) {
     val choices: List<NewTerminalChoice>
-        get() = macs.flatMap { mac ->
+        get() = macs.filter { it.machine.terminalsReachable }.flatMap { mac ->
             mac.snapshot?.providers.orEmpty()
                 .filter { it.state == MuxProviderState.CONNECTED && it.enabled && it.caps.create }
                 .map { NewTerminalChoice(mac.machine.id, mac.machine.name, it) }
         }
 
     /** Some Mac has not answered yet, and none has anything to list. */
-    val loading: Boolean get() = macs.none { it.count > 0 } && macs.any { it.machine.servesTerminals && it.snapshot == null && it.machine.health.isOnline }
+    val loading: Boolean get() = macs.none { it.count > 0 } && macs.any { it.machine.terminalsReachable && it.snapshot == null }
 
     val empty: Boolean get() = !loading && macs.none { it.count > 0 }
 }

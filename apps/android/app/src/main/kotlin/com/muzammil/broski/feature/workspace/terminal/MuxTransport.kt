@@ -32,6 +32,8 @@ class MuxTransport(
 
     override val sharesSize = true
 
+    override val givesSizeBack: Boolean get() = caps?.sizeRelease == true
+
     override suspend fun run() {
         while (true) caps = capsIn(workspace.nextChange() ?: return) ?: caps
     }
@@ -45,6 +47,7 @@ class MuxTransport(
                     attached.complete(Unit)
                     TerminalEvent.Size(update.cols.toInt(), update.rows.toInt(), update.leads)
                 }
+                MuxTerminalUpdate.Reattaching -> TerminalEvent.Reattaching
                 is MuxTerminalUpdate.Title -> TerminalEvent.Title(update.title)
                 is MuxTerminalUpdate.Status -> continue
                 is MuxTerminalUpdate.Closed -> TerminalEvent.Ended(ended(update))
@@ -53,30 +56,39 @@ class MuxTransport(
         }
     }
 
-    override suspend fun type(bytes: ByteArray) {
+    /** Held until the attach answers; refused, never dropped unseen, while the view attaches again and has no channel. */
+    override suspend fun type(bytes: ByteArray): SendRefusal? {
         attached.await()
-        frame("input") { view.sendInput(bytes) }
-    }
-
-    /** A provider whose caps say no answers its programs' queries itself: a reply from here would reach them twice. */
-    override suspend fun answer(bytes: ByteArray) {
-        attached.await()
-        if (caps?.automaticInput == true) frame("an answer") { view.sendAutomaticInput(bytes) }
-    }
-
-    override suspend fun resize(size: TerminalSize) = frame("a resize") {
-        view.resize(size.cols.toUShort(), size.rows.toUShort(), size.cellWidth.toUShort(), size.cellHeight.toUShort())
-    }
-
-    override fun focus(focused: Boolean) = frame("focus") { view.focus(focused) }
-
-    override suspend fun claim(take: Boolean) {
-        try {
-            view.claim(take)
+        return try {
+            view.sendInput(bytes)
+            null
+        } catch (error: ClientException.InvalidRequest) {
+            SendRefusal.Reconnecting
         } catch (error: ClientException) {
-            Log.i(TAG, "the claim was not taken", error)
+            SendRefusal.Failed(WorkspaceFailure.of(error))
         }
     }
+
+    /**
+     * A provider whose caps say no answers its programs' queries itself: a reply from here would reach
+     * them twice. A reply the view cannot carry (it is attaching again) answers a stream about to be repainted.
+     */
+    override suspend fun answer(bytes: ByteArray) {
+        attached.await()
+        if (caps?.automaticInput == true) failureOf { view.sendAutomaticInput(bytes) }?.let { Log.i(TAG, "an answer was not sent: $it") }
+    }
+
+    /** The core keeps the size for the next attach whether or not the view has a channel now. */
+    override suspend fun resize(size: TerminalSize) {
+        failureOf { view.resize(size.cols.toUShort(), size.rows.toUShort(), size.cellWidth.toUShort(), size.cellHeight.toUShort()) }
+            ?.let { Log.i(TAG, "a resize was not sent: $it") }
+    }
+
+    override fun focus(focused: Boolean) {
+        failureOf { view.focus(focused) }?.let { Log.i(TAG, "focus was not sent: $it") }
+    }
+
+    override suspend fun claim(take: Boolean): WorkspaceFailure? = failureOf { view.claim(take) }
 
     /**
      * The person at the Mac is never typed over: the prompt goes only through the provider's
@@ -100,14 +112,8 @@ class MuxTransport(
         }
     }
 
-    override suspend fun interrupt(): Boolean {
-        try {
-            view.interrupt()
-        } catch (error: ClientException) {
-            Log.i(TAG, "the interrupt was not sent", error)
-        }
-        return true
-    }
+    /** `false` when the provider did not stop the program, so the screen types Ctrl+C instead. */
+    override suspend fun interrupt(): Boolean = failureOf { view.interrupt() } == null
 
     override fun close() {
         view.detach()
@@ -118,13 +124,11 @@ class MuxTransport(
 
     private fun capsIn(snapshot: MuxSnapshot): MuxProviderCaps? = snapshot.providers.firstOrNull { it.id == provider }?.caps
 
-    /** A frame while the view attaches again (a new link session) has no channel to go on; it is dropped. */
-    private inline fun frame(what: String, send: () -> Unit) {
-        try {
-            send()
-        } catch (error: ClientException) {
-            Log.i(TAG, "$what was not sent", error)
-        }
+    private inline fun failureOf(call: () -> Unit): WorkspaceFailure? = try {
+        call()
+        null
+    } catch (error: ClientException) {
+        WorkspaceFailure.of(error)
     }
 
     companion object {
@@ -151,6 +155,7 @@ class MuxTransport(
         private fun ended(closed: MuxTerminalUpdate.Closed): TerminalState = when (closed.reason) {
             "exited" -> TerminalState.Exited(closed.exitCode?.toLong(), signal = null, signalNumber = closed.signal)
             "closed" -> TerminalState.Closed
+            "unsupported" -> TerminalState.Unsupported
             else -> TerminalState.ProviderGone
         }
     }

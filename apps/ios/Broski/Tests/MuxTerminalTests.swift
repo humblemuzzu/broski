@@ -30,7 +30,47 @@ struct MuxTerminalTests {
             screen.writes == [
                 .replay("$ ls\r\nREA", reset: true), .live("DME\r\n"), .replay("", reset: true), .live("fresh"),
             ], "the size between the reset and its history is not counted, and a new reset counts anew")
-        #expect(signals == [.size(TerminalHostGrid(cols: 120, rows: 40), leads: false)])
+        #expect(signals == [
+            .reset(historyBytes: 9), .size(TerminalHostGrid(cols: 120, rows: 40), leads: false), .reset(historyBytes: 0),
+        ])
+    }
+
+    @Test func outputAfterASizeTheScreenDrawsWaitsForTheEmulatorToBeAtIt() async {
+        let host = TerminalHostGrid(cols: 120, rows: 40)
+        let view = ScriptedMuxView(updates: [
+            .output(data: Data("before".utf8)), .sizeControl(cols: 120, rows: 40, leads: false),
+            .output(data: Data("paint".utf8)), .sizeControl(cols: 50, rows: 20, leads: true),
+            .output(data: Data("phone".utf8)), .closed(reason: "closed", exitCode: nil, signal: nil),
+        ])
+        let screen = RecordingScreen()
+        var drawn: TerminalHostGrid?
+
+        _ = await TerminalPump.run(view, into: screen, answering: { true }, drawnAt: { drawn }) { event in
+            if case .size(let grid, let leads) = event { drawn = leads ? nil : grid }
+        }
+
+        #expect(
+            screen.settled == [RecordingScreen.Settled(grid: host, afterWrites: 1)],
+            "only a grid the screen draws at is waited for, before the paint that follows it")
+    }
+
+    @Test func theEmulatorIsWaitedForUntilItReportsTheGridAndNoLonger() async {
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let screen = GhosttyScreen(session: session)
+        let host = TerminalHostGrid(cols: 120, rows: 40)
+        let clock = ContinuousClock()
+
+        let reported = await clock.measure {
+            async let settled: Void = screen.settle(at: host)
+            try? await Task.sleep(for: .milliseconds(50))
+            screen.resized(to: host)
+            await settled
+        }
+        #expect(reported < .milliseconds(500), "it goes on once the emulator reports the grid: \(reported)")
+
+        let never = await clock.measure { await screen.settle(at: TerminalHostGrid(cols: 80, rows: 24)) }
+        #expect(never >= GhosttyScreen.settleLimit && never < GhosttyScreen.settleLimit * 2, "an emulator that never gets there holds the output a moment: \(never)")
+        #expect(await clock.measure { await screen.settle(at: host) } < .milliseconds(10), "one already there waits for nothing")
     }
 
     @Test func aProviderThatAnswersQueriesItselfHasEverythingReplayed() async {
@@ -53,6 +93,9 @@ struct MuxTerminalTests {
             Issue.record("a provider gone ends the view as failed")
             return
         }
+        #expect(
+            TerminalTransportEvent(.closed(reason: "unsupported", exitCode: nil, signal: nil))
+                == .end(.failed("This terminal can't be shown on a phone.")))
     }
 
     @Test func whileTheMacSetsTheSizeTheEmulatorsBytesAreRepliesThenTypingOnceThePhoneTakesIt() async {
@@ -105,24 +148,83 @@ struct MuxTerminalTests {
         #expect(view.detached, "leaving the screen lets go of the terminal")
     }
 
-    @Test func aRefusedPromptKeepsTheDraftAndSaysWhy() async {
-        let view = ScriptedMuxView(refusing: [.respectHuman: .humanTyping])
-        let model = await attached(view, caps: .broski)
+    @Test func aRefusedPromptKeepsTheDraftSaysWhyAndLeavesTheMacsSizeAlone() async {
+        let view = ScriptedMuxView(updates: [.sizeControl(cols: 120, rows: 40, leads: false)], refusing: [.respectHuman: .humanTyping])
+        let model = await live(view, caps: .broski)
 
         #expect(await model.send("npm test") == false)
         #expect(model.problem?.message == "Someone is typing in this terminal. Try again once they stop.")
-        #expect(view.sent.contains(.send("npm test", .respectHuman)))
+        #expect(view.sent == [.send("npm test", .respectHuman)], "a refused prompt takes no size")
+        #expect(!model.lead.phoneLeads)
     }
 
-    @Test func aProviderWithoutAHumanGateTakesThePromptWhenItsAgentIsIdle() async {
-        let view = ScriptedMuxView(refusing: [.respectHuman: .unsupported])
-        let model = await attached(view, caps: .rex)
+    @Test func aPromptTheMacTookTakesTheSizeAfter() async {
+        let view = ScriptedMuxView(updates: [.sizeControl(cols: 120, rows: 40, leads: false)])
+        let model = await live(view, caps: .broski)
 
         #expect(await model.send("npm test"))
+        await until { view.sent.contains(.claim(true)) }
+        #expect(view.sent == [.send("npm test", .respectHuman), .claim(true)])
+    }
+
+    @Test func aProviderWithoutAHumanGateGetsThePromptTyped() async {
+        let view = ScriptedMuxView(updates: [.sizeControl(cols: 100, rows: 30, leads: false)], refusing: [.respectHuman: .unsupported])
+        let model = await live(view, caps: .rex)
+
+        #expect(await model.send("npm test"))
+        await until { view.sent.contains(.claim(true)) }
         #expect(model.problem == nil)
-        #expect(view.sent.filter { if case .send = $0 { true } else { false } } == [
-            .send("npm test", .respectHuman), .send("npm test", .requireIdle),
-        ])
+        #expect(model.lead.phoneLeads, "typing takes the size, so the bytes go as typing")
+        #expect(view.sent.filter { if case .send = $0 { true } else { false } } == [.send("npm test", .respectHuman)])
+    }
+
+    @Test func aViewAttachingAgainRefusesTypingVisiblyUntilItsRepaint() async {
+        let view = ScriptedMuxView(updates: [.sizeControl(cols: 100, rows: 30, leads: true)])
+        let model = await live(view, caps: .broski)
+        model.focusChanged(true)
+        view.push(.reattaching)
+        await until { model.reattaching }
+
+        #expect(!model.isLive)
+        model.forward(.input(Data("ls".utf8)))
+        #expect(model.problem == .typedWhileReattaching)
+        #expect(!view.sent.contains(.input("ls")), "nothing typed goes while there is no channel")
+
+        view.push(.reset(historyBytes: 0))
+        await until { model.isLive }
+        model.forward(.input(Data("ls".utf8)))
+        #expect(view.sent.contains(.input("ls")))
+    }
+
+    @Test func keystrokesBeforeTheAttachAnswersGoOnceItHas() async {
+        let view = ScriptedMuxView()
+        let model = await attached(view, caps: .broski)
+        model.focusChanged(true)
+        model.forward(.input(Data("l".utf8)))
+        model.forward(.input(Data("s".utf8)))
+        #expect(view.sent.isEmpty)
+
+        view.push(.sizeControl(cols: 100, rows: 30, leads: false))
+        await until { view.sent.contains(.claim(true)) }
+        #expect(view.sent.contains(.input("ls")), "kept in order, then sent as typing")
+        #expect(model.lead.phoneLeads, "the keyboard took the size once there was a terminal")
+    }
+
+    @Test func aStopTheProviderRefusesIsTypedAsCtrlC() async {
+        let view = ScriptedMuxView(updates: [.sizeControl(cols: 100, rows: 30, leads: false)], refusesInterrupt: true)
+        let model = await live(view, caps: .broski)
+        model.interrupt()
+        await until { view.sent.contains(.claim(true)) }
+        #expect(view.sent.first == .interrupt)
+        #expect(model.lead.phoneLeads, "Ctrl+C is typing, which takes the size")
+    }
+
+    @Test func theSizeIsGivenBackOnlyWhereTheProviderCanRelease() {
+        let traits = { (caps: MuxProviderCaps) in
+            MuxTerminalTransport(view: ScriptedMuxView(), caps: { caps }, refused: { _ in }).traits.givesSizeBack
+        }
+        #expect(traits(.rex) && traits(.broski))
+        #expect(!traits(.herdrCore), "herdr-core keeps the size with whoever typed last")
     }
 
     /// The surface's grid is the floor of its pixels less the padding over a cell, as Ghostty lays
@@ -144,6 +246,13 @@ struct MuxTerminalTests {
     private func attached(_ view: ScriptedMuxView, caps: MuxProviderCaps) async -> TerminalModel {
         let model = TerminalModel(id: "broski/1", source: .scripted(view, caps: caps), settings: TerminalSettings())
         await model.show()
+        return model
+    }
+
+    /// Attached, and the attach answered.
+    private func live(_ view: ScriptedMuxView, caps: MuxProviderCaps) async -> TerminalModel {
+        let model = await attached(view, caps: caps)
+        await until { model.isLive }
         return model
     }
 

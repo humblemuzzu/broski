@@ -46,7 +46,7 @@ class TerminalsModelTest {
         MuxProviderState.CONNECTED,
         null,
         true,
-        MuxProviderCaps(passiveAttach = true, sizeControl = true, automaticInput = true, atomicSend = true, undoClose = false, nativeUpload = false, status = false, groups = true, create = true, readScreen = false),
+        MuxProviderCaps(passiveAttach = true, sizeControl = true, sizeRelease = true, automaticInput = true, atomicSend = true, undoClose = false, nativeUpload = false, status = false, groups = true, create = true, readScreen = false),
     )
 
     private fun terminal(id: String, provider: String, group: String?, undoUntilMs: ULong? = null) =

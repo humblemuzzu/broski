@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muzammil.broski.R
 import com.muzammil.broski.core.MachineName
-import com.muzammil.broski.core.isOnline
 import com.muzammil.broski.design.EmptyState
 import com.muzammil.broski.design.GlassCircleButton
 import com.muzammil.broski.design.Grouped
@@ -108,7 +107,7 @@ fun TerminalsEmptyState(state: TerminalsUiState, onCreate: (NewTerminalChoice) -
         return
     }
     if (!state.empty) return
-    val online = state.macs.filter { it.machine.health.isOnline }
+    val online = state.macs.filter { it.machine.linkConnected }
     val away = state.macs.firstOrNull()
     when {
         away != null && online.isEmpty() -> EmptyState(

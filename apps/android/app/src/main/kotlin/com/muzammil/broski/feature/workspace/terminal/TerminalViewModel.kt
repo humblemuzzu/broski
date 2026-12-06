@@ -24,33 +24,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.broski_core.ClientException
 
-sealed interface TerminalState {
-    /** Attached, and nothing heard from the terminal yet. */
-    data object Opening : TerminalState
-
-    data object Live : TerminalState
-
-    data class Exited(val exitCode: Long?, val signal: String?, val signalNumber: Int? = null) : TerminalState
-
-    /** Closed on purpose, here or on the Mac. */
-    data object Closed : TerminalState
-
-    /** The app that ran it on the Mac went away. */
-    data object ProviderGone : TerminalState
-
-    data class Failed(val message: String?) : TerminalState
-}
-
-/** What the screen asks of the terminal's size: cells, and each cell's pixels. */
-data class TerminalSize(val cols: Int, val rows: Int, val cellWidth: Int, val cellHeight: Int)
-
-/** Who sets the terminal's grid: this phone, or another screen whose grid the phone shows scaled down. */
-sealed interface Sizing {
-    data object Phone : Sizing
-
-    data class Watching(val cols: Int, val rows: Int) : Sizing
-}
-
 /**
  * One terminal of a Mac on the phone: its bytes pumped into libghostty-vt, frames out of it at most
  * [FRAME_MS] apart, and keys, pastes and sizes back in the order they were made, through whichever
@@ -71,6 +44,9 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
     /** What is left of the history the last reset announced. Engine only. */
     private var history = 0
 
+    /** The Mac said this phone leads the size, and has not said otherwise since. Engine only. */
+    private var phoneLed = false
+
     private val mutableScreen = MutableStateFlow(Screen.Empty)
     val screen: StateFlow<Screen> = mutableScreen.asStateFlow()
     private val mutableState = MutableStateFlow<TerminalState>(TerminalState.Opening)
@@ -83,8 +59,12 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
     val title: StateFlow<String?> = mutableTitle.asStateFlow()
     private val mutableRefusal = MutableStateFlow<SendRefusal?>(null)
 
-    /** Why the last prompt was not taken, until the next one is. */
+    /** Why the last prompt, keystroke or claim was not taken, until the next prompt is. */
     val refusal: StateFlow<SendRefusal?> = mutableRefusal.asStateFlow()
+    private val mutableSizeReturns = MutableStateFlow(0)
+
+    /** Counts the times the Mac took the size back from this phone, so the screen lets go of the keyboard. */
+    val sizeReturns: StateFlow<Int> = mutableSizeReturns.asStateFlow()
 
     private val transport: TerminalTransport? = try {
         open()
@@ -95,6 +75,9 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
 
     /** Whether another screen may set the size, so the screen says who does. */
     val sharesSize: Boolean = transport?.sharesSize == true
+
+    /** Whether this phone can hand the size back, as the terminal's provider says now. */
+    val givesSizeBack: Boolean get() = transport?.givesSizeBack == true
 
     init {
         transport?.let { attached ->
@@ -147,11 +130,17 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
 
     suspend fun isPasteSafe(text: String): Boolean = withContext(engine) { vt.isPasteSafe(text) }
 
-    /** The keyboard's focus came to the terminal or left it; coming takes the size from another screen. */
+    /**
+     * The keyboard's focus came to the terminal or left it. Coming takes the size from another screen;
+     * while that screen leads, focus goes nowhere (an active channel's focus would claim the size).
+     */
     fun focus(focused: Boolean) {
         val attached = transport ?: return
-        attached.focus(focused)
-        if (focused && sizing.value is Sizing.Watching) takeSize()
+        if (sizing.value is Sizing.Watching) {
+            if (focused) takeSize()
+        } else {
+            attached.focus(focused)
+        }
     }
 
     /** The phone's grid goes first, so the claim carries it. */
@@ -159,25 +148,25 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
         val attached = transport ?: return
         viewModelScope.launch {
             phoneSize.value?.let { attached.resize(it) }
-            attached.claim(true)
+            attached.claim(true)?.let { mutableRefusal.value = SendRefusal.Failed(it) }
         }
     }
 
     fun giveBackSize() {
-        val attached = transport ?: return
-        viewModelScope.launch { attached.claim(false) }
+        val attached = transport?.takeIf { it.givesSizeBack } ?: return
+        viewModelScope.launch { attached.claim(false)?.let { mutableRefusal.value = SendRefusal.Failed(it) } }
     }
 
-    /** A prompt from the prompt bar; `true` once the Mac took it, so the bar lets go of the draft. */
+    /**
+     * A prompt from the prompt bar; `true` once the Mac took it, so the bar lets go of the draft. Only a
+     * prompt the Mac took takes the size: a refused one leaves the Mac's grid alone. Typed instead, it
+     * takes the size as any typing does.
+     */
     suspend fun send(text: String): Boolean {
         val attached = transport ?: return false
         return viewModelScope.async {
-            if (sizing.value is Sizing.Watching) {
-                phoneSize.value?.let { attached.resize(it) }
-                attached.claim(true)
-            }
             when (val outcome = attached.send(text)) {
-                SendOutcome.Sent -> Unit
+                SendOutcome.Sent -> if (sizing.value is Sizing.Watching) takeSize()
                 SendOutcome.TypeIt -> withContext(engine) {
                     emit(vt.paste(text))
                     emit(vt.encode(Key.Enter))
@@ -264,14 +253,18 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
     private suspend fun pump(transport: TerminalTransport) {
         while (true) {
             val event = transport.next() ?: break
-            if (event !is TerminalEvent.Title) mutableState.compareAndSet(TerminalState.Opening, TerminalState.Live)
+            if (event !is TerminalEvent.Title && event !is TerminalEvent.Reattaching) {
+                mutableState.compareAndSet(TerminalState.Opening, TerminalState.Live)
+            }
             when (event) {
                 is TerminalEvent.Output -> write(event.data)
                 is TerminalEvent.Reset -> {
                     vt.reset()
                     history = event.historyBytes
+                    mutableState.compareAndSet(TerminalState.Reconnecting, TerminalState.Live)
                 }
                 is TerminalEvent.Size -> showSize(event)
+                TerminalEvent.Reattaching -> mutableState.value = TerminalState.Reconnecting
                 is TerminalEvent.Title -> mutableTitle.value = event.title
                 is TerminalEvent.Ended -> mutableState.value = event.state
             }
@@ -300,6 +293,8 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
         hostGrid = grid
         resizeEmulator(grid)
         mutableSizing.value = if (size.leads) Sizing.Phone else Sizing.Watching(grid.cols, grid.rows)
+        if (phoneLed && !size.leads) mutableSizeReturns.value++
+        phoneLed = size.leads
     }
 
     private fun resizeEmulator(grid: GridSize) {
@@ -324,18 +319,32 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
                 batch += following.bytes
                 following = outgoing.tryReceive().getOrNull()
             }
-            if (next.answer) transport.answer(batch) else transport.type(batch)
+            when {
+                state.value == TerminalState.Reconnecting -> if (!next.answer) mutableRefusal.value = SendRefusal.Reconnecting
+                next.answer -> transport.answer(batch)
+                else -> typeTaking(transport, batch)
+            }
             next = following ?: outgoing.receive()
         }
     }
 
-    /** The emulator takes the phone's grid unless the Mac said its own; the Mac hears the phone's either way. */
+    /** Typing takes the size: while another screen leads, the phone's grid goes first so the keystroke claims it. */
+    private suspend fun typeTaking(transport: TerminalTransport, bytes: ByteArray) {
+        if (sizing.value is Sizing.Watching) phoneSize.value?.let { transport.resize(it) }
+        transport.type(bytes)?.let { mutableRefusal.value = it }
+    }
+
+    /**
+     * The emulator takes the phone's grid unless the Mac said its own. The Mac hears it only while this
+     * phone leads: on a channel that took the size once, a resize claims it again, which would take it
+     * back from the person typing on the Mac.
+     */
     private suspend fun applyPhoneSize(transport: TerminalTransport, next: TerminalSize) {
         withContext(engine) {
             resizeEmulator(hostGrid ?: GridSize(next.cols, next.rows))
             redraw.trySend(Unit)
         }
-        transport.resize(next)
+        if (sizing.value is Sizing.Phone) transport.resize(next)
     }
 
     /** The emulator and the transport close once every task that uses them has ended. */

@@ -69,6 +69,10 @@ struct WorkspaceProblem: Error, Equatable {
         }
     }
 
+    /// Keystrokes while a terminal attaches again have nowhere to go.
+    static let typedWhileReattaching = WorkspaceProblem(
+        message: "Reconnecting to this terminal. What you typed wasn't sent.", detail: nil)
+
     init(message: String, detail: String?, code: RejectionCode? = nil) {
         self.message = message
         self.detail = detail

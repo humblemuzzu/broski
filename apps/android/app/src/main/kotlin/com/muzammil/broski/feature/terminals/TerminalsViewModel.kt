@@ -6,7 +6,6 @@ import com.muzammil.broski.app.MuxTerminalRoute
 import com.muzammil.broski.core.MachineTerminals
 import com.muzammil.broski.core.PhoneSession
 import com.muzammil.broski.feature.workspace.Answer
-import com.muzammil.broski.feature.workspace.WorkspaceClient
 import com.muzammil.broski.feature.workspace.WorkspaceFailure
 import com.muzammil.broski.feature.workspace.terminal.onTerminals
 import kotlinx.coroutines.channels.Channel
@@ -40,13 +39,12 @@ class TerminalsViewModel(private val phone: PhoneSession) : ViewModel() {
     /** Watches the Macs' terminals, with their previews, for as long as the caller runs it. */
     suspend fun watch() = terminals.watch()
 
-    /** A new terminal in the person's home folder on the Mac, which opens sized for this phone. */
+    /** A new terminal in the person's home on the Mac, which the hub finds itself; it opens sized for this phone. */
     fun create(choice: NewTerminalChoice, open: (MuxTerminalRoute) -> Unit) {
         val machine = phone.machine(choice.machineId) ?: return
         viewModelScope.launch {
-            val home = (WorkspaceClient(machine::request).info() as? Answer.Done)?.value?.roots?.firstOrNull().orEmpty()
-            when (val created = machine.onTerminals { it.create(choice.provider.id, home, null) }) {
-                is Answer.Done -> open(MuxTerminalRoute(choice.machineId, created.value, home.ifEmpty { null }, lead = true))
+            when (val created = machine.onTerminals { it.create(choice.provider.id, null, null) }) {
+                is Answer.Done -> open(MuxTerminalRoute(choice.machineId, created.value, cwd = null, lead = true))
                 is Answer.Failed -> notices.send(TerminalsNotice.Failed(created.failure))
             }
         }

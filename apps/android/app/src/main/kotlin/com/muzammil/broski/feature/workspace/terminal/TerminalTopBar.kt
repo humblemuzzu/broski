@@ -21,7 +21,7 @@ import com.muzammil.broski.feature.workspace.lastComponent
 /**
  * The terminal's name (the program's own title, else its folder's) and, for one another screen may
  * size, a quiet line saying who sizes it, with the one action that changes it: fit it to this phone,
- * or give the size back to the Mac.
+ * or give the size back to the Mac where the terminal's provider can.
  */
 @Composable
 fun TerminalTopBar(terminal: TerminalViewModel, cwd: String?, live: Boolean, onBack: () -> Unit) {
@@ -34,7 +34,7 @@ fun TerminalTopBar(terminal: TerminalViewModel, cwd: String?, live: Boolean, onB
         Sizing.Phone -> stringResource(R.string.terminal_sized_by_phone)
     }
     PathTopBar(name, if (shared) line else cwd, onBack, containerColor = Color.Transparent, mono = !shared) {
-        if (shared) SizeAction(sizing, terminal::takeSize, terminal::giveBackSize)
+        if (shared && (sizing is Sizing.Watching || terminal.givesSizeBack)) SizeAction(sizing, terminal::takeSize, terminal::giveBackSize)
     }
 }
 

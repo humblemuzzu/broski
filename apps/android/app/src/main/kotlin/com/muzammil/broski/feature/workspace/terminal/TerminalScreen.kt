@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,7 @@ import com.muzammil.broski.app.MuxTerminalRoute
 import com.muzammil.broski.app.TerminalRoute
 import com.muzammil.broski.app.TerminalSettingsRoute
 import com.muzammil.broski.core.MachineState
+import com.muzammil.broski.core.isOnline
 import com.muzammil.broski.design.Haptic
 import com.muzammil.broski.design.perform
 import com.muzammil.broski.feature.promptbar.PromptBar
@@ -56,20 +58,27 @@ fun TerminalScreen(context: FeatureContext, route: TerminalRoute) {
             TerminalViewModel { ContractTransport(machine.terminal(route.terminalId)) }
         }
         val place = TerminalPlace(route.machineId, route.cwd, PromptFolder(machine, route.machineId, route.cwd), raiseKeyboard = true)
-        TerminalContent(context, terminal, machineState, place) { WorkspaceClient(machine::request).closeTerminal(route.terminalId) }
+        TerminalContent(context, terminal, machineState, machineState.health.isOnline, place) {
+            WorkspaceClient(machine::request).closeTerminal(route.terminalId)
+        }
     }
 }
 
-/** One of the Mac's own terminals over the link: watched at its size until this phone takes it. */
+/**
+ * One of the Mac's own terminals over the link: watched at its size until this phone takes it. It
+ * needs the link alone, never the bridge, and rides out the link's drops in the core.
+ */
 @Composable
 fun MuxTerminalScreen(context: FeatureContext, route: MuxTerminalRoute) {
-    MachineGate(context.phone, route.machineId) { machine, machineState ->
+    MachineGate(context.phone, route.machineId, ready = MachineState::terminalsReachable) { machine, machineState ->
         val terminal = viewModel(key = "mux-terminal:${route.machineId}:${route.terminalId}") {
             TerminalViewModel { MuxTransport.open(machine, route.terminalId, route.lead) }
         }
         val folder = route.cwd?.let { PromptFolder(machine, route.machineId, it) }
         val place = TerminalPlace(route.machineId, route.cwd, folder, raiseKeyboard = route.lead)
-        TerminalContent(context, terminal, machineState, place) { machine.onTerminals { it.close(route.terminalId, 0u) } }
+        TerminalContent(context, terminal, machineState, machineState.terminalsReachable, place) {
+            machine.onTerminals { it.close(route.terminalId, 0u) }
+        }
     }
 }
 
@@ -87,11 +96,14 @@ private fun TerminalContent(
     context: FeatureContext,
     terminal: TerminalViewModel,
     machineState: MachineState,
+    reachable: Boolean,
     place: TerminalPlace,
     close: suspend () -> Answer<Unit>,
 ) {
     val state by terminal.state.collectAsStateWithLifecycle()
     val refusal by terminal.refusal.collectAsStateWithLifecycle()
+    val sizeReturns by terminal.sizeReturns.collectAsStateWithLifecycle()
+    val focusManager = LocalFocusManager.current
     val keyboard = remember(terminal) { TerminalKeyboard(terminal) }
     val preferences by rememberTerminalPreferences()
     val snackbar = remember { SnackbarHostState() }
@@ -115,13 +127,14 @@ private fun TerminalContent(
         close = { closing = true },
     )
     LaunchedEffect(refusal) { if (refusal != null) haptics.perform(Haptic.Warning) }
+    LaunchedEffect(sizeReturns) { if (sizeReturns > 0 && !writing) focusManager.clearFocus() }
     Scaffold(
         containerColor = background,
         topBar = { TerminalTopBar(terminal, place.cwd, state == TerminalState.Live, context.back) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
-            MachineBanner(machineState)
+            MachineBanner(machineState, reachable = reachable)
             TerminalNote(state)
             RefusalNote(refusal)
             TerminalBody(terminal, keyboard, clipboard, state, preferences, place.raiseKeyboard, Modifier.weight(1f))

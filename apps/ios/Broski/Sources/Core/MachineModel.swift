@@ -55,9 +55,18 @@ final class MachineModel: Identifiable {
         Dictionary(backends.map { ($0.id, AgentBrand($0)) }) { first, _ in first }
     }
 
+    /// The link agreed on the Mac's terminal hub (`CAP_MUX`), as of the last handshake.
+    var servesTerminals: Bool { caps & capMux() != 0 }
+
+    /// Its terminal hub can be reached now: the link is up and serves it. The bridge plays no
+    /// part.
+    var terminalsReachable: Bool {
+        if case .connected = status.link.state { servesTerminals } else { false }
+    }
+
     /// Connected, and its daemon has no terminal hub: it runs an older Broski.
     var lacksTerminals: Bool {
-        if case .connected = status.link.state { caps & capMux() == 0 } else { false }
+        if case .connected = status.link.state { !servesTerminals } else { false }
     }
 
     var bridgeVersion: String? {

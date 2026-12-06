@@ -63,19 +63,8 @@ final class MachineTerminals {
         snapshot?.providers.filter { $0.enabled && $0.state == .connected && $0.caps.create } ?? []
     }
 
-    /// The Mac's home, where a terminal opened from no folder starts, as the bridge names it.
-    func home() async -> String? {
-        do throws(WorkspaceProblem) {
-            let home = try await WorkspaceRequests(machine: machine).info().roots.first
-            problem = nil
-            return home
-        } catch {
-            problem = error
-            return nil
-        }
-    }
-
-    func create(provider: String?, cwd: String) async throws(WorkspaceProblem) -> String {
+    /// A new terminal in `cwd`, or in the Mac's home without one, which the hub finds itself.
+    func create(provider: String?, cwd: String?) async throws(WorkspaceProblem) -> String {
         try await withWorkspace { try await $0.create(provider: provider, cwd: cwd, argv: nil) }
     }
 

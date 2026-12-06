@@ -98,6 +98,44 @@ final class WorkspaceEndToEndTests: XCTestCase {
         try screenshot("terminal-reattached")
     }
 
+    /// The chat's Terminal opens one of the Mac's own terminals in the session's folder, as Files
+    /// does: the size is the hub's to share, and the folder lists it, which a bridge terminal never
+    /// is.
+    @MainActor
+    func test4OpensTheChatsTerminalOnTheMacsHub() throws {
+        let output = URL(fileURLWithPath: try root).appending(path: "from-the-chat.txt")
+        try? FileManager.default.removeItem(at: output)
+        let app = XCUIApplication()
+        app.launch()
+        tab("Inbox", in: app)
+        let session = "Terminal from the chat"
+        try command(#"{"seed":"\#(session)"}"#)
+        let row = app.staticTexts[session].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: timeout))
+        row.tap()
+        let more = app.buttons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: timeout))
+        more.tap()
+        app.buttons["Terminal"].firstMatch.tap()
+
+        let terminal = terminalView(in: app)
+        XCTAssertTrue(terminal.waitForExistence(timeout: timeout))
+        let size = app.descendants(matching: .any).matching(identifier: "terminal.size").firstMatch
+        XCTAssertTrue(size.waitForExistence(timeout: timeout), "a terminal on the hub says who sets its size")
+        terminal.tap()
+        sleep(2)
+        app.typeText("echo chat | tee from-the-chat.txt\n")
+        XCTAssertTrue(waitForFile(output, containing: "chat\n"), "it runs in the session's folder")
+        try screenshot("chat-terminal")
+
+        back(in: app)
+        more.tap()
+        app.buttons["Files"].tap()
+        let listed = app.descendants(matching: .any).matching(identifier: "terminal.row").firstMatch
+        XCTAssertTrue(reveal(listed, in: app, down: true), "the session's folder lists the hub's terminal")
+        try screenshot("chat-terminal-listed")
+    }
+
     @MainActor
     func test3LaysOutInDarkAndAtTheLargestTextSize() throws {
         let app = XCUIApplication()
