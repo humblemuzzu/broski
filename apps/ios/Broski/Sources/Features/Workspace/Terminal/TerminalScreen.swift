@@ -91,6 +91,7 @@ struct TerminalScreen: View {
             .onChange(of: model.terminalId) { _, id in showsTerminal(id) }
             .onDisappear {
                 model.hide()
+                transfers.end()
                 if app.visibleTerminal?.terminal == model.terminalId { app.visibleTerminal = nil }
             }
             .sensoryFeedback(.success, trigger: copiesTaken)
@@ -175,11 +176,11 @@ struct TerminalScreen: View {
         guard uploads || clipboard else { return .none }
         return .menu(AnyView(TerminalSendMenu(
             uploads: uploads, clipboard: clipboard, sending: transfers.sending != nil,
-            pick: { files in
+            pick: { [prompt = $draft.text] files in
                 transfers.upload(files, with: { name, bytes throws(WorkspaceProblem) in
                     try await terminals.upload(terminal: id, name: name, bytes: bytes)
                 }, insert: { uploaded in
-                    draft.text = TerminalTransfers.inserting(uploaded, into: draft.text)
+                    prompt.wrappedValue = TerminalTransfers.inserting(uploaded, into: prompt.wrappedValue)
                 })
             },
             sendClipboard: {

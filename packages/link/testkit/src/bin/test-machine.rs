@@ -1,5 +1,6 @@
 //! A machine for the phone apps' own tests: the real daemon and the real bridge of `Mac::on_lan`,
-//! serving until stdin closes. It prints `{"offer":"broski://pair?…","root":"<served dir>"}` once
+//! serving until stdin closes. It prints
+//! `{"offer":"broski://pair?…","root":"<served dir>","uploads":"<the daemon's upload folder>"}` once
 //! the bridge is up, then answers one JSON command per stdin line with one line:
 //!
 //! - `{"seed":"<title>"}` → `{"seeded":<session>}`: a session with one finished exchange in the root;
@@ -12,11 +13,15 @@
 //! - `{"locate":<group>,"session":<session>}` → `{"located":<group>}`: from now on the bridge
 //!   recognises a terminal whose foreground process group is `<group>` as running the session
 //! - `{"restart":true}` → `{"restarted":true}`: the bridge restarts in place, every run ended
+//! - `{"latency":<ms>}` → `{"latency":<ms>}`: the LAN path's connections are dropped and those the
+//!   phone makes again carry every byte `<ms>` late each way, which holds a large upload in flight
 //! - `{"refuse":"<method>","refusal":"<name>"}` → `{"refused":"<method>"}`: the next `open` (an
 //!   attach or a new session), `list` or `prompt` is answered with the named refusal (names in
 //!   `packages/bridge/scripts/dev-fake-bridge/scenarios.ts`)
 //!
 //! A `<session>` is `{"backend":…,"sessionId":…}`; anything else is answered `{"error":"…"}`.
+
+use std::time::Duration;
 
 use broski_contract::SessionRef;
 use broski_link_testkit::mac::Mac;
@@ -28,7 +33,11 @@ async fn main() {
     let mut mac = Mac::on_lan().await;
     println!(
         "{}",
-        json!({"offer": mac.offer().await, "root": mac.root_text()})
+        json!({
+            "offer": mac.offer().await,
+            "root": mac.root_text(),
+            "uploads": mac.home.path.join("uploads"),
+        })
     );
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -78,6 +87,12 @@ async fn run(mac: &mut Mac, command: &Value) -> Option<Value> {
     {
         mac.bridge.refuse(method, refusal).await;
         return Some(json!({ "refused": method }));
+    }
+    if let Some(ms) = command["latency"].as_u64() {
+        let lan = mac.lan.as_ref()?;
+        lan.latency(Duration::from_millis(ms));
+        lan.drop_connections();
+        return Some(json!({ "latency": ms }));
     }
     if command["restart"] == json!(true) {
         mac.bridge.restart().await;

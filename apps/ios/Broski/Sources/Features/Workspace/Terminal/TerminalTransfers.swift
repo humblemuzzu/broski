@@ -15,7 +15,7 @@ struct PickedFile {
 /// What a terminal screen sends to the Mac besides keystrokes: files, one after another, each one's
 /// path put into the prompt for a terminal that does not type it itself; and this phone's clipboard
 /// text, onto the Mac's pasteboard. Only the person's pick or tap starts either; Cancel, or the screen
-/// going away, gives the file on its way up on the Mac and drops those behind it.
+/// going away (`end`), gives the file on its way up on the Mac and drops those behind it.
 @Observable
 final class TerminalTransfers {
     /// The file on its way: its name and size once read here, the share of it sent once it goes, how
@@ -38,7 +38,7 @@ final class TerminalTransfers {
     @ObservationIgnored private var run = 0
     @ObservationIgnored private var noteRun = 0
     @ObservationIgnored private var going: (any MuxUploadProtocol)?
-    /// The files' run, which holds this object only between its steps, so the screen leaving ends it.
+    /// The files' run, which holds this object only between its steps.
     @ObservationIgnored private var uploading: Task<Void, Never>?
 
     static let noteSeconds = 4
@@ -46,8 +46,7 @@ final class TerminalTransfers {
     static let cancelledSeconds = 1.5
 
     isolated deinit {
-        uploading?.cancel()
-        going?.cancel()
+        stop()
     }
 
     /// Sends `files` in order, each landed file to `insert`; a refusal stops the rest.
@@ -113,8 +112,7 @@ final class TerminalTransfers {
     /// Gives up the file on its way, which the Mac then keeps nothing of, and drops those behind it;
     /// the card says so a moment.
     func cancel() {
-        run += 1
-        going?.cancel()
+        stop()
         guard sending != nil else { return }
         sending?.cancelled = true
         let current = run
@@ -122,6 +120,19 @@ final class TerminalTransfers {
             try? await Task.sleep(for: .seconds(Self.cancelledSeconds))
             if current == run { sending = nil }
         }
+    }
+
+    /// The screen went away: as `cancel`, with no card left to say so. Called as it disappears, not
+    /// left to `deinit`, which waits on whatever still holds this object.
+    func end() {
+        stop()
+        sending = nil
+    }
+
+    private func stop() {
+        run += 1
+        uploading?.cancel()
+        going?.cancel()
     }
 
     /// This phone's clipboard text onto the Mac's pasteboard, read on the person's tap.

@@ -7,6 +7,8 @@ import XCTest
 /// (`{"locate":<the shell's process group>}`, which the daemon's link task asks the bridge about);
 /// that terminal takes a photo from the library and a copy its shell makes, and the watching chat's
 /// message, refused by a terminal that cannot tell whether its agent is idle, waits in its prompt bar.
+/// A terminal left while a large photo is on its way up, over a slowed link, leaves none of it on the
+/// Mac.
 final class TerminalFusionEndToEndTests: XCTestCase {
     private let timeout: TimeInterval = 30
     private let title = "Run it in the terminal"
@@ -147,6 +149,36 @@ final class TerminalFusionEndToEndTests: XCTestCase {
     }
 
     @MainActor
+    func test4LeavingATerminalMidUploadLeavesNothingOfItOnTheMac() throws {
+        let uploads = URL(fileURLWithPath: try XCTUnwrap(environment["BROSKI_E2E_UPLOADS"], "run through scripts/e2e-ios-app.sh"))
+        let before = names(in: uploads)
+        try command("{\"latency\":250}")
+        addTeardownBlock { try? self.command("{\"latency\":0}") }
+        let app = launch()
+        tab("Terminals", in: app)
+        let new = app.buttons["terminals.new"]
+        XCTAssertTrue(new.waitForExistence(timeout: timeout))
+        new.tap()
+        XCTAssertTrue(terminalView(in: app).waitForExistence(timeout: timeout))
+        XCTAssertTrue(composer(in: app).waitForExistence(timeout: timeout))
+
+        app.buttons["terminal.send"].tap()
+        app.buttons["Photo Library"].tap()
+        let large = app.images.matching(identifier: "PXGGridLayout-Info").element(boundBy: 1)
+        tapInPicker(large, in: app)
+        tapInPicker(app.buttons["Done"].firstMatch, in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.sending"].waitForExistence(timeout: timeout))
+        XCTAssertTrue(waitForNames(in: uploads) { $0.contains { $0.hasSuffix(".part") } }, "the photo is on its way up")
+        try screenshot("fusion-upload-leaving")
+
+        back(in: app)
+        XCTAssertTrue(waitForNames(in: uploads) { $0 == before }, "leaving the terminal gave the photo up on the Mac")
+        sleep(5)
+        XCTAssertEqual(names(in: uploads), before, "nor did any of it land later")
+        closeTerminal(in: app)
+    }
+
+    @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launch()
@@ -212,5 +244,17 @@ final class TerminalFusionEndToEndTests: XCTestCase {
 
     private func waitForText(_ url: URL) -> String? {
         waitForData(url).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    private func names(in folder: URL) -> Set<String> {
+        Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+    }
+
+    private func waitForNames(in folder: URL, until done: (Set<String>) -> Bool) -> Bool {
+        for _ in 0..<Int(timeout * 10) {
+            if done(names(in: folder)) { return true }
+            usleep(100_000)
+        }
+        return false
     }
 }

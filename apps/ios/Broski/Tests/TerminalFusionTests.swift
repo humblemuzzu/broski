@@ -160,6 +160,24 @@ struct TerminalFusionTests {
         #expect(inserted.isEmpty)
     }
 
+    @Test func aScreenThatGoesAwayGivesUpItsUploadThoughTheRunHoldsTheScreen() async {
+        let held = ScriptedUpload(landing: MuxUploaded(path: "/u/a.txt", pasted: false), held: true)
+        let sent = Sent()
+        var screen: Screen? = Screen()
+        weak let gone = screen
+        screen?.pick(Self.files("a.txt", "b.txt")) { name, _ throws(WorkspaceProblem) in
+            sent.texts.append(name)
+            return held
+        }
+        await until { screen?.transfers.sending?.sent == 0.5 }
+        screen?.disappear()
+        #expect(held.cancelled, "the core's upload is given up on the Mac")
+        #expect(screen?.transfers.sending == nil, "no Cancelled card on a screen that is gone")
+        screen = nil
+        await until { gone == nil }
+        #expect(sent.texts == ["a.txt"], "b.txt never goes")
+    }
+
     @Test func aRefusalBeforeSendingIsWordedForWhatWasSent() {
         let past = WorkspaceProblem(ClientError.InvalidRequest(detail: "a file is at most 25 MiB"))
         #expect(past.message == "Your Mac's bridge turned this request away.", "past a bound, worded only where the bound is known")
@@ -222,6 +240,23 @@ struct TerminalFusionTests {
 /// What a scripted terminal or upload was handed.
 private final class Sent {
     var texts: [String] = []
+}
+
+/// A terminal screen's part in an upload: it owns the transfers and its prompt, which each landed
+/// file's `insert` writes, so the run holds the screen until it ends.
+private final class Screen {
+    let transfers = TerminalTransfers()
+    var prompt = ""
+
+    func pick(_ files: [PickedFile], with upload: @escaping TerminalTransfers.Upload) {
+        transfers.upload(files, with: upload) { uploaded in
+            self.prompt = TerminalTransfers.inserting(uploaded, into: self.prompt)
+        }
+    }
+
+    func disappear() {
+        transfers.end()
+    }
 }
 
 /// A stand-in for the core's upload: half its bytes sent, then landing at once, or, `held`, only

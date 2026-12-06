@@ -9,7 +9,8 @@
 # background task stopped on its own, a sign-in refusal of an attach, a prompt and a new session), browse,
 # diff, stage and commit in a git repository made in the served root, open, type into, watch at the
 # Mac's size and close the Mac's terminals from the Terminals tab and from a folder, link a terminal
-# to a conversation and send a photo, a Mac copy and a chat's message through it, dictate
+# to a conversation and send a photo, a Mac copy and a chat's message through it, leave a terminal
+# while a large photo is on its way up and find none of it on the Mac, dictate
 # into a chat (the Mac speaks a line into its own microphone), and save a screenshot of every screen. A second test machine serves `SessionMachineTests`, whose own phone
 # follows real runs and holds the chat's session state equal to the core's view after every update.
 # Then it puts the push fixture's machine record in the app's keychain,
@@ -109,6 +110,7 @@ machine_pid=$!
 wait_for_lines '"offer"' 1 600
 offer="$(grep '"offer"' "$MACHINE_OUT" | head -1 | sed -E 's/.*"offer":"([^"]*)".*/\1/')"
 served="$(grep '"offer"' "$MACHINE_OUT" | head -1 | /usr/bin/python3 -c 'import json, sys; print(json.load(sys.stdin)["root"])')"
+uploads="$(grep '"offer"' "$MACHINE_OUT" | head -1 | /usr/bin/python3 -c 'import json, sys; print(json.load(sys.stdin)["uploads"])')"
 
 echo '{"seed":"Fix the flaky login test"}' >>"$COMMANDS"
 echo '{"seed":"Rename the settings screen"}' >>"$COMMANDS"
@@ -181,6 +183,19 @@ sys.exit("error: no simulator named " + name)
 SIMULATOR="$(xcrun simctl create "Broski E2E $$" "$device_type" "$runtime")"
 xcrun simctl bootstatus "$SIMULATOR" -b >/dev/null
 printf '%s' "$offer" | xcrun simctl pbcopy "$SIMULATOR"
+# The photo TerminalFusionEndToEndTests leaves a terminal while sending: about 16 MB of noise as a
+# PNG, which nothing compresses, so it is still on its way up over a slowed link.
+/usr/bin/python3 - "$WORK/large.png" <<'PNG'
+import os, struct, sys, zlib
+side = 2300
+rows = b"".join(b"\0" + os.urandom(side * 3) for _ in range(side))
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+header = struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)
+with open(sys.argv[1], "wb") as png:
+    png.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b""))
+PNG
+xcrun simctl addmedia "$SIMULATOR" "$WORK/large.png"
 # The photo TerminalFusionEndToEndTests sends into a terminal from the library: a fresh HEIC, as a
 # camera takes them, so it is the library's newest.
 sips -s format heic "$APP/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" --out "$WORK/photo.heic" >/dev/null
@@ -230,6 +245,7 @@ e2e_tests() {
     TEST_RUNNER_BROSKI_E2E_XAI_KEY="${BROSKI_E2E_XAI_KEY:-}" \
     TEST_RUNNER_BROSKI_E2E_SCREENSHOTS="$OUT/screenshots" \
     TEST_RUNNER_BROSKI_E2E_ROOT="$served" \
+    TEST_RUNNER_BROSKI_E2E_UPLOADS="$uploads" \
     TEST_RUNNER_BROSKI_E2E_ASK_SESSION="$ask_session" \
     TEST_RUNNER_BROSKI_E2E_CHAT_SESSION="$chat_session" \
     TEST_RUNNER_BROSKI_E2E_LONG_SESSION="$long_session" \
