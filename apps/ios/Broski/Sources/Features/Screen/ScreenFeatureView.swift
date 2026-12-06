@@ -56,9 +56,12 @@ struct ScreenFeatureView: View {
             }
             if !typing {
                 PromptBar(
-                    id: "screen:\(machineId)", isEnabled: true, draft: $draft, focus: $writing,
-                    send: model.typeText)
-                    .transition(.opacity)
+                    id: "screen:\(machineId)", isEnabled: true, draft: $draft, focus: $writing
+                ) { text in
+                    model.typeText(text)
+                    return true
+                }
+                .transition(.opacity)
             }
         }
         .overlay(alignment: .topLeading) {

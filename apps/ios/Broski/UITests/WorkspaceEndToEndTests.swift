@@ -62,6 +62,9 @@ final class WorkspaceEndToEndTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(label: "feature").firstMatch.waitForExistence(timeout: timeout), "the repository is on feature")
     }
 
+    /// Open Terminal Here opens one of the Mac's own terminals (the test daemon's Broski terminals)
+    /// in the folder; the folder lists it by where it runs, and opened from there it only watches
+    /// until the person reaches for it.
     @MainActor
     func test2OpensATerminalInAFolderAndComesBackToItFromThere() throws {
         let output = URL(fileURLWithPath: try root).appending(path: "project/broski.txt")
@@ -73,8 +76,9 @@ final class WorkspaceEndToEndTests: XCTestCase {
 
         let terminal = terminalView(in: app)
         XCTAssertTrue(terminal.waitForExistence(timeout: timeout))
-        XCTAssertTrue(app.buttons["Escape"].exists && app.buttons["Up Arrow"].exists && app.buttons["Control"].exists)
         terminal.tap()
+        XCTAssertTrue(app.buttons["Escape"].waitForExistence(timeout: timeout), "the key bar rides on the keyboard")
+        XCTAssertTrue(app.buttons["Control"].exists && app.descendants(matching: .any)["Arrow Keys"].exists)
         sleep(2)
         app.typeText("echo broski | tee broski.txt\n")
         XCTAssertTrue(waitForFile(output, containing: "broski\n"), "the shell on the machine ran what was typed")
@@ -82,11 +86,14 @@ final class WorkspaceEndToEndTests: XCTestCase {
         try screenshot("terminal-light")
 
         back(in: app)
-        let running = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Running'")).firstMatch
-        XCTAssertTrue(running.waitForExistence(timeout: timeout), "the folder lists the terminal opened in it")
+        let row = app.descendants(matching: .any).matching(identifier: "terminal.row").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: timeout), "the folder lists the terminal running in it")
         try screenshot("folder-terminals")
-        running.tap()
+        row.tap()
         XCTAssertTrue(terminalView(in: app).waitForExistence(timeout: timeout))
+        let size = app.descendants(matching: .any).matching(identifier: "terminal.size").firstMatch
+        XCTAssertTrue(size.waitForExistence(timeout: timeout))
+        XCTAssertEqual(size.value as? String, "Your Mac sets the size")
         sleep(2)
         try screenshot("terminal-reattached")
     }
@@ -152,7 +159,8 @@ final class WorkspaceEndToEndTests: XCTestCase {
     @MainActor
     @discardableResult
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, down: Bool = false) -> Bool {
-        for _ in 0..<6 where !element.exists {
+        let screen = app.windows.firstMatch.frame
+        for _ in 0..<6 where !(element.exists && screen.contains(element.frame)) {
             if down { app.swipeDown() } else { app.swipeUp() }
         }
         return element.waitForExistence(timeout: timeout)

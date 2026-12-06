@@ -2,8 +2,8 @@ import BroskiCore
 import SwiftUI
 import ThinkingOrbsKit
 
-/// One paired Mac: how it is connected or why it is not, when the relay last saw it, its bridge
-/// and agents, and what can be done about it.
+/// One paired Mac: how it is connected or why it is not, when the relay last saw it, its bridge,
+/// agents and terminal providers, and what can be done about it.
 struct MachineSection: View {
     let machine: MachineModel
     @Environment(AppModel.self) private var model
@@ -33,6 +33,10 @@ struct MachineSection: View {
             ForEach(machine.backends, id: \.id) { backend in
                 LabeledContent(AgentBrand(backend).name, value: agentStatus(backend.id))
             }
+            NavigationLink(value: Route.terminalProviders(machineId: machine.id)) {
+                Label("Terminals", systemImage: "apple.terminal")
+            }
+            .accessibilityIdentifier("machine.terminals")
             if model.remoteScreenEnabled, !machine.macDialogs.isEmpty {
                 NavigationLink(value: Route.screen(machineId: machine.id)) {
                     Label(

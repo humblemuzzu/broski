@@ -102,14 +102,17 @@ enum ControlChord: String, CaseIterable, Identifiable {
     }
 }
 
-/// The terminal's own commands, behind the bar's first key: what it shows and how big, its
-/// settings, and closing it.
+/// The terminal's own commands, behind the bar's first key: stopping its program, what it shows
+/// and how big, its settings, and closing it.
 struct TerminalCommandsMenu: View {
     let state: TerminalViewState
     let actions: TerminalBarActions
 
     var body: some View {
         Menu {
+            if let interrupt = actions.interrupt {
+                Button("Stop Program", systemImage: "stop.circle", action: interrupt)
+            }
             Section {
                 Button("Clear Screen", systemImage: "eraser") { state.performBindingAction("clear_screen") }
                 Button("Scroll to Bottom", systemImage: "arrow.down.to.line") { state.performBindingAction("scroll_to_bottom") }

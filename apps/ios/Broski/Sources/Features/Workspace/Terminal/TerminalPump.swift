@@ -1,44 +1,73 @@
 import BroskiCore
 import Foundation
 
-/// What a terminal screen needs of the core's `TerminalView`.
+/// What a terminal's transport says, in the order it said it.
+nonisolated enum TerminalTransportEvent: Equatable, Sendable {
+    /// A full repaint follows: the emulator starts over, and the first `historyBytes` bytes of
+    /// output after it are what the program printed before this phone was there.
+    case reset(historyBytes: Int)
+    case output(Data)
+    /// The grid the bytes after it are drawn at, and whether this phone sets it.
+    case size(TerminalHostGrid, leads: Bool)
+    case title(String)
+    case status(MuxStatus?)
+    case end(TerminalEnd)
+}
+
+/// A host's grid, in cells.
+nonisolated struct TerminalHostGrid: Equatable, Sendable {
+    let cols: Int
+    let rows: Int
+}
+
+/// The pulled half of a terminal's transport: what the screen draws. Read off the main actor and
+/// detached from a cancellation handler, so it is `Sendable`.
 nonisolated protocol TerminalChannel: AnyObject, Sendable {
-    func nextUpdate() async -> TerminalUpdate?
-    func input(data: Data) async throws -> ActionResult
-    func resize(cols: Int64, rows: Int64, cellWidth: Int64?, cellHeight: Int64?) async throws -> ActionResult
+    /// The next events, or `nil` once the view is detached.
+    func nextEvents() async -> [TerminalTransportEvent]?
     func detach()
 }
 
-extension TerminalView: TerminalChannel {}
-
 /// Where a terminal's output is drawn: the emulator.
 protocol TerminalDisplay: AnyObject {
-    /// Bytes that follow the previous ones, or, with `reset`, a new start: the emulator is cleared
-    /// before it writes them.
-    func show(_ data: Data, reset: Bool)
+    /// `replay` bytes are parsed without answering the queries in them; `reset` clears the
+    /// screen and its scrollback first, in the same write, and comes only with a replay.
+    func show(_ data: Data, replay: Bool, reset: Bool)
 }
 
 /// How a terminal view ended.
-enum TerminalEnd: Equatable {
+nonisolated enum TerminalEnd: Equatable, Sendable {
     case exited(code: Int64?, signal: String?)
+    /// Closed on purpose, from this phone or elsewhere.
+    case closed
     case failed(String)
     /// The view was detached, by this screen or by another view of the same terminal.
     case detached
 }
 
 enum TerminalPump {
-    /// Writes every output of `channel` to `screen` until the view ends. Cancelling the calling
-    /// task detaches the view, which is what ends the pull (mobile-packaging.md §1).
-    static func run(_ channel: some TerminalChannel, into screen: some TerminalDisplay) async -> TerminalEnd {
-        await withTaskCancellationHandler {
-            while let update = await channel.nextUpdate() {
-                switch update {
-                case .output(let data, let reset):
-                    screen.show(data, reset: reset)
-                case .exited(let code, let signal):
-                    return .exited(code: code, signal: signal)
-                case .failed(let message):
-                    return .failed(message)
+    /// Writes every output of `channel` to `screen` and hands the rest to `signal`, until the view
+    /// ends. History after a reset is replayed unanswered; so is everything when `answering` says
+    /// the terminal's provider answers queries itself. Cancelling the calling task detaches the
+    /// view, which is what ends the pull (mobile-packaging.md §1).
+    static func run(
+        _ channel: some TerminalChannel, into screen: some TerminalDisplay, answering: () -> Bool,
+        signal: (TerminalTransportEvent) -> Void
+    ) async -> TerminalEnd {
+        var feed = HistoryFeed()
+        return await withTaskCancellationHandler {
+            while let events = await channel.nextEvents() {
+                for event in events {
+                    switch event {
+                    case .reset(let history):
+                        feed.reset(history: history)
+                    case .output(let data):
+                        feed.write(data, to: screen, answering: answering())
+                    case .end(let end):
+                        return end
+                    case .size, .title, .status:
+                        signal(event)
+                    }
                 }
             }
             return .detached
@@ -48,57 +77,32 @@ enum TerminalPump {
     }
 }
 
+/// Splits output at the end of a reset's history: the history goes to the emulator as a replay,
+/// behind the reset itself so the screen never draws blank between the old and the new.
+private struct HistoryFeed {
+    private var history = 0
+    private var resetting = false
+
+    mutating func reset(history: Int) {
+        self.history = history
+        resetting = true
+    }
+
+    mutating func write(_ data: Data, to screen: some TerminalDisplay, answering: Bool) {
+        let replayed = answering ? min(history, data.count) : data.count
+        history -= min(history, data.count)
+        if replayed > 0 || resetting {
+            screen.show(Data(data.prefix(replayed)), replay: true, reset: resetting)
+            resetting = false
+        }
+        if replayed < data.count {
+            screen.show(Data(data.dropFirst(replayed)), replay: false, reset: false)
+        }
+    }
+}
+
 /// A keystroke's bytes or a new size, handed over by the emulator on whichever thread it runs.
 nonisolated enum TerminalOutgoing: Equatable, Sendable {
     case input(Data)
     case resize(TerminalGrid)
-}
-
-/// Keystrokes and resizes on their way to the terminal, sent one request at a time in the order
-/// they came (contract §20.2). While a request is out, keystrokes that follow join into one input
-/// and a newer size replaces an older one waiting behind it.
-final class TerminalOutbox {
-    private let channel: any TerminalChannel
-    private let refused: (WorkspaceProblem) -> Void
-    private var pending: [TerminalOutgoing] = []
-    private var isSending = false
-
-    init(channel: any TerminalChannel, refused: @escaping (WorkspaceProblem) -> Void) {
-        self.channel = channel
-        self.refused = refused
-    }
-
-    func send(_ item: TerminalOutgoing) {
-        switch (pending.last, item) {
-        case (.input(let waiting)?, .input(let more)):
-            pending[pending.count - 1] = .input(waiting + more)
-        case (.resize?, .resize):
-            pending[pending.count - 1] = item
-        default:
-            pending.append(item)
-        }
-        guard !isSending else { return }
-        isSending = true
-        Task { await drain() }
-    }
-
-    private func drain() async {
-        while !pending.isEmpty {
-            let item = pending.removeFirst()
-            do {
-                let result: ActionResult
-                switch item {
-                case .input(let data):
-                    result = try await channel.input(data: data)
-                case .resize(let grid):
-                    result = try await channel.resize(
-                        cols: grid.cols, rows: grid.rows, cellWidth: grid.cellWidth, cellHeight: grid.cellHeight)
-                }
-                if case .rejected(let rejected) = result { refused(WorkspaceProblem(rejected.rejection)) }
-            } catch {
-                refused(WorkspaceProblem(error))
-            }
-        }
-        isSending = false
-    }
 }

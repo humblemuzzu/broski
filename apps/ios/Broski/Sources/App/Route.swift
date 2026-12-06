@@ -4,6 +4,8 @@ import SwiftUI
 /// Every screen pushed onto the app's navigation stacks, and the view each one shows.
 enum Route: Hashable {
     case machines
+    /// A Mac's terminal providers, to switch each on or off.
+    case terminalProviders(machineId: String)
     case screen(machineId: String)
     case workspace(machineId: String, place: WorkspacePlace)
     case session(machineId: String, session: SessionRef)
@@ -22,6 +24,8 @@ struct RouteDestination: View {
         switch route {
         case .machines:
             MachinesScreen()
+        case .terminalProviders(let machineId):
+            TerminalProvidersScreen(machineId: machineId)
         case .screen(let machineId):
             ScreenFeatureView(machineId: machineId)
         case .workspace(let machineId, let place):

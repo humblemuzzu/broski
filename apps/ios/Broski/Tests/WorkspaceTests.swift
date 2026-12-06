@@ -203,19 +203,6 @@ struct WorkspaceTests {
         #expect(size == 3)
     }
 
-    @Test func aFolderListsTheTerminalsOpenedInItOrBelowNewestFirst() {
-        func terminal(_ id: String, _ cwd: String, at createdAt: Int64) -> TerminalSummary {
-            TerminalSummary(id: id, cwd: cwd, cols: 80, rows: 24, createdAt: createdAt, status: .running, exitCode: nil, signal: nil)
-        }
-        let all = [
-            terminal("here", "/w", at: 1), terminal("below", "/w/src", at: 3), terminal("beside", "/work", at: 2),
-            terminal("above", "/", at: 4),
-        ]
-        #expect(FolderTerminals.within(["/w"], all).map(\.id) == ["below", "here"], "/work is not under /w")
-        #expect(FolderTerminals.within(["/"], all).map(\.id) == ["above", "below", "beside", "here"])
-        #expect(FolderTerminals.within(["/link", "/work"], all).map(\.id) == ["beside"], "a folder reached through a link finds them by its real path")
-    }
-
     @Test func pathsReadFromHomeAndClimbToTheRoot() {
         #expect("/Users/m/code/app".abbreviatingHome("/Users/m") == "~/code/app")
         #expect("/Users/m".abbreviatingHome("/Users/m") == "~")

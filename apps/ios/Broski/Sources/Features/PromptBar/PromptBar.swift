@@ -9,7 +9,8 @@ struct PromptFolder {
 }
 
 /// The chat's composer where what is written goes to a program rather than an agent: the terminal
-/// and the Mac's screen. Send hands the text over and empties the field; the mic dictates into it,
+/// and the Mac's screen. Send hands the text over and empties the field once the other end took it
+/// (a refused text stays to send again); the mic dictates into it,
 /// with the folder's names when there is one. No model, images or slash commands: the program on
 /// the other end has none of those.
 struct PromptBar: View {
@@ -18,14 +19,16 @@ struct PromptBar: View {
     @Binding var draft: ComposerDraft
     @Binding var focus: Bool
     var folder: PromptFolder? = nil
-    let send: (String) -> Void
+    /// True once the text is taken.
+    let send: (String) async -> Bool
     @Environment(AppModel.self) private var app
     @State private var catalog = ComposerCatalog()
+    @State private var sending = false
 
     var body: some View {
         ComposerView(
             draft: $draft, backend: nil, action: .send, modes: [.start], acceptsImages: false,
-            isEnabled: isEnabled, catalog: catalog, choices: ComposerChoices(), choose: { _ in },
+            isEnabled: isEnabled && !sending, catalog: catalog, choices: ComposerChoices(), choose: { _ in },
             perform: { _ in submit() }, refuse: { _ in }, focus: $focus, dictation: dictation)
             .padding(.horizontal, Spacing.m)
             .padding(.bottom, Spacing.xs)
@@ -47,9 +50,12 @@ struct PromptBar: View {
 
     private func submit() {
         let text = draft.text
-        guard isEnabled, !text.trimmed.isEmpty else { return }
-        draft = ComposerDraft()
+        guard isEnabled, !sending, !text.trimmed.isEmpty else { return }
         focus = false
-        send(text)
+        sending = true
+        Task {
+            if await send(text), draft.text == text { draft = ComposerDraft() }
+            sending = false
+        }
     }
 }

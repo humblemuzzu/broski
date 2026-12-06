@@ -7,6 +7,8 @@ struct WorkspaceProblem: Error, Equatable {
     let detail: String?
     /// The bridge's code when it refused the request; `nil` when no answer came.
     let code: RejectionCode?
+    /// The terminal hub's reason when it refused the request.
+    var muxKind: MuxErrorKind?
 
     /// The words of contract §20.4, one sentence per rejection code.
     init(_ rejection: Rejection) {
@@ -44,10 +46,26 @@ struct WorkspaceProblem: Error, Equatable {
             self.init(message: "Broski and this bridge need the same version.", detail: detail)
         case .Refused(_, let detail), .Rejected(_, let detail), .InvalidRequest(let detail):
             self.init(message: "Your Mac's bridge turned this request away.", detail: detail)
-        case .Mux(_, let detail):
-            self.init(message: "Your Mac's terminals turned this request away.", detail: detail)
+        case .Mux(let kind, let detail):
+            self.init(message: Self.message(kind), detail: detail.isEmpty ? nil : detail)
+            muxKind = kind
         case .NotSent, .Revoked, .Closed, .Link, .UnexpectedAnswer, nil:
             self.init(message: "Can't reach your Mac right now.", detail: nil)
+        }
+    }
+
+    /// Why the terminal hub refused, in the words of what to do next.
+    private static func message(_ kind: MuxErrorKind) -> String {
+        switch kind {
+        case .humanTyping: "Someone is typing in this terminal. Try again once they stop."
+        case .agentBusy: "The agent in this terminal is working. Try again when it's done."
+        case .agentBlocked: "The agent in this terminal is waiting for an answer."
+        case .unsupported: "This terminal can't do that."
+        case .notFound: "That terminal isn't on your Mac anymore."
+        case .providerOffline: "The app that runs this terminal isn't running on your Mac."
+        case .finished: "This terminal has ended."
+        case .capacity: "Your Mac is running as many terminals as it can. Close one first."
+        case .invalid, .conflict: "Your Mac's terminals turned this request away."
         }
     }
 

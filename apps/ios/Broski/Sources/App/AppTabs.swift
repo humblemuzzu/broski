@@ -4,6 +4,7 @@ import ThinkingOrbsKit
 
 enum AppTab: Hashable {
     case inbox
+    case terminals
     case usage
     case settings
     /// The round button at the bar's trailing end. It is never selected: it opens New Session on
@@ -26,6 +27,12 @@ struct AppTabs: View {
                 TabIcon("Inbox", symbol: "text.bubble")
             }
             .badge(model.inbox.rows.count { $0.state == .needsYou })
+
+            Tab(value: .terminals) {
+                TerminalsScreen()
+            } label: {
+                TabIcon("Terminals", symbol: "apple.terminal")
+            }
 
             Tab(value: .usage) {
                 UsageScreen()

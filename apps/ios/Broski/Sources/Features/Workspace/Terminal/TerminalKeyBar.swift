@@ -5,6 +5,8 @@ import SwiftUI
 struct TerminalBarActions {
     var settings: () -> Void
     var close: () -> Void
+    /// Stops the program its provider's way, where the provider has one.
+    var interrupt: (() -> Void)?
 }
 
 /// The keys a phone keyboard lacks, as three pieces of glass on the keyboard: the terminal's

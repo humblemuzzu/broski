@@ -52,6 +52,7 @@ final class AppModel {
     let dictation = Dictation()
     let usage = UsageModel()
     let stats = StatsModel()
+    let terminals = TerminalsModel()
     var isActive = false
     var keepScreenAwake: KeepScreenAwake = KeepScreenAwake.current() {
         didSet {
@@ -148,6 +149,7 @@ final class AppModel {
 
     func forget(_ model: MachineModel) {
         model.retire()
+        terminals.forget(machineId: model.id)
         phone?.forget(id: model.id)
         removeRecord(id: model.id)
         ScreenCredentialStore().remove(for: model.id)
