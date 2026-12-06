@@ -5,8 +5,10 @@ Crate `packages/link/core` (`broski-link-core`). It joins `broski-link-crypto` (
 sockets, no async, no clock. Time arrives as `now_ms` and the caller owns the transport.
 
 `CONFIG` pins `proto::Config::max_frame` to `crypto::MAX_PLAINTEXT` (65519) so that a sealed frame is
-at most 65535 bytes — exactly one Noise message. Stream ids: `STREAM_CONTROL` = 0 (link level),
-`STREAM_BRIDGE` = 1 (bridge JSON, opaque here).
+at most 65535 bytes — exactly one Noise message — and sends `CAP_MUX`. Stream ids: `STREAM_CONTROL`
+= 0 (link level), `STREAM_BRIDGE` = 1 (bridge JSON, opaque here), `STREAM_SCREEN` = 2,
+`STREAM_MUX_CTRL` = 3 and `STREAM_MUX_DATA` = 4 (shared terminals, only once `CAP_MUX` is
+negotiated).
 
 ## Wire sequence
 
@@ -15,14 +17,16 @@ One binary WebSocket message carries exactly one unit.
 ```
 phone (Link client)                        machine (daemon, Link server)
   connect() -> msg1
-    [2-byte crypto header][Noise msg1, payload = Hello { resume?, caps: 0 }]
+    [2-byte crypto header][Noise msg1, payload = Hello { resume?, caps }]
   ---------------------------------------> Link::accept(identity, msg1, pairing_secret)
-                                             -> Accepted { peer, mode, resume }
+                                             -> Accepted { peer, mode, resume, caps }
                                            allowlist check on Accepted.peer.id()
                                            Accepted::resume(&mut link) or Accepted::fresh(...)
-  msg2 = [Noise msg2, payload = Welcome { session_id, resumed, next_expected, caps: 0 }]
+  msg2 = [Noise msg2, payload = Welcome { session_id, resumed, next_expected, caps }]
   <---------------------------------------
   handle_wire(msg2) -> Connected { resumed }
+
+  both sides: negotiated_caps() = own caps & peer's caps, set before Connected is queued
 
   every later message: Transport.seal(one proto frame) / Transport.open -> Session::handle_frame
   <--------------------------------------->
@@ -46,6 +50,10 @@ phone (Link client)                        machine (daemon, Link server)
 with `Backpressure` rather than growing the window past `max_unacked_bytes`, so a caller watching it
 stops reading its source instead of dropping the session. The daemon reads its bridge socket above
 8 MiB unacked only after acks take it back under 4 MiB.
+
+`negotiated_caps` is what both sides sent in the last handshake, computed again by each one — a
+resume and a migration send `Config.caps` exactly as a first connect does — so the two ends always
+agree, and a phone that resumes after an upgrade gets what it added.
 
 ## Migration (client)
 
@@ -157,16 +165,17 @@ phone's view even when the link session itself resumes; a 4003 ends the session 
 
 ## The phone's outbound queue
 
-The previous phone client's rules, which `broski-link-session` keeps (`session/src/outbound.rs`): the
-phone never lets the link session hold unbounded work. Its outbound queue keeps messages in order in
-8 MiB:
+`broski-link-session` keeps these rules (`session/src/outbound.rs`): the phone never lets the link
+session hold unbounded work. Its outbound queue has three tiers — control (stream 0), interactive
+(`STREAM_MUX_CTRL`), bulk (bridge, mux data, screen) — each in order; link-session.md § Queues and
+backpressure has how they share the link.
 
-- A message the session is not ready for waits at the head and is retried on
+- A message the session is not ready for waits at its tier's head and is retried on
 every pump, so a burst survives backpressure — an ACK frees the window and the
-whole queue drains in order. Nothing behind it overtakes it.
-- A message larger than the bound is refused before it is queued (`TooLarge`);
-a message that pushes the queue past the bound is refused (`QueueFull`). Both come back from
-`send_bridge` at once.
+tier drains in order. Nothing in its tier overtakes it, so a stream's order never changes.
+- A message larger than its tier's bound (bulk 8 MiB, control and interactive 1 MiB together) is
+refused before it is queued (`TooLarge`); a message that pushes its tier past the bound is refused
+(`QueueFull`). Both come back from the send at once.
 - A protocol error other than "no session"/"not connected" drops that
 one message (`Rejected`) and the queue keeps draining.
 - A new session clears the queue and reports `SessionReset` once per dropped message, with its tag,

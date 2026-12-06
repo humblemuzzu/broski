@@ -2,7 +2,7 @@ mod common;
 
 use broski_link_core::crypto::{HandshakeMode, Initiator};
 use broski_link_core::proto::{Error as ProtoError, Hello, Resume, Welcome};
-use broski_link_core::{Error, Link, CONFIG};
+use broski_link_core::{Error, Link, CAP_MUX, CONFIG};
 use common::rand::{random_bytes, Rng};
 use common::Harness;
 
@@ -130,5 +130,10 @@ fn a_resume_claim_past_what_was_sent_is_refused_then_fresh_answers() {
     let welcome = Welcome::decode(&payload).expect("welcome");
     assert!(!welcome.resumed);
     assert_eq!(welcome.session_id, [0xAB; 16]);
-    assert_eq!(welcome.caps, 0);
+    assert_eq!(welcome.caps, CAP_MUX, "the machine sends its own bits");
+    assert_eq!(
+        fresh.negotiated_caps(),
+        0,
+        "a peer that sent no caps negotiates none"
+    );
 }

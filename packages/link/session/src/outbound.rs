@@ -2,14 +2,25 @@ use std::collections::VecDeque;
 
 use broski_link_core::proto;
 use broski_link_core::Error as LinkError;
+use broski_link_core::{STREAM_CONTROL, STREAM_MUX_CTRL};
 
-/// Bytes the outbound queue holds before it refuses a send.
+/// Bytes the bulk tier (bridge, screen and mux data) holds before it refuses a send.
 ///
 /// The phone's own budget, inside the link's ceiling (`Config.max_unacked_bytes` 16 MiB,
 /// `max_message` 32 MiB). A message that fits here can still be refused on the far side: the
 /// daemon drops a bridge message over 8 MiB (`LINK_MAX_MESSAGE_BYTES`), which is why a refusal is
 /// reported with its tag instead of being assumed impossible.
 pub const OUTBOUND_QUEUE_MAX: usize = 8 * 1024 * 1024;
+
+/// Bytes the control and interactive tiers hold together. A budget of their own, so a bulk
+/// backlog can never make a keystroke `QueueFull`.
+const PRIORITY_QUEUE_MAX: usize = 1024 * 1024;
+
+/// Unacked bytes bulk may keep in the link. Whatever was sent before a keystroke and is not yet
+/// acknowledged is ahead of it on the wire, so this bounds the bulk a keystroke waits behind, and
+/// keeps most of the 16 MiB window free for it; bulk moves at most this much per round trip. A
+/// bulk message larger than this goes alone, once everything before it is acknowledged.
+const BULK_WINDOW: usize = 1024 * 1024;
 
 /// Why the session did not send a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -29,6 +40,43 @@ pub enum SendFailure {
     /// The session is over (revoked or closed).
     #[error("the session is over")]
     Closed,
+    /// The machine did not negotiate the capability this stream needs (or no handshake has
+    /// completed yet), so it would drop the message unread.
+    #[error("the machine does not support this")]
+    Unsupported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tier {
+    Control,
+    Interactive,
+    Bulk,
+}
+
+/// The order a pump tries the tiers in.
+const TIERS: [Tier; 3] = [Tier::Control, Tier::Interactive, Tier::Bulk];
+
+impl Tier {
+    fn of(stream: u32) -> Tier {
+        match stream {
+            STREAM_CONTROL => Tier::Control,
+            STREAM_MUX_CTRL => Tier::Interactive,
+            _ => Tier::Bulk,
+        }
+    }
+
+    fn budget(self) -> usize {
+        match self {
+            Tier::Control | Tier::Interactive => PRIORITY_QUEUE_MAX,
+            Tier::Bulk => OUTBOUND_QUEUE_MAX,
+        }
+    }
+}
+
+/// `len` is the message before the link compresses and frames it: a few header bytes per 64 KiB
+/// either way, nothing against the window.
+fn takes_bulk(unacked: usize, len: usize) -> bool {
+    unacked == 0 || unacked + len <= BULK_WINDOW
 }
 
 struct Queued {
@@ -37,16 +85,21 @@ struct Queued {
     tag: Option<String>,
 }
 
-/// The session's outbound messages, in order, bounded in bytes.
+/// The session's outbound messages in three tiers, each in order: control (stream 0),
+/// interactive (`STREAM_MUX_CTRL`: keystrokes and terminal control) and bulk (bridge, mux data,
+/// screen). A pump hands the link the head of the highest tier it will take; nothing overtakes a
+/// message inside its tier, so a stream's order never changes. The tiers order first sends only:
+/// a resume retransmits the link's unacked frames in seq order.
 ///
-/// A message the link cannot take yet stays at the head and is retried on every pump (an ACK
-/// frees the window), so a burst survives backpressure; nothing behind it overtakes it. While no
-/// handshake has completed nothing leaves at all: a message handed to a detached link would sit in
-/// its session, which a new session drops without a word, while this queue reports what it drops.
+/// A message the link cannot take yet stays at its tier's head and is retried on every pump (an
+/// ACK frees the window), so a burst survives backpressure. Bulk waits, unreported, while the link
+/// holds `BULK_WINDOW` unacked. While no handshake has completed nothing leaves at all: a message
+/// handed to a detached link would sit in its session, which a new session drops without a word,
+/// while this queue reports what it drops.
 #[derive(Default)]
 pub(crate) struct OutboundQueue {
-    queued: VecDeque<Queued>,
-    bytes: usize,
+    tiers: [VecDeque<Queued>; 3],
+    bytes: [usize; 3],
     ready: bool,
     closed: bool,
 }
@@ -61,22 +114,24 @@ impl OutboundQueue {
         if self.closed {
             return Err(SendFailure::Closed);
         }
-        if bytes.len() > OUTBOUND_QUEUE_MAX {
+        let tier = Tier::of(stream);
+        if bytes.len() > tier.budget() {
             return Err(SendFailure::TooLarge);
         }
-        if self.bytes + bytes.len() > OUTBOUND_QUEUE_MAX {
+        if self.held(tier) + bytes.len() > tier.budget() {
             return Err(SendFailure::QueueFull);
         }
-        self.bytes += bytes.len();
-        self.queued.push_back(Queued { stream, bytes, tag });
+        self.bytes[tier as usize] += bytes.len();
+        self.tiers[tier as usize].push_back(Queued { stream, bytes, tag });
         Ok(())
     }
 
-    /// Puts the link's own control messages ahead of a bridge backlog. They are a few hundred
+    /// Puts the link's own control messages ahead of everything queued. They are a few hundred
     /// bytes, one per kind per connect, so they are never refused.
     pub(crate) fn push_front(&mut self, stream: u32, bytes: Vec<u8>) {
-        self.bytes += bytes.len();
-        self.queued.push_front(Queued {
+        let tier = Tier::of(stream);
+        self.bytes[tier as usize] += bytes.len();
+        self.tiers[tier as usize].push_front(Queued {
             stream,
             bytes,
             tag: None,
@@ -87,42 +142,39 @@ impl OutboundQueue {
         self.ready = ready;
     }
 
-    #[cfg(test)]
-    fn len(&self) -> usize {
-        self.queued.len()
-    }
-
     pub(crate) fn is_empty(&self) -> bool {
-        self.queued.is_empty()
+        self.tiers.iter().all(VecDeque::is_empty)
     }
 
-    /// Sends what it can from the front and stops at the first message the link will not take
-    /// yet. Returns the tags of the messages the link refused outright.
+    /// Sends until no tier's head can move, always from the highest tier that can. `unacked` is
+    /// the link's now; `send` hands one message to the link and returns its unacked bytes after
+    /// it. Returns the tags of the messages the link refused outright.
     pub(crate) fn pump(
         &mut self,
-        mut send: impl FnMut(u32, &[u8]) -> Result<(), LinkError>,
+        mut unacked: usize,
+        mut send: impl FnMut(u32, &[u8]) -> Result<usize, LinkError>,
     ) -> Vec<Option<String>> {
         let mut rejected = Vec::new();
         while self.ready {
-            let Some(head) = self.queued.front() else {
+            let moved = TIERS
+                .into_iter()
+                .any(|tier| self.send_head(tier, &mut unacked, &mut send, &mut rejected));
+            if !moved {
                 break;
-            };
-            match send(head.stream, &head.bytes) {
-                Ok(()) => {
-                    self.release();
-                }
-                Err(error) if waits(&error) => break,
-                Err(_) => rejected.push(self.release().tag),
             }
         }
         rejected
     }
 
     /// Forgets everything queued for a session that no longer exists and returns one tag per
-    /// dropped message, so the next session is never fed stale frames.
+    /// dropped message, control first, then interactive, then bulk, so the next session is never
+    /// fed stale frames.
     pub(crate) fn reset(&mut self) -> Vec<Option<String>> {
-        self.bytes = 0;
-        self.queued.drain(..).map(|queued| queued.tag).collect()
+        self.bytes = [0; 3];
+        self.tiers
+            .iter_mut()
+            .flat_map(|tier| tier.drain(..).map(|queued| queued.tag))
+            .collect()
     }
 
     /// The session is over: what is queued is dropped and every later push refused.
@@ -132,12 +184,48 @@ impl OutboundQueue {
         self.reset()
     }
 
-    fn release(&mut self) -> Queued {
-        let queued = self
-            .queued
+    /// Whether the head of `tier` left the queue, sent or refused.
+    fn send_head(
+        &mut self,
+        tier: Tier,
+        unacked: &mut usize,
+        send: &mut impl FnMut(u32, &[u8]) -> Result<usize, LinkError>,
+        rejected: &mut Vec<Option<String>>,
+    ) -> bool {
+        let Some(head) = self.tiers[tier as usize].front() else {
+            return false;
+        };
+        if tier == Tier::Bulk && !takes_bulk(*unacked, head.bytes.len()) {
+            return false;
+        }
+        match send(head.stream, &head.bytes) {
+            Ok(after) => {
+                *unacked = after;
+                self.release(tier);
+                true
+            }
+            Err(error) if waits(&error) => false,
+            Err(_) => {
+                rejected.push(self.release(tier).tag);
+                true
+            }
+        }
+    }
+
+    fn held(&self, tier: Tier) -> usize {
+        match tier {
+            Tier::Control | Tier::Interactive => {
+                self.bytes[Tier::Control as usize] + self.bytes[Tier::Interactive as usize]
+            }
+            Tier::Bulk => self.bytes[Tier::Bulk as usize],
+        }
+    }
+
+    fn release(&mut self, tier: Tier) -> Queued {
+        let queued = self.tiers[tier as usize]
             .pop_front()
             .expect("pump releases the head it sent");
-        self.bytes -= queued.bytes.len();
+        self.bytes[tier as usize] -= queued.bytes.len();
         queued
     }
 }
@@ -153,161 +241,5 @@ fn waits(error: &LinkError) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A link that delivers what it is handed, pushes back, is not up yet, or refuses one message.
-    #[derive(Default)]
-    struct FakeLink {
-        delivered: Vec<(u32, String)>,
-        window_closed: bool,
-        not_ready: bool,
-        poison: bool,
-    }
-
-    impl FakeLink {
-        fn send(&mut self, stream: u32, bytes: &[u8]) -> Result<(), LinkError> {
-            if std::mem::take(&mut self.poison) {
-                return Err(LinkError::Closed);
-            }
-            if self.not_ready {
-                return Err(LinkError::NoSession);
-            }
-            if self.window_closed {
-                return Err(LinkError::Proto(proto::Error::Backpressure {
-                    pending: 1,
-                    limit: 1,
-                }));
-            }
-            let text = String::from_utf8(bytes.to_vec()).expect("utf8");
-            self.delivered.push((stream, text));
-            Ok(())
-        }
-
-        fn texts(&self) -> Vec<&str> {
-            self.delivered
-                .iter()
-                .map(|(_, text)| text.as_str())
-                .collect()
-        }
-    }
-
-    fn pump(queue: &mut OutboundQueue, link: &mut FakeLink) -> Vec<Option<String>> {
-        queue.pump(|stream, bytes| link.send(stream, bytes))
-    }
-
-    fn ready() -> OutboundQueue {
-        let mut queue = OutboundQueue::default();
-        queue.set_ready(true);
-        queue
-    }
-
-    #[test]
-    fn a_closed_window_keeps_every_message_in_order_until_it_opens() {
-        let (mut queue, mut link) = (ready(), FakeLink::default());
-        link.window_closed = true;
-        for text in ["one", "two", "three"] {
-            queue.push(1, text.into(), None).expect("queued");
-            assert!(pump(&mut queue, &mut link).is_empty(), "nothing was shed");
-        }
-        assert!(link.delivered.is_empty());
-        assert_eq!(queue.len(), 3);
-
-        link.window_closed = false;
-        pump(&mut queue, &mut link);
-        assert_eq!(link.texts(), ["one", "two", "three"]);
-        assert_eq!(queue.bytes, 0);
-    }
-
-    #[test]
-    fn a_message_sent_while_the_window_is_closed_waits_behind_the_others() {
-        let (mut queue, mut link) = (ready(), FakeLink::default());
-        link.window_closed = true;
-        queue.push(1, "first".into(), None).expect("queued");
-        queue.push(1, "second".into(), None).expect("queued");
-        pump(&mut queue, &mut link);
-        link.window_closed = false;
-        queue.push(1, "third".into(), None).expect("queued");
-        pump(&mut queue, &mut link);
-        assert_eq!(link.texts(), ["first", "second", "third"]);
-    }
-
-    #[test]
-    fn nothing_leaves_before_a_session_is_ready() {
-        let (mut queue, mut link) = (OutboundQueue::default(), FakeLink::default());
-        queue.push(1, "early".into(), None).expect("queued");
-        pump(&mut queue, &mut link);
-        assert!(link.delivered.is_empty());
-        queue.set_ready(true);
-        pump(&mut queue, &mut link);
-        assert_eq!(link.texts(), ["early"]);
-    }
-
-    #[test]
-    fn a_full_queue_refuses_the_newest_send() {
-        let mut queue = ready();
-        queue
-            .push(1, vec![0; OUTBOUND_QUEUE_MAX], None)
-            .expect("exactly the bound fits");
-        assert_eq!(
-            queue.push(1, b"one byte too many".to_vec(), None),
-            Err(SendFailure::QueueFull)
-        );
-        assert_eq!(queue.len(), 1);
-    }
-
-    #[test]
-    fn a_message_larger_than_the_queue_could_ever_hold_is_refused_at_once() {
-        let mut queue = ready();
-        assert_eq!(
-            queue.push(1, vec![0; OUTBOUND_QUEUE_MAX + 1], Some("req_4".into())),
-            Err(SendFailure::TooLarge)
-        );
-        assert_eq!(queue.len(), 0);
-    }
-
-    #[test]
-    fn a_refused_message_is_dropped_alone_with_its_tag_not_as_a_barrier() {
-        let (mut queue, mut link) = (ready(), FakeLink::default());
-        link.poison = true;
-        queue
-            .push(1, "poisoned".into(), Some("req_9".into()))
-            .expect("queued");
-        queue.push(1, "after".into(), None).expect("queued");
-        assert_eq!(pump(&mut queue, &mut link), [Some("req_9".to_owned())]);
-        assert_eq!(link.texts(), ["after"]);
-        assert_eq!(queue.bytes, 0);
-    }
-
-    #[test]
-    fn a_link_that_is_not_up_yet_holds_messages_instead_of_refusing_them() {
-        let (mut queue, mut link) = (ready(), FakeLink::default());
-        link.not_ready = true;
-        queue.push(1, "waits".into(), None).expect("queued");
-        assert!(pump(&mut queue, &mut link).is_empty());
-        assert_eq!(queue.len(), 1);
-        link.not_ready = false;
-        pump(&mut queue, &mut link);
-        assert_eq!(link.texts(), ["waits"]);
-    }
-
-    #[test]
-    fn control_goes_first_and_a_reset_reports_every_dropped_message() {
-        let (mut queue, mut link) = (OutboundQueue::default(), FakeLink::default());
-        queue
-            .push(1, "aa".into(), Some("a".into()))
-            .expect("queued");
-        queue.push(1, "bbb".into(), None).expect("queued");
-        queue.push_front(0, "hello".into());
-        assert_eq!(queue.bytes, 10);
-        assert_eq!(queue.reset(), [None, Some("a".to_owned()), None]);
-        assert_eq!(queue.bytes, 0);
-        assert!(queue.reset().is_empty(), "an empty reset reports nothing");
-
-        queue.push(1, "bridge".into(), None).expect("queued");
-        queue.push_front(0, "hello".into());
-        queue.set_ready(true);
-        pump(&mut queue, &mut link);
-        assert_eq!(link.delivered, [(0, "hello".into()), (1, "bridge".into())]);
-    }
-}
+#[path = "outbound_tests.rs"]
+mod tests;

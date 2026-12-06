@@ -28,17 +28,21 @@ client core (`broski-client`) run its own tasks and timers on the same thread.
 | `session.next_event().await -> Option<Event>` | the pull subscription; `None` after the session ended and every event was read; one reader |
 | `session.status()` | the current `Status` snapshot |
 | `session.send_bridge(frame, tag) -> Result<(), SendFailure>` | one contract frame for `STREAM_BRIDGE` |
+| `session.caps()` | the capabilities (`CAP_*`) the last handshake negotiated; 0 before the first |
+| `session.send_mux_ctrl(frame)` / `send_mux_data(frame)` | one mux frame for `STREAM_MUX_CTRL` / `STREAM_MUX_DATA`; `Unsupported` unless `CAP_MUX` was negotiated |
 | `session.register_push(platform, token)`, `unregister_push()`, `restart_bridge()` | control messages |
 | `session.pause()`, `resume()`, `network_changed()`, `lan_discovered(routes)`, `close()` | lifecycle |
 | `push::open_notification(&record, data)`, `push::decision_letter(&record, …)` | pure functions for the notification handlers |
 | `PairingCredentials::derive(secret)` | the offer's one-time relay device |
 | `SessionOptions { device_name, platform, timings }`, `Timings` | the `hello` and every window; tests shrink the windows |
 
-`Event` is `Status(Status)`, `Bridge(Vec<u8>)`, `BridgeStatus(BridgeStatus)`, `RecordChanged(MachineRecord)`
-and `SendFailed { tag, reason }`. A `Status` with `LinkState::Connected { resumed, session_reset }` is the
-connect event. `LinkState` is `Connecting`, `Connected`, `Waiting(Retry | Paused | MachineOffline |
-MachineAsleep | RelayRefused)`, `Revoked` and `Closed`; `Status` also carries the route, its `host:port` or relay host,
-the relay's `last_seen` and the machine's last close code. Statuses repeat nothing except a session
+`Event` is `Status(Status)`, `Bridge(Vec<u8>)`, `Screen(Vec<u8>)`, `MuxCtrl(Vec<u8>)` and
+`MuxData(Vec<u8>)` (one mux frame each from streams 3 and 4, opaque here), `MacDialogs`,
+`BridgeStatus(BridgeStatus)`, `RecordChanged(MachineRecord)` and `SendFailed { tag, reason }`. A
+`Status` with `LinkState::Connected { resumed, session_reset }` is the connect event. `LinkState` is
+`Connecting`, `Connected`, `Waiting(Retry | Paused | MachineOffline | MachineAsleep | RelayRefused)`,
+`Revoked` and `Closed`; `Status` also carries the route, its `host:port` or relay host, the relay's
+`last_seen` and the machine's last close code. Statuses repeat nothing except a session
 reset, which always reaches the app (`link_status_reporter.dart`).
 
 ## Records and secrets
@@ -150,16 +154,32 @@ string (unknown values become `BridgeState::Unknown`) and a non-negative integer
 
 | Bound | Value | On breach |
 |---|---|---|
-| outbound queue | 8 MiB (`OUTBOUND_QUEUE_MAX`) | `TooLarge` / `QueueFull` from `send_bridge` |
+| outbound queue, bulk tier | 8 MiB (`OUTBOUND_QUEUE_MAX`) | `TooLarge` / `QueueFull` from `send_bridge`, `send_screen`, `send_mux_data` |
+| outbound queue, control and interactive tiers | 1 MiB together | `TooLarge` / `QueueFull` from `send_mux_ctrl` |
+| bulk in the link | 1 MiB unacked (`BULK_WINDOW`) | the bulk head waits for acks, unreported |
 | sealed frames per socket writer | 64 | the next sealed frame waits in the engine, nothing is read past it |
 | frames from all sockets to the engine | 64 | the socket readers wait, TCP pushes back |
-| unread events | 8 MiB of bridge frames or 1024 events | the engine stops reading sockets until the app is under half of both |
+| unread events | 8 MiB of bridge, screen and mux frames, or 1024 events | the engine stops reading sockets until the app is under half of both |
 | websocket message | 128 KiB | the socket is dropped |
 
-The outbound queue keeps order: a message the link refuses for backpressure or a missing session waits
-at the head and is retried on every pass; any other refusal drops that message alone (`Rejected`).
-Nothing leaves while no handshake has completed, so a new session can never silently drop what the
-app sent (link-core.md § The phone's outbound queue).
+The outbound queue has three tiers, each in order: control (stream 0), interactive
+(`STREAM_MUX_CTRL`: keystrokes and terminal control) and bulk (bridge, mux data, screen). Every pump
+hands the link the head of the highest tier the link takes, and skips a tier whose head it refuses
+for now, so a stream's order never changes and a blocked tier holds up no other. A message the link
+refuses for backpressure or a missing session waits at its tier's head and is retried on every pass;
+any other refusal drops that message alone (`Rejected`). Nothing leaves while no handshake has
+completed, so a new session can never silently drop what the app sent (link-core.md § The phone's
+outbound queue). `reset` reports every dropped tag, control first, then interactive, then bulk.
+
+Priority is decided where a message enters the link, and what the link has taken goes out in seq
+order, so bulk may keep only `BULK_WINDOW` (1 MiB) unacked in it: everything sent before a keystroke
+and not yet acknowledged crosses ahead of it, so that is the most bulk a keystroke waits behind, and
+the rest of the 16 MiB window stays free for it. Bulk then moves at most 1 MiB per round trip; a
+bulk message larger than that goes alone once everything before it is acknowledged. The tiers order
+first sends only: a resume retransmits the unacked frames in seq order. Measured in a debug build
+(`tests/mux.rs`): with the phone's bulk tier kept full of 16 KiB mux data frames, 20 mux questions
+asked one after another were answered in at most 0.41 s; a single queue took 3.3 s, and holding
+bulk only 256 KiB short of the 16 MiB window took 6.1 s.
 
 ## Push and letters
 
@@ -212,6 +232,10 @@ window is the probe-loop test's absence check.
   the pause only for the grace and gets the message on resume; a resume while the pause waits keeps the
   link.
 - `bridge.rs` — a 1 MiB frame and 50 small ones round-trip in order; the daemon's bridge status arrives.
+- `mux.rs` — a session negotiates `CAP_MUX` with the real daemon and gets its `mux.hello` answer as
+  `Event::MuxCtrl`; mux sends are `Unsupported` before a machine negotiated it; with the bulk tier
+  kept full of mux data, every mux question is answered in less time than half that backlog takes to
+  cross.
 - `push.rs` — the registered key reaches `devices.json` and opens what the daemon's own push code seals;
   a decision letter opens with the daemon's letter code, is accepted by the relay, reaches the bridge as
   `link_decision` and is acknowledged.
@@ -220,7 +244,7 @@ window is the probe-loop test's absence check.
   times, never judged revoked, and connects as soon as the relay knows it.
 - `multi.rs` — two machines on one runtime are independent.
 - unit tests — the Dart tests ported (route race, backoff, route retry, outbound queue, LAN probe
-  policy, bridge status, machine endpoint), pinned push and letter vectors, strict control parsing, and
+  policy, bridge status, machine endpoint; the outbound queue's tiers and bulk window), pinned push and letter vectors, strict control parsing, and
   a `wss://` dial to the real relay's rustls listener with a throwaway certificate (and its refusal under
   the production roots).
 

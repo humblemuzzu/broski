@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crypto",
     "proto",
+    "mux-proto",
     "core",
     "relay",
     "power",

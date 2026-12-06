@@ -74,6 +74,8 @@ hmac = "0.12.1"
 broski-link-power = { path = "../power" }
 # broski-screen — shared STREAM_SCREEN loopback tunnel framing.
 broski-screen = { path = "../screen" }
+# broski-mux-proto — the mux frames and control messages of STREAM_MUX_CTRL and STREAM_MUX_DATA.
+broski-mux-proto = { path = "../mux-proto" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # CoreFoundation containers for CGWindowListCopyWindowInfo in the macOS dialog watcher.

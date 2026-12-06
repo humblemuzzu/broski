@@ -435,6 +435,7 @@ dependencies = [
  "broski-link-core",
  "broski-link-power",
  "broski-link-proto",
+ "broski-mux-proto",
  "broski-relay",
  "broski-screen",
  "chacha20poly1305",
@@ -484,6 +485,7 @@ dependencies = [
  "broski-link-core",
  "broski-link-daemon",
  "broski-link-testkit",
+ "broski-mux-proto",
  "broski-relay",
  "chacha20poly1305",
  "futures-util",
@@ -535,6 +537,16 @@ dependencies = [
  "tokio",
  "uniffi",
  "zeroize",
+]
+
+[[package]]
+name = "broski-mux-proto"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "uniffi",
 ]
 
 [[package]]

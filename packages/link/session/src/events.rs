@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::Notify;
@@ -18,6 +19,10 @@ pub enum Event {
     Bridge(Vec<u8>),
     /// One message on the screen stream (`STREAM_SCREEN`): RFB loopback tunnel framing.
     Screen(Vec<u8>),
+    /// One mux frame on `STREAM_MUX_CTRL`: control answers and events, channel closes.
+    MuxCtrl(Vec<u8>),
+    /// One mux frame on `STREAM_MUX_DATA`: terminal output.
+    MuxData(Vec<u8>),
     /// Active macOS system prompt/crash dialogs reported by the daemon.
     MacDialogs(Vec<MacDialog>),
     /// The daemon's report on this session's bridge socket.
@@ -31,7 +36,7 @@ pub enum Event {
     },
 }
 
-/// Bridge bytes and events the app may leave unread before the session stops reading its socket,
+/// Stream bytes and events the app may leave unread before the session stops reading its socket,
 /// which pushes back on the machine instead of growing without bound; reading starts again once
 /// the app is under half of both.
 const BACKLOG_BYTES: usize = 8 * 1024 * 1024;
@@ -40,13 +45,29 @@ const BACKLOG_EVENTS: usize = 1024;
 #[derive(Default)]
 struct EventQueue {
     queue: VecDeque<Event>,
-    bridge_bytes: usize,
+    stream_bytes: usize,
     closed: bool,
 }
 
 impl EventQueue {
     fn over(&self, divisor: usize) -> bool {
-        self.bridge_bytes >= BACKLOG_BYTES / divisor || self.queue.len() >= BACKLOG_EVENTS / divisor
+        self.stream_bytes >= BACKLOG_BYTES / divisor || self.queue.len() >= BACKLOG_EVENTS / divisor
+    }
+}
+
+impl Event {
+    fn stream_bytes(&self) -> usize {
+        match self {
+            Event::Bridge(bytes)
+            | Event::Screen(bytes)
+            | Event::MuxCtrl(bytes)
+            | Event::MuxData(bytes) => bytes.len(),
+            Event::Status(_)
+            | Event::MacDialogs(_)
+            | Event::BridgeStatus(_)
+            | Event::RecordChanged(_)
+            | Event::SendFailed { .. } => 0,
+        }
     }
 }
 
@@ -56,6 +77,7 @@ pub(crate) struct Shared {
     event_ready: Notify,
     drained: Notify,
     status: Mutex<Status>,
+    caps: AtomicU32,
     pub(crate) outbound: Mutex<OutboundQueue>,
     pub(crate) outbound_ready: Notify,
 }
@@ -71,6 +93,7 @@ impl Shared {
             event_ready: Notify::new(),
             drained: Notify::new(),
             status: Mutex::new(Status::starting()),
+            caps: AtomicU32::new(0),
             outbound: Mutex::new(OutboundQueue::default()),
             outbound_ready: Notify::new(),
         }
@@ -78,9 +101,7 @@ impl Shared {
 
     pub(crate) fn emit(&self, event: Event) {
         let mut events = locked(&self.events);
-        if let Event::Bridge(bytes) | Event::Screen(bytes) = &event {
-            events.bridge_bytes += bytes.len();
-        }
+        events.stream_bytes += event.stream_bytes();
         if let Event::Status(status) = &event {
             *locked(&self.status) = status.clone();
         }
@@ -112,6 +133,14 @@ impl Shared {
         locked(&self.status).clone()
     }
 
+    pub(crate) fn caps(&self) -> u32 {
+        self.caps.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_caps(&self, caps: u32) {
+        self.caps.store(caps, Ordering::Release);
+    }
+
     /// One reader at a time: a permit `notify_one` stores while nobody waits wakes the next call.
     pub(crate) async fn next_event(&self) -> Option<Event> {
         loop {
@@ -128,9 +157,7 @@ impl Shared {
         let Some(event) = events.queue.pop_front() else {
             return events.closed.then_some(None);
         };
-        if let Event::Bridge(bytes) | Event::Screen(bytes) = &event {
-            events.bridge_bytes -= bytes.len();
-        }
+        events.stream_bytes -= event.stream_bytes();
         if !events.over(2) {
             self.drained.notify_one();
         }

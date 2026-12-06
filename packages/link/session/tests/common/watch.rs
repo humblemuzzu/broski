@@ -1,9 +1,11 @@
 pub use broski_link_testkit::WAIT;
 
+use std::time::Duration;
+
 use broski_link_session::{
     BridgeStatus, Event, LinkState, MachineRecord, Route, SendFailure, Session, Status,
 };
-use tokio::time::{timeout_at, Instant};
+use tokio::time::{timeout, timeout_at, Instant};
 
 /// A session and everything it has said so far. Every wait pulls events until what it waits for
 /// has been seen or `WAIT` runs out: the events are the synchronisation, never the clock.
@@ -11,6 +13,8 @@ pub struct Watch {
     pub session: Session,
     pub statuses: Vec<Status>,
     pub bridge: Vec<String>,
+    pub mux_ctrl: Vec<Vec<u8>>,
+    pub mux_data: Vec<Vec<u8>>,
     pub bridge_statuses: Vec<BridgeStatus>,
     pub records: Vec<MachineRecord>,
     pub failures: Vec<(Option<String>, SendFailure)>,
@@ -23,6 +27,8 @@ impl Watch {
             session,
             statuses: Vec::new(),
             bridge: Vec::new(),
+            mux_ctrl: Vec::new(),
+            mux_data: Vec::new(),
             bridge_statuses: Vec::new(),
             records: Vec::new(),
             failures: Vec::new(),
@@ -47,12 +53,23 @@ impl Watch {
         }
     }
 
+    /// Pulls the next event if one comes within `within`.
+    pub async fn pull(&mut self, within: Duration) {
+        match timeout(within, self.session.next_event()).await {
+            Ok(Some(event)) => self.record(event),
+            Ok(None) => self.ended = true,
+            Err(_) => {}
+        }
+    }
+
     fn record(&mut self, event: Event) {
         match event {
             Event::Status(status) => self.statuses.push(status),
             Event::Bridge(bytes) => self
                 .bridge
                 .push(String::from_utf8(bytes).expect("utf8 frame")),
+            Event::MuxCtrl(frame) => self.mux_ctrl.push(frame),
+            Event::MuxData(frame) => self.mux_data.push(frame),
             Event::BridgeStatus(status) => self.bridge_statuses.push(status),
             Event::RecordChanged(record) => self.records.push(record),
             Event::SendFailed { tag, reason } => self.failures.push((tag, reason)),

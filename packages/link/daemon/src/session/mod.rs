@@ -1,4 +1,3 @@
-use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,18 +25,23 @@ mod actor;
 mod bridge;
 mod close_codes;
 mod flow;
+mod mux;
 mod peer;
 mod screen;
 mod status;
 mod wire;
 
 use bridge::BridgePump;
+use flow::Backlog;
+use mux::MuxPump;
 use screen::{ScreenIn, ScreenPump};
 use status::SessionBridge;
 
 pub struct SessionDeps {
     pub machine_id: String,
     pub machine_name: String,
+    /// Fresh for every daemon run: a phone that sees a new one knows every channel is gone.
+    pub instance_id: String,
     pub bridge_socket: PathBuf,
     pub link_key: Arc<LinkKey>,
     pub monitor: Arc<BridgeMonitor>,
@@ -124,14 +128,16 @@ struct Actor {
     pending_revoke: Option<String>,
     bridge: BridgePump,
     screen: ScreenPump,
+    mux: MuxPump,
     last_bridge: Option<SessionBridge>,
     /// The one bridge message the link would not take yet, oldest first. Nothing else is read off
     /// the bridge socket while it waits, so the two stay in order.
     pending_device: Option<Vec<u8>>,
     /// The one screen message the link would not take yet, oldest first.
     pending_screen: Option<Vec<u8>>,
-    /// Control messages the link would not take yet, in the order they were produced.
-    pending_control: VecDeque<Vec<u8>>,
+    pending_control: Backlog,
+    /// Mux control answers, drained right after control and ahead of the bridge.
+    pending_mux_ctrl: Backlog,
     /// Hysteresis state of the bridge read gate (see `flow::gate_open`).
     read_open: bool,
     /// Hysteresis state of the screen read gate (see `flow::screen_gate_open`).

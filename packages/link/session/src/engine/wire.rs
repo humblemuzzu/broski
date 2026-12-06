@@ -1,7 +1,9 @@
 //! Driving the `Link`: wire units in, sealed frames and outbound messages out, link events to the
 //! app (`link_session_io.dart`).
 
-use broski_link_core::{LinkEvent, STREAM_BRIDGE, STREAM_CONTROL, STREAM_SCREEN};
+use broski_link_core::{
+    LinkEvent, STREAM_BRIDGE, STREAM_CONTROL, STREAM_MUX_CTRL, STREAM_MUX_DATA, STREAM_SCREEN,
+};
 use tokio::sync::mpsc::error::TrySendError;
 use tracing::debug;
 
@@ -41,6 +43,7 @@ impl Engine {
     /// `resumed = false` after an earlier session means the machine started a new one: every
     /// message queued for the old one is dropped and reported, and the status says so.
     fn on_connected(&mut self, resumed: bool) {
+        self.shared.set_caps(self.link.negotiated_caps());
         let reset = !resumed && self.has_session;
         self.has_session = true;
         if let Some(pairing) = self.pairing.as_mut() {
@@ -106,6 +109,8 @@ impl Engine {
         match stream {
             STREAM_BRIDGE => self.shared.emit(Event::Bridge(bytes)),
             STREAM_SCREEN => self.shared.emit(Event::Screen(bytes)),
+            STREAM_MUX_CTRL => self.shared.emit(Event::MuxCtrl(bytes)),
+            STREAM_MUX_DATA => self.shared.emit(Event::MuxData(bytes)),
             STREAM_CONTROL => match control::parse(&bytes) {
                 Ok(Some(FromMachine::Paired(paired))) => self.on_paired(paired),
                 Ok(Some(FromMachine::Routes(routes))) => self.on_routes(routes),
@@ -128,8 +133,11 @@ impl Engine {
         if self.link.is_connected() {
             let now = self.now_ms();
             let link = &mut self.link;
-            let rejected =
-                locked(&self.shared.outbound).pump(|stream, bytes| link.send(stream, bytes, now));
+            let unacked = link.unacked_bytes();
+            let rejected = locked(&self.shared.outbound).pump(unacked, |stream, bytes| {
+                link.send(stream, bytes, now)?;
+                Ok(link.unacked_bytes())
+            });
             for tag in rejected {
                 self.emit_failure(tag, SendFailure::Rejected);
             }

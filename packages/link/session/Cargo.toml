@@ -56,6 +56,8 @@ libc = "0.2.191"
 [dev-dependencies]
 # broski-link-testkit — the daemon, relay and LAN forwarder harness the tests share with the client's.
 broski-link-testkit = { path = "../testkit" }
+# broski-mux-proto — the mux frames the shared-terminal tests send and read.
+broski-mux-proto = { path = "../mux-proto" }
 # broski-link-daemon — the real machine side every session test talks to.
 broski-link-daemon = { path = "../daemon" }
 # broski-relay — the real relay, in-process on a loopback port.

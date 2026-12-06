@@ -92,8 +92,9 @@ Control messages have the remaining half of the 16 MiB window to themselves.
 
 A message the link will not take is never a reason to end the session. Backpressure and a session
 that does not exist yet both leave the message waiting — one slot for the bridge stream, so nothing
-behind it is read, and a small ordered queue for control — retried on every pass, and the ack that
-frees the window is what lets it go.
+behind it is read, and a small ordered queue each for control and for mux control answers — retried
+on every pass in that order (control, mux control, bridge, screen), and the ack that frees the window
+is what lets it go.
 
 A bridge socket that dies hands back everything it never wrote, the message that failed included, the
 session puts it at the front of its queue for the bridge and redials. So does a socket a rename or a
@@ -101,6 +102,22 @@ restart asks to retire: it is asked to hand its queue back first, and the new so
 until that queue is in the session's own. A message larger than 8 MiB
 (`LINK_MAX_MESSAGE_BYTES`, the whole unacked window has to fit one) drops the socket at once; the
 bridge never sends one.
+
+## Shared terminals (`STREAM_MUX_CTRL` 3, `STREAM_MUX_DATA` 4)
+
+Only for a phone that negotiated `CAP_MUX` (`Link::negotiated_caps`, read on every message, since a
+fresh session replaces the link); an older phone's frames on 3 and 4 are dropped like any unknown
+stream, and nothing is ever sent to it there. Each session's `MuxPump` decodes every frame with
+`broski-mux-proto` and drops one that does not decode. No terminal provider is wired in yet, so it
+answers `mux.hello` with the daemon's `instance_id` (16 random bytes in hex, new for every daemon
+run) and no providers, `mux.subscribe` with an empty full state at `seq` 0, a request with a readable
+id but the wrong shape with `invalid`, and every other method with `unsupported`. Input the phone
+sends for a channel (DATA, RESIZE, FOCUS, FACTS, AUTOMATIC_INPUT; none is ever open) is answered with
+a CLOSE whose reason is `unsupported`.
+Answers wait in the mux control backlog when the link will not take them. An answer goes to the
+link ahead of a bridge message waiting for it, but behind what the link already took — up to the
+bridge read gate's 8 MiB, which crosses first. Spec:
+`docs/architecture/shared-terminals-architecture-plan.md` §4.
 
 ## Close codes
 
@@ -249,7 +266,7 @@ broski-link pair|status|devices|revoke     # pair prints the QR uri; status and 
 | bridge messages out, in | 64 / 4 | waits: the writer blocks, the reader stops reading |
 | bridge message | 8 MiB | the bridge socket is dropped and redialled (a warning carries the size) |
 | bridge queue while the bridge is down | 16 MiB | the session is closed with 4002 |
-| control backlog | 64 | a control message is dropped with a warning |
+| control backlog, mux control backlog | 64 each | the message is dropped with a warning |
 | relay machine-socket outbox | 256 | the relay client logs and drops the connection |
 | relay channel inbound | 64 | the daemon waits, then closes the channel and tells the relay |
 | letters in flight per device | 4, one socket | the letter is left for the relay to redeliver |

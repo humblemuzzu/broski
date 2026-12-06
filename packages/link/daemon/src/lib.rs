@@ -165,6 +165,7 @@ async fn parts(
     let mdns_host = advertisement.as_ref().map(|ad| ad.hostname());
     let parts = Parts {
         identity,
+        instance_id: codec::hex(&clock::bytes::<16>()?),
         link_key,
         store,
         offers: offers::Offers::new(),

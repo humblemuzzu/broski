@@ -66,6 +66,7 @@ pub enum SendFailure {
     Rejected,
     SessionReset,
     Closed,
+    Unsupported,
 }
 
 #[uniffi::remote(Enum)]

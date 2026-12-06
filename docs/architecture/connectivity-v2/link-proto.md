@@ -43,8 +43,19 @@ Hello is 6 bytes, 30 when resuming:
 
 Welcome is 30 bytes: version = 1, flags with bit0 = resumed, session id (16), `next_expected` (BE
 u64), caps (BE u32). Both are strict — wrong version, reserved bits, short buffer, trailing bytes all
-fail. `caps` is reserved and opaque: both sides send 0 until a capability is negotiated, and the
-field is carried so that negotiation needs no wire change.
+fail. `caps` is a bit set: each side sends its own `Config.caps` (`Config::default()` sends 0,
+`broski-link-core`'s `CONFIG` sends `CAP_MUX`) and takes `own & peer` as negotiated, on every
+handshake — fresh, resume and LAN migration alike — so a resume from an upgraded phone gains what it
+added, and a peer that sends 0 (every build before capabilities) negotiates nothing.
+
+| Bit | Name | Means |
+|---|---|---|
+| 0 | `CAP_MUX` | both sides speak shared terminals on streams 3 (`STREAM_MUX_CTRL`) and 4 (`STREAM_MUX_DATA`) |
+
+Stream ids are the caller's: 0 link control, 1 bridge, 2 screen, 3 and 4 shared terminals (mux
+frames, `broski-mux-proto`). Neither side sends on 3 or 4 without `CAP_MUX`, and a receiver drops a
+message on a stream it does not use, so old and new peers mix. `PROTOCOL_VERSION` stays 1: a
+capability needs no version bump.
 
 ## Ordering and fragmentation
 
