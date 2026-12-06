@@ -507,10 +507,28 @@ Copy `ScreenView`/`TerminalView`'s shape (pulled `next_*`, `Arc` objects, `#[uni
   and entry): terminals of the selected Mac grouped by provider and group, a status mark per terminal, the last lines
   as a text preview while the tab is visible, New terminal, swipe to close (Undo where the provider has it), provider
   switches and Rescan in the Mac's settings, and the calm "Update Broski on this Mac" state without `CAP_MUX`.
-- The terminal screen reuses today's renderer, key bar, joystick, menus and prompt bar, fed by `MuxTerminalView`:
-  keystrokes and resizes go straight out (no outbox), emulator query replies go out as automatic input, the prompt
-  bar sends atomically through `mux.send`, and the tab bar hides as today.
-- Files → "Open Terminal Here" and folder terminals open Plane 2 terminals (filtered by cwd).
+- One terminal screen, two transports: the screen already talks to its core through a small seam (iOS
+  `TerminalChannel`/`TerminalDisplay`/`TerminalPump`, Android the `open: () -> TerminalView` closure of
+  `TerminalViewModel`). That seam becomes one transport interface with two adapters — today's contract `TerminalView`
+  until Phase 8 deletes it, and `MuxTerminalView` — so the renderer, key bar, joystick, menus and prompt bar are never
+  duplicated. On the mux transport keystrokes and resizes go straight out (no outbox), the prompt bar sends through
+  `mux.send` (the draft is kept until the Mac accepts it; a refusal shows in the screen's banner), and the tab bar
+  hides as today.
+- Query replies. Android's `vt.write` returns the emulator's answers apart from the input, so they go out as automatic
+  input, and during a RESET's `history_bytes` they are dropped. iOS's GhosttyKit 2.2.2026111701 hands keystrokes and
+  answers to one asynchronous `write` closure with no way to tell them apart, so iOS uses the order of stream 3: while
+  a channel is passive every emulator byte goes out as automatic input (never a claim); the first real interaction
+  (keyboard focus, a key-bar press, a prompt send) sends the phone's RESIZE and from then on the bytes go out as input,
+  whose first DATA makes the daemon claim with that size. History after a RESET is fed through `receiveReplay`, which
+  answers nothing. No fork of the emulator package.
+- Previews: Broski terminals cannot read their screen as text; the connectors that can (herdr-core `terminal.read`,
+  Rex `format text`, tmux `capture-pane`) implement `read_screen` in Phase 3, and Phase 4 adds the hub's preview
+  poller (dirty terminals only, ≤ 1/s each, only while a subscriber asked) and the client side. A terminal without a
+  preview shows its title, folder and status.
+- Files → "Open Terminal Here" and folder terminals open Plane 2 terminals (filtered by cwd); the e2e tests that
+  assert the old folder list (`WorkspaceEndToEndTests`, `WorkspaceFlows`) move with them.
+- A terminal title or status message is a program's text, not markdown: drawn as one plain line with an allowlist
+  entry in `scripts/agent-text-allowlist.txt` saying so, as inbox row titles are.
 
 ### 6.3 Size: watch without shrinking the Mac
 
@@ -569,7 +587,7 @@ Each phase leaves the branch building and green, and is verified on the real ser
 | **1 — Link + mux-proto** | `CAP_MUX` negotiation end to end (fresh, resume, migration); streams 3/4 routed on both sides with phone backlog accounting; the tiered phone queue with bulk gated on the bulk streams' unacked bytes; per-stream unacked accounting in `proto::Session` (`Link::unacked_bytes_on`); daemon `pending_mux_ctrl` ahead of the bridge; the `broski-mux-proto` crate (frames, control messages, model, limits, tests); a daemon `MuxPump` that answers `mux.hello`/`mux.subscribe` from an empty model with a per-process `instance_id`, answers other methods `unsupported`, and closes unknown channels. Tests: caps in every handshake case, per-stream accounting through acks and resumes, tiers with a fake link, daemon answers interleaving with a bridge flood, a caps-0 phone getting no mux traffic, an over-deep request answered `invalid`, session-level priority through a real daemon, and a large bridge message crossing while the phone types over a 200 ms round trip. |
 | **2 — Hub, Broski terminals, daemon wiring (the end-to-end slice)** — shipped | `broski-mux` with `MuxHub`, the `Connector` trait object, `Discovery` sources (`broski_mux::sources()`, Broski only) with `mux.rescan`, the 5 s re-scan and the `mux.json` switches; the state bound settled as `MAX_MACHINE_CONTROL_BYTES` for answers and events; Broski terminals; `MuxPump` fed by the hub (channels per device session with one provider attach each, `pending_mux_data` and the mux data gate on Phase 1's per-stream unacked accounting, round-robin channels, fresh-session teardown, every method of §4.4 routed, Broski terminals answering what they cannot do `unsupported`); `mux` in `control.sock`'s status and `broski-link status`. Proof: hub tests against a scripted provider, Broski terminals on real PTYs, and a test phone over the real link that lists, creates, attaches active and passive, types into, resizes, sends to, interrupts, re-attaches after a fresh session and closes a Broski terminal, plus a flood test of echo latency and the data gate ([terminals.md §6](terminals.md#6-tests)). |
 | **3 — herdr-core, Rex, tmux (three connectors in parallel)** | Each connector against the Phase 2 trait: herdr-core (fake-server tests + an opt-in live test that attaches passively/observe on the Mac's real core and never types or resizes a terminal it did not create), Rex (from the live server's own schemas and `/llms.txt`; fake-server tests + an opt-in live test with a session it creates), tmux (tests against a throwaway server on a private socket). |
-| **4 — BroskiCore** | `broski-client` mux workspace and terminal view, `broski-mobile` facade, client tests on the in-process daemon with the herdr-core fake; both mobile builds. |
+| **4 — BroskiCore** | `broski-client` mux workspace and terminal view (views get title/status from the workspace state; bounded per-view queues with SizeControl/Reset as ordered elements), `Machine::caps`, the hub's preview poller and `previews` events, `broski-mobile` facade, client tests on the in-process daemon with real Broski terminals; both mobile builds. |
 | **5 — Apps** | Terminals tab, terminal screen on `MuxTerminalView`, passive/active size, atomic prompt send, Files entry, provider switches, on iOS and Android; unit tests and e2e screenshots. |
 | **6 — Inbox, pushes, links to chat** | Bridge correlation, `Terminal.linked`, terminal inbox rows, daemon terminal pushes with dedup, Reader / Open live terminal / chat send into a linked terminal. |
 | **7 — Clipboard, uploads, handoff** | OSC 52 both ways, uploads per provider, "Continue in a terminal". |
