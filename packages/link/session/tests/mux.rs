@@ -92,7 +92,16 @@ async fn a_session_negotiates_cap_mux_and_reaches_the_machines_mux_control() {
         .await;
     let hello = answer(&watch, 0, 1).expect("answered");
     assert_eq!(hello.instance_id.len(), 32);
-    assert!(hello.providers.is_empty());
+    let providers: Vec<&str> = hello
+        .providers
+        .iter()
+        .map(|provider| provider.id.as_str())
+        .collect();
+    assert_eq!(
+        providers,
+        ["broski"],
+        "the machine's own terminals are always there"
+    );
 
     bridge.stop();
     daemon.stop().await;

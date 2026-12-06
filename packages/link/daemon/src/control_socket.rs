@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use broski_link_core::crypto::StaticIdentity;
+use broski_mux::MuxHub;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -41,6 +42,7 @@ pub struct Control {
     pub registry: Arc<Registry>,
     pub relay: RelayHandle,
     pub screen_enabled: watch::Sender<bool>,
+    pub hub: MuxHub,
 }
 
 #[derive(Deserialize)]
@@ -170,6 +172,7 @@ fn status(control: &Arc<Control>) -> Value {
         "lan": adverts.lan,
         "bridge": {"state": bridge.state, "detail": bridge.detail},
         "sessions": sessions,
+        "mux": control.hub.status(),
     })
 }
 

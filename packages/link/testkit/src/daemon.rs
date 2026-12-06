@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use broski_link_core::crypto::PairingOffer;
 use broski_link_daemon::durations::Durations;
-use broski_link_daemon::{run, Handle, RunOptions};
+use broski_link_daemon::{run, Handle, LoginShell, RunOptions};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -11,7 +11,7 @@ use tokio::net::UnixStream;
 
 /// A private daemon home that outlives one daemon, so a test can restart the machine on it.
 pub struct Home {
-    _dir: TempDir,
+    dir: TempDir,
     pub path: PathBuf,
 }
 
@@ -19,11 +19,21 @@ impl Home {
     pub fn new() -> Home {
         let dir = tempfile::tempdir().expect("temp home");
         let path = dir.path().join("link");
-        Home { _dir: dir, path }
+        Home { dir, path }
     }
 
     pub fn bridge_socket(&self) -> PathBuf {
         self.path.join("bridge.sock")
+    }
+
+    /// What the daemon's terminals run: `/bin/sh`, with a HOME of their own.
+    pub fn login_shell(&self) -> LoginShell {
+        let home = self.dir.path().join("home");
+        std::fs::create_dir_all(&home).expect("the terminals' home");
+        LoginShell {
+            program: PathBuf::from("/bin/sh"),
+            home,
+        }
     }
 }
 
@@ -63,6 +73,7 @@ impl TestDaemon {
             scan_interfaces: false,
             screen_port,
             watch_dialogs: false,
+            login_shell: home.login_shell(),
             durations: Durations::default(),
         })
         .await

@@ -77,7 +77,35 @@ pub fn status(args: OutputArgs) -> Result<String, String> {
             },
         ));
     }
+    out.push_str(&terminals(&reply["mux"]));
     Ok(out)
+}
+
+/// `terminals broski connected (2)  1 attached`: each provider with its state and terminal count.
+fn terminals(mux: &Value) -> String {
+    let providers: Vec<String> = mux["providers"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .map(|provider| {
+            format!(
+                "{} {} ({})",
+                text(&provider["id"]),
+                text(&provider["state"]).replace('_', " "),
+                provider["terminals"].as_u64().unwrap_or_default(),
+            )
+        })
+        .collect();
+    let providers = if providers.is_empty() {
+        "none".to_owned()
+    } else {
+        providers.join(", ")
+    };
+    format!(
+        "terminals {providers}  {} attached\n",
+        mux["channels"].as_u64().unwrap_or_default()
+    )
 }
 
 pub fn devices(args: OutputArgs) -> Result<String, String> {

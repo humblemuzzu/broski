@@ -435,6 +435,7 @@ dependencies = [
  "broski-link-core",
  "broski-link-power",
  "broski-link-proto",
+ "broski-mux",
  "broski-mux-proto",
  "broski-relay",
  "broski-screen",
@@ -537,6 +538,20 @@ dependencies = [
  "tokio",
  "uniffi",
  "zeroize",
+]
+
+[[package]]
+name = "broski-mux"
+version = "0.1.0"
+dependencies = [
+ "broski-mux-proto",
+ "getrandom 0.3.4",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

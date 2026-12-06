@@ -1,12 +1,16 @@
 use std::collections::VecDeque;
 
-use broski_link_core::{Error, Link, CAP_MUX, STREAM_BRIDGE, STREAM_SCREEN};
+use broski_link_core::{Error, Link, CAP_MUX, STREAM_BRIDGE, STREAM_MUX_DATA, STREAM_SCREEN};
 use tracing::{debug, warn};
 
 use crate::clock;
 use crate::device::short;
-use crate::limits::{BRIDGE_READ_HIGH, BRIDGE_READ_LOW, SCREEN_READ_HIGH, SCREEN_READ_LOW};
+use crate::limits::{
+    BRIDGE_READ_HIGH, BRIDGE_READ_LOW, MUX_DATA_READ_HIGH, MUX_DATA_READ_LOW, SCREEN_READ_HIGH,
+    SCREEN_READ_LOW,
+};
 
+use super::mux::MuxGates;
 use super::{close_codes, Actor};
 
 const BACKLOG: usize = 64;
@@ -45,6 +49,10 @@ impl Backlog {
                 break;
             }
         }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.queued.is_empty()
     }
 
     fn park(&mut self, device: &str, bytes: Vec<u8>) -> bool {
@@ -93,6 +101,27 @@ impl Actor {
         self.screen_read_open && self.pending_screen.is_none()
     }
 
+    /// Terminal output is read only while stream 4 holds under its own high mark and the whole
+    /// window under the bridge's, so a keystroke's echo never waits behind much output.
+    fn mux_data_gate_open(&mut self) -> bool {
+        let unacked = self.link.unacked_bytes_on(STREAM_MUX_DATA);
+        if self.mux_read_open && unacked >= MUX_DATA_READ_HIGH {
+            self.mux_read_open = false;
+        } else if !self.mux_read_open && unacked < MUX_DATA_READ_LOW {
+            self.mux_read_open = true;
+        }
+        self.mux_read_open
+            && self.pending_mux_data.is_none()
+            && self.link.unacked_bytes() < BRIDGE_READ_HIGH
+    }
+
+    pub(super) fn mux_gates(&mut self) -> MuxGates {
+        MuxGates {
+            control: self.pending_mux_ctrl.is_empty(),
+            data: self.mux_data_gate_open(),
+        }
+    }
+
     /// Read on demand: a fresh session replaces `link`, and with it what was negotiated.
     pub(super) fn mux_enabled(&self) -> bool {
         self.link.negotiated_caps() & CAP_MUX != 0
@@ -115,6 +144,12 @@ impl Actor {
             .push(&mut self.link, &self.device.id, bytes);
     }
 
+    pub(super) fn queue_mux_data_for_device(&mut self, bytes: Vec<u8>) {
+        if let Err(bytes) = try_send(&mut self.link, &self.device.id, STREAM_MUX_DATA, bytes) {
+            self.pending_mux_data = Some(bytes);
+        }
+    }
+
     /// False when the message was dropped, which is the caller's sign not to record it as sent.
     pub(super) fn push_control(&mut self, bytes: Vec<u8>) -> bool {
         self.pending_control
@@ -124,18 +159,22 @@ impl Actor {
     pub(super) fn drop_pending(&mut self) {
         self.pending_device = None;
         self.pending_screen = None;
+        self.pending_mux_data = None;
         self.pending_control.queued.clear();
         self.pending_mux_ctrl.queued.clear();
     }
 
     /// Hands the link everything it would not take earlier, oldest first: control, then the mux
-    /// answers a keystroke waits on, then the bridge, then the screen.
+    /// answers a keystroke waits on, then the bridge, then terminal output, then the screen.
     pub(super) fn retry_pending(&mut self) {
         let device = &self.device.id;
         self.pending_control.retry(&mut self.link, device);
         self.pending_mux_ctrl.retry(&mut self.link, device);
         if let Some(bytes) = self.pending_device.take() {
             self.pending_device = try_send(&mut self.link, device, STREAM_BRIDGE, bytes).err();
+        }
+        if let Some(bytes) = self.pending_mux_data.take() {
+            self.pending_mux_data = try_send(&mut self.link, device, STREAM_MUX_DATA, bytes).err();
         }
         if let Some(bytes) = self.pending_screen.take() {
             self.pending_screen = try_send(&mut self.link, device, STREAM_SCREEN, bytes).err();
