@@ -35,7 +35,21 @@ then shuts every provider down (Broski terminals end with the daemon).
   gaps and encoded once into a log of the last 1,024 that holds at most 4 MiB (an event can be as
   large as a whole state; the newest is always kept). Each device session reads the log at its own
   pace (`Subscription::poll_next`); one that falls further behind gets `Next::Lagged` and sends a
-  `resync` with the whole state, so no subscriber ever holds an unbounded queue.
+  `resync` with the whole state, so no subscriber ever holds an unbounded queue. `previews` events
+  share the log but change no state and carry no `seq`, so the log counts its own positions and a
+  subscription that did not ask for previews skips them.
+- **Previews** (`hub/previews.rs`): the last lines of terminals' screens as text, for the Terminals
+  tab. `subscribe_previews()` (`mux.subscribe {previews: true}`) counts a subscription that asked, and
+  only while one lives does the hub read anything. Once a second it reads the terminals that changed
+  since their last read (an upsert, a status, or `ProviderEvent::Printed` from their connector) of
+  providers that are running and whose caps say `read_screen`, at most `MAX_PREVIEWS_PER_EVENT` (32)
+  a round, read longest ago first, each through `Connector::read_screen` outside the hub's lock and
+  given up after 2 s. A text is the screen's last `PREVIEW_LINES` (10) lines down to its last one with
+  text, at most `MAX_PREVIEW_BYTES` (2 KiB) from the end, tabs as spaces and no control characters but
+  the newlines; a text the same as the last one sent is not sent again. One `previews` event per round
+  carries what changed, and fits one message by a compile-time check of those bounds. A new subscriber
+  that asks has every terminal read and sent again. Broski terminals cannot read their screen, so they
+  have no previews; the apps show a terminal's title, folder and status instead.
 - **One message.** A full state answers `mux.subscribe` and is the data of `resync`, so it must fit one
   message from the Mac: `MAX_MACHINE_CONTROL_BYTES` (1 MiB; a request from the phone keeps
   `MAX_CONTROL_BYTES`, 64 KiB). The hub keeps 64 KiB for the providers (at most 16, every string of
@@ -73,11 +87,14 @@ return a boxed future (`BoxFuture`), the one cost of `dyn`.
 | `start(sink)`, `stop()`, `shutdown()` | report through `ProviderSink` (its state with its `ProviderCaps`, what it has, every change) until `stop`; `stop` ends every attached channel with `provider_gone`; `shutdown` is the daemon stopping |
 | `attach(terminal, AttachRequest{mode, size, facts})` | an `Attached`: `cols`, `rows`, `leads`, a `Feed` of `Downstream` and an `UpstreamHandle` for `Upstream`; dropping it detaches |
 | `send(terminal, SendRequest{text, submit, gate})` | `Sent`, `HumanTyping`, `Busy`, `Blocked` or `Unsupported` |
-| `read_screen`, `interrupt`, `create`, `close(terminal, undo_secs)`, `undo_close`, `upload` | the rest of §3.2 of the plan |
+| `read_screen`, `interrupt`, `create`, `close(terminal, undo_secs)`, `undo_close`, `upload` | the rest of §3.2 of the plan; `read_screen` also feeds previews, only for a provider whose caps say `read_screen` |
 
 Caps come only with a state: `ProviderEvent::State {state, detail, caps}`. A provider can do nothing
 until its first report, and a connector that finds a method missing reports its state again without
 the capability (herdr-core learns its features from `hello`, Rex from its method list).
+`ProviderEvent::Printed(terminal)` says a terminal printed since it last said so: it is what marks a
+terminal's preview to be read again, so a connector that can read screens reports it (once a second
+is as often as it is read); one that cannot never needs to.
 
 `Downstream` is `Output(bytes)` (at most `DATA_CHUNK_BYTES`), `SizeControl`, `Reset(Reset
 {history_bytes})` and `Closed`, in byte order, `Closed` last. The first `history_bytes` of output after
@@ -94,7 +111,7 @@ must credit its own upstream (herdr-core) credits as items are taken.
 `BroskiTerminals` (`mux/src/broski/`) are PTYs the daemon owns, for a Mac that runs no multiplexer. They
 outlive the bridge and every phone and end with the daemon. Caps: passive attach, size control,
 automatic input, atomic send, create; no status, groups, undo, upload or screen reads (those answer
-`unsupported`).
+`unsupported`, and the caps say `read_screen: false`, so they have no previews).
 
 - **The shell** (`login.rs`): `LoginShell::of_this_user()` takes the passwd entry's shell and home, else
   `$SHELL` and `$HOME`, else `/bin/zsh` and `/`. Tests pass their own (`/bin/sh` and a temp HOME) through
@@ -357,7 +374,7 @@ lacks (`block_creator.list`) turns its capability off.
   is read in one pass over the rest without parsing it; `invalid`, not `capacity`, since sending it
   again cannot help); only one with no readable id is dropped. Params of the wrong shape answer
   `invalid`; any other method `unsupported`.
-  `mux.subscribe {previews: true}` answers `unsupported` until previews ship. `mux.send` answers `{}`, or
+  `mux.subscribe {previews: true}` subscribes with previews (§1). `mux.send` answers `{}`, or
   `human_typing`, `agent_busy`, `agent_blocked` or `unsupported`.
 - **Output**: DATA, SIZE_CONTROL and RESET (with its history count) on stream 4 in byte order; CLOSE on
   stream 3, taken only after everything before it was handed to the link. The pump forwards what the
@@ -391,6 +408,12 @@ terminals broski connected (2)  1 attached
   subscriber resynchronised, a switch that persists across a restart and drops stale reports, a sink
   from an earlier registration of the same id that reports nowhere, the count and byte bounds of the
   state and of the event log, providers leaving and coming back.
+- `mux/tests/previews.rs`: the preview reader on paused time against a provider that counts its reads
+  and reports from inside each: nothing read while no subscription asks, a first read and its text
+  once one does, an unchanged terminal not read again, at most one read a second under constant
+  output, the same screen not sent again, previews never reaching a subscription that did not ask,
+  nothing read once the last that asked left, a provider without `read_screen` never read, and a new
+  subscriber that asks getting every preview again.
 - `mux/tests/hub_locks.rs`: a connector whose caps sit behind its own mutex, reporting while holding it
   from another thread and from inside every call, against every hub call that reaches a provider; a
   deadlock fails it after 10 s instead of hanging.

@@ -2,8 +2,9 @@
 //! exported to Swift and Kotlin through UniFFI, with the functions the notification handlers and the
 //! pairing scanner call without a `Phone`, and the rendering both apps draw the same way
 //! (`broski-render`), including how a tool call reads in the work fold, how an activity reads in
-//! the transcript, how long text is cut to a row, and what a form shows; and dictation
-//! (`broski-voice`): the words a session gives the speech model, and xAI's upload and answer.
+//! the transcript, how long text is cut to a row, and what a form shows; dictation
+//! (`broski-voice`): the words a session gives the speech model, and xAI's upload and answer; and
+//! the machine's terminals over the link, whose model records `broski-mux-proto` exports itself.
 //!
 //! Every export is a thin wrapper; the behaviour lives in the client, session, contract and render
 //! crates.
@@ -24,6 +25,7 @@ mod record;
 mod render;
 mod screen;
 mod stats;
+mod terminals;
 mod values;
 mod version;
 mod views;
@@ -50,6 +52,7 @@ pub use render::{
 };
 pub use screen::ScreenView;
 pub use stats::merge_stats_summaries;
+pub use terminals::{cap_mux, MuxTerminalView, MuxWorkspace};
 pub use version::{core_version, CoreVersion};
 pub use views::{SessionList, SessionView, TerminalView};
 pub use voice::{

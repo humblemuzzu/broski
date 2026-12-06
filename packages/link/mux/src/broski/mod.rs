@@ -39,6 +39,7 @@ const CAPS: ProviderCaps = ProviderCaps {
     status: false,
     groups: false,
     create: true,
+    read_screen: false,
 };
 
 pub struct BroskiTerminals {

@@ -13,8 +13,9 @@ use crate::error::ClientError;
 /// of 150 per connection (core README §10); a phone with this many unanswered is stuck, not busy.
 pub(crate) const MAX_PENDING_REQUESTS: usize = 256;
 
-/// Beyond the bridge's own deadline, for the link to carry the request and its answer.
-const LINK_GRACE: Duration = Duration::from_secs(15);
+/// Beyond the bridge's or the terminal hub's own deadline, for the link to carry the request and
+/// its answer.
+pub(crate) const LINK_GRACE: Duration = Duration::from_secs(15);
 
 /// When a caller stops waiting: the bridge answers every request within `REQUEST_DEADLINE_MS`
 /// (core README §11), so a request still unanswered after it and the grace has lost its link.

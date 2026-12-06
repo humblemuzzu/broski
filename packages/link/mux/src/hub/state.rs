@@ -13,6 +13,7 @@ use tracing::warn;
 
 use super::log::Log;
 use super::normalize;
+use super::previews::Tracker;
 use super::records::Records;
 use crate::connector::{Connector, ProviderEvent};
 
@@ -21,6 +22,7 @@ pub(super) struct State {
     pub(super) providers: Vec<Entry>,
     records: Records,
     pub(super) log: Log,
+    pub(super) previews: Tracker,
     pub(super) disabled: BTreeSet<String>,
     /// Every registration and every switch takes the next epoch, so no sink handed out before
     /// either is ever current again.
@@ -69,6 +71,7 @@ impl State {
             providers: Vec::new(),
             records: Records::default(),
             log: Log::new(),
+            previews: Tracker::default(),
             disabled,
             last_epoch: 0,
         }
@@ -190,6 +193,13 @@ impl State {
             ProviderEvent::Status { terminal, status } => {
                 self.set_status(provider, &terminal, status)
             }
+            ProviderEvent::Printed(native) => {
+                if let Some(id) = normalize::scoped(provider, &native) {
+                    if self.records.has_terminal(&id) {
+                        self.previews.changed(&id);
+                    }
+                }
+            }
         }
     }
 
@@ -274,12 +284,14 @@ impl State {
 
     fn upsert(&mut self, terminal: Terminal) {
         if let Some(terminal) = self.records.upsert_terminal(terminal) {
+            self.previews.changed(&terminal.id);
             self.emit(|seq| Event::TerminalUpserted(Box::new(TerminalUpserted { seq, terminal })));
         }
     }
 
     fn remove(&mut self, id: &str) {
         if self.records.remove_terminal(id) {
+            self.previews.forget(id);
             let terminal = id.to_owned();
             self.emit(|seq| Event::TerminalRemoved(TerminalRemoved { seq, terminal }));
         }
@@ -293,6 +305,7 @@ impl State {
             normalize::status(status);
         }
         if self.records.set_status(&terminal, status.clone()) {
+            self.previews.changed(&terminal);
             self.emit(|seq| {
                 Event::TerminalStatus(TerminalStatus {
                     seq,
@@ -311,7 +324,7 @@ impl State {
     fn emit(&mut self, event: impl FnOnce(u64) -> Event) {
         self.seq += 1;
         let json = event(self.seq).encode();
-        self.log.push(self.seq, json);
+        self.log.push(json, false);
     }
 }
 

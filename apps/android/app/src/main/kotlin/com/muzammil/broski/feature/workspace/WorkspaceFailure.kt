@@ -52,6 +52,7 @@ data class WorkspaceFailure(val reason: Reason, val detail: String?) {
                     WorkspaceFailure(Reason.MachineError, error.detail)
                 }
             is ClientException.Rejected -> WorkspaceFailure(Reason.MachineError, error.detail)
+            is ClientException.Mux -> WorkspaceFailure(Reason.MachineError, error.detail)
             is ClientException.Incompatible -> WorkspaceFailure(Reason.Incompatible, error.detail)
             is ClientException.InvalidRequest, is ClientException.UnexpectedAnswer ->
                 WorkspaceFailure(Reason.Incompatible, error.message)

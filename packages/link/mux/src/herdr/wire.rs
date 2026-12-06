@@ -164,6 +164,7 @@ pub(super) fn check(hello: &Value) -> Result<ProviderCaps, String> {
         status: listed("features", "status"),
         groups: true,
         create: listed("methods", "terminal.run"),
+        read_screen: listed("methods", "terminal.read"),
     })
 }
 

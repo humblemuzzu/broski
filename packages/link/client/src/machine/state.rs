@@ -16,6 +16,7 @@ use super::feed::FeedStamp;
 use crate::attach::RATE_LIMIT_PAUSE;
 use crate::catalog::state::Catalog;
 use crate::error::ClientError;
+use crate::mux::Mux;
 use crate::requests::{self, Answer, Requests, Waiter, MAX_PENDING_REQUESTS};
 use crate::screen::state::ScreenSlot;
 use crate::terminal::state::Terminals;
@@ -74,6 +75,8 @@ pub(crate) struct State {
     pub(crate) requests: Requests,
     pub(crate) streams: Streams,
     pub(crate) terminals: Terminals,
+    /// The terminals over streams 3 and 4, apart from the bridge's.
+    pub(crate) mux: Mux,
     pub(crate) screen: ScreenSlot,
     pub(crate) mac_dialogs: Vec<MacDialog>,
     pub(crate) catalog: Catalog,
@@ -128,6 +131,7 @@ impl Shared {
             requests: Requests::default(),
             streams: Streams::default(),
             terminals: Terminals::default(),
+            mux: Mux::default(),
             screen: ScreenSlot::default(),
             mac_dialogs: Vec::new(),
             catalog: Catalog::default(),

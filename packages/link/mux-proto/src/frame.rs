@@ -198,7 +198,6 @@ impl Focus {
 }
 
 /// SIZE_CONTROL, machine → phone, inline in the output so it applies before the bytes after it.
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SizeControl {
     pub cols: u16,
@@ -234,7 +233,6 @@ impl SizeControl {
 /// RESET, machine → phone: what follows is a full repaint, so the phone resets its emulator first.
 /// The first `history_bytes` bytes of DATA after it are history: the phone feeds them without
 /// answering the queries in them, which the program asked long ago, and answers what comes after.
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reset {
     pub history_bytes: u32,
@@ -254,7 +252,6 @@ impl Reset {
 }
 
 /// CLOSE from the machine: why the channel ended. A CLOSE from the phone is empty: it detaches.
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Closed {

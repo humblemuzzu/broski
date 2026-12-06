@@ -18,6 +18,7 @@ mod error;
 mod exported;
 mod inbox;
 mod machine;
+mod mux;
 mod phone;
 mod requests;
 mod screen;
@@ -30,8 +31,9 @@ mod wire;
 pub use broski_contract;
 pub use broski_link_session::{
     BridgeState, BridgeStatus, LinkState, MacDialog, MachineRecord, MutedSession, NotifyPrefs,
-    Platform, PushPlatform, Route, SendFailure, Status, Timings, WaitReason,
+    Platform, PushPlatform, Route, SendFailure, Status, Timings, WaitReason, CAP_MUX,
 };
+pub use broski_mux_proto;
 pub use broski_screen::{AuthScheme, ScreenCloseReason, ScreenCredentials, ScreenShortcut};
 
 pub use crate::catalog::{SessionList, SessionListUpdate};
@@ -41,6 +43,7 @@ pub use crate::inbox::{
     PendingAsk, SeenMarker, SeenState, UnreadSession,
 };
 pub use crate::machine::{ContractState, Machine, MachineEvent, MachineStatus};
+pub use crate::mux::{MuxSnapshot, MuxTerminalUpdate, MuxTerminalView, MuxWorkspace};
 pub use crate::phone::{new_identity_secret, Phone, PhoneConfig};
 pub use crate::screen::{ScreenUpdate, ScreenView};
 pub use crate::stats::merge_stats_summaries;

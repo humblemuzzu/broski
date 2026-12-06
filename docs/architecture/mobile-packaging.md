@@ -30,9 +30,11 @@ render crates; each export is a one-line forward. It calls
 | Object | Members | Wraps |
 |---|---|---|
 | `Phone` | `Phone(identitySecret:config:) throws` (Kotlin `Phone(identitySecret, config)`), `deviceId()`, `start(record:) throws → Machine`, `pair(offer:) async throws → Machine`, `machine(id:) → Machine?`, `allMachines()`, `forget(id:)`, `inbox() → Inbox`, `pause()`, `paused() async`, `resume()`, `networkChanged()` | `broski_client::Phone`; one per process, it owns the link runtime's thread |
-| `Machine` | `id()`, `record() → MachineRecord`, `status() → MachineStatus`, `nextEvent() async → MachineEvent?`, `request(message:) async throws → ServerMessage`, `attach(session:) throws → SessionView`, `terminal(id:) throws → TerminalView`, `sessionList(backend:query:) throws → SessionList`, `backends() async throws`, `backendStatus(backend:) async throws`, `models(backend:cwd:includeUnavailable:) async throws`, `commands(backend:cwd:session:) async throws`, `modes(backend:cwd:) async throws`, `registerPush(platform:token:)`, `unregisterPush()`, `lanDiscovered(routes:)`, `restartBridge() throws` | `broski_client::Machine` |
+| `Machine` | `id()`, `record() → MachineRecord`, `status() → MachineStatus`, `nextEvent() async → MachineEvent?`, `request(message:) async throws → ServerMessage`, `attach(session:) throws → SessionView`, `terminal(id:) throws → TerminalView`, `sessionList(backend:query:) throws → SessionList`, `backends() async throws`, `backendStatus(backend:) async throws`, `models(backend:cwd:includeUnavailable:) async throws`, `commands(backend:cwd:session:) async throws`, `modes(backend:cwd:) async throws`, `registerPush(platform:token:)`, `unregisterPush()`, `lanDiscovered(routes:)`, `restartBridge() throws`, `caps() → UInt32`, `watchTerminals() throws → MuxWorkspace`, `attachTerminal(terminal:mode:cols:rows:cellW:cellH:) throws → MuxTerminalView` | `broski_client::Machine` |
 | `SessionView` | `nextUpdate() async → SessionUpdate?`, `snapshot() → SessionSnapshot?`, `session() → SessionRef?`, `capabilities() → SessionCapabilities?`, `detach()` | `broski_client::SessionView` (`detach` is its `close`) |
 | `TerminalView` | `id()`, `nextUpdate() async → TerminalUpdate?`, `summary() → TerminalSummary?`, `input(data:) async throws → ActionResult`, `resize(cols:rows:cellWidth:cellHeight:) async throws → ActionResult`, `detach()` | `broski_client::TerminalView` |
+| `MuxWorkspace` | `snapshot() → MuxSnapshot`, `nextChange() async → MuxSnapshot?`, `setPreviews(on:)`, `setProviderEnabled(provider:enabled:) async throws`, `rescan() async throws`, `create(provider:cwd:argv:) async throws → String`, `close(terminal:undoSecs:) async throws`, `undoClose(terminal:) async throws`, `stop()` | `broski_client::MuxWorkspace`: the Mac's terminals over the link ([mobile-core.md](mobile-core.md#terminals-over-the-link)) |
+| `MuxTerminalView` | `terminal()`, `nextUpdate() async → MuxTerminalUpdate?`, `sendInput(data:) throws`, `sendAutomaticInput(data:) throws`, `resize(cols:rows:cellW:cellH:) throws`, `focus(focused:) throws`, `claim(take:) async throws`, `send(text:submit:gate:) async throws`, `interrupt() async throws`, `detach()` | `broski_client::MuxTerminalView` |
 | `SessionList` | `rows() → SessionListUpdate`, `nextChange() async → SessionListUpdate?`, `loadMore() async throws`, `refresh() async throws`, `stop()` | `broski_client::SessionList` |
 | `Inbox` | `rows() → [InboxRow]`, `nextChange() async → InboxUpdate`, `refresh() async`, `markSeen(machineId:session:)`, `markUnread(machineId:session:)`, `markAllSeen()`, `seen() → SeenState`, `restoreSeen(state:)`, `restoreCache(cache:) throws`, `answer(machineId:session:interactionId:optionId:) async throws → AnswerOutcome` | `broski_client::Inbox` |
 | `MachineRecord` | `MachineRecord.fromBytes(bytes:) throws`, `toBytes()`, `id()`, `name()`, `os()`, `pairedAtMs()` | the session's `MachineRecord` and its stored form (`session/src/record_codec.rs`), opaque |
@@ -49,6 +51,7 @@ view is exported as `detach`, of a list as `stop`; a machine is ended through `P
 | `parsePairingOffer(uri:) throws → PairingOffer { machineId, name, expiresAt }` | `Offer::parse`: what the scanner shows and checks before `Phone.pair` |
 | `openNotification(record:data:) throws → PushNotification` | `push::open_notification` |
 | `decisionLetter(record:decision:backend:session:request:) throws → LetterRequest { url, headers, body }` | `push::decision_letter` |
+| `capMux() → UInt32` | `CAP_MUX`: the `Machine.caps()` bit of a machine that serves its terminals over the link |
 | `coreVersion() → CoreVersion { library, protocol }` | this crate's version and the contract's `PROTOCOL_VERSION`, for the apps' About screens |
 | `highlight(code:language:) → [CodeLine]`, `languageForPath(path:) → String?`, `normalizeLanguage(label:) → String?` | `broski_render::highlight`, `language_for_path`, `normalize_language` |
 | `parseUnifiedDiff(text:) → ParsedDiff`, `fileChangeDiff(change:) → DiffFile`, `gitDiffFile(file:) → DiffFile`, `sideBySide(hunk:) → [SideBySideRow]` | `broski_render`'s diff functions |
@@ -67,7 +70,9 @@ view is exported as `detach`, of a list as `stop`; a machine is ended through `P
   each restatement against `broski-client`, so they cannot drift): `PhoneConfig`, `MachineStatus`,
   `ContractState`, `MachineEvent`, `SessionUpdate`, `SessionChange`, `ViewEnd`, `TerminalUpdate`,
   `SessionListUpdate`, `InboxRow`, `InboxState`, `InboxUpdate`, `PendingAsk`, `AnswerOutcome`,
-  `SeenState`, `SeenMarker`, `UnreadSession`, `LinkFailure`, and the error `ClientError`.
+  `SeenState`, `SeenMarker`, `UnreadSession`, `LinkFailure`, and the error `ClientError` (its `Mux` case
+  carries the terminal hub's `MuxErrorKind`); `MuxSnapshot` and `MuxTerminalUpdate` in
+  `mobile/src/terminals.rs`.
 - **The renderer's**, restated the same way in `mobile/src/render.rs`: `TokenKind`, `CodeLine`, `CodeSpan`, `ParsedDiff`, `DiffFile` (its `change` is the
   contract's `GitChange`), `DiffHunk`, `DiffLine`, `DiffLineKind`, `DiffSegment`, `SideBySideRow`.
 - **The session's**, restated the same way in `mobile/src/link.rs` and `push.rs`: `LinkStatus` (its
@@ -79,6 +84,18 @@ view is exported as `detach`, of a list as `stop`; a machine is ended through `P
 - **The contract's** models are external types: `broski-contract` derives `uniffi::Record`/`Enum` behind
   its `uniffi` feature and sets up its own scaffolding, and the bindgen emits its bindings next to the
   facade's (`ClientMessage`, `ServerMessage`, `SessionRef`, `SessionSnapshot`, …).
+- **The terminals'** models are external types the same way: `broski-mux-proto`'s `uniffi` feature
+  derives them and sets up its scaffolding, a third component in `libbroski_core` (header
+  `broski_mux_protoFFI.h` in Swift's one module, package `uniffi.broski_mux_proto` in Kotlin). Every one is
+  exported under a `Mux` name (`#[uniffi(name = …)]`): `MuxProvider`, `MuxProviderKind`,
+  `MuxProviderState`, `MuxProviderCaps`, `MuxGroup`, `MuxTerminal`, `MuxForeground`, `MuxOwner`,
+  `MuxExit`, `MuxStatus`, `MuxStatusState`, `MuxPreview`, `MuxErrorKind`, `MuxAttachMode`,
+  `MuxSendGate`. Swift compiles all of BroskiCore into one module the apps import beside SwiftUI, and a
+  bare `Group` from it would make SwiftUI's `Group` ambiguous in every view that uses it. The wire's
+  frames (`SizeControl`, `Reset`, `Closed`) and answers (`FullState`, `HelloAnswer`) are not exported:
+  the client hands them over as `MuxTerminalUpdate` and `MuxSnapshot`. Restating the models under
+  `#[uniffi::remote]` instead was weighed and refused: about 150 lines copied field by field from a crate
+  that already derives them, for no change to what the apps see.
 
 In Kotlin an enum without data is an `enum class` (`WaitReason.RETRY`, `LinkFailure.MACHINE_UNREACHABLE`,
 `InboxState.NEEDS_YOU`) and one with data a sealed class (`ContractState.Ready(bridgeVersion)`, an
@@ -258,8 +275,8 @@ apps/ios/BroskiCore/
   Package.swift                      swift-tools 6.2: iOS 26, macOS 15 (host tests)
   BroskiCoreFFI.xcframework/         ios-arm64 · ios-arm64_x86_64-simulator · macos-arm64
     <slice>/libbroski_core.a
-    <slice>/Headers/{broski_contractFFI.h, broski_coreFFI.h, module.modulemap}
-  Sources/BroskiCore/Generated/      broski_contract.swift, broski_core.swift
+    <slice>/Headers/{broski_contractFFI.h, broski_mux_protoFFI.h, broski_coreFFI.h, module.modulemap}
+  Sources/BroskiCore/Generated/      broski_contract.swift, broski_mux_proto.swift, broski_core.swift
   Tests/BroskiCoreTests/             Swift Testing over the real library
 ```
 
@@ -270,15 +287,16 @@ one Rust library in the app, which avoids the duplicate `rust_eh_personality` an
 several UniFFI XCFrameworks.
 
 **One C module, owned modulemap.** Swift compiles all generated files into one module, which UniFFI
-requires for external types; so both crates' headers belong to one C module, `BroskiCoreFFI`.
+requires for external types; so every crate's header belongs to one C module, `BroskiCoreFFI`.
 `bindgen.toml` names that module for every crate, gives each crate its own header file
-(`ffi_module_filename`; otherwise the second header overwrites the first), and turns UniFFI's
-per-crate modulemaps off. The script writes the one modulemap:
+(`ffi_module_filename`; otherwise each header overwrites the one before), and turns UniFFI's
+per-crate modulemaps off. The script writes the one modulemap, a header line per generated header:
 
 ```
 module BroskiCoreFFI {
     header "broski_contractFFI.h"
     header "broski_coreFFI.h"
+    header "broski_mux_protoFFI.h"
     export *
 }
 ```

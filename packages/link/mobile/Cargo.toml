@@ -17,6 +17,7 @@ doctest = false
 broski-client = { path = "../client" }
 broski-contract = { path = "../contract", features = ["uniffi"] }
 broski-link-session = { path = "../session" }
+broski-mux-proto = { path = "../mux-proto", features = ["uniffi"] }
 broski-render = { path = "../render" }
 broski-voice = { path = "../voice" }
 # uniffi =0.32.2 — exact: the bindgen in ../uniffi-bindgen must be the same version.

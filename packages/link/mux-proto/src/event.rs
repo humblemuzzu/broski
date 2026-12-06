@@ -1,6 +1,7 @@
-//! The events of a subscription. Each carries the `seq` it brings the state to; one more than the
-//! last applied is the next, anything else is a gap the phone closes with `mux.subscribe`, and the
-//! machine itself sends `resync` with the whole state when the phone fell behind.
+//! The events of a subscription. Each change carries the `seq` it brings the state to; one more than
+//! the last applied is the next, anything else is a gap the phone closes with `mux.subscribe`, and
+//! the machine itself sends `resync` with the whole state when the phone fell behind. `previews`
+//! change no state, carry no `seq`, and reach only a subscription that asked for them.
 
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +17,7 @@ pub enum Event {
     TerminalRemoved(TerminalRemoved),
     TerminalStatus(TerminalStatus),
     Resync(FullState),
+    Previews(Previews),
 }
 
 /// Every provider, in the machine's order.
@@ -59,16 +61,40 @@ pub struct TerminalStatus {
     pub status: Option<Status>,
 }
 
+/// The last lines of terminals' screens as text, read at most once a second each and only after
+/// they changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Previews {
+    pub previews: Vec<Preview>,
+}
+
+/// At most `PREVIEW_LINES` lines and `MAX_PREVIEW_BYTES` bytes, joined by newlines, with no other
+/// control characters.
+#[cfg_attr(
+    feature = "uniffi",
+    derive(uniffi::Record),
+    uniffi(name = "MuxPreview")
+)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Preview {
+    pub terminal: String,
+    pub text: String,
+}
+
 impl Event {
-    pub fn seq(&self) -> u64 {
-        match self {
+    /// The `seq` a change brings the state to; `None` for previews.
+    pub fn seq(&self) -> Option<u64> {
+        Some(match self {
             Event::ProvidersChanged(event) => event.seq,
             Event::GroupsChanged(event) => event.seq,
             Event::TerminalUpserted(event) => event.seq,
             Event::TerminalRemoved(event) => event.seq,
             Event::TerminalStatus(event) => event.seq,
             Event::Resync(state) => state.seq,
-        }
+            Event::Previews(_) => return None,
+        })
     }
 
     pub fn encode(&self) -> Vec<u8> {

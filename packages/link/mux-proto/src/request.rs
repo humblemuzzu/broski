@@ -6,7 +6,11 @@ use serde_json::{Map, Value};
 
 use crate::limits::{MAX_ARGS, MAX_LABEL_CHARS, MAX_TEXT_CHARS};
 
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(
+    feature = "uniffi",
+    derive(uniffi::Enum),
+    uniffi(name = "MuxAttachMode")
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AttachMode {
@@ -18,7 +22,7 @@ pub enum AttachMode {
     Observe,
 }
 
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum), uniffi(name = "MuxSendGate"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SendGate {

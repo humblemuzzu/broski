@@ -15,6 +15,7 @@ use broski_contract::{
     SessionStatus, SessionSummary, ToolCallId, TranscriptItem, Usage, WorkingDirectory,
 };
 use broski_link_session::{BridgeStatus, Platform, SendFailure};
+use broski_mux_proto::ErrorKind;
 
 use crate::link::LinkStatus;
 
@@ -286,6 +287,10 @@ pub enum ClientError {
     },
     UnexpectedAnswer {
         answer: String,
+    },
+    Mux {
+        kind: ErrorKind,
+        detail: String,
     },
     Revoked,
     Closed,
