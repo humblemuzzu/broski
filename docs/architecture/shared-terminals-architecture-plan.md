@@ -46,7 +46,7 @@ Tailscale dependency; no writing of any agent's settings or hooks; never an auto
 | Capabilities are negotiated through `Hello.caps`/`Welcome.caps` | The fields exist (`proto/src/hello.rs:19-32`) but every production site sends `0` (`core/src/link.rs:79-80, 98-104, 305-310, 324-329`), the responder drops the peer's value (`Accepted`, `core/src/link.rs:54-62, 287-292`) and the client never reads `welcome.caps` (`:242-266`) | Phase 1 builds negotiation: carry caps through `Accepted`, set them on both `Welcome` sites (fresh and resume) and read them in the client handshake; expose the negotiated value on `Link`. Never bump `PROTOCOL_VERSION` (hard equality, `hello.rs:102-108`). |
 | Unknown streams break old peers | Both ends drop an unknown stream silently (`daemon/src/session/wire.rs:86-101`, `session/src/engine/wire.rs:121`) | Old/new mixes do not break, but the daemon must not send mux traffic unless `CAP_MUX` was negotiated, or an old phone wastes bandwidth on frames it discards. |
 | Priority preempts bulk "in microseconds" | Fragments of one message are emitted back to back (`proto/src/session.rs:108-125`) and may not interleave (`reassembly.rs:32-38`); only ACK/PING frames jump the queue | Priority is decided only when a whole message is handed to the link. Mux data messages stay ≤ 16 KiB. A large `STREAM_BRIDGE` message already encoded still delays everything behind it; that is a documented limit, not something Phase 1 claims to fix. |
-| Daemon gates "MUX_CTRL up to 14 MiB of 16 MiB", `pending_mux_ctrl` exists | No such constant or slot; real gates are `gate_open`/`screen_gate_open` on the one global `link.unacked_bytes()` (`daemon/src/session/flow.rs:15-41`), real slots `pending_control`, `pending_device`, `pending_screen` (`actor.rs:128-139`), drained control → bridge → screen (`flow.rs:68-85`) | Phase 1 adds per-stream unacked accounting in `proto::Session` so mux data has its own budget, and two slots `pending_mux_ctrl`/`pending_mux_data`. |
+| Daemon gates "MUX_CTRL up to 14 MiB of 16 MiB", `pending_mux_ctrl` exists | No such constant or slot; real gates are `gate_open`/`screen_gate_open` on the one global `link.unacked_bytes()` (`daemon/src/session/flow.rs:15-41`), real slots `pending_control`, `pending_device`, `pending_screen` (`actor.rs:128-139`), drained control → bridge → screen (`flow.rs:68-85`) | Phase 1 adds the `pending_mux_ctrl` backlog, drained right after control. Per-stream unacked accounting in `proto::Session` and `pending_mux_data` come in Phase 2 with the first producer of mux output (§4.2). |
 | `supervisor.rs:155` SIGKILLs the bridge | Line 155 is the `wait()` error arm; stop is SIGTERM then `start_kill()` after `STOP_GRACE = 10 s` (`supervisor.rs:175-187`) | Terminals still die on a bridge restart, because the bridge's own teardown deletes its PTYs (`core.ts:217-226`, `native-pty.ts:233-259`). |
 | A quiet `Resolved` push dismisses the alert on iOS and Android | `Resolved` goes to FCM devices only (`push/policy.rs:43-55`); iOS shows it as "Answered" | Terminal pushes follow the same rule. |
 | The daemon's feed tracks sessions (`feed/client.rs`) | Session tracking is in the bridge (`server/link-feed/tracker.ts`, `runs.ts`); the daemon keeps only pending answers | Push dedup between a terminal and a hosted session needs the bridge's knowledge (§7). |
@@ -222,9 +222,9 @@ any socket the hub checks it is owned by the daemon's uid and its directory is n
 `proto::Config.caps` (`core::CONFIG` carries `CAP_MUX`; `Config::default()` keeps 0) and computes `own & peer` on every
 handshake: fresh, resume and LAN migration (`Link::migrate` must send its caps too, or a migration silently downgrades
 a live session). The result is stored on `Link` (`negotiated_caps()`), set before `LinkEvent::Connected` is queued, and
-read by the daemon session and by the phone (`Session::caps()`, `Machine::caps()`; not a `Status` field, which would
-change the UniFFI restatement). Without it neither side sends on streams 3/4, and the phone shows "Update Broski on
-this Mac" instead of the Terminals content.
+read by the daemon session and by the phone (`Session::caps()`, and `Machine::caps()` from Phase 4; not a `Status`
+field, which would change the UniFFI restatement). Without it neither side sends on streams 3/4, and the phone shows
+"Update Broski on this Mac" instead of the Terminals content.
 
 ### 4.2 Streams and priority
 
@@ -233,14 +233,23 @@ this Mac" instead of the Terminals content.
 
 - Phone (`session/src/outbound.rs`): three tiers — control (stream 0), interactive (stream 3), bulk (1, 4, 2) — each
   FIFO; `pump` tries control, then interactive, then bulk, skipping a tier whose head the link refuses for now, and
-  stops only when none can move. What starves a keystroke is the link window (`Backpressure`, 16 MiB unacked), not the
-  queue, so the reserve lives at the window: bulk never sends a message that would take the link's unacked bytes past
-  `max_unacked_bytes − 256 KiB`; it stays queued (not refused) until acks open the window. `reset` still returns every
-  tag in a defined order (control, interactive, bulk); `push_front` keeps `ready_outbound`'s order inside the control
-  tier. Order within a stream never changes. A resume retransmits the unacked window in seq order, so priority is a
-  first-send ordering only (documented limit).
+  stops only when none can move. Bulk keeps its 8 MiB budget (`OUTBOUND_QUEUE_MAX`); control and interactive share
+  1 MiB of their own, so a bulk backlog never makes a keystroke `QueueFull`. What delays a keystroke is what the link
+  already holds: everything sent before it and not yet acked crosses first, in seq order. So the bound lives at the
+  link's unacked window: bulk enters the link only while it holds under `BULK_WINDOW` = 1 MiB unacked (a larger bulk
+  message goes alone once the window is empty) and otherwise stays queued, unreported, until acks arrive. That bounds
+  the bulk a keystroke waits behind to 1 MiB, leaves the rest of the 16 MiB window to control and keystrokes, and caps
+  bulk at 1 MiB per round trip. Measured in a debug build with the bulk tier kept full of 16 KiB mux data frames
+  (`session/tests/mux.rs`): mux answers in at most 0.41 s; a single FIFO 3.3 s; bulk allowed up to
+  `max_unacked_bytes − 256 KiB` (the design this replaced) 6.1 s, because ~15 MiB already in the link sat ahead of
+  every keystroke. `reset` still returns every tag in a defined order (control, interactive, bulk); `push_front` keeps
+  `ready_outbound`'s order inside the control tier. Order within a stream never changes. A resume retransmits the
+  unacked window in seq order, so priority is a first-send ordering only (documented limit).
 - Daemon, Phase 1: `retry_pending` drains `pending_control` → `pending_mux_ctrl` (a backlog of up to 64 answers) →
-  `pending_device` (bridge) → `pending_screen`.
+  `pending_device` (bridge) → `pending_screen`. Nothing preempts what the daemon's link already took: a mux answer
+  can wait behind up to the bridge read gate's 8 MiB (measured slowest 0.24 s against a 16 MiB bridge flood in a
+  debug build, `daemon/tests/mux.rs`). Phase 2's mux data gate bounds what stream 4 adds; a gate on bridge bytes
+  in flight is the lever if keystroke echo behind a bridge flood ever needs more.
 - Daemon, Phase 2 (with the hub, the first producer of output): `pending_mux_data` after the bridge; a mux data gate on
   the unacked bytes of stream 4 alone (per-stream accounting added to `proto::Session`, maintained on send, ack and
   resume) with `MUX_DATA_READ_HIGH = 512 KiB`, `MUX_DATA_READ_LOW = 256 KiB`, also closed while the whole window is
@@ -265,13 +274,21 @@ the daemon per device session.
 | 7 | SIZE_CONTROL | 4 (inline, in byte order) | Mac → phone | `u16 cols, u16 rows, u8 flags` (bit 0 phone leads, bit 1 a repaint follows) |
 | 8 | RESET | 4 | Mac → phone | empty: what follows is a full repaint; the phone resets its emulator first |
 
-Kind 1 is reserved (herdr-core's CREDIT never crosses the link).
+Kind 1 is reserved (herdr-core's CREDIT never crosses the link). A frame shorter than its 5-byte header, a reserved or
+unknown kind, a kind other than DATA on channel 0, or a payload past its bound (64 KiB for DATA and AUTOMATIC_INPUT,
+`MAX_CONTROL_BYTES` for channel 0, CLOSE and FACTS, the exact length for the fixed kinds) is a decode error and the
+frame is dropped. DATA, RESIZE, FOCUS, FACTS or AUTOMATIC_INPUT for a channel that is not open is answered with a
+CLOSE `{reason: "unsupported"}`; a CLOSE for one, or a kind only the Mac sends, is dropped.
 
 ### 4.4 Control messages (channel 0, JSON)
 
 Requests `{"id": u64, "method": "...", "params": {...}}`, answers `{"id", "result"}` or `{"id", "error":{"kind",
 "message"}}` with `kind` from: `not_found, provider_offline, finished, human_typing, agent_busy, agent_blocked,
-unsupported, invalid, capacity, conflict`. Every request gets exactly one answer, within a deadline the daemon owns.
+unsupported, invalid, capacity, conflict`, and events `{"event": "...", "data": {...}}`. Every request gets exactly
+one answer, within a deadline the daemon owns; a request whose `id` can be read but whose shape is wrong is answered
+`invalid`, and only a message with no readable `id` is dropped. One control message is at most `MAX_CONTROL_BYTES`
+(64 KiB): a full state of many terminals can pass it, so Phase 2 either splits a full state across several
+messages or gives answers from the Mac a larger bound.
 
 - `mux.hello {client, features}` → `{instance_id, providers}` (a new `instance_id` means a new daemon: drop every
   channel).
