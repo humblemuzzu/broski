@@ -47,7 +47,7 @@ function factoryWithoutAgy(root: string, voidDir: string) {
 			cli: { found: false, reason: `agy is not here. ${AGY_INSTALL_FIX}` },
 			env: {},
 			voidDir,
-			presenceDir: join(root, "presence"),
+			appDataDir: root,
 		},
 		bridgeVersion: "0.0.0-test",
 		fileLock,

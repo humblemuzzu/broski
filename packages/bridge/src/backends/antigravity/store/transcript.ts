@@ -5,7 +5,8 @@
  * session's `updatedAt` stays the same and dropped when a host of it ends, its turns being newer than the replay.
  * Another agy's replay of a conversation can lack the latest turn of the worker that held it (README §6), so once agy
  * has closed a host's worker, that host's history stands in for a replay holding fewer of the person's messages, until
- * a replay holds as many. A session agy has not stored has no other history.
+ * a replay holds as many. A session agy has not stored has no other history. agy replays nothing of a conversation it
+ * keeps in a `.pb`: an empty replay, the transcript's and a host's, gives way to agy's own step log (`step-log.ts`).
  */
 
 import { cursorScope, decodeCursor, encodeCursor } from "../../../adapter-kit/cursor";
@@ -18,6 +19,7 @@ import { loadSession } from "../live/load";
 import type { PhonePrompts } from "../live/phone-prompts";
 import type { ListedSession } from "./list";
 import { type AgySessions, notFound } from "./sessions";
+import type { StepLog } from "./step-log";
 
 const REMEMBERED_TRANSCRIPTS = 8;
 
@@ -57,7 +59,13 @@ export class AgyTranscripts {
 		/** The `cwd` a session with none is loaded in: the folder agy reports for it. */
 		private readonly voidDir: string,
 		private readonly prompts: Pick<PhonePrompts, "restored">,
+		private readonly stepLog: StepLog,
 	) {}
+
+	/** What a `session/load` replayed of the session, or agy's step log of it when the replay held nothing. */
+	filled(sessionId: string, replayed: TranscriptItem[], at: number): TranscriptItem[] {
+		return replayed.length > 0 ? replayed : this.stepLog(sessionId, at);
+	}
 
 	async read(sessionId: string, page: PageRequest, hosted: HostedHistories): Promise<TranscriptReadResult> {
 		const scope = cursorScope(["transcript", sessionId]);
@@ -104,7 +112,12 @@ export class AgyTranscripts {
 	private replayed(session: ListedSession): Promise<RpcResult<TranscriptItem[]>> {
 		const known = this.kept.get(session.sessionId);
 		if (known?.updatedAt === session.updatedAt) return known.items;
-		const items = this.jobs.run((context) => replayedTranscript(context, session, session.cwd ?? this.voidDir));
+		const items = this.jobs.run(async (context) => {
+			const replayed = await replayedTranscript(context, session, session.cwd ?? this.voidDir);
+			return replayed.ok
+				? { ok: true as const, result: this.filled(session.sessionId, replayed.result, session.updatedAt) }
+				: replayed;
+		});
 		const kept = { updatedAt: session.updatedAt, items };
 		remember(this.kept, session.sessionId, kept);
 		void items.then((result) => {

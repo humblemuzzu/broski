@@ -192,7 +192,7 @@ export class AgyWorld {
 				cli: { found: true, path: this.cliPath },
 				env: bridgeEnv(),
 				voidDir: this.voidDir,
-				presenceDir: this.presenceDir,
+				appDataDir: this.profile.appDataDir,
 			},
 			bridgeVersion: packageMeta.version,
 			fileLock,

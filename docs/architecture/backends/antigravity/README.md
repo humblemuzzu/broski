@@ -147,6 +147,9 @@ backends/antigravity/
   store/
     sessions.ts       one `session/list` on a short job, kept 15 s: list, get, find, locate
     list.ts           rows decoded and realpathed, the void rule, and the bridge's own filter, order and pages
+    disk.ts           what agy wrote on disk that its listing leaves out: a conversation's last write, the folder its
+                      prompts were typed in (`history.jsonl`)
+    step-log.ts       agy's own step log of a conversation as transcript items, for one whose replay holds nothing
     made.ts           the sessions this bridge made (`origin: broski`), journaled across restarts: folder, settings,
                       time, and the person's first prompt until agy stores the session
     transcript.ts     readTranscript: a hosted session's from its host, any other from a short job's `session/load`
@@ -362,9 +365,21 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
 
 **Listing and history** (`store/list.ts`, `store/transcript-items.ts`)
 
-- `session/list` returns every session at once, with no paging, and ignores `cwd` (rec: `listing`).
+- `session/list` returns its sessions at once, with no paging, and ignores `cwd` (rec: `listing`). agy 1.5.25 returns
+  at most 100 and no `nextCursor`, and ignores a `cursor` it is given (run: 2026-12-06, 100 of the 154 summaries a
+  terminal `agy` lists, its log says): the conversations whose summary has no time first, then the rest newest first, so
+  the oldest drop out. Nothing ACP or the CLI offers names the rest with their folders.
 - A session that stored no `cwd` reports the lister's own folder. Paths come percent-encoded (23 of 59 in one
   listing) or realpathed (`/private/var/…`) (older).
+- `session/list` reads agy's summaries (`conversation_summaries.db`), not the conversations. A terminal conversation
+  agy keeps in a `.pb` beside its `.db` can have a summary agy never fills in: its title, no workspace, zero steps and
+  Go's zero time, listed as the lister's own folder and `updatedAt: "0001-01-01T00:00:00Z"` (run: 2026-12-06, agy
+  1.5.25: all three such conversations, one of them unchanged for nine days). The summary of a conversation open in a
+  terminal lags its writes (one by 85 seconds). Loading a conversation leaves its files' times alone (run: 2026-12-06).
+- agy's own `agy conversations list` dates each conversation by the last write of its files in `conversations/`
+  (`MODIFIED`, the `.pb`'s time for such a conversation) and names no folder. agy's prompt history
+  (`history.jsonl`) holds one `{display, timestamp, workspace, conversationId}` per prompt typed in a terminal `agy`,
+  none for a prompt sent over ACP (run: 2026-12-06).
 - A session with no prompt yet is not listed. Nor is one whose first turn was cut off before the model had it: a
   new session's first `session/prompt`, in flight as the bridge restarted, was answered `-32603` "The Antigravity
   process serving this session exited unexpectedly" within milliseconds, and the next bridge's `session/list` lacked
@@ -373,6 +388,16 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
   about 3 s cold: no ids, times, thinking or images (rec: `load-replay`).
 - Loading a session that is already open is accepted, but the replay can lack the latest turn of the worker that
   holds it (older, §6).
+- `session/load` of a conversation agy keeps in a `.pb` is accepted and replays nothing (run: 2026-12-06, agy 1.5.25:
+  both such conversations tried, one open in a terminal and one idle for nine days, against 758 updates from another
+  conversation open in a terminal). agy's own step log of each conversation,
+  `brain/<id>/.system_generated/logs/transcript_full.jsonl`, holds it: one
+  `{step_index, type, source, status, created_at, content?, thinking?, tool_calls?: [{name, args}], error?}` per step,
+  the person's words wrapped in `<USER_REQUEST>` beside agy's metadata, each `GENERIC` result one per call of the
+  `PLANNER_RESPONSE` before it, in order, behind `Created At:`/`Completed At:` lines (run: 2026-12-06, 153 of 207
+  conversation folders, 27,453 steps; 7,541 of 7,554 answers had exactly one result per call, the rest cut off). The
+  step log of a conversation agy does replay makes the same items as its replay (24 messages, 108 thinking blocks, 252
+  text blocks, 374 calls).
 - After `session/load` an older agy added a server restart notice of its own to the conversation, so the next turn
   took two model steps: the model acknowledged the notice, then answered the prompt (older). agy 1.5.24 streams
   nothing of its own after a load (rec: `compact`; run: 2026-12-04, 20 loads on the front, nothing in the 3 s after
@@ -518,9 +543,13 @@ one) and keeps it 15 s; every turn a hosted session ends drops it, and `getSessi
 lacks the session. `store/list.ts` makes agy's rows the contract's:
 
 1. Each `cwd` percent-decoded, then realpathed (the decoded path when it exists, else the path as written).
-2. A row reporting the void folder has no `cwd`: agy stored none.
-3. A session the bridge hosts stands by its host's row (`live/host-row.ts`) in place of agy's.
-4. The bridge filters by the query's canonical `cwd`, parent ref (for native forks whose parent is recorded in
+2. A row reporting the void folder has no `cwd` of agy's: it takes the folder its last prompt in agy's prompt history
+   was typed in (`store/disk.ts`, the history's last 8 MiB, read again when it changes), else has none.
+3. A row's `updatedAt` is the later of agy's time (none when it is Go's zero time) and the last write of the
+   conversation's `.db` or `.pb`, as `agy conversations list` dates it, so a row agy never summarised, or summarised
+   before its latest turn, sorts by when it last changed, and a stored transcript is replayed again once it has.
+4. A session the bridge hosts stands by its host's row (`live/host-row.ts`) in place of agy's.
+5. The bridge filters by the query's canonical `cwd`, parent ref (for native forks whose parent is recorded in
    `store/made.ts`), and search words, orders by `updatedAt` then id, newest first, and pages by keyset cursor
    (`adapter-kit/cursor.ts`).
 
@@ -570,8 +599,11 @@ one item (user message, text, thinking); each tool call is a call item and, once
 (`mapping/tools.ts`, the same mapper as live). Ids are positions, `<sessionId>:<n>`; every item's time is the session's
 `updatedAt`. Replayed updates that do not read are counted in a warning notice after the items. The user messages this
 bridge sent get back their `clientRequestId` and their images while kept (§9), paired from the newest by text, here
-and in a host's replay. The items are kept per session while its `updatedAt` stays the same, 8 sessions, and dropped
-when a host of the session ends: its turns are newer. A session agy has not stored has no history but a host's handed
+and in a host's replay. A replay that holds nothing, the short job's or a host's, gives way to agy's own step log of
+the conversation (`store/step-log.ts`, its last 32 MiB): agy replays nothing of one it keeps in a `.pb` (§4). Its
+items are the person's words, each answer's thinking, text and calls, and each call's end (`mapping/tools.ts` again),
+each at its step's time; agy's own messages and checkpoints are left out. The items are kept per session while its
+`updatedAt` stays the same, 8 sessions, and dropped when a host of the session ends: its turns are newer. A session agy has not stored has no history but a host's handed
 over (below).
 
 **Handing over.** Once the bridge has had agy close a host's worker (`session/close`, §2), the host's last history is

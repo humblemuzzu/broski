@@ -59,7 +59,7 @@ function bridge(root: string, cwd: string, made: Answer) {
 				cli: { found: false, reason: "every agy here answers from recordings" },
 				env: {},
 				voidDir: join(root, "void"),
-				presenceDir: join(root, "presence"),
+				appDataDir: root,
 			},
 			bridgeVersion: "0.0.0-test",
 			fileLock,

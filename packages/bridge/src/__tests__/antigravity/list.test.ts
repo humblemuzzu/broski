@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostRow } from "../../backends/antigravity/live/host-row";
+import { agyDisk } from "../../backends/antigravity/store/disk";
 import {
 	type ListedSession,
 	listedSessions,
@@ -36,7 +37,8 @@ function tree() {
 	for (const dir of [project, other, voidDir]) mkdirSync(dir);
 	const link = join(root, "linked");
 	symlinkSync(project, link);
-	return { root, project, other, voidDir, link, real: realpathSync(project) };
+	const disk = agyDisk(join(root, "agy"));
+	return { root, project, other, voidDir, link, real: realpathSync(project), disk };
 }
 
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 27, 9, minute)).toISOString();
@@ -57,14 +59,14 @@ function ids(page: ReturnType<typeof sessionsPage>): string[] {
 
 describe("agy's session rows", () => {
 	test("name the folder a percent-encoded or symlinked path stands for, and a deleted one as written", () => {
-		const { root, project, link, real, voidDir } = tree();
+		const { root, project, link, real, voidDir, disk } = tree();
 		const rows = [
 			{ sessionId: "encoded", cwd: project.replace(" ", "%20"), updatedAt: at(1) },
 			{ sessionId: "linked", cwd: link, updatedAt: at(2) },
 			{ sessionId: "realpathed", cwd: real, updatedAt: at(3) },
 			{ sessionId: "gone", cwd: join(root, "deleted%20folder"), updatedAt: at(4) },
 		];
-		const listed = listedSessions(rows, voidDir);
+		const listed = listedSessions(rows, voidDir, disk);
 		expect(Object.fromEntries(listed.map((session) => [session.sessionId, session.cwd]))).toEqual({
 			encoded: real,
 			linked: real,
@@ -74,7 +76,7 @@ describe("agy's session rows", () => {
 	});
 
 	test("that report the lister's own folder have no cwd: left out of a project, listed with no cwd asked", () => {
-		const { project, voidDir } = tree();
+		const { project, voidDir, disk } = tree();
 		const listed = listedSessions(
 			[
 				{ sessionId: "borrowed", cwd: voidDir, title: "No folder", updatedAt: at(5) },
@@ -82,6 +84,7 @@ describe("agy's session rows", () => {
 				{ sessionId: "mine", cwd: project, title: "Mine", updatedAt: at(4) },
 			],
 			voidDir,
+			disk,
 		);
 		expect(listed.find((session) => session.sessionId === "borrowed")).toEqual({
 			sessionId: "borrowed",
@@ -94,13 +97,13 @@ describe("agy's session rows", () => {
 	});
 
 	test("are filtered by a cwd spelled any way, newest first, and paged without loss", () => {
-		const { project, other, link, voidDir } = tree();
+		const { project, other, link, voidDir, disk } = tree();
 		const rows = [
 			...[1, 2, 3, 4, 5].map((minute) => ({ sessionId: `p${minute}`, cwd: project, updatedAt: at(minute) })),
 			{ sessionId: "elsewhere", cwd: other, updatedAt: at(9) },
 			{ sessionId: "tie-a", cwd: project, updatedAt: at(3) },
 		];
-		const listed = rowsOf(listedSessions(rows, voidDir));
+		const listed = rowsOf(listedSessions(rows, voidDir, disk));
 		const seen: string[] = [];
 		let cursor: string | undefined;
 		do {
@@ -121,7 +124,7 @@ describe("agy's session rows", () => {
 	});
 
 	test("are searched by title and folder name, and have no children", () => {
-		const { project, other, voidDir } = tree();
+		const { project, other, voidDir, disk } = tree();
 		const listed = rowsOf(
 			listedSessions(
 				[
@@ -129,6 +132,7 @@ describe("agy's session rows", () => {
 					{ sessionId: "b", cwd: other, title: "Write docs", updatedAt: at(2) },
 				],
 				voidDir,
+				disk,
 			),
 		);
 		expect(ids(sessionsPage(listed, { search: "LOGIN" }, { limit: 10 }))).toEqual(["a"]);
@@ -138,7 +142,7 @@ describe("agy's session rows", () => {
 	});
 
 	test("of a session this bridge made are Broski's, and its host's row keeps agy's time until a later turn of its own ends", () => {
-		const { root, project, voidDir } = tree();
+		const { root, project, voidDir, disk } = tree();
 		const made = new MadeSessions(journalsIn(join(root, "journals"), fail));
 		made.note("mine", { cwd: project }, Date.parse(at(1)));
 		const listed = listedSessions(
@@ -147,6 +151,7 @@ describe("agy's session rows", () => {
 				{ sessionId: "theirs", cwd: project, updatedAt: at(3) },
 			],
 			voidDir,
+			disk,
 		);
 		const page = sessionsPage(
 			rowsOf(listed, (sessionId) => made.origin(sessionId)),

@@ -85,7 +85,7 @@ function rig(maxSessions?: number, prompts: Answer[] = []): Rig {
 				cli: { found: false, reason: "every agy here answers from recordings" },
 				env: {},
 				voidDir: join(root, "void"),
-				presenceDir,
+				appDataDir: root,
 			},
 			bridgeVersion: "0.0.0-test",
 			fileLock,
