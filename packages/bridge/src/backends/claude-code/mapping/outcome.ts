@@ -1,8 +1,9 @@
 /** A turn's outcome by `terminal_reason` first (D8); a refusal is an error, never `completed`. */
 
 import type { SDKResultMessage, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
-import { type ErrorCode, MAX_TEXT_CHARS, type RunOutcome } from "../../../contract";
+import { type ErrorCode, MAX_TEXT_CHARS, type NoticeEvent, type RunOutcome } from "../../../contract";
 import { clip } from "../bounds";
+import { isRecord } from "../json";
 import { refusalErrorCode, refusalText, type StartupFailure, startupFailureOf } from "../models/startup-failures";
 import { phoneText } from "../phone-text";
 
@@ -62,12 +63,46 @@ function codeOfStatus(status: number | null | undefined, fallback: ErrorCode): E
 	return fallback;
 }
 
-/** The text that says what went wrong: a success's `result`, an error's `errors`. */
+/** The CLI's `errors` lines: a success carries them too, in a field its public type leaves out. */
+function errorLines(result: SDKResultMessage): string[] {
+	const wire: { readonly type: string; readonly errors?: unknown } = result;
+	return Array.isArray(wire.errors) ? wire.errors.filter((line): line is string => typeof line === "string") : [];
+}
+
+/**
+ * What went wrong: the CLI's `errors` where it gave any (excluding auto-mode's `[auto_mode_unchecked]` line, which
+ * reaches the phone as a warning notice instead), else a success's `result`.
+ */
 function messageOf(result: SDKResultMessage, fallback: string): string {
-	const said: unknown = result.subtype === "success" ? result.result : result.errors;
-	const text = Array.isArray(said) ? said.filter((line) => typeof line === "string").join("\n") : said;
-	const clean = typeof text === "string" ? phoneText(text).trim() : "";
+	const lines = errorLines(result).filter((line) => !UNCHECKED_TAG.test(line));
+	const said: unknown = lines.length === 0 && result.subtype === "success" ? result.result : lines.join("\n");
+	const clean = typeof said === "string" ? phoneText(said).trim() : "";
 	return clip(clean === "" ? fallback : clean, MAX_TEXT_CHARS);
+}
+
+/** The CLI's tag on its sentence about calls auto mode refused unchecked; a marker for programs, not words for a person. */
+const UNCHECKED_TAG = /\s*\[auto_mode_unchecked\]\s*$/;
+const UNCHECKED_FALLBACK =
+	"Auto mode could not check some actions Claude tried, so they did not run. To run them, use another permission mode.";
+
+/**
+ * Auto mode refused calls it could not check (`permission_denials[].auto_mode_unchecked`): the turn still ended on the
+ * model's final reply, so the result is a `success` with `is_error`, and only the refused calls went wrong.
+ */
+function refusedUnchecked(result: SDKResultMessage): boolean {
+	if (result.subtype !== "success" || !result.is_error) return false;
+	const denials: unknown = result.permission_denials;
+	return (
+		Array.isArray(denials) && denials.some((denial) => isRecord(denial) && denial.auto_mode_unchecked !== undefined)
+	);
+}
+
+/** What the person is told of the calls auto mode refused unchecked: the CLI's sentence, which names their tools. */
+export function uncheckedNotice(result: SDKResultMessage): NoticeEvent[] {
+	if (!refusedUnchecked(result)) return [];
+	const said = errorLines(result).find((line) => UNCHECKED_TAG.test(line));
+	const text = phoneText(said?.replace(UNCHECKED_TAG, "") ?? "").trim();
+	return [{ type: "notice", level: "warning", text: clip(text === "" ? UNCHECKED_FALLBACK : text, MAX_TEXT_CHARS) }];
 }
 
 /** The CLI refused to start: said in the phone's words for the reason, never its code or the CLI's text. */
@@ -85,7 +120,8 @@ function failure(result: SDKResultMessage, code: ErrorCode, fallback: string): R
 /**
  * `terminal_reason` decides first: an interrupt is `aborted` although its subtype is `error_during_execution` and
  * `is_error` is true (`spike/interrupt.test.ts`). A refusal is a `success` result with `is_error` and `stop_reason: "refusal"`. A `success`
- * with `is_error` and nothing more specific is an error carrying its text; the rest is `completed`.
+ * with `is_error` whose calls auto mode refused unchecked is `completed` (`uncheckedNotice` says what did not run); one
+ * with nothing more specific is an error carrying its text; the rest is `completed`.
  */
 export function turnOutcome(result: SDKResultMessage): RunOutcome {
 	const reason = result.terminal_reason;
@@ -105,6 +141,7 @@ export function turnOutcome(result: SDKResultMessage): RunOutcome {
 				: known.code;
 		return failure(result, code, known.fallback);
 	}
+	if (refusedUnchecked(result)) return { kind: "completed" };
 	if (result.is_error || result.subtype !== "success")
 		return failure(result, "unknown", "The turn ended with an error");
 	return { kind: "completed" };

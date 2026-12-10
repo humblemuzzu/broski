@@ -165,6 +165,30 @@ describe("a tool permission", () => {
 		expect(permissionVerdicts(asked).deny?.optionId).toBe("deny_once");
 	});
 
+	test("a call auto mode could not check offers allow and deny once only, says so, and its allow sends no update", async () => {
+		const rig = new DeskRig();
+		const ask = rig.tool("Bash", BASH, {
+			decisionReason: "Auto mode can't check actions in this session, so this one needs your approval",
+			suggestions: [ACCEPT_EDITS, ALLOW_NPM("localSettings")],
+			autoModeUnchecked: true,
+		});
+		const asked = request(rig.only());
+		expect(asked.options.map((candidate) => candidate.id)).toEqual(["allow_once", "deny_once", "deny_stop"]);
+		expect(asked.reason).toBe(
+			"Auto mode can't check actions in this session, so this one needs your approval\nAuto mode's safety check did not run for this call. An allow covers this call only.",
+		);
+		expect(asked.defaultOptionId).toBe("deny_once");
+		expect(asked.deliberate).toBe(true);
+		expect(permissionVerdicts(asked).allow).toBeUndefined();
+		rig.answer(rig.only(), reply("allow_once"));
+		expect(await ask.promise).toEqual({ behavior: "allow", updatedInput: BASH });
+		const bare = new DeskRig();
+		bare.tool("Bash", BASH, { autoModeUnchecked: true });
+		expect(request(bare.only()).reason).toBe(
+			"Auto mode's safety check did not run for this call. An allow covers this call only.",
+		);
+	});
+
 	test("an update destination the desk does not know is never offered", () => {
 		const rig = new DeskRig();
 		const odd: PermissionUpdate = JSON.parse('{"type":"setMode","mode":"acceptEdits","destination":"elsewhere"}');

@@ -52,6 +52,18 @@ const MAIN_STREAMS: readonly [scenario: string, shape: string, note: string][] =
 		"the CLI's notice, the retried text, then the synthetic error frame as a notice; the outcome is an error",
 	],
 	[
+		"auto-mode-unchecked",
+		RUN(
+			`tool_started notice:warning tool_finished:denied ${TURN.replace("usage_updated", "notice:warning usage_updated")}`,
+		),
+		"the CLI's warning that auto mode cannot check, the refused call, the answer, then the result's warning naming it",
+	],
+	[
+		"auto-mode-ask",
+		RUN(`tool_started notice:warning tool_finished:completed ${TURN}`),
+		"the CLI's warning that unchecked calls now ask; the ask is the desk's and the allowed call runs",
+	],
+	[
 		"queue-later",
 		RUN(`block_started:text block_delta*10 block_finished usage_updated ${TURN}`),
 		"two turns in one run, a usage_updated after each result",
@@ -143,6 +155,13 @@ describe("run outcomes of the recorded results", () => {
 	test("an interrupt aborts, whatever its subtype says", () => {
 		expect(finished("interrupt-mid-text")).toEqual([{ kind: "aborted" }]);
 		expect(finished("interrupt-mid-tool")).toEqual([{ kind: "aborted" }]);
+	});
+	test("calls auto mode refused unchecked leave the turn completed, though its result says is_error", () => {
+		expect(finished("auto-mode-unchecked")).toEqual([{ kind: "completed" }]);
+		const warnings = ofType(playFixture("auto-mode-unchecked").streams.get(""), "notice").map((event) => event.text);
+		expect(warnings.at(-1)).toBe(
+			"Auto mode could not check some actions Claude tried, so they did not run: Bash. To run them, use another permission mode.",
+		);
 	});
 	test("a refusal is an error, never completed", () => {
 		const [outcome] = finished("refusal");

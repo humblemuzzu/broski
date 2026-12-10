@@ -1,15 +1,15 @@
 /**
  * Permission asks through `canUseTool` (adapter README D15, D16), recorded as frame fixtures for the mapping:
- * a Write allowed and denied, an AskUserQuestion answered, and a callback that throws.
+ * a Write allowed and denied, an AskUserQuestion answered, a callback that throws, and a call in auto mode, whose
+ * safety check never runs against the scripted endpoint, refused unchecked or asked (`askWhenAutoModeCannotCheck`).
  */
 
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync } from "node:fs";
 import type { CanUseTool, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ScriptedTurn } from "../../helpers/scripted-anthropic-server";
 import { expectNoOrphans } from "./rig/orphans";
-import { isIdle, startSpike } from "./rig/session";
+import { isIdle, type SpikeOptions, startSpike } from "./rig/session";
 
 expectNoOrphans();
 
@@ -43,19 +43,32 @@ const ASK_TURNS = [
 	{ text: ["Blue it is."] },
 ];
 
+/** A call auto mode sends to its safety check, which makes no request of the network; it makes `repo` in the project. */
+const GIT_INIT_TURNS: ScriptedTurn[] = [
+	{ toolCalls: [{ name: "Bash", args: { command: "git init repo", description: "Start a repository" } }] },
+	{ text: ["Done."] },
+];
+
 type Ask = { name: string; input: Record<string, unknown>; options: Omit<Parameters<CanUseTool>[2], "signal"> };
+type Launch = Pick<SpikeOptions, "permissionMode"> & { askWhenAutoModeCannotCheck?: boolean };
 
 function toolResultText(messages: readonly SDKMessage[]): string {
 	const result = messages.find((m) => m.type === "user" && m.tool_use_result !== undefined);
 	return JSON.stringify(result?.type === "user" ? result.message.content : null);
 }
 
-async function runAsk(turns: ScriptedTurn[], answer: CanUseTool, scenario: string | null) {
+async function runAsk(
+	turns: ScriptedTurn[],
+	answer: CanUseTool,
+	scenario: string | null,
+	{ permissionMode, askWhenAutoModeCannotCheck }: Launch = { permissionMode: "default" },
+) {
 	const asks: Ask[] = [];
 	const spike = startSpike({
-		permissionMode: "default",
+		permissionMode,
 		turns,
 		options: {
+			...(askWhenAutoModeCannotCheck !== undefined && { askWhenAutoModeCannotCheck }),
 			canUseTool: async (name, input, options) => {
 				const { signal: _signal, ...rest } = options;
 				asks.push({ name, input, options: rest });
@@ -68,8 +81,8 @@ async function runAsk(turns: ScriptedTurn[], answer: CanUseTool, scenario: strin
 		await spike.waitFor((m) => m.type === "result");
 		await spike.waitFor(isIdle, { after: spike.messages.findIndex((m) => m.type === "result") });
 		if (scenario) spike.record(scenario);
-		const wrote = existsSync(join(spike.home.projectDir, "notes.txt"));
-		return { asks, messages: [...spike.messages], wrote };
+		const files = readdirSync(spike.home.projectDir);
+		return { asks, messages: [...spike.messages], files, wrote: files.includes("notes.txt") };
 	} finally {
 		await spike.close();
 	}
@@ -148,6 +161,51 @@ describe("permission asks", () => {
 			expect(run.wrote).toBe(false);
 			expect(toolResultText(run.messages)).toContain("Tool permission request failed: Error: callback exploded");
 			expect(run.messages.find((m) => m.type === "result")).toMatchObject({ subtype: "success" });
+		},
+		CLI_TEST_MS,
+	);
+});
+
+describe("auto mode with no safety check", () => {
+	test(
+		"refuses the call unasked: the turn ends a success with is_error, its reply as result, the call marked unchecked",
+		async () => {
+			const run = await runAsk(GIT_INIT_TURNS, async () => ({ behavior: "allow" }), "auto-mode-unchecked", {
+				permissionMode: "auto",
+			});
+			expect(run.asks).toEqual([]);
+			expect(run.files).not.toContain("repo");
+			expect(run.messages.find((m) => m.type === "result")).toMatchObject({
+				subtype: "success",
+				is_error: true,
+				terminal_reason: "completed",
+				result: "Done.",
+				permission_denials: [{ tool_name: "Bash", auto_mode_unchecked: "no_check_in_session" }],
+				errors: [expect.stringContaining("so they did not run: Bash")],
+			});
+		},
+		CLI_TEST_MS,
+	);
+
+	test(
+		"askWhenAutoModeCannotCheck: the call reaches canUseTool marked autoModeUnchecked, offering no grant, and an allow runs it",
+		async () => {
+			const run = await runAsk(
+				GIT_INIT_TURNS,
+				async (_name, input) => ({ behavior: "allow", updatedInput: input }),
+				"auto-mode-ask",
+				{ permissionMode: "auto", askWhenAutoModeCannotCheck: true },
+			);
+			expect(run.asks).toHaveLength(1);
+			expect(run.asks[0]?.options).toMatchObject({
+				autoModeUnchecked: true,
+				suppressAlwaysAllowRule: true,
+				defaultToNo: true,
+				requiresUserInteraction: true,
+			});
+			expect(run.asks[0]?.options.suggestions ?? []).toEqual([]);
+			expect(run.files).toContain("repo");
+			expect(run.messages.find((m) => m.type === "result")).toMatchObject({ is_error: false, permission_denials: [] });
 		},
 		CLI_TEST_MS,
 	);

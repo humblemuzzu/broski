@@ -2,7 +2,8 @@
  * Recognises the `/v1/messages` requests the CLI sends besides the main conversation, so they never consume
  * the main script. Markers come from real CLI traffic (`scripts/cc-spike/probe-side-requests.ts`):
  * - `subagent`: the billing header block of the system prompt carries `cc_is_subagent=true` (Agent tool);
- * - `compact`: the last user message asks for an `<analysis>` and `<summary>` reply (`/compact`, auto-compact);
+ * - `compact`: the last user message asks for a summary of the conversation in a `<summary>` block, after an
+ *   `<analysis>` one or not (`/compact`, auto-compact; 2.1.341's first request asks for the summary alone);
  * - `title`: the system prompt starts "You are naming a coding session" (only sent with nonessential traffic on).
  */
 
@@ -10,7 +11,11 @@ import type { ScriptedTurn } from "./scripted-anthropic-sse";
 
 export type SideKind = "subagent" | "compact" | "title";
 
-const COMPACT_MARKERS = ["<summary></summary> tags", "an <analysis> block followed by a <summary> block"];
+const COMPACT_MARKERS = [
+	"<summary></summary> tags",
+	"an <analysis> block followed by a <summary> block",
+	"Your task is to create a detailed summary of the conversation so far",
+];
 
 function texts(value: unknown): string[] {
 	if (typeof value === "string") return [value];

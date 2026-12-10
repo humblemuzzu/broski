@@ -15,7 +15,13 @@ import type {
 	Rejected,
 	ThinkingSpec,
 } from "../../../contract";
-import { DEFAULT_PERMISSION_MODE, isPermissionMode, PERMISSION_MODES, PERMISSIONS_AXIS } from "../permission-modes";
+import {
+	DEFAULT_PERMISSION_MODE,
+	isPermissionMode,
+	PERMISSION_MODES,
+	PERMISSIONS_AXIS,
+	reportedPermissionMode,
+} from "../permission-modes";
 import { phoneText } from "../phone-text";
 import type { CatalogueAccess } from "../ports/catalogue";
 import type { SessionEmitter } from "../ports/live";
@@ -155,8 +161,9 @@ export class SessionSettings {
 	}
 
 	/** A mode the CLI reports (`init`, `status`): the session is in it whoever chose it, plan approval included. */
-	modeFromFrame(value: string): void {
-		if (!isPermissionMode(value)) return;
+	modeFromFrame(reported: string): void {
+		const value = reportedPermissionMode(reported);
+		if (value === undefined) return;
 		const shown = this.deps.live.snapshot().modes.find((mode) => mode.axis === PERMISSIONS_AXIS)?.value;
 		if (shown !== value)
 			this.deps.live.emit({

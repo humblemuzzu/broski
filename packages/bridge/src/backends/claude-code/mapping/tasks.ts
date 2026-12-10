@@ -81,6 +81,7 @@ export function backgroundTasksEvents(state: MapperState, frame: SDKBackgroundTa
 	return [{ event: { type: "background_tasks_changed", tasks } }];
 }
 
+/** A task this process never saw start (`reason: "unfinished_at_resume"`) says its own `task_type`. */
 export function taskEndEvents(state: MapperState, frame: SDKTaskNotificationMessage): MappedEvent[] {
 	if (frame.skip_transcript === true || frame.ambient === true) return [];
 	const taskId = wireId(frame.task_id);
@@ -88,10 +89,11 @@ export function taskEndEvents(state: MapperState, frame: SDKTaskNotificationMess
 	const toolId = wireToolCallId(frame.tool_use_id);
 	const background = known?.background ?? (toolId === undefined || !state.openTools.has(toolId));
 	if (!background) return [];
-	const childSession = taskChildSession(state.seed.sessionId, known?.taskType, taskId);
+	const taskType = known?.taskType ?? text(frame.task_type);
+	const childSession = taskChildSession(state.seed.sessionId, taskType, taskId);
 	const durationMs = milliseconds(frame.duration_ms ?? frame.usage?.duration_ms);
 	const activity = taskActivity({
-		kind: taskKind(known?.taskType),
+		kind: taskKind(taskType),
 		summary: text(frame.summary),
 		status: taskStatus(text(frame.status)),
 		...(known?.command !== undefined && { command: known.command }),

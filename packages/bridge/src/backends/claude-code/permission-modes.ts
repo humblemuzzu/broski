@@ -44,6 +44,15 @@ export function isPermissionMode(value: string): value is PermissionMode {
 	return Object.hasOwn(MODES, value);
 }
 
+/**
+ * A mode as the CLI reports it (`init`, `status`, a `set_permission_mode` answer): `manual` is the CLI's name for
+ * `default` (its `--permission-mode` choices list `manual` and not `default`); `sdk.mjs` maps it the same way.
+ */
+export function reportedPermissionMode(value: string): PermissionMode | undefined {
+	const mode = value === "manual" ? "default" : value;
+	return isPermissionMode(mode) ? mode : undefined;
+}
+
 export interface PermissionSettings {
 	/** `permissions.defaultMode` as the CLI honours it; `default` when unset, filtered out or disabled. */
 	readonly defaultMode: PermissionMode;

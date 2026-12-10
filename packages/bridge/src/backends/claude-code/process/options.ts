@@ -42,7 +42,10 @@ function mcpOptions(server: BridgeMcpServer): Pick<Options, "mcpServers" | "mcpS
 	};
 }
 
-/** `backend_error` when `services.cli` found no binary. */
+/**
+ * `backend_error` when `services.cli` found no binary. `askWhenAutoModeCannotCheck`: every `canUseTool` ask waits for a
+ * person on the phone and is never answered for them, so a call auto mode cannot check is asked instead of refused.
+ */
 export function hostOptions(input: HostOptionsInput): Options | Rejected {
 	const { services } = input;
 	if (!services.cli.found) return rejected("backend_error", `Claude Code is not available: ${services.cli.reason}`);
@@ -63,6 +66,7 @@ export function hostOptions(input: HostOptionsInput): Options | Rejected {
 		canUseTool: input.canUseTool,
 		onElicitation: input.onElicitation,
 		perTaskStopAffordance: true,
+		askWhenAutoModeCannotCheck: true,
 		...("sessionId" in input.start ? { sessionId: input.start.sessionId } : { resume: input.start.resume }),
 		...(input.model !== undefined && { model: input.model }),
 		...(input.effort !== undefined && { effort: input.effort }),

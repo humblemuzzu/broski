@@ -18,6 +18,8 @@ export type TerminalPresenceEvent = PresenceEvent;
 export interface TerminalWatch extends TerminalPresence {
 	/** True when another process holds `sessionId` idle at its prompt (not running a turn). */
 	hasIdleTerminal(sessionId: SessionId): Promise<boolean>;
+	/** True when another process holds `sessionId` at all, read afresh: whatever its status, or a hook ask raised on it. */
+	holds(sessionId: SessionId): Promise<boolean>;
 	/** An `OpenSession` without `control`, fed by the live tail. */
 	openWatchOnly(ref: SessionRef, stored: StoredSession, sink: SessionSink): Promise<OpenResult>;
 	/** Notifies `listener` when another process starts or finishes a turn on `sessionId`, or exits. */

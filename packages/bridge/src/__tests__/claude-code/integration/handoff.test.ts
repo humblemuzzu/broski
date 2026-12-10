@@ -3,7 +3,8 @@
  * `busy` and its CLI runs on; once idle and closed (its host in the 30 s idle grace), the offer is the user's own
  * `claude --resume <id>` in the session's folder with that CLI still running, and its release resolves only after the
  * CLI has exited (its register entry gone with it). One that heeds neither its stdin's end nor SIGTERM is killed by its
- * holder's ladder well within `HANDOFF_RELEASE_MS`.
+ * holder's ladder well within `HANDOFF_RELEASE_MS`. A terminal's entry, whatever status it gives (one the register's
+ * reader does not map, or none), refuses both the offer and the release, each reading the register afresh.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -12,6 +13,7 @@ import { HANDOFF_RELEASE_MS } from "../../../contract";
 import { letGo } from "../../helpers/handoff";
 import { registerEntryOf } from "../helpers/terminal-repl";
 import { expectNoOrphans } from "../spike/rig/orphans";
+import { standInClaude } from "../terminal/register";
 import { CLI_TEST_MS, type IntegrationRig, startRig } from "./rig";
 
 expectNoOrphans();
@@ -70,6 +72,34 @@ describe("a hosted session let go to a terminal", () => {
 			expect(Date.now() - started).toBeLessThan(HANDOFF_RELEASE_MS - 1_000);
 			expect(pidExists(pid)).toBe(false);
 			expect(await letGo(world.rig.backend, live.ref)).toMatchObject({ status: "accepted" });
+		},
+		CLI_TEST_MS,
+	);
+
+	test(
+		"a terminal holding the session refuses it whatever status its entry gives, read afresh at the offer and the release",
+		async () => {
+			world = await startRig();
+			const { live } = await idleWithCli(world);
+			const { backend } = world.rig;
+			const { configDir } = world.world.home;
+			expect(await letGo(backend, live.ref)).toMatchObject({ status: "accepted" });
+			const terminal = await standInClaude(configDir, live.ref.sessionId, { status: "requesting" });
+			try {
+				expect(await backend.handoff?.(live.ref)).toMatchObject({ rejection: { code: "busy" } });
+				await terminal.write({ status: undefined });
+				expect(await backend.handoff?.(live.ref)).toMatchObject({ rejection: { code: "busy" } });
+			} finally {
+				terminal.end();
+			}
+			const offer = await backend.handoff?.(live.ref);
+			if (offer?.status !== "accepted") throw new Error(`not offered: ${JSON.stringify(offer)}`);
+			const late = await standInClaude(configDir, live.ref.sessionId, { status: "idle" });
+			try {
+				expect(await offer.release()).toMatchObject({ rejection: { code: "busy" } });
+			} finally {
+				late.end();
+			}
 		},
 		CLI_TEST_MS,
 	);
