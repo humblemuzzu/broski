@@ -6,6 +6,7 @@
  */
 
 import { z } from "zod";
+import { MAX_ID_CHARS } from "../../../contract";
 
 export const ACP_PROTOCOL_VERSION = 1;
 
@@ -140,7 +141,11 @@ const ToolFields = {
 const ToolCallFields = z.object(ToolFields);
 export type ToolCallFields = z.infer<typeof ToolCallFields>;
 
-const Chunk = { content: ContentBlock };
+/**
+ * ACP v1's `ContentChunk`: chunks of one message share its optional `messageId`. agy 1.5.28 sends its step's
+ * (`step-<n>`) on agent and thought chunks, live and replayed. An id the contract could not carry reads as none.
+ */
+const Chunk = { content: ContentBlock, messageId: optional(z.string().min(1).max(MAX_ID_CHARS)) };
 
 const AvailableCommand = z.object({
 	name: z.string(),

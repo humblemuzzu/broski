@@ -1,7 +1,7 @@
 {
 	"scenario": "image-turn",
 	"about": "A prompt with an image content block (a 32×32 PNG of one colour) and the model's answer about it.",
-	"agy": "1.5.27",
+	"agy": "1.5.28",
 	"processes": [
 		{
 			"args": [
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 52,
+					"at": 51,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -87,7 +87,7 @@
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.27"
+								"version": "1.5.28"
 							},
 							"authMethods": [
 								{
@@ -129,7 +129,7 @@
 					}
 				},
 				{
-					"at": 3098,
+					"at": 2639,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -352,7 +352,7 @@
 					}
 				},
 				{
-					"at": 3098,
+					"at": 2639,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -420,7 +420,7 @@
 					}
 				},
 				{
-					"at": 3098,
+					"at": 2639,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -436,7 +436,7 @@
 					}
 				},
 				{
-					"at": 3099,
+					"at": 2640,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -450,7 +450,7 @@
 					}
 				},
 				{
-					"at": 3100,
+					"at": 2640,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -557,7 +557,7 @@
 					}
 				},
 				{
-					"at": 3100,
+					"at": 2641,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -668,7 +668,7 @@
 					}
 				},
 				{
-					"at": 3101,
+					"at": 2642,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -691,7 +691,7 @@
 					}
 				},
 				{
-					"at": 3105,
+					"at": 2645,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -774,7 +774,7 @@
 					}
 				},
 				{
-					"at": 7051,
+					"at": 7245,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -786,13 +786,14 @@
 								"content": {
 									"type": "text",
 									"text": "Red"
-								}
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 7124,
+					"at": 7437,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -801,26 +802,26 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 10912,
+								"used": 10925,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 7133,
+					"at": 7448,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 3444,
-								"outputTokens": 32,
-								"cachedReadTokens": 7436,
+								"inputTokens": 10894,
+								"outputTokens": 31,
+								"cachedReadTokens": 0,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 30,
-								"totalTokens": 10912
+								"thoughtTokens": 29,
+								"totalTokens": 10925
 							}
 						},
 						"id": 4

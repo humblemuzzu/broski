@@ -23,7 +23,7 @@ import { journalsIn } from "../../server/json-lines-journal";
 import { ManualClock, promptInput } from "../helpers/core-rig";
 import { letGo } from "../helpers/handoff";
 import { AnsweringAgy, recordedFrontInitialize } from "./answering-agy";
-import { INIT_1_5_27 } from "./backend-rig";
+import { INIT_1_5_28 } from "./backend-rig";
 import { lockHolder } from "./lock-holder";
 import { answerTo } from "./replay/recorded";
 import { frontOf, jobOf, recording } from "./replay/recordings";
@@ -55,7 +55,7 @@ function rig(closes = [CLOSED], env: Readonly<Record<string, string>> = {}) {
 	const listed = { result: { sessions: [{ sessionId: HELD, cwd, updatedAt: "2026-12-04T06:00:00Z" }] } };
 	const agy = new AnsweringAgy(
 		{ initialize: [recordedFrontInitialize()], "session/new": [DOCUMENTED_NEW_SESSION], "session/close": closes },
-		{ initialize: [INIT_1_5_27], "session/list": [listed] },
+		{ initialize: [INIT_1_5_28], "session/list": [listed] },
 	);
 	const faults: string[] = [];
 	const clock = new ManualClock();
@@ -156,7 +156,7 @@ test("a session hosted again goes on in the folder its journal kept, though agy 
 	const inVoid = { sessionId: ref.sessionId, cwd: voidDir, updatedAt: "2026-12-04T06:00:00Z" };
 	const agy = new AnsweringAgy(
 		{ initialize: [recordedFrontInitialize()], "session/load": [{ result: { configOptions: [] } }] },
-		{ initialize: [INIT_1_5_27], "session/list": [{ result: { sessions: [inVoid] } }] },
+		{ initialize: [INIT_1_5_28], "session/list": [{ result: { sessions: [inVoid] } }] },
 	);
 	const restarted = backendOn(agy.launch);
 	try {

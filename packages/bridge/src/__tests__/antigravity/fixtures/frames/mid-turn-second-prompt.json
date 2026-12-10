@@ -1,7 +1,7 @@
 {
 	"scenario": "mid-turn-second-prompt",
 	"about": "A second prompt while a turn streams, refused busy by the backend: agy is sent the first session/prompt only.",
-	"agy": "1.5.27",
+	"agy": "1.5.28",
 	"processes": [
 		{
 			"args": [
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 52,
+					"at": 51,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -87,7 +87,7 @@
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.27"
+								"version": "1.5.28"
 							},
 							"authMethods": [
 								{
@@ -116,7 +116,7 @@
 					}
 				},
 				{
-					"at": 81,
+					"at": 80,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -129,7 +129,7 @@
 					}
 				},
 				{
-					"at": 3378,
+					"at": 2559,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -352,7 +352,7 @@
 					}
 				},
 				{
-					"at": 3379,
+					"at": 2559,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -420,7 +420,7 @@
 					}
 				},
 				{
-					"at": 3379,
+					"at": 2560,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -436,7 +436,7 @@
 					}
 				},
 				{
-					"at": 3379,
+					"at": 2560,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -450,7 +450,7 @@
 					}
 				},
 				{
-					"at": 3380,
+					"at": 2561,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -557,7 +557,7 @@
 					}
 				},
 				{
-					"at": 3380,
+					"at": 2561,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -668,7 +668,7 @@
 					}
 				},
 				{
-					"at": 3381,
+					"at": 2562,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -686,7 +686,7 @@
 					}
 				},
 				{
-					"at": 3385,
+					"at": 2566,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -754,7 +754,7 @@
 					}
 				},
 				{
-					"at": 5143,
+					"at": 4141,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -763,13 +763,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "List Numbers From 1 to 60"
+								"title": "Write Numbers 1 to 60"
 							}
 						}
 					}
 				},
 				{
-					"at": 7593,
+					"at": 5468,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -780,14 +780,15 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n"
-								}
+									"text": "1\n2\n3\n4\n5\n6"
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 7688,
+					"at": 5635,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -798,14 +799,15 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "11\n12\n13\n14\n15\n16\n17\n18\n"
-								}
+									"text": "\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n1"
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 7843,
+					"at": 5759,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -816,14 +818,15 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "19\n20\n21\n22\n23\n24\n25\n26\n"
-								}
+									"text": "7\n18\n19\n20\n21\n22\n23\n24\n2"
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 7985,
+					"at": 5881,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -834,14 +837,15 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "27\n28\n29\n30\n31\n32\n33\n34\n35\n36"
-								}
+									"text": "5\n26\n27\n28\n29\n30\n31\n32\n3"
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 8099,
+					"at": 5995,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -852,14 +856,15 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n37\n38\n39\n40\n41\n42\n43\n44"
-								}
+									"text": "3\n34\n35\n36\n37\n38\n39\n40\n4"
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 8254,
+					"at": 6161,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -870,14 +875,15 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n45\n46\n47\n48\n49\n50\n51\n52\n53"
-								}
+									"text": "1\n42\n43\n44\n45\n46\n47\n48\n49\n50\n"
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 8360,
+					"at": 6275,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -888,14 +894,34 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n54\n55\n56\n57\n58\n59\n60"
-								}
+									"text": "51\n52\n53\n54\n55\n56\n57\n58\n"
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 8757,
+					"at": 6325,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "59\n60"
+								},
+								"messageId": "step-1"
+							}
+						}
+					}
+				},
+				{
+					"at": 6419,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -904,26 +930,26 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9872,
+								"used": 9883,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 8759,
+					"at": 6421,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 9654,
-								"outputTokens": 218,
-								"cachedReadTokens": 0,
+								"inputTokens": 2216,
+								"outputTokens": 214,
+								"cachedReadTokens": 7453,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 47,
-								"totalTokens": 9872
+								"thoughtTokens": 43,
+								"totalTokens": 9883
 							}
 						},
 						"id": 4

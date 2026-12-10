@@ -1,7 +1,7 @@
 {
 	"scenario": "question-single",
 	"about": "ask_question as elicitation/create with a qN string of oneOf choices, accepted with one const.",
-	"agy": "1.5.27",
+	"agy": "1.5.28",
 	"processes": [
 		{
 			"args": [
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 52,
+					"at": 51,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -87,7 +87,7 @@
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.27"
+								"version": "1.5.28"
 							},
 							"authMethods": [
 								{
@@ -129,7 +129,7 @@
 					}
 				},
 				{
-					"at": 3351,
+					"at": 3317,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -352,7 +352,7 @@
 					}
 				},
 				{
-					"at": 3351,
+					"at": 3317,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -420,7 +420,7 @@
 					}
 				},
 				{
-					"at": 3351,
+					"at": 3317,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -436,7 +436,7 @@
 					}
 				},
 				{
-					"at": 3352,
+					"at": 3319,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -450,7 +450,7 @@
 					}
 				},
 				{
-					"at": 3353,
+					"at": 3319,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -557,7 +557,7 @@
 					}
 				},
 				{
-					"at": 3353,
+					"at": 3320,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -668,7 +668,7 @@
 					}
 				},
 				{
-					"at": 3353,
+					"at": 3320,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -686,7 +686,7 @@
 					}
 				},
 				{
-					"at": 3358,
+					"at": 3324,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -754,7 +754,7 @@
 					}
 				},
 				{
-					"at": 5143,
+					"at": 4140,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -769,7 +769,7 @@
 					}
 				},
 				{
-					"at": 7607,
+					"at": 11359,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -778,14 +778,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9801,
+								"used": 9808,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 7616,
+					"at": 11369,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -794,7 +794,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_10111793876377978628",
+								"toolCallId": "call_17473447295247617535",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -828,7 +828,7 @@
 					}
 				},
 				{
-					"at": 7617,
+					"at": 11372,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -837,7 +837,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_10111793876377978628",
+								"toolCallId": "call_17473447295247617535",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -871,7 +871,7 @@
 					}
 				},
 				{
-					"at": 7618,
+					"at": 11372,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:2",
@@ -879,7 +879,7 @@
 						"method": "elicitation/create",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"toolCallId": "call_10111793876377978628",
+							"toolCallId": "call_17473447295247617535",
 							"mode": "form",
 							"message": "The agent has a question.",
 							"requestedSchema": {
@@ -910,7 +910,7 @@
 					}
 				},
 				{
-					"at": 7620,
+					"at": 11375,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -924,7 +924,7 @@
 					}
 				},
 				{
-					"at": 7622,
+					"at": 11376,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -933,7 +933,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_10111793876377978628",
+								"toolCallId": "call_17473447295247617535",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -967,7 +967,7 @@
 					}
 				},
 				{
-					"at": 7623,
+					"at": 11378,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -976,7 +976,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_10111793876377978628",
+								"toolCallId": "call_17473447295247617535",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -1010,7 +1010,7 @@
 					}
 				},
 				{
-					"at": 10975,
+					"at": 16161,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1022,13 +1022,14 @@
 								"content": {
 									"type": "text",
 									"text": "Blue"
-								}
+								},
+								"messageId": "step-3"
 							}
 						}
 					}
 				},
 				{
-					"at": 11197,
+					"at": 16430,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1037,32 +1038,36 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9842,
+								"used": 9848,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 11208,
+					"at": 16455,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 12058,
-								"outputTokens": 150,
-								"cachedReadTokens": 7435,
+								"inputTokens": 12065,
+								"outputTokens": 140,
+								"cachedReadTokens": 7451,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 106,
-								"totalTokens": 19643
+								"thoughtTokens": 96,
+								"totalTokens": 19656
 							}
 						},
 						"id": 4
 					}
 				}
-			]
+			],
+			"exit": {
+				"code": 0,
+				"signal": null
+			}
 		}
 	]
 }

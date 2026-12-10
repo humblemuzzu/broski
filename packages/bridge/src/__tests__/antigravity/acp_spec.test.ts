@@ -206,7 +206,11 @@ describe("ACP's documented notifications and agent requests", () => {
 			},
 		});
 		expect(updates).toEqual([
-			{ sessionUpdate: "user_message_chunk", content: { type: "text", text: "What's the capital of France?" } },
+			{
+				sessionUpdate: "user_message_chunk",
+				messageId: "msg_user_8f7a1",
+				content: { type: "text", text: "What's the capital of France?" },
+			},
 			{ sessionUpdate: "tool_call", toolCallId: "call_001", title: "Analyzing Python code" },
 			{ sessionUpdate: "tool_call_update", toolCallId: "call_001", status: "in_progress" },
 			{ sessionUpdate: "usage_update", used: 53000, size: 200000 },

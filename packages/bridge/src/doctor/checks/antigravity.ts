@@ -12,6 +12,7 @@ import {
 	voidDirOf,
 } from "../../backends/antigravity/install";
 import { ShortJobs } from "../../backends/antigravity/jobs";
+import { type LoginStatus, loginStatus } from "../../backends/antigravity/login-status";
 import type { BroskiConfig } from "../../config";
 import { bridgeEnv } from "../../platform/shell-env";
 import { resolveAgyCli } from "../../server/antigravity-cli-path";
@@ -27,10 +28,17 @@ export interface AgySignInRead {
 
 export interface AgyCheckSources {
 	readonly version: (path: string) => Promise<CliVersionRead>;
-	readonly signIn: (cli: FoundAgy) => Promise<AgySignInRead>;
+	/** `agy login --status`; undefined when it said nothing of the sign-in, as an `agy` before 1.5.28. */
+	readonly loginStatus: (cli: FoundAgy) => Promise<LoginStatus | undefined>;
+	/** The sign-in a session shows as it opens, for an `agy` whose `login --status` did not say. */
+	readonly probe: (cli: FoundAgy) => Promise<AgySignInRead>;
 }
 
-const SOURCES: AgyCheckSources = { version: readCliVersion, signIn: readSignIn };
+const SOURCES: AgyCheckSources = {
+	version: readCliVersion,
+	loginStatus: (cli) => loginStatus(cli, bridgeEnv()),
+	probe: probeSignIn,
+};
 const BASE = { id: "antigravity", category: "dependencies" } as const;
 
 export async function runAntigravityChecks(config?: BroskiConfig): Promise<CheckResult[]> {
@@ -52,7 +60,8 @@ export async function agyCliCheck(cli: AgyCli, sources: AgyCheckSources = SOURCE
 			fix: AGY_INSTALL_FIX,
 		};
 	}
-	const read = await sources.signIn(cli);
+	const status = await sources.loginStatus(cli);
+	const read = status === undefined ? await sources.probe(cli) : { signIn: status, faults: [] };
 	const check = signInCheck(`Antigravity CLI ${ran.version} (${cli.path})`, read.signIn);
 	if (read.faults.length === 0) return check;
 	return { ...check, details: [...(check.details ?? []), ...read.faults] };
@@ -78,7 +87,7 @@ function signInCheck(named: string, signIn: SignIn): CheckResult {
 }
 
 /** Asks `agy` as the bridge does: one session in the bridge's empty folder, closed as soon as it is open. */
-async function readSignIn(cli: FoundAgy): Promise<AgySignInRead> {
+async function probeSignIn(cli: FoundAgy): Promise<AgySignInRead> {
 	const env = bridgeEnv();
 	const voidDir = voidDirOf();
 	const faults: string[] = [];

@@ -1,7 +1,7 @@
 {
 	"scenario": "thinking",
 	"about": "A turn at the cheap model's highest thinking level, which streams agent_thought_chunk before its answer.",
-	"agy": "1.5.27",
+	"agy": "1.5.28",
 	"processes": [
 		{
 			"args": [
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 52,
+					"at": 51,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -87,7 +87,7 @@
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.27"
+								"version": "1.5.28"
 							},
 							"authMethods": [
 								{
@@ -116,7 +116,7 @@
 					}
 				},
 				{
-					"at": 81,
+					"at": 80,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -129,7 +129,7 @@
 					}
 				},
 				{
-					"at": 3380,
+					"at": 2575,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -352,7 +352,7 @@
 					}
 				},
 				{
-					"at": 3380,
+					"at": 2575,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -420,7 +420,7 @@
 					}
 				},
 				{
-					"at": 3380,
+					"at": 2575,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -436,7 +436,7 @@
 					}
 				},
 				{
-					"at": 3381,
+					"at": 2576,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -450,7 +450,7 @@
 					}
 				},
 				{
-					"at": 3382,
+					"at": 2576,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -557,7 +557,7 @@
 					}
 				},
 				{
-					"at": 3382,
+					"at": 2577,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -668,7 +668,7 @@
 					}
 				},
 				{
-					"at": 3382,
+					"at": 2577,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -682,7 +682,7 @@
 					}
 				},
 				{
-					"at": 3383,
+					"at": 2578,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -789,7 +789,7 @@
 					}
 				},
 				{
-					"at": 3383,
+					"at": 2578,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -900,7 +900,7 @@
 					}
 				},
 				{
-					"at": 3384,
+					"at": 2578,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -918,7 +918,7 @@
 					}
 				},
 				{
-					"at": 3387,
+					"at": 2582,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -986,7 +986,7 @@
 					}
 				},
 				{
-					"at": 3388,
+					"at": 2583,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1054,7 +1054,7 @@
 					}
 				},
 				{
-					"at": 5143,
+					"at": 4141,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1063,13 +1063,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Step-by-Step Multiplication of 4567 and 89"
+								"title": "Step-by-step Multiplication of 4567 and 89"
 							}
 						}
 					}
 				},
 				{
-					"at": 7935,
+					"at": 6800,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1080,14 +1080,15 @@
 								"sessionUpdate": "agent_thought_chunk",
 								"content": {
 									"type": "text",
-									"text": "Multiplying 4567 by 89 requires breaking the multiplier into tens and units. Computing $4567 \\times 9$ yields 41103. Next, computing $4567 \\times 80$ yields 365360. Summing these partial products gives $41103 + 365360 = 406463$. Double-checking via alternative factorization or distribution confirms the arithmetic.\n\n"
-								}
+									"text": "Multiplying 4567 by 89 requires calculating partial products for the ones and tens places. Breaking this down into 4567 multiplied by 9 and 4567 multiplied by 80 ensures accuracy before summing the results.\n\n"
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 13877,
+					"at": 12203,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1098,14 +1099,15 @@
 								"sessionUpdate": "agent_thought_chunk",
 								"content": {
 									"type": "text",
-									"text": "Recalculation via alternative distribution through subtraction verifies the partial products. Multiplying 4567 by 100 and subtracting 4567 times 11 yields the identical result. Place-value decomposition confirms alignment across all three calculation methods.\n\n"
-								}
+									"text": "Multiplying by nine yields forty-one thousand one hundred three, verified through subtraction from ten times the base. Scaling by eighty produces three hundred sixty-five thousand three60, which matches alternative doubling strategies. Summing these partials yields forty thousand six hundred sixty-three, confirmed through multiple subtraction and distribution checks.\n\n"
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 14979,
+					"at": 14444,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1116,14 +1118,34 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "406463"
-								}
+									"text": "4064"
+								},
+								"messageId": "step-1"
 							}
 						}
 					}
 				},
 				{
-					"at": 15217,
+					"at": 14492,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "63"
+								},
+								"messageId": "step-1"
+							}
+						}
+					}
+				},
+				{
+					"at": 14702,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1132,26 +1154,26 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 11134,
+								"used": 11333,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 15221,
+					"at": 14716,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 9669,
-								"outputTokens": 1465,
+								"inputTokens": 9684,
+								"outputTokens": 1649,
 								"cachedReadTokens": 0,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 1458,
-								"totalTokens": 11134
+								"thoughtTokens": 1642,
+								"totalTokens": 11333
 							}
 						},
 						"id": 5

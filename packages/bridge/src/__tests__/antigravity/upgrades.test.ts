@@ -9,7 +9,7 @@ import type { CatalogEvent, SessionRef } from "../../contract";
 import type { BroskiMcpIssuer } from "../../server/bridge-mcp";
 import { antigravityOptions, antigravityUsageCli } from "../../server/contract-backends";
 import { AnsweringAgy } from "./answering-agy";
-import { INIT_1_5_27, makeBackend, SINK, tempRoot } from "./backend-rig";
+import { INIT_1_5_28, makeBackend, SINK, tempRoot } from "./backend-rig";
 import { lockHolder } from "./lock-holder";
 
 const INIT_NO_FORK = {
@@ -30,7 +30,7 @@ describe("Antigravity 1.5.24 upgrades", () => {
 		const agy = new AnsweringAgy(
 			{},
 			{
-				initialize: [INIT_1_5_27],
+				initialize: [INIT_1_5_28],
 				"session/list": [
 					{ result: { sessions: [{ sessionId: sourceId, cwd: paths.cwd, updatedAt: "2026-12-04T06:00:00Z" }] } },
 					{
@@ -65,9 +65,9 @@ describe("Antigravity 1.5.24 upgrades", () => {
 		}
 
 		const restartedAgy = new AnsweringAgy(
-			{ initialize: [INIT_1_5_27], "session/load": [{ result: { configOptions: [] } }] },
+			{ initialize: [INIT_1_5_28], "session/load": [{ result: { configOptions: [] } }] },
 			{
-				initialize: [INIT_1_5_27],
+				initialize: [INIT_1_5_28],
 				"session/list": [
 					{ result: { sessions: [{ sessionId: forkedId, cwd: paths.cwd, updatedAt: "2026-12-04T06:01:00Z" }] } },
 				],
@@ -115,11 +115,11 @@ describe("Antigravity 1.5.24 upgrades", () => {
 		const events: CatalogEvent[] = [];
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_27],
+				initialize: [INIT_1_5_28],
 				"session/new": [{ result: { sessionId } }, { result: { sessionId: busyId } }],
 				"session/close": [{ result: {} }],
 			},
-			{ initialize: [INIT_1_5_27], "session/list": [{ result: { sessions: [] } }] },
+			{ initialize: [INIT_1_5_28], "session/list": [{ result: { sessions: [] } }] },
 		);
 		const backend = makeBackend(paths, agy.launch, {
 			cleanConversation: async (id) => {
@@ -177,7 +177,7 @@ describe("Antigravity 1.5.24 upgrades", () => {
 			env: [{ name: "BROSKI_MCP_TOKEN", value: "tok_123" }],
 		};
 		const agy = new AnsweringAgy(
-			{ initialize: [INIT_1_5_27], "session/new": [{ result: { sessionId } }], "session/close": [{ result: {} }] },
+			{ initialize: [INIT_1_5_28], "session/new": [{ result: { sessionId } }], "session/close": [{ result: {} }] },
 			{},
 		);
 		const backend = makeBackend(paths, agy.launch, {
@@ -211,7 +211,7 @@ describe("Antigravity 1.5.24 upgrades", () => {
 		let stamp = "v1";
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_27, INIT_1_5_27],
+				initialize: [INIT_1_5_28, INIT_1_5_28],
 				"session/new": [
 					{ error: { code: -32603, message: "fork/exec /bin/agy.bin.123.old: no such file or directory" } },
 					{ result: { sessionId: "sess_after_update" } },
@@ -219,7 +219,7 @@ describe("Antigravity 1.5.24 upgrades", () => {
 				],
 			},
 			{
-				initialize: [INIT_1_5_27],
+				initialize: [INIT_1_5_28],
 				"session/new": [
 					{
 						result: { sessionId: "sess_probe_001" },

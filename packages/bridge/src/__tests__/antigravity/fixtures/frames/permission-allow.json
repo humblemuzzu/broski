@@ -1,7 +1,7 @@
 {
 	"scenario": "permission-allow",
 	"about": "run_command asks session/request_permission; the allow option is selected and the command runs.",
-	"agy": "1.5.27",
+	"agy": "1.5.28",
 	"processes": [
 		{
 			"args": [
@@ -87,7 +87,7 @@
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.27"
+								"version": "1.5.28"
 							},
 							"authMethods": [
 								{
@@ -116,7 +116,7 @@
 					}
 				},
 				{
-					"at": 82,
+					"at": 81,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -129,7 +129,7 @@
 					}
 				},
 				{
-					"at": 3650,
+					"at": 2586,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -352,7 +352,7 @@
 					}
 				},
 				{
-					"at": 3650,
+					"at": 2586,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -420,7 +420,7 @@
 					}
 				},
 				{
-					"at": 3650,
+					"at": 2586,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -436,7 +436,7 @@
 					}
 				},
 				{
-					"at": 3651,
+					"at": 2587,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -450,7 +450,7 @@
 					}
 				},
 				{
-					"at": 3652,
+					"at": 2588,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -557,7 +557,7 @@
 					}
 				},
 				{
-					"at": 3652,
+					"at": 2588,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -668,7 +668,7 @@
 					}
 				},
 				{
-					"at": 3652,
+					"at": 2589,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -686,7 +686,7 @@
 					}
 				},
 				{
-					"at": 3657,
+					"at": 2593,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -754,7 +754,7 @@
 					}
 				},
 				{
-					"at": 6145,
+					"at": 4143,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -763,13 +763,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Create Allowed Text File"
+								"title": "Create Allowed.txt File"
 							}
 						}
 					}
 				},
 				{
-					"at": 8379,
+					"at": 6268,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -778,14 +778,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9742,
+								"used": 9747,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 8387,
+					"at": 6270,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -794,7 +794,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_1238285911572207675",
+								"toolCallId": "call_6442396672940092887",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch allowed.txt",
@@ -814,7 +814,7 @@
 					}
 				},
 				{
-					"at": 8390,
+					"at": 6271,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -823,7 +823,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_1238285911572207675",
+								"toolCallId": "call_6442396672940092887",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch allowed.txt",
@@ -843,7 +843,7 @@
 					}
 				},
 				{
-					"at": 8390,
+					"at": 6271,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:2",
@@ -853,7 +853,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"toolCall": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_1238285911572207675",
+								"toolCallId": "call_6442396672940092887",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch allowed.txt",
@@ -885,7 +885,7 @@
 					}
 				},
 				{
-					"at": 8396,
+					"at": 6273,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -899,7 +899,7 @@
 					}
 				},
 				{
-					"at": 8398,
+					"at": 6274,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -908,7 +908,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_1238285911572207675",
+								"toolCallId": "call_6442396672940092887",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch allowed.txt",
@@ -928,7 +928,7 @@
 					}
 				},
 				{
-					"at": 8426,
+					"at": 6289,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -937,7 +937,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_1238285911572207675",
+								"toolCallId": "call_6442396672940092887",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch allowed.txt",
@@ -970,7 +970,7 @@
 					}
 				},
 				{
-					"at": 11767,
+					"at": 12923,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -982,13 +982,14 @@
 								"content": {
 									"type": "text",
 									"text": "done"
-								}
+								},
+								"messageId": "step-3"
 							}
 						}
 					}
 				},
 				{
-					"at": 11996,
+					"at": 12968,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -997,26 +998,26 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9790,
+								"used": 9795,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 12020,
+					"at": 12981,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 11988,
-								"outputTokens": 103,
-								"cachedReadTokens": 7441,
+								"inputTokens": 11993,
+								"outputTokens": 96,
+								"cachedReadTokens": 7453,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 57,
-								"totalTokens": 19532
+								"thoughtTokens": 50,
+								"totalTokens": 19542
 							}
 						},
 						"id": 4

@@ -1,7 +1,7 @@
 {
 	"scenario": "question-multi",
 	"about": "ask_question as elicitation/create with a qN array of anyOf choices, accepted with two consts.",
-	"agy": "1.5.27",
+	"agy": "1.5.28",
 	"processes": [
 		{
 			"args": [
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 52,
+					"at": 51,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -87,7 +87,7 @@
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.27"
+								"version": "1.5.28"
 							},
 							"authMethods": [
 								{
@@ -116,7 +116,7 @@
 					}
 				},
 				{
-					"at": 81,
+					"at": 80,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -129,7 +129,7 @@
 					}
 				},
 				{
-					"at": 3591,
+					"at": 3151,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -352,7 +352,7 @@
 					}
 				},
 				{
-					"at": 3591,
+					"at": 3151,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -420,7 +420,7 @@
 					}
 				},
 				{
-					"at": 3591,
+					"at": 3151,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -436,7 +436,7 @@
 					}
 				},
 				{
-					"at": 3592,
+					"at": 3151,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -450,7 +450,7 @@
 					}
 				},
 				{
-					"at": 3592,
+					"at": 3152,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -557,7 +557,7 @@
 					}
 				},
 				{
-					"at": 3593,
+					"at": 3152,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -668,7 +668,7 @@
 					}
 				},
 				{
-					"at": 3593,
+					"at": 3153,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -686,7 +686,7 @@
 					}
 				},
 				{
-					"at": 3597,
+					"at": 3157,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -754,7 +754,7 @@
 					}
 				},
 				{
-					"at": 5144,
+					"at": 4140,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -763,13 +763,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Apple, Pear, And Plum Selection"
+								"title": "Fruit Selection Tool Request"
 							}
 						}
 					}
 				},
 				{
-					"at": 8910,
+					"at": 7786,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -778,14 +778,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9898,
+								"used": 9812,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 8919,
+					"at": 7795,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -794,7 +794,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_17399411265875372106",
+								"toolCallId": "call_6650923091266185632",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -830,7 +830,7 @@
 					}
 				},
 				{
-					"at": 8921,
+					"at": 7798,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -839,7 +839,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_17399411265875372106",
+								"toolCallId": "call_6650923091266185632",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -875,7 +875,7 @@
 					}
 				},
 				{
-					"at": 8921,
+					"at": 7799,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:2",
@@ -883,7 +883,7 @@
 						"method": "elicitation/create",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"toolCallId": "call_17399411265875372106",
+							"toolCallId": "call_6650923091266185632",
 							"mode": "form",
 							"message": "The agent has a question.",
 							"requestedSchema": {
@@ -920,7 +920,7 @@
 					}
 				},
 				{
-					"at": 8923,
+					"at": 7801,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -937,7 +937,7 @@
 					}
 				},
 				{
-					"at": 8924,
+					"at": 7803,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -946,7 +946,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_17399411265875372106",
+								"toolCallId": "call_6650923091266185632",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -982,7 +982,7 @@
 					}
 				},
 				{
-					"at": 8925,
+					"at": 7804,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -991,7 +991,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_17399411265875372106",
+								"toolCallId": "call_6650923091266185632",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -1027,7 +1027,7 @@
 					}
 				},
 				{
-					"at": 13196,
+					"at": 10699,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1038,32 +1038,15 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "Apple"
-								}
+									"text": "You chose: Apple, Pear."
+								},
+								"messageId": "step-3"
 							}
 						}
 					}
 				},
 				{
-					"at": 13244,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "agent_message_chunk",
-								"content": {
-									"type": "text",
-									"text": ", Pear"
-								}
-							}
-						}
-					}
-				},
-				{
-					"at": 13431,
+					"at": 10788,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1072,26 +1055,26 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9946,
+								"used": 9862,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 13444,
+					"at": 10799,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 12160,
-								"outputTokens": 242,
-								"cachedReadTokens": 7442,
+								"inputTokens": 12074,
+								"outputTokens": 145,
+								"cachedReadTokens": 7455,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 191,
-								"totalTokens": 19844
+								"thoughtTokens": 90,
+								"totalTokens": 19674
 							}
 						},
 						"id": 4

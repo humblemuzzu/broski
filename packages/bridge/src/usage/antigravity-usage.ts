@@ -1,7 +1,8 @@
 /**
  * Antigravity's plan usage, read from the official `agy usage --json` subcommand (agy 1.5.22+).
  * Readings are kept for `AGY_USAGE_KEEP_MS` because `agy usage` initializes MCP/plugins on startup (upstream #2169;
- * about 6.2 s measured on 1.5.27). The plan tier name comes from what `agy` last reported over ACP.
+ * about 5.2 s measured on 1.5.28). A bucket whose remaining quota agy does not know comes without `remaining_fraction`
+ * (agy 1.5.28) and shows no window. The plan tier name comes from what `agy` last reported over ACP.
  */
 
 import { z } from "zod";

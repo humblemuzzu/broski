@@ -1,7 +1,7 @@
 {
 	"scenario": "steer-during-ask",
 	"about": "A steer while agy's question waits, held by the bridge (agy refuses a prompt then); the question dismissed, the steer goes and the run ends with its answer.",
-	"agy": "1.5.27",
+	"agy": "1.5.28",
 	"processes": [
 		{
 			"args": [
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 51,
+					"at": 52,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -87,7 +87,7 @@
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.27"
+								"version": "1.5.28"
 							},
 							"authMethods": [
 								{
@@ -129,7 +129,7 @@
 					}
 				},
 				{
-					"at": 3669,
+					"at": 2855,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -352,7 +352,7 @@
 					}
 				},
 				{
-					"at": 3669,
+					"at": 2856,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -420,7 +420,7 @@
 					}
 				},
 				{
-					"at": 3669,
+					"at": 2856,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -436,7 +436,7 @@
 					}
 				},
 				{
-					"at": 3669,
+					"at": 2856,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -450,7 +450,7 @@
 					}
 				},
 				{
-					"at": 3670,
+					"at": 2857,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -557,7 +557,7 @@
 					}
 				},
 				{
-					"at": 3670,
+					"at": 2857,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -668,7 +668,7 @@
 					}
 				},
 				{
-					"at": 3671,
+					"at": 2858,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -686,7 +686,7 @@
 					}
 				},
 				{
-					"at": 3675,
+					"at": 2862,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -754,7 +754,7 @@
 					}
 				},
 				{
-					"at": 5141,
+					"at": 4142,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -763,13 +763,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Testing Tool Use And Response"
+								"title": "Testing Tool Usage And Options"
 							}
 						}
 					}
 				},
 				{
-					"at": 8058,
+					"at": 6223,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -778,14 +778,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9766,
+								"used": 9775,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 8067,
+					"at": 6231,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -794,7 +794,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_3235176041452174655",
+								"toolCallId": "call_3531992419845098991",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -828,7 +828,7 @@
 					}
 				},
 				{
-					"at": 8069,
+					"at": 6233,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -837,7 +837,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_3235176041452174655",
+								"toolCallId": "call_3531992419845098991",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -871,7 +871,7 @@
 					}
 				},
 				{
-					"at": 8069,
+					"at": 6234,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:2",
@@ -879,7 +879,7 @@
 						"method": "elicitation/create",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"toolCallId": "call_3235176041452174655",
+							"toolCallId": "call_3531992419845098991",
 							"mode": "form",
 							"message": "The agent has a question.",
 							"requestedSchema": {
@@ -910,7 +910,7 @@
 					}
 				},
 				{
-					"at": 8071,
+					"at": 6236,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -921,7 +921,7 @@
 					}
 				},
 				{
-					"at": 8072,
+					"at": 6236,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -939,7 +939,7 @@
 					}
 				},
 				{
-					"at": 8073,
+					"at": 6237,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -948,7 +948,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_3235176041452174655",
+								"toolCallId": "call_3531992419845098991",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -982,7 +982,7 @@
 					}
 				},
 				{
-					"at": 8075,
+					"at": 6238,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -991,7 +991,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_3235176041452174655",
+								"toolCallId": "call_3531992419845098991",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -1025,26 +1025,26 @@
 					}
 				},
 				{
-					"at": 8077,
+					"at": 6241,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 9662,
+								"inputTokens": 2208,
 								"outputTokens": 104,
-								"cachedReadTokens": 0,
+								"cachedReadTokens": 7463,
 								"cachedWriteTokens": 0,
 								"thoughtTokens": 60,
-								"totalTokens": 9766
+								"totalTokens": 9775
 							}
 						},
 						"id": 4
 					}
 				},
 				{
-					"at": 10700,
+					"at": 8882,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1056,13 +1056,14 @@
 								"content": {
 									"type": "text",
 									"text": "steered"
-								}
+								},
+								"messageId": "step-4"
 							}
 						}
 					}
 				},
 				{
-					"at": 10923,
+					"at": 9100,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1071,32 +1072,36 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9898,
+								"used": 9916,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 10926,
+					"at": 9112,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 2429,
-								"outputTokens": 29,
-								"cachedReadTokens": 7440,
+								"inputTokens": 2172,
+								"outputTokens": 38,
+								"cachedReadTokens": 7706,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 26,
-								"totalTokens": 9898
+								"thoughtTokens": 35,
+								"totalTokens": 9916
 							}
 						},
 						"id": 5
 					}
 				}
-			]
+			],
+			"exit": {
+				"code": 0,
+				"signal": null
+			}
 		}
 	]
 }

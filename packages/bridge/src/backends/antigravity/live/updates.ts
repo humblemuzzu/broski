@@ -1,9 +1,9 @@
 /**
  * What one run streams, as the contract's events: `agent_message_chunk` and `agent_thought_chunk` as text and thinking
- * blocks (a block closes when the kind changes, a tool call starts or the run ends), and each tool call as
- * `tool_started`, `tool_updated` and `tool_finished` through the one tool mapper the transcript uses (an update's
- * `content` replaces the call's whole, as ACP `tool_call_update` says). Whatever is still open when the run ends is
- * closed first.
+ * blocks (a block closes when the kind or agy's message changes, a tool call starts or the run ends), and each tool
+ * call as `tool_started`, `tool_updated` and `tool_finished` through the one tool mapper the transcript uses (an
+ * update's `content` replaces the call's whole, as ACP `tool_call_update` says). Whatever is still open when the run
+ * ends is closed first. A block's message id is agy's (agy 1.5.28+), else one the bridge makes for the message.
  */
 
 import { boundedJson } from "../../../adapter-kit/bounded-json";
@@ -49,9 +49,14 @@ export class TurnStream {
 		private readonly ids: ToolIds,
 	) {}
 
-	chunk(kind: "text" | "thinking", text: string): void {
+	/** `agyMessageId`: the message agy says the chunk is of (agy 1.5.28+); without one it is the open message's. */
+	chunk(kind: "text" | "thinking", text: string, agyMessageId?: string): void {
 		const delta = phoneText(text);
 		if (delta === "") return;
+		if (agyMessageId !== undefined && agyMessageId !== this.messageId) {
+			this.closeBlock();
+			this.messageId = agyMessageId;
+		}
 		if (
 			this.block !== undefined &&
 			(this.block.kind !== kind || this.block.text.length + delta.length > MAX_TEXT_CHARS)
@@ -79,7 +84,7 @@ export class TurnStream {
 		return this.tools.get(toolCallId)?.finished === true;
 	}
 
-	/** The person's message comes next: the open block closes, and what agy writes after it is a message of its own. */
+	/** The person's message comes next: the open block closes, and a new message starts unless agy names the same step. */
 	boundary(): void {
 		this.closeBlock();
 		this.messageId = undefined;

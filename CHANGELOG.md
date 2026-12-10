@@ -49,6 +49,17 @@ All notable changes to Broski are documented here.
   limits come from agy's own `agy usage --json`, sampled only once you chose or used Antigravity, never from Google's
   internal endpoints or your sign-in (backend README, Usage).
 
+### Antigravity on agy 1.5.28
+
+- **`broski doctor` asks agy whether you are signed in**: with agy 1.5.28 it runs `agy login --status`, which opens no
+  session and writes nothing, in about a third of a second; an older agy is still asked by opening one empty session
+  and deleting it. Signed out, it says to run `agy login`.
+- **Each of agy's steps is its own message**: agy 1.5.28 names the step every streamed answer and thinking chunk
+  belongs to, live and in ACP `session/load` replays. The phone uses agy's ids, so two steps' answers never run
+  together into one message, and a replayed conversation's answers keep the ids agy gave them.
+- **A quota agy cannot read is left out**: agy 1.5.28's `agy usage --json` leaves out a bucket's remaining quota when it
+  does not know it, instead of reporting none left, and the Usage tab shows the buckets it does know.
+
 ### Claude Code on Agent SDK 0.3.341
 
 - **Auto mode that cannot check asks you**: where auto mode's safety check cannot run (behind a gateway that does not

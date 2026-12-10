@@ -23,7 +23,7 @@ import type { SessionSummary } from "../../../contract";
 import { journalsIn } from "../../../server/json-lines-journal";
 import { OK_PROMPT } from "../live/runs";
 import type { RecordedAgy } from "../record/scrub";
-import { answerTo, chunkText, recordsOf } from "./recorded";
+import { answerTo, chunkMessageIds, chunkText, recordsOf } from "./recorded";
 import { jobOf, recording } from "./recordings";
 import { Replay } from "./replay";
 
@@ -180,11 +180,12 @@ describe("agy's recorded short jobs, read by the bridge's jobs", () => {
 		expect(replay.faults).toEqual([]);
 		const { sessionId, updatedAt: at } = session;
 		const answer = chunkText(recorded, "agent_message_chunk");
+		const messageId = chunkMessageIds(recorded)[0] ?? "message-1";
 		expect(await read).toEqual({
 			ok: true,
 			result: [
 				{ kind: "user_message", id: `${sessionId}:0`, at, text: OK_PROMPT, attachments: [] },
-				{ kind: "block", id: `${sessionId}:1`, at, messageId: "message-1", block: "text", text: answer },
+				{ kind: "block", id: `${sessionId}:1`, at, messageId, block: "text", text: answer },
 			],
 		});
 	});

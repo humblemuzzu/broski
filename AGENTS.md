@@ -264,15 +264,16 @@ Keep files under 400 lines and functions under 50; a new concern gets a new file
 - **Antigravity** runs as the user's own `agy` (config `antigravity.cliPath`, else `PATH`;
   `server/antigravity-cli-path.ts`), driven over `agy acp` (ACP v1, JSON-RPC over stdio) plus official CLI
   subcommands (`agy usage --json` for plan limits, `agy conversations clean --yes` for session deletion and empty probe
-  cleanup); production code imports no package of agy's (`BACKEND_SDKS` has no `antigravity` entry, so `check:layers`
-  proves it). Models, thinking levels, modes and commands come from agy itself (its config options and
+  cleanup, `agy login --status` for the doctor's sign-in check, with a probe session on an `agy` before 1.5.28);
+  production code imports no package of agy's (`BACKEND_SDKS` has no `antigravity` entry, so `check:layers` proves it).
+  Models, thinking levels, modes and commands come from agy itself (its config options and
   `available_commands_update`). Under Google's December 1, 2026 Terms update (`antigravity-cli#2065`), running the
   unmodified `agy` binary via ACP, headless CLI subcommands, MCP (`broski_notify` as a stdio MCP server: the bridge
   binary as a relay to its loopback HTTPS `/mcp`, `mcp/stdio-relay.ts`, agy's own environment left untouched, the tool
   marked `_meta["antigravity/alwaysLoad"]` so agy 1.5.26+ loads it eagerly rather than behind `call_mcp_tool`), and
   supported prompt extensions (`_meta.antigravity.systemPrompt.append` for `PHONE_WRITING`) on the user's own sign-in is
   explicitly permitted; Broski never touches Google's internal endpoints or agy's OAuth tokens. Its facts are of agy
-  1.5.27, the backend README marking each one recorded, run, documented or older; after an update, re-record the frames
+  1.5.28, the backend README marking each one recorded, run, documented or older; after an update, re-record the frames
   (`BROSKI_AGY_RECORD=1`) and run the live suite (`BROSKI_TEST_AGY=1`) in an isolated temp profile on the user's own
   sign-in ([`docs/architecture/backends/antigravity/README.md`](docs/architecture/backends/antigravity/README.md)).
 - Use the SDK's exported types (Pi's RPC frames: the zod schemas in `backends/pi/rpc/`; Antigravity's ACP payloads:

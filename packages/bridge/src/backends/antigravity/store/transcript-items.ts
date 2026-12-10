@@ -1,8 +1,9 @@
 /**
  * The items a `session/load` replay makes, oldest first. `agy` replays the user's text, the agent's text and the
- * tool calls with their answers, but no message ids, times, thinking or images: a run of chunks of one kind is one
- * item, ids are positions (`<sessionId>:<n>`), and every item carries the session's last update as its time. A tool
- * call's items show the call as agy last reported it.
+ * tool calls with their answers, but no times or images: a run of chunks of one kind and one message is one item, ids
+ * are positions (`<sessionId>:<n>`), and every item carries the session's last update as its time. A block's message
+ * id is the one agy replayed (its step's, agy 1.5.28+), else its position's. A tool call's items show the call as agy
+ * last reported it.
  */
 
 import { phoneText } from "../../../adapter-kit/phone-text";
@@ -16,7 +17,7 @@ interface Tool {
 }
 
 type Entry =
-	| { readonly kind: "user" | "text" | "thinking"; text: string }
+	| { readonly kind: "user" | "text" | "thinking"; readonly messageId: string | undefined; text: string }
 	| { readonly kind: "tool_call"; readonly tool: Tool }
 	| { readonly kind: "tool_result"; readonly tool: Tool; readonly end: ToolEnd };
 
@@ -32,7 +33,8 @@ export class ReplayItems {
 			case "user_message_chunk":
 			case "agent_message_chunk":
 			case "agent_thought_chunk":
-				if (update.content.type === "text") this.chunk(CHUNKS[update.sessionUpdate], update.content.text ?? "");
+				if (update.content.type !== "text") return;
+				this.chunk(CHUNKS[update.sessionUpdate], update.messageId, update.content.text ?? "");
 				return;
 			case "tool_call":
 			case "tool_call_update":
@@ -54,10 +56,10 @@ export class ReplayItems {
 		return [...items, { kind: "notice", id: `${sessionId}:${items.length}`, at, level: "warning", text }];
 	}
 
-	private chunk(kind: "user" | "text" | "thinking", text: string): void {
+	private chunk(kind: "user" | "text" | "thinking", messageId: string | undefined, text: string): void {
 		const last = this.entries.at(-1);
-		if (last !== undefined && last.kind === kind && "text" in last) last.text += text;
-		else this.entries.push({ kind, text });
+		if (last !== undefined && last.kind === kind && "text" in last && last.messageId === messageId) last.text += text;
+		else this.entries.push({ kind, messageId, text });
 	}
 
 	private tool(update: Extract<SessionUpdate, { sessionUpdate: "tool_call" | "tool_call_update" }>): void {
@@ -81,7 +83,14 @@ function itemOf(entry: Entry, id: string, index: number, at: number): Transcript
 			return { kind: "user_message", id, at, text: phoneText(entry.text), attachments: [] };
 		case "text":
 		case "thinking":
-			return { kind: "block", id, at, messageId: `message-${index}`, block: entry.kind, text: phoneText(entry.text) };
+			return {
+				kind: "block",
+				id,
+				at,
+				messageId: entry.messageId ?? `message-${index}`,
+				block: entry.kind,
+				text: phoneText(entry.text),
+			};
 		case "tool_call":
 			return { kind: "tool_call", id, at, toolCallId: entry.tool.state.toolCallId, ...toolLook(entry.tool.state) };
 		case "tool_result":

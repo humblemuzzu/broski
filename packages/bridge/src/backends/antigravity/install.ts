@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 export const AGY_INSTALL_PAGE = "https://antigravity.google/docs/install?tab=cli";
 export const AGY_INSTALL_FIX = `Install Antigravity CLI (${AGY_INSTALL_PAGE}), or set "antigravity": {"cliPath": "/path/to/agy"} in ~/.broski/config.json`;
-export const AGY_SIGN_IN_FIX = "Run `agy` in a terminal and sign in.";
+export const AGY_SIGN_IN_FIX = "Run `agy login` (or `agy`) in a terminal to sign in.";
 
 export type AgyCli =
 	| { readonly found: true; readonly path: string }

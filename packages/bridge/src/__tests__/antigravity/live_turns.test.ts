@@ -5,7 +5,12 @@
 
 import { describe, expect, test } from "bun:test";
 import { isWorkerLoss, runEnded } from "../../backends/antigravity/live/outcomes";
-import { CHUNK, PERMISSION, QUESTIONS, session, start, TOOL_CALL, TOOL_PROGRESS } from "./live-rig";
+import { CHUNK, PERMISSION, QUESTIONS, session, start, TOOL_CALL, TOOL_PROGRESS, update } from "./live-rig";
+
+/** A chunk as agy 1.5.28 sends it: ACP v1's `ContentChunk` with its step's `messageId`. */
+function stepChunk(sessionUpdate: "agent_message_chunk" | "agent_thought_chunk", messageId: string, text: string) {
+	return update({ sessionUpdate, messageId, content: { type: "text", text } });
+}
 
 /** What agy answered the `session/prompt` in flight when that session's worker was killed. */
 const WORKER_EXITED = { code: -32603, message: "The Antigravity process serving this session exited unexpectedly" };
@@ -39,6 +44,32 @@ describe("a live session's turns", () => {
 		expect(live.snapshot().lastOutcome).toEqual({ kind: "completed" });
 		expect(violations()).toEqual([]);
 		expect(turns.prompt(start("next"))).toEqual({ status: "accepted", disposition: "started" });
+	});
+
+	test("agy's message ids: a step's thinking and text are blocks of its message, and the next step's a message of its own", async () => {
+		const { turns, live, agy, ends, records, violations } = session();
+		turns.prompt(start("Plan it"));
+		agy(stepChunk("agent_thought_chunk", "step-1", "Weighing it"));
+		agy(stepChunk("agent_message_chunk", "step-1", "First "));
+		agy(stepChunk("agent_message_chunk", "step-1", "part"));
+		agy(stepChunk("agent_message_chunk", "step-3", "Second"));
+		agy(stepChunk("agent_message_chunk", "", ", on"));
+		await ends("end_turn");
+		const blocks = records.flatMap(({ event }) => {
+			if (event.type !== "block_started") return [];
+			const finished = records.find(
+				({ event: other }) => other.type === "block_finished" && other.blockId === event.blockId,
+			);
+			const text = finished?.event.type === "block_finished" ? finished.event.text : undefined;
+			return [{ kind: event.kind, messageId: event.messageId, text }];
+		});
+		expect(blocks).toEqual([
+			{ kind: "thinking", messageId: "step-1", text: "Weighing it" },
+			{ kind: "text", messageId: "step-1", text: "First part" },
+			{ kind: "text", messageId: "step-3", text: "Second, on" },
+		]);
+		expect(live.snapshot().lastOutcome).toEqual({ kind: "completed" });
+		expect(violations()).toEqual([]);
 	});
 
 	test("a stop cancels the turn, answers its asks cancelled, keeps what agy streams until the turn ends, and a stop again cancels again", async () => {

@@ -96,6 +96,38 @@ describe("Antigravity's plan usage, from official `agy usage --json`", () => {
 		]);
 	});
 
+	test("skips a bucket whose remaining quota agy does not know, as 1.5.28 omits it, and reads its siblings", async () => {
+		const groups = [
+			{
+				name: "Gemini Models",
+				buckets: [
+					{ id: "gemini-weekly", window: "weekly", reset_time: "2026-12-08T09:04:33Z" },
+					{ id: "gemini-5h", window: "5h", remaining_fraction: 0.955, reset_time: "2026-12-04T10:21:12Z" },
+				],
+			},
+		];
+		const json = JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups } } });
+		const source = antigravitySource(
+			fakeSystem(async () => json),
+			{ cliPath: () => "/bin/agy", plan: () => "Google AI Pro" },
+		);
+		expect(await source.read()).toEqual({
+			tier: "Google AI Pro",
+			windows: [
+				{
+					window: {
+						id: "gemini-5h",
+						span: "five_hour",
+						scope: "Gemini",
+						usedPercent: expect.closeTo(4.5, 5),
+						resetsAt: Date.parse("2026-12-04T10:21:12Z"),
+					},
+					readAt: START,
+				},
+			],
+		});
+	});
+
 	test("returns undefined without spawning when agy is not installed, or when signed out with no known tier", async () => {
 		let runs = 0;
 		const system = fakeSystem(async () => {

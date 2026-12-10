@@ -64,6 +64,7 @@ interface Run {
 }
 
 type Turn = Run | Compaction;
+type ChunkUpdate = Extract<SessionUpdate, { sessionUpdate: "agent_message_chunk" | "agent_thought_chunk" }>;
 
 export interface TurnsDeps {
 	readonly sessionId: string;
@@ -166,8 +167,7 @@ export class Turns {
 		switch (update.sessionUpdate) {
 			case "agent_message_chunk":
 			case "agent_thought_chunk":
-				if (update.content.type !== "text" || update.content.text === undefined) return;
-				this.chunk(turn, update.sessionUpdate === "agent_message_chunk" ? "text" : "thinking", update.content.text);
+				this.chunk(turn, update);
 				return;
 			case "tool_call":
 			case "tool_call_update":
@@ -218,9 +218,11 @@ export class Turns {
 		}
 	}
 
-	private chunk(turn: Turn, kind: "text" | "thinking", text: string): void {
-		if (turn.kind === "run") turn.stream.chunk(kind, text);
-		else if (kind === "text") compactionWrote(turn, text);
+	private chunk(turn: Turn, { sessionUpdate, content, messageId }: ChunkUpdate): void {
+		if (content.type !== "text" || content.text === undefined) return;
+		const kind = sessionUpdate === "agent_message_chunk" ? "text" : "thinking";
+		if (turn.kind === "run") turn.stream.chunk(kind, content.text, messageId);
+		else if (kind === "text") compactionWrote(turn, content.text);
 	}
 
 	private promptRefusal(input: PromptInput): Rejected | undefined {

@@ -12,7 +12,17 @@ import type { AgentEvent } from "../../../contract";
 import { OK_PROMPT } from "../live/runs";
 import { updateOf } from "../live/wire-log";
 import { hostedReplay, type Phone } from "./host-rig";
-import { chunkText, fillOf, promptOf, promptUsage, settingOf, textArgument, titleOf, toolInput } from "./recorded";
+import {
+	chunkMessageIds,
+	chunkText,
+	fillOf,
+	promptOf,
+	promptUsage,
+	settingOf,
+	textArgument,
+	titleOf,
+	toolInput,
+} from "./recorded";
 
 const allow: Phone = { reply: () => ({ kind: "tool_permission", optionId: "allow", grantIds: [] }) };
 const deny: Phone = { reply: () => ({ kind: "tool_permission", optionId: "deny", grantIds: [] }) };
@@ -68,7 +78,7 @@ describe("agy's recorded turns, on the bridge's host", () => {
 	];
 
 	for (const turn of answered) {
-		test(`${turn.scenario}: agy's chunks are one message's blocks, with the settings, usage, title and commands agy sent`, async () => {
+		test(`${turn.scenario}: agy's chunks are its messages' blocks, with the settings, usage, title and commands agy sent`, async () => {
 			const rig = await hostedReplay(turn.scenario);
 			await rig.asRecorded();
 			const { front } = rig;
@@ -80,7 +90,10 @@ describe("agy's recorded turns, on the bridge's host", () => {
 			expect(shown.map((block) => block.kind)).toEqual(turn.kinds);
 			expect(shownText(events, "text")).toBe(chunkText(front, "agent_message_chunk"));
 			expect(shownText(events, "thinking")).toBe(chunkText(front, "agent_thought_chunk"));
-			expect(new Set(shown.map((block) => block.messageId)).size).toBe(1);
+			const sentIds = chunkMessageIds(front);
+			expect([...new Set(shown.map((block) => block.messageId))]).toEqual(
+				sentIds.length === 0 ? [expect.any(String)] : sentIds,
+			);
 			const modelId = settingOf(front, "model");
 			const thinking = settingOf(front, "thought_level");
 			expect(events.filter((event) => event.type === "model_changed").at(-1)).toEqual({

@@ -88,6 +88,17 @@ export function chunkText(agy: RecordedAgy, kind: string): string {
 		.join("");
 }
 
+/** The message ids of agy's text and thinking chunks (agy 1.5.28+), each once, in the order agy first sent them. */
+export function chunkMessageIds(agy: RecordedAgy): string[] {
+	const ids = agy.frames.flatMap(({ from, message }) => {
+		const update = fields(fields(message.params).update);
+		const kind = update.sessionUpdate;
+		const chunk = from === "agent" && (kind === "agent_message_chunk" || kind === "agent_thought_chunk");
+		return chunk && typeof update.messageId === "string" ? [update.messageId] : [];
+	});
+	return [...new Set(ids)];
+}
+
 function textOf(block: Fields): string {
 	return typeof block.text === "string" ? block.text : "";
 }

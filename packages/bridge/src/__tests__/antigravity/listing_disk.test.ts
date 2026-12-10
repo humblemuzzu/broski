@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { agyDisk } from "../../backends/antigravity/store/disk";
 import type { SessionSummary, SessionsListResult } from "../../contract";
 import { AnsweringAgy } from "./answering-agy";
-import { INIT_1_5_27, makeBackend, SINK, tempRoot } from "./backend-rig";
+import { INIT_1_5_28, makeBackend, SINK, tempRoot } from "./backend-rig";
 
 const STUB = "0d9f3a52-6c1e-4b7a-9e20-3f5b8c1d2a47";
 const LAGGING = "7a1c4e90-2b3d-4f6a-8c5e-1d2f3a4b5c6d";
@@ -70,7 +70,7 @@ describe("a row agy lists with less than its conversation's files and prompts sa
 			{ sessionId: SETTLED, cwd: paths.cwd, title: "Casual greeting", updatedAt: "2026-12-06T02:03:00Z" },
 			{ sessionId: BARE, cwd: paths.voidDir, title: "Ask a sub-agent", updatedAt: GO_ZERO_TIME },
 		];
-		const agy = new AnsweringAgy({}, { initialize: [INIT_1_5_27], "session/list": [{ result: { sessions } }] });
+		const agy = new AnsweringAgy({}, { initialize: [INIT_1_5_28], "session/list": [{ result: { sessions } }] });
 		const backend = makeBackend(paths, agy.launch);
 		try {
 			const all = items(await backend.listSessions({}, { limit: 10 }));
@@ -93,9 +93,9 @@ describe("a row agy lists with less than its conversation's files and prompts sa
 		const paths = tempRoot();
 		agyFolder(paths.appDataDir, { [`${STUB}.pb`]: at(25) }, [typed(STUB, paths.cwd, 20)]);
 		const agy = new AnsweringAgy(
-			{ initialize: [INIT_1_5_27], "session/load": [{ result: { configOptions: [] } }] },
+			{ initialize: [INIT_1_5_28], "session/load": [{ result: { configOptions: [] } }] },
 			{
-				initialize: [INIT_1_5_27],
+				initialize: [INIT_1_5_28],
 				"session/list": [{ result: { sessions: [{ sessionId: STUB, cwd: paths.voidDir, updatedAt: GO_ZERO_TIME }] } }],
 			},
 		);
