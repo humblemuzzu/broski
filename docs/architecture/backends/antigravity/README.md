@@ -127,12 +127,11 @@ backends/antigravity/
                       a hosted session's history from its host
   traits.ts           ANTIGRAVITY_META ("Antigravity", #1A73E8, iconHint antigravity) and ANTIGRAVITY_TRAITS (§13)
   cli-ops.ts          `agy conversations clean --yes <id>` for session deletion and empty probe DB cleanup
-  install.ts          AgyInstall (the agy found, its environment, the void and presence folders, phoneWriting note)
+  install.ts          AgyInstall (the agy found, its environment, the void folder and agy's app data folder, phoneWriting note)
   status.ts           status(): installed, version, and the sign-in the last probe saw; never throws
   agy-process.ts      one `agy acp` started in the void folder, as the front and the short jobs both start it
   jobs.ts             ShortJobs: one plain `agy acp` at a time for reads, kept 20 s after its last job
   handoff.ts          a session let go to a terminal `agy --conversation <id>`, in the folder agy runs it in (§10)
-  is-directory.ts     whether a path names a directory now (handoff, watch-only promotion)
   acp/                the ACP v1 client; nothing in it is agy's
     connection.ts     one agent process: `initialize`, the client's capabilities, an exit ends every request, stop
     rpc.ts            JSON-RPC 2.0 both ways: ids, deadlines (taken back with `$/cancel_request`, a late answer kept
@@ -864,11 +863,10 @@ outlives `HANDOFF_RELEASE_MS` (the close goes on, the lock held until it ends) o
 terminal took it). The command is `[<the user's agy>, "--conversation", <id>]` (`agy --help`: `-r`, `--resume` and
 `--conversation` resume a conversation by id) in the session's folder: a hosted one's is its host's, which holds the
 journal's folder for a session agy lists with none (§5), and any other's is the one agy lists. A session that kept no
-folder, or whose folder is gone, goes on in the home folder, and with no `HOME` is `not_found` (`handoff.test.ts`: the
+folder goes on in the home folder, and with no `HOME` is `not_found` (`handoff.test.ts`: the
 turn keeps it, the offer sends nothing and keeps the lock, `session/close` goes out with no clock advanced, a real
 `flock` holder takes the lock after, a `session/close` agy leaves unanswered is refused with the lock kept until it
-ends, a removed folder gives the home folder or `not_found`, and a session hosted again after a restart goes on in its
-journal's folder though agy lists it in its own).
+ends, and a session hosted again after a restart goes on in its journal's folder though agy lists it in its own).
 
 ## 11. Failures
 

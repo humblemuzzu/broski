@@ -15,7 +15,7 @@ import { fitImageBase64 } from "../../platform/image-fit";
 import { journalsIn } from "../../server/json-lines-journal";
 import type { AnsweringAgy } from "./answering-agy";
 
-/** agy 1.5.27's `initialize` answer, the same from plain `agy acp` and from the front (README §1, Handshake). */
+/** agy 1.5.27's `initialize` answer as far as the backend reads it (README §1, Handshake). */
 export const INIT_1_5_27 = {
 	result: {
 		protocolVersion: 1,

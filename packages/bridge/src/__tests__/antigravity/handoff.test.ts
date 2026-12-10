@@ -147,24 +147,6 @@ test("a session a terminal agy holds is refused, and one agy does not have is no
 	}
 });
 
-test("a hosted session whose folder is gone goes on in the home folder, and is not found with no home", async () => {
-	for (const [env, expected] of [
-		[{ HOME: "/Users/me" }, { status: "accepted", resume: { cwd: "/Users/me" } }],
-		[{}, { status: "rejected", rejection: { code: "not_found" } }],
-	] as const) {
-		const { backend, cwd } = rig([CLOSED], env);
-		try {
-			const opened = await backend.open({ kind: "new", options: { cwd } }, SINK);
-			if (opened.status === "rejected") throw new Error(opened.rejection.message);
-			await opened.session.close();
-			rmSync(cwd, { recursive: true });
-			expect(await backend.handoff?.(opened.session.session)).toMatchObject(expected);
-		} finally {
-			await backend.dispose();
-		}
-	}
-});
-
 test("a session hosted again goes on in the folder its journal kept, though agy lists it with none", async () => {
 	const { backend, backendOn, cwd, voidDir, agyPath } = rig();
 	const opened = await backend.open({ kind: "new", options: { cwd } }, SINK);

@@ -179,7 +179,7 @@ export function signInOf(probed: RpcResult<SessionFacts>): SignIn {
 }
 
 /** Words of a sign-in error; "author" and "authority" are not. */
-const AUTH_WORDS = /\b(?:auth(?:enticat\w*|ori[sz]\w*|ed|ing)?|unauthenticated|unauthori[sz]ed)\b/i;
+const AUTH_WORDS = /\b(?:un)?auth(?!or\b|ors\b|ored\b|orship\b|ority\b)/i;
 
 function isAuthFailure(failure: RpcFailure): boolean {
 	return failure.code === AUTH_REQUIRED || (failure.code !== undefined && AUTH_WORDS.test(failure.message));
