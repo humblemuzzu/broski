@@ -279,6 +279,30 @@ Keep files under 400 lines and functions under 50; a new concern gets a new file
 - Use the SDK's exported types (Pi's RPC frames: the zod schemas in `backends/pi/rpc/`; Antigravity's ACP payloads:
   `backends/antigravity/acp/frames.ts`); never `as any`. Do not keep fallbacks for an agent's old response shapes.
 
+## Updating an agent backend
+
+When asked to update **Claude Code**, **Antigravity (`agy`)**, or **Pi**, read the matching internal maintainer
+playbook in the gitignored `.private/updates/` folder first (when present), alongside `docs/architecture/backends/<id>/README.md`:
+
+- **Claude Code**: `.private/updates/claude-code.md`
+- **Antigravity**: `.private/updates/antigravity.md`
+- **Pi**: `.private/updates/pi.md`
+
+Follow the standing rules in every backend update:
+
+- **Verify against the official source first.** Check npm versions and dist-tags (`latest` and `next`), diff the
+  official SDK `.d.ts` / stock `dist/` / `agy changelog` and run isolated temp-profile probes before changing code.
+- **Retire every stand-in upstream replaced.** Walk the backend's stand-in ledger row by row. When an official API or
+  subcommand replaces a workaround, remove the workaround cleanly rather than keeping both. Keep a stand-in only when
+  official upstream still has no option for a feature Broski supports.
+- **Re-record, test against real CLIs, and review.** Re-record wire fixtures (`CC_SPIKE_RECORD=1`, `BROSKI_AGY_RECORD=1`;
+  never hand-edit fixtures), run `typecheck`, `lint`, `check:layers`, `contract:check`, the backend's tests (including
+  `BROSKI_TEST_CLAUDE_CLI`, `BROSKI_TEST_PI`, or sequential `BROSKI_TEST_AGY=1` live and conformance suites), and
+  `scripts/check-personal-info.sh --tree` and `--files` on new files.
+- **Keep docs and the local playbook current.** Update `AGENTS.md`, `CHANGELOG.md`, `docs/architecture/backends/<id>/README.md`,
+  and the local `.private/updates/<id>.md` baseline and ledger (never track or commit anything under `.private/`), then
+  restart the daemon with `scripts/dev-daemon.sh restart`.
+
 ## Build and test
 
 ```bash
