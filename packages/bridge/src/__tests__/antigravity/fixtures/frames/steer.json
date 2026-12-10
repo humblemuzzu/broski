@@ -1,7 +1,7 @@
 {
 	"scenario": "steer",
 	"about": "A steer while the answer streams: a second session/prompt, which agy answers the first end_turn for at once and streams on into; the steer's answer ends the run.",
-	"agy": "1.5.24",
+	"agy": "1.5.27",
 	"processes": [
 		{
 			"args": [
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 50,
+					"at": 51,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -47,7 +47,7 @@
 								"load_session": true,
 								"promptCapabilities": {
 									"image": true,
-									"audio": false,
+									"audio": true,
 									"embeddedContext": true
 								},
 								"sessionCapabilities": {
@@ -80,13 +80,14 @@
 										"tier": "<REDACTED>",
 										"systemPrompt": {
 											"append": true
-										}
+										},
+										"autoReview": true
 									}
 								}
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.24"
+								"version": "1.5.27"
 							},
 							"authMethods": [
 								{
@@ -115,7 +116,7 @@
 					}
 				},
 				{
-					"at": 78,
+					"at": 80,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -128,7 +129,7 @@
 					}
 				},
 				{
-					"at": 2531,
+					"at": 3127,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -351,7 +352,7 @@
 					}
 				},
 				{
-					"at": 2532,
+					"at": 3127,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -419,7 +420,7 @@
 					}
 				},
 				{
-					"at": 2532,
+					"at": 3127,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -435,7 +436,7 @@
 					}
 				},
 				{
-					"at": 2532,
+					"at": 3127,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -449,7 +450,7 @@
 					}
 				},
 				{
-					"at": 2533,
+					"at": 3128,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -556,7 +557,7 @@
 					}
 				},
 				{
-					"at": 2533,
+					"at": 3129,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -667,7 +668,7 @@
 					}
 				},
 				{
-					"at": 2534,
+					"at": 3129,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -685,7 +686,7 @@
 					}
 				},
 				{
-					"at": 2538,
+					"at": 3133,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -753,7 +754,7 @@
 					}
 				},
 				{
-					"at": 4137,
+					"at": 5142,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -762,13 +763,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Counting Numbers 1 To 300"
+								"title": "Writing Numbers 1 to 300"
 							}
 						}
 					}
 				},
 				{
-					"at": 6435,
+					"at": 18864,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -779,14 +780,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "1\n2"
+									"text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 6438,
+					"at": 18867,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -804,7 +805,7 @@
 					}
 				},
 				{
-					"at": 6446,
+					"at": 18876,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -815,7 +816,7 @@
 					}
 				},
 				{
-					"at": 6582,
+					"at": 18994,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -826,14 +827,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n"
+									"text": "11\n12\n13\n14\n15\n16\n17\n18\n"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 7054,
+					"at": 19136,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -844,14 +845,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "13\n14\n15\n16\n17\n18\n19\n20\n"
+									"text": "19\n20\n21\n22\n23\n24\n25\n26\n"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 7109,
+					"at": 19301,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -862,14 +863,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "21\n22\n23\n24\n25\n26\n27\n28\n"
+									"text": "27\n28\n29\n30\n31\n32\n33\n34\n35\n3"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 7162,
+					"at": 19425,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -880,14 +881,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "29\n30\n31\n32\n33\n34\n35\n36\n"
+									"text": "6\n37\n38\n39\n40\n41\n42\n43\n4"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 7215,
+					"at": 19589,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -898,14 +899,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "37\n38\n39\n40\n41\n42\n43\n44\n45"
+									"text": "4\n45\n46\n47\n48\n49\n50\n51\n52\n53"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 7391,
+					"at": 19729,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -916,14 +917,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n46\n47\n48\n49\n50\n51\n52\n53\n54\n5"
+									"text": "\n54\n55\n56\n57\n58\n59\n60\n61"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 7590,
+					"at": 19861,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -934,14 +935,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "5\n56\n57\n58\n59\n60\n61\n62\n63"
+									"text": "\n62\n63\n64\n65\n66\n67\n68\n69\n70\n7"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 7784,
+					"at": 20127,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -952,14 +953,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73"
+									"text": "1\n72\n73\n74\n75\n76\n77\n78\n79\n"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 7978,
+					"at": 20130,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -970,14 +971,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83"
+									"text": "80\n81\n82\n83\n84\n85\n86\n87\n"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 8094,
+					"at": 20289,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -988,14 +989,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n84\n85\n86\n87\n88\n89\n90\n91"
+									"text": "88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n9"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 8298,
+					"at": 20461,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1006,14 +1007,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n92\n93\n94\n95\n96\n97\n98\n99\n100\n1"
+									"text": "8\n99\n100\n101\n102\n103\n104"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 8526,
+					"at": 20665,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1024,14 +1025,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "01\n102\n103\n104\n105\n106\n107"
+									"text": "\n105\n106\n107\n108\n109\n110\n11"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 8691,
+					"at": 21119,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1042,14 +1043,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n108\n109\n110\n111\n112\n113"
+									"text": "1\n112\n113\n114\n115\n116\n117"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 8914,
+					"at": 21120,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1060,14 +1061,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n114\n115\n116\n117\n118\n119"
+									"text": "\n118\n119\n120\n121\n122\n123\n124"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 9114,
+					"at": 21219,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1078,14 +1079,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n120\n121\n122\n123\n124\n125"
+									"text": "\n125\n126\n127\n128\n129\n130\n13"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 9438,
+					"at": 21449,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1096,32 +1097,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n126\n127\n128\n129\n130\n131\n132"
+									"text": "1\n132\n133\n134\n135\n136\n137\n138"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 9682,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "agent_message_chunk",
-								"content": {
-									"type": "text",
-									"text": "\n133\n134\n135\n136\n137\n138"
-								}
-							}
-						}
-					}
-				},
-				{
-					"at": 9871,
+					"at": 21651,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1139,7 +1122,7 @@
 					}
 				},
 				{
-					"at": 10183,
+					"at": 21887,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1157,7 +1140,7 @@
 					}
 				},
 				{
-					"at": 10509,
+					"at": 22111,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1175,7 +1158,7 @@
 					}
 				},
 				{
-					"at": 10756,
+					"at": 22255,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1193,7 +1176,7 @@
 					}
 				},
 				{
-					"at": 11076,
+					"at": 22464,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1211,7 +1194,7 @@
 					}
 				},
 				{
-					"at": 11281,
+					"at": 22649,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1229,7 +1212,7 @@
 					}
 				},
 				{
-					"at": 11518,
+					"at": 22893,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1240,14 +1223,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n176\n177\n178\n179\n180\n181"
+									"text": "\n176\n177\n178\n179\n180\n181\n182"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 11756,
+					"at": 23065,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1258,14 +1241,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n182\n183\n184\n185\n186\n187"
+									"text": "\n183\n184\n185\n186\n187\n188"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 12100,
+					"at": 23272,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1276,14 +1259,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n188\n189\n190\n191\n192\n193"
+									"text": "\n189\n190\n191\n192\n193\n194"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 12325,
+					"at": 23481,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1294,14 +1277,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n194\n195\n196\n197\n198\n199"
+									"text": "\n195\n196\n197\n198\n199\n200\n2"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 12585,
+					"at": 23882,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1312,14 +1295,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n200\n201\n202\n203\n204\n205"
+									"text": "01\n202\n203\n204\n205\n206\n207"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 12920,
+					"at": 23912,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1330,14 +1313,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n206\n207\n208\n209\n210\n211\n212"
+									"text": "\n208\n209\n210\n211\n212\n213\n214"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 13200,
+					"at": 24348,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1348,14 +1331,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n213\n214\n215\n216\n217\n218"
+									"text": "\n215\n216\n217\n218\n219\n220\n22"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 13446,
+					"at": 24356,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1366,14 +1349,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n219\n220\n221\n222\n223\n224"
+									"text": "1\n222\n223\n224\n225\n226\n227"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 13841,
+					"at": 24509,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1384,14 +1367,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n225\n226\n227\n228\n229\n230\n23"
+									"text": "\n228\n229\n230\n231\n232\n233"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 14148,
+					"at": 24744,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1402,14 +1385,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "1\n232\n233\n234\n235\n236\n237"
+									"text": "\n234\n235\n236\n237\n238\n239"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 14348,
+					"at": 24903,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1420,14 +1403,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n238\n239\n240\n241\n242\n243"
+									"text": "\n240\n241\n242\n243\n244\n245"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 14646,
+					"at": 25096,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1438,14 +1421,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n244\n245\n246\n247\n248\n249"
+									"text": "\n246\n247\n248\n249\n250\n251\n252"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 14887,
+					"at": 25418,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1456,14 +1439,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n250\n251\n252\n253\n254\n255"
+									"text": "\n253\n254\n255\n256\n257\n258"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 15148,
+					"at": 25471,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1474,14 +1457,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n256\n257\n258\n259\n260\n261"
+									"text": "\n259\n260\n261\n262\n263\n264"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 15406,
+					"at": 25929,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1492,14 +1475,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n262\n263\n264\n265\n266\n267\n268"
+									"text": "\n265\n266\n267\n268\n269\n270\n27"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 15658,
+					"at": 25930,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1510,14 +1493,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n269\n270\n271\n272\n273\n274"
+									"text": "1\n272\n273\n274\n275\n276\n277"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 15867,
+					"at": 26053,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1528,14 +1511,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n275\n276\n277\n278\n279\n280\n28"
+									"text": "\n278\n279\n280\n281\n282\n283"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 16206,
+					"at": 26263,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1546,14 +1529,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "1\n282\n283\n284\n285\n286\n287\n288"
+									"text": "\n284\n285\n286\n287\n288\n289"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 16395,
+					"at": 26452,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1564,14 +1547,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n289\n290\n291\n292\n293\n294"
+									"text": "\n290\n291\n292\n293\n294\n295\n296"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 16653,
+					"at": 26655,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1582,14 +1565,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n295\n296\n297\n298\n299\n300"
+									"text": "\n297\n298\n299\n300"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 16965,
+					"at": 26872,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1598,14 +1581,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 10795,
+								"used": 10798,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 21923,
+					"at": 29591,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1623,7 +1606,7 @@
 					}
 				},
 				{
-					"at": 22220,
+					"at": 30030,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1632,26 +1615,26 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 10902,
+								"used": 10905,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 22230,
+					"at": 30043,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 12932,
-								"outputTokens": 1170,
-								"cachedReadTokens": 7595,
+								"inputTokens": 5659,
+								"outputTokens": 1172,
+								"cachedReadTokens": 14872,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 75,
-								"totalTokens": 21697
+								"thoughtTokens": 77,
+								"totalTokens": 21703
 							}
 						},
 						"id": 5

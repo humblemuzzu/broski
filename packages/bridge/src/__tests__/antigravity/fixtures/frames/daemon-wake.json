@@ -1,7 +1,7 @@
 {
 	"scenario": "daemon-wake",
 	"about": "A daemon agy starts and the turn ends while it runs; when it ends, agy reports it and answers it with no prompt: a run of trigger system.",
-	"agy": "1.5.24",
+	"agy": "1.5.27",
 	"processes": [
 		{
 			"args": [
@@ -10,7 +10,7 @@
 			],
 			"frames": [
 				{
-					"at": 2,
+					"at": 1,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 50,
+					"at": 52,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -47,7 +47,7 @@
 								"load_session": true,
 								"promptCapabilities": {
 									"image": true,
-									"audio": false,
+									"audio": true,
 									"embeddedContext": true
 								},
 								"sessionCapabilities": {
@@ -80,13 +80,14 @@
 										"tier": "<REDACTED>",
 										"systemPrompt": {
 											"append": true
-										}
+										},
+										"autoReview": true
 									}
 								}
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.24"
+								"version": "1.5.27"
 							},
 							"authMethods": [
 								{
@@ -115,7 +116,7 @@
 					}
 				},
 				{
-					"at": 78,
+					"at": 80,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -128,7 +129,7 @@
 					}
 				},
 				{
-					"at": 2652,
+					"at": 3684,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -351,7 +352,7 @@
 					}
 				},
 				{
-					"at": 2653,
+					"at": 3684,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -419,7 +420,7 @@
 					}
 				},
 				{
-					"at": 2653,
+					"at": 3684,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -435,7 +436,7 @@
 					}
 				},
 				{
-					"at": 2653,
+					"at": 3684,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -449,7 +450,7 @@
 					}
 				},
 				{
-					"at": 2654,
+					"at": 3685,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -556,7 +557,7 @@
 					}
 				},
 				{
-					"at": 2654,
+					"at": 3685,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -667,7 +668,7 @@
 					}
 				},
 				{
-					"at": 2655,
+					"at": 3686,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -685,7 +686,7 @@
 					}
 				},
 				{
-					"at": 2659,
+					"at": 3690,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -753,7 +754,7 @@
 					}
 				},
 				{
-					"at": 4138,
+					"at": 5142,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -762,13 +763,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Run Background Sleep Daemon"
+								"title": "Run Sleep Command Daemon"
 							}
 						}
 					}
 				},
 				{
-					"at": 9687,
+					"at": 10209,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -777,14 +778,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9811,
+								"used": 9808,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 9696,
+					"at": 10209,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -793,7 +794,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_4446851071504270064",
+								"toolCallId": "call_3976680376067172547",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "sleep 20",
@@ -815,7 +816,7 @@
 					}
 				},
 				{
-					"at": 9699,
+					"at": 10211,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -824,7 +825,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_4446851071504270064",
+								"toolCallId": "call_3976680376067172547",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "sleep 20",
@@ -846,7 +847,7 @@
 					}
 				},
 				{
-					"at": 9699,
+					"at": 10211,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:2",
@@ -856,7 +857,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"toolCall": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_4446851071504270064",
+								"toolCallId": "call_3976680376067172547",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "sleep 20",
@@ -890,7 +891,7 @@
 					}
 				},
 				{
-					"at": 9701,
+					"at": 10213,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -904,7 +905,7 @@
 					}
 				},
 				{
-					"at": 9702,
+					"at": 10214,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -913,7 +914,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_4446851071504270064",
+								"toolCallId": "call_3976680376067172547",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "sleep 20",
@@ -935,7 +936,7 @@
 					}
 				},
 				{
-					"at": 14455,
+					"at": 13750,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -953,7 +954,7 @@
 					}
 				},
 				{
-					"at": 14541,
+					"at": 14225,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -962,33 +963,33 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 10002,
+								"used": 9995,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 14551,
+					"at": 14238,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 4274,
-								"outputTokens": 155,
-								"cachedReadTokens": 15384,
+								"inputTokens": 12213,
+								"outputTokens": 154,
+								"cachedReadTokens": 7436,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 107,
-								"totalTokens": 19813
+								"thoughtTokens": 106,
+								"totalTokens": 19803
 							}
 						},
 						"id": 4
 					}
 				},
 				{
-					"at": 29740,
+					"at": 30240,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -997,7 +998,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_4446851071504270064",
+								"toolCallId": "call_3976680376067172547",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "sleep 20",
@@ -1032,7 +1033,7 @@
 					}
 				},
 				{
-					"at": 34655,
+					"at": 33173,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1043,14 +1044,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "\n\nThe background `sleep 20` daemon process has finished ("
+									"text": "\n\nThe background `sleep 20` daemon process has exited with code 0 after 20"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 34697,
+					"at": 33245,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1061,14 +1062,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "exit code 0 after 20s)."
+									"text": "s."
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 34808,
+					"at": 33437,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1077,7 +1078,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 10362,
+								"used": 10345,
 								"size": 1048576
 							}
 						}

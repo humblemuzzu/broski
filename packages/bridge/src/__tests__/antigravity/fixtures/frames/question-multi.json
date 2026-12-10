@@ -1,7 +1,7 @@
 {
 	"scenario": "question-multi",
 	"about": "ask_question as elicitation/create with a qN array of anyOf choices, accepted with two consts.",
-	"agy": "1.5.24",
+	"agy": "1.5.27",
 	"processes": [
 		{
 			"args": [
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 53,
+					"at": 52,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -47,7 +47,7 @@
 								"load_session": true,
 								"promptCapabilities": {
 									"image": true,
-									"audio": false,
+									"audio": true,
 									"embeddedContext": true
 								},
 								"sessionCapabilities": {
@@ -80,13 +80,14 @@
 										"tier": "<REDACTED>",
 										"systemPrompt": {
 											"append": true
-										}
+										},
+										"autoReview": true
 									}
 								}
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.24"
+								"version": "1.5.27"
 							},
 							"authMethods": [
 								{
@@ -115,7 +116,7 @@
 					}
 				},
 				{
-					"at": 85,
+					"at": 81,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -128,7 +129,7 @@
 					}
 				},
 				{
-					"at": 2985,
+					"at": 3591,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -351,7 +352,7 @@
 					}
 				},
 				{
-					"at": 2985,
+					"at": 3591,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -419,7 +420,7 @@
 					}
 				},
 				{
-					"at": 2985,
+					"at": 3591,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -435,7 +436,7 @@
 					}
 				},
 				{
-					"at": 2985,
+					"at": 3592,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -449,7 +450,7 @@
 					}
 				},
 				{
-					"at": 2986,
+					"at": 3592,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -556,7 +557,7 @@
 					}
 				},
 				{
-					"at": 2986,
+					"at": 3593,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -667,7 +668,7 @@
 					}
 				},
 				{
-					"at": 2987,
+					"at": 3593,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -685,7 +686,7 @@
 					}
 				},
 				{
-					"at": 2990,
+					"at": 3597,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -753,7 +754,7 @@
 					}
 				},
 				{
-					"at": 5147,
+					"at": 5144,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -762,13 +763,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Using Ask Question Tool"
+								"title": "Apple, Pear, And Plum Selection"
 							}
 						}
 					}
 				},
 				{
-					"at": 7619,
+					"at": 8910,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -777,14 +778,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9821,
+								"used": 9898,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 7621,
+					"at": 8919,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -793,7 +794,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_11561175319918028597",
+								"toolCallId": "call_17399411265875372106",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -829,7 +830,7 @@
 					}
 				},
 				{
-					"at": 7621,
+					"at": 8921,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -838,7 +839,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_11561175319918028597",
+								"toolCallId": "call_17399411265875372106",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -874,7 +875,7 @@
 					}
 				},
 				{
-					"at": 7621,
+					"at": 8921,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:2",
@@ -882,7 +883,7 @@
 						"method": "elicitation/create",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"toolCallId": "call_11561175319918028597",
+							"toolCallId": "call_17399411265875372106",
 							"mode": "form",
 							"message": "The agent has a question.",
 							"requestedSchema": {
@@ -919,7 +920,7 @@
 					}
 				},
 				{
-					"at": 7621,
+					"at": 8923,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -936,7 +937,7 @@
 					}
 				},
 				{
-					"at": 7622,
+					"at": 8924,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -945,7 +946,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_11561175319918028597",
+								"toolCallId": "call_17399411265875372106",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -981,7 +982,7 @@
 					}
 				},
 				{
-					"at": 7622,
+					"at": 8925,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -990,7 +991,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_11561175319918028597",
+								"toolCallId": "call_17399411265875372106",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -1026,7 +1027,7 @@
 					}
 				},
 				{
-					"at": 11351,
+					"at": 13196,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1037,14 +1038,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "You chose: Apple"
+									"text": "Apple"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 11362,
+					"at": 13244,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1055,14 +1056,14 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": ", Pear."
+									"text": ", Pear"
 								}
 							}
 						}
 					}
 				},
 				{
-					"at": 11478,
+					"at": 13431,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1071,26 +1072,26 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9874,
+								"used": 9946,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 11488,
+					"at": 13444,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 4218,
-								"outputTokens": 174,
-								"cachedReadTokens": 15303,
+								"inputTokens": 12160,
+								"outputTokens": 242,
+								"cachedReadTokens": 7442,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 119,
-								"totalTokens": 19695
+								"thoughtTokens": 191,
+								"totalTokens": 19844
 							}
 						},
 						"id": 4

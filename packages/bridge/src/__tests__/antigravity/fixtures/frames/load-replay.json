@@ -1,7 +1,7 @@
 {
 	"scenario": "load-replay",
 	"about": "A short job's session/load of plain-turn's session: the replay before the answer, then session/close.",
-	"agy": "1.5.24",
+	"agy": "1.5.27",
 	"processes": [
 		{
 			"args": [
@@ -46,7 +46,7 @@
 								"load_session": true,
 								"promptCapabilities": {
 									"image": true,
-									"audio": false,
+									"audio": true,
 									"embeddedContext": true
 								},
 								"sessionCapabilities": {
@@ -65,6 +65,12 @@
 									"additionalDirectories": {},
 									"fork": {}
 								},
+								"mcpCapabilities": {
+									"http": true
+								},
+								"mcp_capabilities": {
+									"http": true
+								},
 								"auth": {
 									"logout": {}
 								},
@@ -73,13 +79,14 @@
 										"tier": "<REDACTED>",
 										"systemPrompt": {
 											"append": true
-										}
+										},
+										"autoReview": true
 									}
 								}
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.24"
+								"version": "1.5.27"
 							},
 							"authMethods": [
 								{
@@ -108,7 +115,7 @@
 					}
 				},
 				{
-					"at": 55,
+					"at": 56,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -118,7 +125,7 @@
 					}
 				},
 				{
-					"at": 2999,
+					"at": 2512,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -127,68 +134,68 @@
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000001",
 									"cwd": "<WORKSPACE>",
-									"title": "Run Background Sleep Daemon",
-									"updatedAt": "2026-12-04T16:19:12Z"
+									"title": "Run Sleep Command Daemon",
+									"updatedAt": "2026-12-10T06:32:06Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000002",
 									"cwd": "<WORKSPACE>",
-									"title": "Testing Tool Use Workflow",
-									"updatedAt": "2026-12-04T16:18:38Z"
+									"title": "Testing Tool Use And Response",
+									"updatedAt": "2026-12-10T06:31:31Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000003",
 									"cwd": "<WORKSPACE>",
-									"title": "Counting Numbers 1 To 300",
-									"updatedAt": "2026-12-04T16:18:23Z"
+									"title": "Writing Numbers 1 to 300",
+									"updatedAt": "2026-12-10T06:31:19Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000004",
 									"cwd": "<WORKSPACE>",
 									"title": "Using Ask Question Tool",
-									"updatedAt": "2026-12-04T16:18:02Z"
+									"updatedAt": "2026-12-10T06:30:47Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000005",
 									"cwd": "<WORKSPACE>",
-									"title": "Using Ask Question Tool",
-									"updatedAt": "2026-12-04T16:17:44Z"
+									"title": "Apple, Pear, And Plum Selection",
+									"updatedAt": "2026-12-10T06:30:33Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000006",
 									"cwd": "<WORKSPACE>",
 									"title": "Red Or Blue Choice",
-									"updatedAt": "2026-12-04T16:17:18Z"
+									"updatedAt": "2026-12-10T06:30:19Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000007",
 									"cwd": "<WORKSPACE>",
-									"title": "Tool Use Demonstration Request",
-									"updatedAt": "2026-12-04T16:17:08Z"
+									"title": "Testing Tool Usage Protocol",
+									"updatedAt": "2026-12-10T06:30:11Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000008",
 									"cwd": "<WORKSPACE>",
 									"title": "Run Shell Command Touch",
-									"updatedAt": "2026-12-04T16:17:01Z"
+									"updatedAt": "2026-12-10T06:30:02Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000009",
 									"cwd": "<WORKSPACE>",
-									"title": "Create Allowed.txt File",
-									"updatedAt": "2026-12-04T16:16:50Z"
+									"title": "Create Allowed Text File",
+									"updatedAt": "2026-12-10T06:29:52Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-00000000000a",
 									"cwd": "<WORKSPACE>",
-									"title": "Multiplication Step-by-Step Calculation",
-									"updatedAt": "2026-12-04T16:16:29Z"
+									"title": "Step-by-Step Multiplication of 4567 and 89",
+									"updatedAt": "2026-12-10T06:29:31Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-00000000000b",
 									"cwd": "<WORKSPACE>",
-									"title": "Ok Reply Confirmation",
-									"updatedAt": "2026-12-04T16:16:22Z"
+									"title": "Acknowledge Command",
+									"updatedAt": "2026-12-10T06:29:22Z"
 								}
 							]
 						},
@@ -196,7 +203,7 @@
 					}
 				},
 				{
-					"at": 3002,
+					"at": 2520,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -210,7 +217,7 @@
 					}
 				},
 				{
-					"at": 3016,
+					"at": 2534,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -228,7 +235,7 @@
 					}
 				},
 				{
-					"at": 3016,
+					"at": 2534,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -246,7 +253,7 @@
 					}
 				},
 				{
-					"at": 3018,
+					"at": 2536,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -469,7 +476,7 @@
 					}
 				},
 				{
-					"at": 3018,
+					"at": 2537,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -481,7 +488,7 @@
 					}
 				},
 				{
-					"at": 3019,
+					"at": 2538,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",

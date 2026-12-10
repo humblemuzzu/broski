@@ -1,7 +1,7 @@
 {
 	"scenario": "permission-deny",
 	"about": "run_command asks session/request_permission; the reject option is selected and agy goes on without it.",
-	"agy": "1.5.24",
+	"agy": "1.5.27",
 	"processes": [
 		{
 			"args": [
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 50,
+					"at": 51,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -47,7 +47,7 @@
 								"load_session": true,
 								"promptCapabilities": {
 									"image": true,
-									"audio": false,
+									"audio": true,
 									"embeddedContext": true
 								},
 								"sessionCapabilities": {
@@ -80,13 +80,14 @@
 										"tier": "<REDACTED>",
 										"systemPrompt": {
 											"append": true
-										}
+										},
+										"autoReview": true
 									}
 								}
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.24"
+								"version": "1.5.27"
 							},
 							"authMethods": [
 								{
@@ -115,7 +116,7 @@
 					}
 				},
 				{
-					"at": 78,
+					"at": 80,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -128,7 +129,7 @@
 					}
 				},
 				{
-					"at": 2504,
+					"at": 2992,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -351,7 +352,7 @@
 					}
 				},
 				{
-					"at": 2505,
+					"at": 2993,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -419,7 +420,7 @@
 					}
 				},
 				{
-					"at": 2505,
+					"at": 2993,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -435,7 +436,7 @@
 					}
 				},
 				{
-					"at": 2505,
+					"at": 2993,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -449,7 +450,7 @@
 					}
 				},
 				{
-					"at": 2506,
+					"at": 2994,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -556,7 +557,7 @@
 					}
 				},
 				{
-					"at": 2506,
+					"at": 2994,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -667,7 +668,7 @@
 					}
 				},
 				{
-					"at": 2507,
+					"at": 2995,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -685,7 +686,7 @@
 					}
 				},
 				{
-					"at": 2510,
+					"at": 2999,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -753,7 +754,7 @@
 					}
 				},
 				{
-					"at": 4139,
+					"at": 5141,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -768,7 +769,7 @@
 					}
 				},
 				{
-					"at": 6595,
+					"at": 6584,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -777,14 +778,14 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9739,
+								"used": 9737,
 								"size": 1048576
 							}
 						}
 					}
 				},
 				{
-					"at": 6603,
+					"at": 6591,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -793,7 +794,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_4873373496541882403",
+								"toolCallId": "call_1457689124962712780",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch denied.txt",
@@ -813,7 +814,7 @@
 					}
 				},
 				{
-					"at": 6606,
+					"at": 6593,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -822,7 +823,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_4873373496541882403",
+								"toolCallId": "call_1457689124962712780",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch denied.txt",
@@ -842,7 +843,7 @@
 					}
 				},
 				{
-					"at": 6607,
+					"at": 6593,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:2",
@@ -852,7 +853,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"toolCall": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_4873373496541882403",
+								"toolCallId": "call_1457689124962712780",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch denied.txt",
@@ -884,7 +885,7 @@
 					}
 				},
 				{
-					"at": 6608,
+					"at": 6595,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -898,7 +899,7 @@
 					}
 				},
 				{
-					"at": 6610,
+					"at": 6596,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -907,7 +908,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_4873373496541882403",
+								"toolCallId": "call_1457689124962712780",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch denied.txt",
@@ -927,7 +928,7 @@
 					}
 				},
 				{
-					"at": 6610,
+					"at": 6597,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -936,7 +937,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_4873373496541882403",
+								"toolCallId": "call_1457689124962712780",
 								"name": "run_command",
 								"args": {
 									"CommandLine": "touch denied.txt",
@@ -966,19 +967,19 @@
 					}
 				},
 				{
-					"at": 6613,
+					"at": 6599,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 9650,
+								"inputTokens": 9648,
 								"outputTokens": 89,
 								"cachedReadTokens": 0,
 								"cachedWriteTokens": 0,
 								"thoughtTokens": 45,
-								"totalTokens": 9739
+								"totalTokens": 9737
 							}
 						},
 						"id": 4
