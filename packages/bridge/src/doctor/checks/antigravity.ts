@@ -8,7 +8,7 @@ import {
 	AGY_INSTALL_FIX,
 	AGY_SIGN_IN_FIX,
 	type AgyCli,
-	presenceDirOf,
+	appDataDirOf,
 	voidDirOf,
 } from "../../backends/antigravity/install";
 import { ShortJobs } from "../../backends/antigravity/jobs";
@@ -83,7 +83,7 @@ async function readSignIn(cli: FoundAgy): Promise<AgySignInRead> {
 	const voidDir = voidDirOf();
 	const faults: string[] = [];
 	const jobs = new ShortJobs(
-		installedAgy({ cli, env, voidDir, presenceDir: presenceDirOf(env) }),
+		installedAgy({ cli, env, voidDir, appDataDir: appDataDirOf(env) }),
 		{ name: "broski", version: packageMeta.version },
 		(message) => faults.push(message),
 	);

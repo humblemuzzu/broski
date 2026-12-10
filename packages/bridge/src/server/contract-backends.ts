@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import packageMeta from "../../package.json";
 import { type AntigravityBackendOptions, antigravityBackendFactory } from "../backends/antigravity/factory";
-import { presenceDirOf, voidDirOf } from "../backends/antigravity/install";
+import { appDataDirOf, voidDirOf } from "../backends/antigravity/install";
 import { piBackendFactory } from "../backends/pi/factory";
 import { HOLDER_SUBCOMMAND } from "../backends/pi/holder/protocol";
 import { agentDirOf } from "../backends/pi/pi-install";
@@ -68,7 +68,7 @@ export function antigravityOptions(
 			cli: resolveAgyCli(config.antigravity.cliPath),
 			env,
 			voidDir: voidDirOf(),
-			presenceDir: presenceDirOf(env),
+			appDataDir: appDataDirOf(env),
 			...(appendSystemPrompt !== undefined && { appendSystemPrompt }),
 		},
 		bridgeVersion: packageMeta.version,

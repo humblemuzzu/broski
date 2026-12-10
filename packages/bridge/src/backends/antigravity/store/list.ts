@@ -1,8 +1,10 @@
 /**
- * agy's session list as the contract's. agy returns every session at once, ignores the `cwd` filter, writes some
+ * agy's session list as the contract's. agy returns its sessions at once, ignores the `cwd` filter, writes some
  * paths percent-encoded and others realpathed, and reports its own folder for a session that stored no `cwd`; so each
- * row's path is decoded and realpathed here, a row reporting the lister's own (void) folder has an unknown `cwd`, and
- * the filter, the order and the pages are the bridge's.
+ * row's path is decoded and realpathed here, and the filter, the order and the pages are the bridge's. A row reporting
+ * the lister's own (void) folder stands in the folder agy's prompt history names for it, else has no `cwd`; a row's
+ * time is the later of agy's and its conversation's last write, so a row agy dates `0001-01-01` or by a lagging
+ * summary is dated as agy's own `agy conversations list` dates it (`disk.ts`).
  */
 
 import { realpathSync } from "node:fs";
@@ -25,6 +27,7 @@ import {
 	WorkingDirectory,
 } from "../../../contract";
 import type { SessionInfo } from "../acp/frames";
+import type { AgyDisk } from "./disk";
 import type { MadeSession } from "./made";
 
 export interface ListedSession {
@@ -39,21 +42,29 @@ export interface ListedSession {
 }
 
 /** agy's rows as the bridge lists them; `voidDir` is the folder the lister ran in. */
-export function listedSessions(rows: readonly SessionInfo[], voidDir: string): ListedSession[] {
+export function listedSessions(rows: readonly SessionInfo[], voidDir: string, disk: AgyDisk): ListedSession[] {
 	const voidPath = canonicalPath(voidDir);
 	return rows.flatMap((row): ListedSession[] => {
-		if (!SessionId.safeParse(row.sessionId).success) return [];
-		const cwd = row.cwd === undefined || row.cwd === "" ? undefined : canonicalPath(row.cwd);
+		const { sessionId } = row;
+		if (!SessionId.safeParse(sessionId).success) return [];
+		const cwd = projectOf(row.cwd, voidPath) ?? projectOf(disk.typedIn(sessionId), voidPath);
 		const title = phoneName(row.title ?? "");
 		return [
 			{
-				sessionId: row.sessionId,
-				...(cwd !== undefined && cwd !== voidPath && WorkingDirectory.safeParse(cwd).success && { cwd }),
+				sessionId,
+				...(cwd !== undefined && { cwd }),
 				...(title !== "" && { title }),
-				updatedAt: timestampOf(row.updatedAt),
+				updatedAt: Math.max(timestampOf(row.updatedAt), disk.writtenAt(sessionId) ?? 0),
 			},
 		];
 	});
+}
+
+/** A path as a session's `cwd`: none for an empty one or the lister's own folder. */
+function projectOf(path: string | undefined, voidPath: string): string | undefined {
+	if (path === undefined || path === "") return undefined;
+	const cwd = canonicalPath(path);
+	return cwd !== voidPath && WorkingDirectory.safeParse(cwd).success ? cwd : undefined;
 }
 
 /** A session the bridge made that agy has not listed yet, as the bridge keeps it (`made.ts`). */
@@ -191,7 +202,7 @@ function realpathOf(path: string): string | undefined {
 	}
 }
 
-/** agy's ISO time; a row without one sorts last. */
+/** agy's ISO time; a row without one, or with Go's zero time, sorts last. */
 function timestampOf(iso: string | undefined): number {
 	const at = iso === undefined ? Number.NaN : Date.parse(iso);
 	return Number.isFinite(at) ? Math.max(0, at) : 0;

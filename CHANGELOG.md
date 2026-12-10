@@ -35,6 +35,10 @@ All notable changes to Broski are documented here.
 - **Terminal and phone take turns**: a conversation open in a terminal `agy` is watch-only on the phone until you quit
   it there, then the phone can send again. While the phone has a conversation open, a terminal `agy` that opens it
   warns and offers `/fork`.
+- **Every conversation by when it last changed, in its folder**: a terminal conversation agy never finished
+  summarising (it lists it in no folder, dated year 1) shows under the folder you typed it in, dated by agy's last
+  write of it, as `agy conversations list` dates it; and a conversation open in a terminal moves up as it goes on.
+  Such a conversation opens with its whole history, read from agy's own log of it, where agy's replay gives none.
 - **Limits**: conversations can be forked from their end and deleted, but not renamed (agy offers no rename), sub-agents
   show as tool rows, a run started in the terminal is not shown live, and restarting the bridge ends a running turn.
 - **Inside Google's rules for third-party ACP clients**: you drive every session on your own agy sign-in and plan;

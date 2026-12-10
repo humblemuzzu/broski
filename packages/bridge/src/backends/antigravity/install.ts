@@ -20,14 +20,20 @@ export interface AgyInstall {
 	 * session that stored no `cwd`, and this one is known to be no project's.
 	 */
 	readonly voidDir: string;
-	/** Where a terminal `agy` holds `<sessionId>.lock` while it has that conversation open. */
-	readonly presenceDir: string;
+	/** agy's own app data folder: its presence locks, conversations and prompt history. */
+	readonly appDataDir: string;
 	/** Phone-layout note appended via `_meta.antigravity.systemPrompt.append` when advertised. */
 	readonly appendSystemPrompt?: string;
 }
 
-export function presenceDirOf(env: Readonly<Record<string, string | undefined>>): string {
-	return join(env.HOME || homedir(), ".gemini", "antigravity-cli", "presence");
+/** The app data folder of an `agy` run with `env`. */
+export function appDataDirOf(env: Readonly<Record<string, string | undefined>>): string {
+	return join(env.HOME || homedir(), ".gemini", "antigravity-cli");
+}
+
+/** Where a terminal `agy` holds `<sessionId>.lock` while it has that conversation open. */
+export function presenceDirOf(install: Pick<AgyInstall, "appDataDir">): string {
+	return join(install.appDataDir, "presence");
 }
 
 /** The bridge's own empty folder for `agy`, under `~/.broski`. */

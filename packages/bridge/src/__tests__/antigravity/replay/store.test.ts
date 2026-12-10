@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isRecord } from "../../../adapter-kit/bounded-json";
 import { InitializeResult } from "../../../backends/antigravity/acp/frames";
+import { agyDisk } from "../../../backends/antigravity/store/disk";
 import { type ListedSession, sessionsPage, summaryOf } from "../../../backends/antigravity/store/list";
 import { MadeSessions } from "../../../backends/antigravity/store/made";
 import { AgySessions, type HostedRows, listAll } from "../../../backends/antigravity/store/sessions";
@@ -33,6 +34,8 @@ const voidDir = join(root, "void");
 const other = join(root, "other");
 for (const dir of [workspace, voidDir, other]) mkdirSync(dir);
 const realWorkspace = realpathSync(workspace);
+/** An agy app data folder holding no conversation files and no prompt history: rows are agy's alone. */
+const noDisk = agyDisk(join(root, "agy"));
 
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -48,7 +51,7 @@ async function bridgeSessions(scenario: string, journals: string) {
 	const replay = new Replay(jobOf(recording(scenario, realWorkspace)));
 	const job = replay.process(await replay.request("initialize", InitializeResult));
 	const made = new MadeSessions(journalsIn(journals, fail));
-	const sessions = new AgySessions({ run: (read) => read(job) }, voidDir, made);
+	const sessions = new AgySessions({ run: (read) => read(job) }, voidDir, made, noDisk);
 	return { made, sessions, answered: () => replay.play(nothingToDo) };
 }
 
@@ -57,7 +60,7 @@ async function listed(scenario: string) {
 	const recorded = jobOf(recording(scenario, realWorkspace));
 	const replay = new Replay(recorded);
 	const job = replay.process(await replay.request("initialize", InitializeResult));
-	const listing = listAll(job, voidDir);
+	const listing = listAll(job, voidDir, noDisk);
 	await replay.play(nothingToDo, replay.answerOf("session/list"));
 	const rows = await listing;
 	if (!rows.ok) throw new Error(rows.failure.message);

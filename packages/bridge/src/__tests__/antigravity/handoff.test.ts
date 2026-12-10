@@ -44,7 +44,8 @@ const answered = () => Bun.sleep(5);
 function rig(closes = [CLOSED]) {
 	root = realpathSync(mkdtempSync(join(tmpdir(), "broski-agy-handoff-")));
 	const cwd = join(root, "project");
-	const presenceDir = join(root, "presence");
+	const appDataDir = join(root, "antigravity-cli");
+	const presenceDir = join(appDataDir, "presence");
 	const agyPath = join(root, "bin", "agy");
 	mkdirSync(cwd);
 	const listed = { result: { sessions: [{ sessionId: HELD, cwd, updatedAt: "2026-12-04T06:00:00Z" }] } };
@@ -56,7 +57,7 @@ function rig(closes = [CLOSED]) {
 	const clock = new ManualClock();
 	const backend = antigravityBackendOf(
 		{
-			install: { cli: { found: true, path: agyPath }, env: {}, voidDir: join(root, "void"), presenceDir },
+			install: { cli: { found: true, path: agyPath }, env: {}, voidDir: join(root, "void"), appDataDir },
 			bridgeVersion: "0.0.0-test",
 			fileLock,
 			fitImage: fitImageBase64,

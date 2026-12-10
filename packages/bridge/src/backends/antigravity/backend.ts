@@ -17,7 +17,7 @@ import { listedModels } from "./catalog/models";
 import { catalogProbes } from "./catalog/probe";
 import { type ConversationCleaner, conversationCleaner } from "./cli-ops";
 import { handoff } from "./handoff";
-import type { AgyInstall } from "./install";
+import { type AgyInstall, presenceDirOf } from "./install";
 import { ShortJobs } from "./jobs";
 import { DEFAULT_MAX_SESSIONS } from "./live/cap";
 import { AgyHosts } from "./live/hosts";
@@ -26,8 +26,10 @@ import { deleteSession, forkSession, type MutationsDeps } from "./live/mutations
 import { PhonePrompts } from "./live/phone-prompts";
 import type { AgyMcpServers } from "./live/session-params";
 import { antigravityStatus } from "./status";
+import { agyDisk } from "./store/disk";
 import { MadeSessions } from "./store/made";
 import { AgySessions, notFound } from "./store/sessions";
+import { stepLog } from "./store/step-log";
 import { AgyTranscripts } from "./store/transcript";
 import { ANTIGRAVITY_META, ANTIGRAVITY_TRAITS } from "./traits";
 
@@ -118,9 +120,9 @@ function partsOf(options: AntigravityBackendOptions, host: BackendHost): Parts {
 		options.planSeen ?? (() => undefined),
 	);
 	const made = new MadeSessions(options.journal);
-	const sessions = new AgySessions(jobs, install.voidDir, made);
+	const sessions = new AgySessions(jobs, install.voidDir, made, agyDisk(install.appDataDir));
 	const prompts = new PhonePrompts(options.fitImage);
-	const transcripts = new AgyTranscripts(jobs, sessions, install.voidDir, prompts);
+	const transcripts = new AgyTranscripts(jobs, sessions, install.voidDir, prompts, stepLog(install.appDataDir));
 	const hosts = new AgyHosts({
 		install,
 		launch,
@@ -150,7 +152,7 @@ function partsOf(options: AntigravityBackendOptions, host: BackendHost): Parts {
 		now,
 		cleaner,
 	};
-	const holders = new PresenceHolders(install.presenceDir, now);
+	const holders = new PresenceHolders(presenceDirOf(install), now);
 	return { install, jobs, catalogs, sessions, transcripts, prompts, hosts, mutations, holders };
 }
 

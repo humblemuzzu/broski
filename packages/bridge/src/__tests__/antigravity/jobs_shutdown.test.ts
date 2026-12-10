@@ -32,7 +32,7 @@ function hungJobs(log: (message: string) => void) {
 		cli: { found: true as const, path: script },
 		env: {},
 		voidDir: join(root, "void"),
-		presenceDir: join(root, "presence"),
+		appDataDir: root,
 	};
 	jobs = new ShortJobs(installedAgy(install), { name: "broski", version: "0.0.0-test" }, log);
 	return { jobs, started: () => existsSync(`${script}.started`) };

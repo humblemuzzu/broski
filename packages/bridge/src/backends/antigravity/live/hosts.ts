@@ -17,7 +17,7 @@ import { RESOURCE_NOT_FOUND } from "../acp/frames";
 import type { RpcFailure } from "../acp/rpc";
 import type { AgyLauncher, AgyProcess } from "../agy-process";
 import type { AgyCatalogs } from "../catalog/catalogs";
-import type { AgyInstall } from "../install";
+import { type AgyInstall, presenceDirOf } from "../install";
 import { unstoredRow } from "../store/list";
 import type { MadeSessions } from "../store/made";
 import type { AgySessions, HostedRows } from "../store/sessions";
@@ -80,7 +80,7 @@ export class AgyHosts implements HostedRows, HostedHistories {
 	constructor(private readonly deps: HostsDeps) {
 		this.now = () => deps.clock.now();
 		this.unviewed = new UnviewedHosts(deps.clock, (host) => void this.closeHost(host));
-		this.locks = new PresenceLocks(deps.install.presenceDir, deps.fileLock);
+		this.locks = new PresenceLocks(presenceDirOf(deps.install), deps.fileLock);
 		this.front = new AgyFront(deps.launch, {
 			client: deps.client,
 			log: deps.log,
@@ -275,7 +275,9 @@ export class AgyHosts implements HostedRows, HostedHistories {
 			refuseAsks(loaded.asked);
 			return this.loadRefused(sessionId, loaded.loaded.failure, taken);
 		}
-		const stored = this.deps.prompts.restored(sessionId, loaded.history.items(sessionId, facts.listed.updatedAt));
+		const at = facts.listed.updatedAt;
+		const replayed = this.deps.transcripts.filled(sessionId, loaded.history.items(sessionId, at), at);
+		const stored = this.deps.prompts.restored(sessionId, replayed);
 		const options = loaded.loaded.result.configOptions ?? [];
 		const host = this.hostOf(front, taken.lock, { ...facts, options, history: stored }, mcpLease);
 		for (const update of loaded.facts) host.replayed(update);

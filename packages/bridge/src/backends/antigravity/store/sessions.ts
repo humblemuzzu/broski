@@ -19,11 +19,15 @@ import type {
 import { isOffered, ListSessionsResult, type SessionInfo } from "../acp/frames";
 import type { RpcResult } from "../acp/rpc";
 import type { JobContext, ShortJobs } from "../jobs";
+import type { AgyDisk } from "./disk";
 import { type ListedSession, listedSessions, sessionsPage, summaryOf, unstoredRow } from "./list";
 import type { MadeSessions } from "./made";
 
 const KEEP_MS = 15_000;
-/** agy sends one page; the bridge follows `nextCursor` should it send more, this many pages at most. */
+/**
+ * agy 1.5.25 sends one page of at most 100 sessions and no `nextCursor` (README §4); the bridge follows one should agy
+ * send it, this many pages at most.
+ */
 const MAX_PAGES = 100;
 
 /** The rows of the sessions the bridge hosts, each as its host has it now (`live/hosts.ts`). */
@@ -38,6 +42,7 @@ export class AgySessions {
 		private readonly jobs: Pick<ShortJobs, "run">,
 		private readonly voidDir: string,
 		private readonly made: MadeSessions,
+		private readonly disk: AgyDisk,
 		private readonly now: () => number = Date.now,
 	) {}
 
@@ -99,7 +104,7 @@ export class AgySessions {
 	private read(): Promise<RpcResult<ListedSession[]>> {
 		const known = this.keptRead();
 		if (known !== undefined) return known;
-		const read = this.jobs.run((context) => listAll(context, this.voidDir));
+		const read = this.jobs.run((context) => listAll(context, this.voidDir, this.disk));
 		const kept = { at: this.now(), read };
 		this.kept = kept;
 		void read.then((result) => {
@@ -115,7 +120,11 @@ function isUnprompted(session: ListedSession): boolean {
 	return session.unstored !== undefined && session.unstored.firstPrompt === undefined;
 }
 
-export async function listAll({ acp, agent }: JobContext, voidDir: string): Promise<RpcResult<ListedSession[]>> {
+export async function listAll(
+	{ acp, agent }: JobContext,
+	voidDir: string,
+	disk: AgyDisk,
+): Promise<RpcResult<ListedSession[]>> {
 	if (!isOffered(agent.agentCapabilities?.sessionCapabilities?.list)) {
 		return { ok: false, failure: { message: "this agy does not list its sessions over ACP" } };
 	}
@@ -128,7 +137,7 @@ export async function listAll({ acp, agent }: JobContext, voidDir: string): Prom
 		cursor = listed.result.nextCursor;
 		if (cursor === undefined) break;
 	}
-	return { ok: true, result: listedSessions(rows, voidDir) };
+	return { ok: true, result: listedSessions(rows, voidDir, disk) };
 }
 
 function listingFailed(message: string) {

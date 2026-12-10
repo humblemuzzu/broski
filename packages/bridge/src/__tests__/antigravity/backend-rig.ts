@@ -1,5 +1,5 @@
 /**
- * The production backend over `AnsweringAgy`, in a temp folder of its own (project, journals, presence locks, void),
+ * The production backend over `AnsweringAgy`, in a temp folder of its own (project, journals, agy's app data, void),
  * removed after each test.
  */
 
@@ -43,7 +43,8 @@ export function tempRoot() {
 		root,
 		cwd,
 		journals: join(root, "antigravity"),
-		presenceDir: join(root, "presence"),
+		appDataDir: join(root, "antigravity-cli"),
+		presenceDir: join(root, "antigravity-cli", "presence"),
 		voidDir: join(root, "void"),
 	};
 }
@@ -71,7 +72,7 @@ export function makeBackend(
 				cli,
 				env: {},
 				voidDir: paths.voidDir,
-				presenceDir: paths.presenceDir,
+				appDataDir: paths.appDataDir,
 				...(appendSystemPrompt !== undefined && { appendSystemPrompt }),
 			},
 			bridgeVersion: "0.0.0-test",
