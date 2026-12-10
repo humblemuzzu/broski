@@ -96,4 +96,16 @@ describe("the Antigravity catalog", () => {
 		expect(signedIn({ antigravity: { tier: { id: "g1-ultra-lite-tier" } } })).toEqual({ kind: "signed_in" });
 		expect(signedIn({ antigravity: {} })).toEqual({ kind: "unknown" });
 	});
+
+	test("a failure is signed out on ACP's auth_required or an error about signing in, not on a word like author", () => {
+		const failed = (code: number | undefined, message: string) => signInOf({ ok: false, failure: { code, message } });
+		expect(failed(-32000, "Authentication required")).toEqual({ kind: "signed_out", text: "Authentication required" });
+		for (const message of ["unauthorized", "authentication failed", "Unauthenticated: sign in again", "auth expired"]) {
+			expect(failed(-32603, message)).toEqual({ kind: "signed_out", text: message });
+		}
+		for (const message of ["author not found", "the commit's authored date", "no certificate authority"]) {
+			expect(failed(-32603, message)).toEqual({ kind: "failed", text: message });
+		}
+		expect(failed(undefined, "authentication failed")).toEqual({ kind: "failed", text: "authentication failed" });
+	});
 });

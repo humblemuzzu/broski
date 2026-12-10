@@ -42,7 +42,7 @@ export interface McpTool {
 
 const ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 /** A client that defers tools behind a search would otherwise hide these. */
-const META = { "anthropic/alwaysLoad": true };
+const META = { "anthropic/alwaysLoad": true, "antigravity/alwaysLoad": true };
 const STRING = { type: "string" };
 const BOOLEAN = { type: "boolean" };
 

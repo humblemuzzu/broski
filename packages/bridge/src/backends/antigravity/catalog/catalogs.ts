@@ -178,6 +178,9 @@ export function signInOf(probed: RpcResult<SessionFacts>): SignIn {
 	return name === "" ? { kind: "signed_in" } : { kind: "signed_in", plan: name };
 }
 
+/** Words of a sign-in error; "author" and "authority" are not. */
+const AUTH_WORDS = /\b(?:auth(?:enticat\w*|ori[sz]\w*|ed|ing)?|unauthenticated|unauthori[sz]ed)\b/i;
+
 function isAuthFailure(failure: RpcFailure): boolean {
-	return failure.code === AUTH_REQUIRED || (failure.code !== undefined && /\bauth/i.test(failure.message));
+	return failure.code === AUTH_REQUIRED || (failure.code !== undefined && AUTH_WORDS.test(failure.message));
 }

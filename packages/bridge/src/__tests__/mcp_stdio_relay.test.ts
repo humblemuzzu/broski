@@ -1,7 +1,8 @@
 /**
  * `broski_notify` as Antigravity is given it: the stdio entry `antigravityMcp` hands `session/new`, started as agy
  * starts a stdio MCP server (its command, its arguments, its environment), relaying to the bridge's MCP server on a
- * real loopback TLS listener whose certificate no system store trusts.
+ * real loopback TLS listener whose certificate no system store trusts. Its tool keeps `antigravity/alwaysLoad` through
+ * the relay, since agy 1.5.26 otherwise loads a client's MCP tools lazily behind `call_mcp_tool`.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -130,6 +131,7 @@ describe("the stdio MCP relay Antigravity starts", () => {
 		const listed = await relay.next();
 		expect(listed.id).toBe(2);
 		expect(listed.result.tools.map((tool: { name: string }) => tool.name)).toEqual(["broski_notify"]);
+		expect(listed.result.tools[0]._meta).toEqual({ "anthropic/alwaysLoad": true, "antigravity/alwaysLoad": true });
 		relay.send(call(3, "broski_notify", { title: "Tests pass", body: "All 12." }));
 		expect(await relay.next()).toMatchObject({ id: 3, result: { isError: false, structuredContent: { sent: true } } });
 		expect(noticed).toEqual([

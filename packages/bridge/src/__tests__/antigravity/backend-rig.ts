@@ -15,15 +15,19 @@ import { fitImageBase64 } from "../../platform/image-fit";
 import { journalsIn } from "../../server/json-lines-journal";
 import type { AnsweringAgy } from "./answering-agy";
 
-/** agy 1.5.24's `initialize` answer as far as the backend reads it. */
-export const INIT_1_5_24 = {
+/** agy 1.5.27's `initialize` answer, the same from plain `agy acp` and from the front (README §1, Handshake). */
+export const INIT_1_5_27 = {
 	result: {
 		protocolVersion: 1,
 		agentCapabilities: {
 			loadSession: true,
-			sessionCapabilities: { list: {}, close: {}, fork: {}, resume: {} },
-			_meta: { antigravity: { tier: true, systemPrompt: { append: true } } },
+			promptCapabilities: { image: true, audio: true, embeddedContext: true },
+			mcpCapabilities: { http: true },
+			sessionCapabilities: { resume: {}, close: {}, load: {}, list: {}, additionalDirectories: {}, fork: {} },
+			auth: { logout: {} },
+			_meta: { antigravity: { tier: true, systemPrompt: { append: true }, autoReview: true } },
 		},
+		agentInfo: { name: "Antigravity ACP Server", version: "1.5.27" },
 	},
 };
 
@@ -49,10 +53,10 @@ export function tempRoot() {
 	};
 }
 
-/** An `agy` that answers `--version` alone, as 1.5.24 does, for `status()`. */
+/** An `agy` that answers `--version` alone, as 1.5.27 does, for `status()`. */
 export function versionOnlyAgy(root: string): AgyCli {
 	const path = join(root, "agy");
-	writeFileSync(path, "#!/bin/sh\necho 1.5.24\n", { mode: 0o755 });
+	writeFileSync(path, "#!/bin/sh\necho 1.5.27\n", { mode: 0o755 });
 	return { found: true, path };
 }
 

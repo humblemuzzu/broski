@@ -13,7 +13,7 @@ import { stepItems } from "../../backends/antigravity/store/step-log";
 import type { SessionRef, TranscriptItem, TranscriptReadResult } from "../../contract";
 import { TranscriptItem as TranscriptItemSchema } from "../../contract";
 import { AnsweringAgy } from "./answering-agy";
-import { INIT_1_5_24, makeBackend, SINK, tempRoot } from "./backend-rig";
+import { INIT_1_5_27, makeBackend, SINK, tempRoot } from "./backend-rig";
 
 const SESSION = "0d9f3a52-6c1e-4b7a-9e20-3f5b8c1d2a47";
 const REF: SessionRef = { backend: "antigravity", sessionId: SESSION };
@@ -142,7 +142,7 @@ describe("agy's step log", () => {
 		const agy = new AnsweringAgy(
 			{},
 			{
-				initialize: [INIT_1_5_24],
+				initialize: [INIT_1_5_27],
 				"session/list": [{ result: listed }],
 				"session/load": [{ result: {} }],
 				"session/close": [{ result: {} }],
@@ -162,9 +162,9 @@ describe("agy's step log", () => {
 		const paths = tempRoot();
 		writeLog(paths.appDataDir, logText());
 		const agy = new AnsweringAgy(
-			{ initialize: [INIT_1_5_24], "session/load": [{ result: { configOptions: [] } }] },
+			{ initialize: [INIT_1_5_27], "session/load": [{ result: { configOptions: [] } }] },
 			{
-				initialize: [INIT_1_5_24],
+				initialize: [INIT_1_5_27],
 				"session/list": [{ result: { sessions: [{ sessionId: SESSION, cwd: paths.cwd, updatedAt: at(9) }] } }],
 			},
 		);

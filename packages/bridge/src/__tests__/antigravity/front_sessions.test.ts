@@ -14,7 +14,7 @@ import { cleanConversation } from "../../backends/antigravity/cli-ops";
 import type { AgyCli } from "../../backends/antigravity/install";
 import type { CatalogEvent, SessionRef, SinkRecord } from "../../contract";
 import { AnsweringAgy } from "./answering-agy";
-import { INIT_1_5_24, makeBackend, SINK, tempRoot, versionOnlyAgy } from "./backend-rig";
+import { INIT_1_5_27, makeBackend, SINK, tempRoot, versionOnlyAgy } from "./backend-rig";
 
 const SESSION = "sess_abc123def456";
 
@@ -63,7 +63,7 @@ describe("a session the bridge hosts on the live front", () => {
 		const forked = "sess_forked_002";
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_24],
+				initialize: [INIT_1_5_27],
 				"session/new": [{ result: { sessionId: SESSION } }],
 				"session/fork": [{ result: { sessionId: forked } }],
 				"session/close": [{ result: {} }, { result: {} }],
@@ -100,7 +100,7 @@ describe("a session the bridge hosts on the live front", () => {
 		const toCode = { sessionId: SESSION, update: { sessionUpdate: "current_mode_update", currentModeId: "code" } };
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_24],
+				initialize: [INIT_1_5_27],
 				"session/new": [{ result: { sessionId: SESSION, configOptions: OPTIONS } }],
 				"session/prompt": [{ result: { stopReason: "end_turn" }, updates: [toCode] }],
 				"session/set_config_option": [{ result: { configOptions: OPTIONS } }],
@@ -137,7 +137,7 @@ describe("a session the bridge hosts on the live front", () => {
 		});
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_24],
+				initialize: [INIT_1_5_27],
 				"session/new": [{ result: { sessionId: SESSION }, updates: [announce(["compact"])] }],
 				"session/prompt": [
 					{ result: { stopReason: "end_turn" }, updates: [announce(["compact"])] },
@@ -171,7 +171,7 @@ describe("the live front's own answers", () => {
 		const plans: string[] = [];
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_24],
+				initialize: [INIT_1_5_27],
 				"session/new": [
 					{ error: { code: -32000, message: "Authentication required" } },
 					{ result: { sessionId: SESSION, _meta: { antigravity: { tier: { name: "Plus", id: "plus" } } } } },
@@ -198,8 +198,8 @@ describe("the live front's own answers", () => {
 	test("an ask agy sends again as the front loads a session is the host's to raise and answer", async () => {
 		const paths = tempRoot();
 		const agy = new AnsweringAgy(
-			{ initialize: [INIT_1_5_24], "session/load": [{ result: {}, requests: [PERMISSION] }] },
-			{ initialize: [INIT_1_5_24], "session/list": [LISTED] },
+			{ initialize: [INIT_1_5_27], "session/load": [{ result: {}, requests: [PERMISSION] }] },
+			{ initialize: [INIT_1_5_27], "session/list": [LISTED] },
 		);
 		const backend = makeBackend(paths, agy.launch);
 		const sink = recording();
@@ -231,7 +231,7 @@ describe("a new session agy made that the bridge does not keep", () => {
 		const cleaned: string[] = [];
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_24],
+				initialize: [INIT_1_5_27],
 				"session/new": [{ result: { sessionId: SESSION, configOptions: OPTIONS } }],
 				"session/set_config_option": [{ error: { code: -32602, message: "Invalid params" } }],
 				"session/close": [{ result: {} }],

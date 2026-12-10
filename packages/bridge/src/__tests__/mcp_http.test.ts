@@ -149,7 +149,7 @@ describe("the tool list", () => {
 				idempotentHint: false,
 				openWorldHint: false,
 			});
-			expect(tool._meta).toEqual({ "anthropic/alwaysLoad": true });
+			expect(tool._meta).toEqual({ "anthropic/alwaysLoad": true, "antigravity/alwaysLoad": true });
 		}
 		const modelSees = (tool: Record<string, unknown>) =>
 			JSON.stringify({ name: tool.name, description: tool.description, input_schema: tool.inputSchema }).length;

@@ -5,7 +5,6 @@
  * acts (`adapter-kit/promotable-view.ts`): the lock is looked at every few seconds while the view is open and not hosted.
  */
 
-import { statSync } from "node:fs";
 import { openPromotableView } from "../../../adapter-kit/promotable-view";
 import {
 	emptySnapshot,
@@ -15,6 +14,7 @@ import {
 	type SessionRef,
 	type SessionSink,
 } from "../../../contract";
+import { isDirectory } from "../is-directory";
 import { watchLock } from "./lock";
 
 export const WATCHING_NOTICE =
@@ -74,12 +74,4 @@ function watchOnly(deps: WatchDeps, sink: SessionSink): OpenResult {
 		},
 	};
 	return { status: "accepted", session, snapshot };
-}
-
-function isDirectory(path: string): boolean {
-	try {
-		return statSync(path).isDirectory();
-	} catch {
-		return false;
-	}
 }

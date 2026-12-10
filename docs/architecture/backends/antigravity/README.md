@@ -7,9 +7,9 @@ over stdio. One live front, `agy acp --process-per-session`, hosts every session
 imports no package of agy's: `BACKEND_SDKS` in `scripts/contract-gen/layers.ts` has no `antigravity` entry, so
 `bun run check:layers` proves it. It is registered in every bridge (`server/contract-backends.ts`).
 
-The agy facts here are of **Antigravity CLI 1.5.24**: §1 marks each one recorded on 1.5.24 (the fixtures, or a run
-named there) apart from those carried from an earlier `agy` and not seen again since (see also Google's December 1,
-2026 Terms update below). ACP facts are the protocol's v1 schema
+The agy facts here are of **Antigravity CLI 1.5.27**: §1 marks each one recorded (the fixtures, each naming the `agy`
+it was recorded on), run (on the `agy` named there), documented in agy's changelog, or carried from an earlier `agy`
+and not seen again since (see also Google's December 1, 2026 Terms update below). ACP facts are the protocol's v1 schema
 (agentclientprotocol.com `schema/v1/schema.json` and `schema.unstable.json`); `acp/frames.ts` reads its payloads as
 the schema's own readers do. `status()` reads `agy --version` and compares it with nothing: a different `agy` runs,
 and a payload it changed that no longer reads is reported as a fault (§11).
@@ -67,11 +67,11 @@ The Usage tab's Antigravity card reads live account quota directly from the offi
 - `agy usage --json` returns both model groups (`Gemini Models` and `Claude and GPT models`) with their five-hour and
   weekly buckets (`remaining_fraction`, `reset_time`, `disabled`). Broski orders Gemini before Claude and GPT, five-hour
   before weekly, omits unused epoch reset timestamps (`1970-01-01T00:00:00Z`), and omits disabled or credit-only rows.
-- Because `agy usage` initializes MCP servers and plugins on startup (upstream `#2169`; about 7.5 s measured on 1.5.24),
-  Broski runs it with a 30 s timeout, ends it with everything it started at that timeout (it leads a process group of
-  its own, `usage/system.ts`), and caches successful readings for 5 minutes (`AGY_USAGE_KEEP_MS`). It is sampled only
-  for a person who uses Antigravity, having chosen it (`agents.antigravity`, §3) or opened it through the bridge, and
-  when `agy` is installed.
+- Because `agy usage` initializes MCP servers and plugins on startup (upstream `#2169`, still open; about 6.2 s measured
+  on 1.5.27), Broski runs it with a 30 s timeout, ends it with everything it started at that timeout (it leads a
+  process group of its own, `usage/system.ts`), and caches successful readings for 5 minutes (`AGY_USAGE_KEEP_MS`). It
+  is sampled only for a person who uses Antigravity, having chosen it (`agents.antigravity`, §3) or opened it through
+  the bridge, and when `agy` is installed.
 - The plan's tier name (`Google AI Ultra`, etc.) comes from `_meta.antigravity.tier.name` on a probe's `session/new` or
   the live front's `session/new` and `session/load`.
 
@@ -131,6 +131,8 @@ backends/antigravity/
   status.ts           status(): installed, version, and the sign-in the last probe saw; never throws
   agy-process.ts      one `agy acp` started in the void folder, as the front and the short jobs both start it
   jobs.ts             ShortJobs: one plain `agy acp` at a time for reads, kept 20 s after its last job
+  handoff.ts          a session let go to a terminal `agy --conversation <id>`, in the folder agy runs it in (§10)
+  is-directory.ts     whether a path names a directory now (handoff, watch-only promotion)
   acp/                the ACP v1 client; nothing in it is agy's
     connection.ts     one agent process: `initialize`, the client's capabilities, an exit ends every request, stop
     rpc.ts            JSON-RPC 2.0 both ways: ids, deadlines (taken back with `$/cancel_request`, a late answer kept
@@ -207,9 +209,9 @@ like any backend; its mark is iOS `AgentBrand`/`AgentMark` and Android `AgentMar
 
 ## What is agy's own, and what Broski stands in for
 
-A record of where the adapter rests on what agy and ACP offer, and where it does something itself because agy 1.5.24
-does not offer it yet. Each stand-in names what agy would have to ship for it to go; when agy ships it, the stand-in is
-removed, not kept beside it.
+A record of where the adapter rests on what agy and ACP offer, and where it does something itself because agy 1.5.27
+does not offer it yet (each stand-in below checked again on 1.5.27). Each stand-in names what agy would have to ship
+for it to go; when agy ships it, the stand-in is removed, not kept beside it.
 
 **Official: used as agy and ACP offer them.**
 
@@ -221,6 +223,7 @@ removed, not kept beside it.
 | Every `session/update` kind the adapter reads | ACP v1 |
 | Steering: a second `session/prompt` mid-turn | agy's ACP guide, "Steering"; agy 1.5.0 |
 | `broski_notify` as a stdio MCP server | ACP v1 ("All Agents MUST support the stdio transport") |
+| `broski_notify` loaded eagerly, not behind agy's `call_mcp_tool`, by `_meta: {"antigravity/alwaysLoad": true}` on it in `tools/list` (`mcp/tools.ts`, §7) | agy's changelog: 1.3.3 (the marker), 1.5.26 (a client's MCP tools load lazily without it) |
 | The phone-writing note as `_meta.antigravity.systemPrompt.append` | advertised by agy in `initialize` |
 | The plan's name, `_meta.antigravity.tier` | agy's `session/new` and `session/load` answers |
 | `agy usage --json`, `agy conversations clean --yes <id>`, `agy --version` | agy's own subcommands |
@@ -239,8 +242,10 @@ removed, not kept beside it.
 | `session/list` is filtered by folder, its paths percent-decoded and realpathed, a void-folder `cwd` read as none (§5) | agy ignores `cwd` and writes paths several ways. Replaced by `session/list` honouring `cwd` with one spelling of a path. |
 | The bridge journals the sessions it made, with their first prompt as a title until agy stores them, and makes a lost first chat again in its place (§5, §7) | agy keeps no record of the client that made a session, and does not store one before its first turn is done. Replaced by agy storing a session as it is made. |
 | Replayed history has positional ids, the session's time on every item, images from the bridge's own cache, and a hosted chat's history from its host rather than a second `agy` (§6, §9) | `session/load` replays no ids, times or images, and a second process's replay can lack the latest turn. Replaced by message ids, times and images in the replay, and one consistent store. |
+| A listed row's time is the later of agy's and the last write of the conversation's `.db` or `.pb`, and a row agy lists in its own folder takes the folder its last prompt was typed in, from agy's `history.jsonl` (`store/disk.ts`, read-only, §5) | `session/list` reads agy's summaries, which agy can leave unfilled (Go's zero time, no workspace) or let lag the conversation's writes (§1). Replaced by a listing that dates and places every conversation. |
+| A replay that holds nothing gives way to agy's own step log, `brain/<id>/.system_generated/logs/transcript_full.jsonl` (`store/step-log.ts`, read-only, §6) | `session/load` replays nothing of a conversation agy keeps in a `.pb` (§1). Replaced by `session/load` replaying every conversation. |
 | Delete is `agy conversations clean --yes <id>`; there is no rename, and fork is of the whole conversation only (§13, §14) | agy offers no `session/delete`, `session/rename` or session cursors. Replaced by those methods. |
-| The sign-in is read from the answers agy gives anyway (`tier`, `-32000`) (§3) | ACP v1 has no method to ask it. Replaced by one. |
+| The sign-in is read from the answers agy gives anyway (`tier`, `-32000`) (§3) | ACP v1 has no method to ask it, and agy offers `auth: {logout}` alone (`auth/status` is `-32601`, §1). Replaced by one. |
 | `agy usage --json` runs with a 30 s timeout, its process group ended at it, and is kept 5 min (Usage) | It starts the user's MCP servers each run (`#2169`). Replaced by a usage read that starts none. |
 
 **Removed, as agy no longer needs them or never did:** the trust store an `SSL_CERT_FILE` replaced for `broski_notify`
@@ -249,9 +254,10 @@ send a steer (agy steers); a dismissed question sent as `decline` (ACP's dismiss
 
 ## 1. agy facts the code relies on
 
-Each fact says where it was seen: **rec** in the 1.5.24 recordings (`fixtures/frames/`, the fixture named), **run** in a
-run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's own guide or `agy changelog`, and
-**older** carried from an earlier `agy` and not seen again since.
+Each fact says where it was seen: **rec** in the recordings (`fixtures/frames/`, the fixture named, each naming the
+`agy` it was recorded on), **run** in a run (named; on 1.5.24 unless it names another `agy`), **live** held by a
+live-suite test (§16), **docs** agy's own guide or `agy changelog` (the version named), and **older** carried from an
+earlier `agy` and not seen again since.
 
 **Process** (`jobs.ts`, `live/front.ts`, `live/cap.ts`)
 
@@ -269,18 +275,32 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
 
 **Handshake** (`acp/connection.ts`)
 
-- ACP v1 only (rec).
-- `initialize` offers `loadSession`; listing, loading, resuming, closing and forking sessions
-  (`sessionCapabilities.fork`); additional directories; and images and embedded context in prompts (rec). The front
-  (`--process-per-session`) offers `mcpCapabilities: {http: true}` (15 of the 15 front `initialize` answers recorded);
-  plain `agy acp` offers no `mcpCapabilities` (rec), and agy's guide says the front is "Required for HTTP MCP servers
-  that your editor configures" (docs). Broski gives a stdio server, which ACP requires every agent to take
-  (protocol/v1/session-setup, "MCP servers"): a front started the relay, initialized it, listed its tools and called
-  `broski_notify`, which agy names `mcp_broski_broski_notify` (run: one `session/new` and one prompt on 2026-12-04,
-  the MCP methods `server/discover`, `initialize`, `notifications/initialized`, `tools/list`,
-  `notifications/roots/list_changed` and `tools/call` reaching the bridge). The adapter reads `loadSession`,
+- ACP v1 only (rec; run: 1.5.27, `protocolVersion: 1`).
+- `initialize` is the same from plain `agy acp` and from the front (run: 1.5.27, an isolated profile, both modes;
+  `agentInfo {name: "Antigravity ACP Server", version: "1.5.27"}`). It offers `loadSession`;
+  `sessionCapabilities` `{resume, close, load, list, additionalDirectories, fork}`, with no `delete`, no `title` and no
+  fork cursors; `promptCapabilities {image, audio, embeddedContext}` (audio, and embedded video and PDF resources, since
+  1.5.27; docs: 1.5.27); `mcpCapabilities {http: true}`; and `auth {logout}`, with no `status`. On 1.5.24 only the
+  front offered `mcpCapabilities {http: true}` (rec: 15 of the 15 front `initialize` answers; plain `agy acp` none);
+  1.5.26 brought HTTP MCP servers to plain `agy acp` (docs: 1.5.26). The adapter reads `loadSession`,
   `sessionCapabilities.list`, `sessionCapabilities.close`, `sessionCapabilities.fork` and
   `_meta.antigravity.systemPrompt.append`.
+- What agy does not offer it does not answer: `auth/status`, `session/delete`, `session/set_title` and `session/rename`
+  are each `-32601 Method not found` (run: 1.5.27).
+- Broski gives `broski_notify` as a stdio server, which ACP requires every agent to take (protocol/v1/session-setup,
+  "MCP servers"), not as an HTTP one (§7). A front started the relay, initialized it, listed its tools and called
+  `broski_notify`, which agy names `mcp_broski_broski_notify` (run: one `session/new` and one prompt on 2026-12-04, the
+  MCP methods `server/discover`, `initialize`, `notifications/initialized`, `tools/list`,
+  `notifications/roots/list_changed` and `tools/call` reaching the bridge).
+- Since 1.5.26 agy loads the tools of a client's MCP servers lazily, behind its own `call_mcp_tool`, unless the client
+  opts in: per tool by `_meta: {"antigravity/alwaysLoad": true}` in `tools/list` (docs: 1.3.3, 1.5.26), per server by
+  `_meta.antigravity.eagerMcpServers`, or for all by `_meta.antigravity.forceAllToolsEager` (docs: 1.5.26). One prompt
+  each to a stdio server of the test's own showed a plain tool lazy (`plain_srv/plain_tool`), a tool carrying the
+  marker eager (`mcp_meta_srv_meta_tool`), and a tool of a server named in `eagerMcpServers` eager
+  (`mcp_eager_srv_eager_tool`) (run: 1.5.27). 1.5.26 also stopped agy saving a client MCP server's environment into
+  conversations and forks, and renames a client server whose name collides with one of the user's own (docs: 1.5.26).
+- `initialize` offers `_meta.antigravity.autoReview: true` (run: 1.5.27; docs: 1.5.25), which the adapter does not
+  read.
 - `initialize` offers `_meta.antigravity.systemPrompt: {append: true}` (rec), and `session/new` takes
   `_meta.antigravity.systemPrompt.append` (run, the same run); the adapter sends Broski's phone-layout note
   (`server/phone-writing.ts`) when `phoneWriting` is enabled. agy offers no standard `sessionCapabilities.systemPrompt`,
@@ -349,6 +369,9 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
   policy. Where it approves a tool, agy runs it with no `session/request_permission`, so no ask reaches the phone: on
   a policy that approves every command, a `touch` in `default` mode ran unasked (older). agy's default policy asks
   before commands and writes (rec: the permission fixtures, recorded in a profile with no policy of its own).
+- In agy's `auto` and `accept-edits` modes, `tool_call` notifications and `session/request_permission` requests carry
+  `_meta.antigravity.autoReview`, telling a call agy approved itself from one it escalated, with what escalated it
+  (docs: 1.5.25). The adapter reads none of it: what reaches the phone is the request, whatever its `autoReview`.
 - `session/request_permission` offers `allow_once` and `reject_once` alone. An edit's request carries
   `content: [{type: "diff", path, oldText?, newText}]`; a new file has no `oldText` (rec: `tool-edit-diff`), and
   `write_file` over a file that exists carries the old text (run: 2026-12-04, its `tool_call_update` `diff` with
@@ -380,6 +403,9 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
   (`MODIFIED`, the `.pb`'s time for such a conversation) and names no folder. agy's prompt history
   (`history.jsonl`) holds one `{display, timestamp, workspace, conversationId}` per prompt typed in a terminal `agy`,
   none for a prompt sent over ACP (run: 2026-12-06).
+- `session/new` writes a conversation of about 416 KB under `conversations/` and a folder `brain/<id>/`, and nothing
+  under `presence/`; `agy conversations clean --yes <id>` deletes the `.db` and leaves the empty `brain/<id>/` folder
+  (run: 1.5.27).
 - A session with no prompt yet is not listed. Nor is one whose first turn was cut off before the model had it: a
   new session's first `session/prompt`, in flight as the bridge restarted, was answered `-32603` "The Antigravity
   process serving this session exited unexpectedly" within milliseconds, and the next bridge's `session/list` lacked
@@ -422,7 +448,7 @@ run on 1.5.24 (named), **live** held by a live-suite test (§16), **docs** agy's
 
 - A terminal `agy` holds an exclusive `flock` on `~/.gemini/antigravity-cli/presence/<sessionId>.lock` while it has
   the conversation open (older).
-- ACP creates no lock file and takes no lock (older).
+- ACP creates no lock file and takes no lock (older; run: 1.5.27, `session/new` wrote nothing under `presence/`).
 - Without a lock, ACP and a terminal write to the same conversation, and the terminal never sees ACP's messages
   (older).
 - A lock another process takes on that file makes the terminal show its "non-blocking advisory banner" (docs: 1.1.10),
@@ -480,9 +506,9 @@ itself, so before either `auth` is `unknown`.
 
 - `_meta.antigravity.tier` on a probe's `session/new`, or the front's `session/new` or `session/load`: `signed_in`,
   and the plan's name to the Usage tab.
-- ACP's `auth_required` (`-32000`), or another agy error whose message names auth, from either: `signed_out`, an error
-  issue in agy's words with "Run `agy` in a terminal and sign in.", and `usable: false`. A catalog read then answers
-  `auth`.
+- ACP's `auth_required` (`-32000`), or another agy error whose message is about signing in ("authentication",
+  "unauthorized", "auth"; not "author" or "authority"), from either: `signed_out`, an error issue in agy's words with
+  "Run `agy` in a terminal and sign in.", and `usable: false`. A catalog read then answers `auth`.
 - Any other failure of a probe: a warning, and `usable` stays true, since the probe may have failed for its folder
   alone. Any other failure of the front's says nothing of the sign-in (a session agy does not have, say).
 
@@ -628,12 +654,18 @@ showed live.
   its bearer token and the listener's certificate (`BROSKI_MCP_URL`, `BROSKI_MCP_TOKEN`, `BROSKI_MCP_CA`), so no
   argument shows the token. The relay trusts that certificate alone for its own connection, and agy's environment
   is the bridge's, untouched: agy is Go, and an `SSL_CERT_FILE` would replace the trust store of every request agy and
-  its commands make. The token is issued under a placeholder id, rebound to the session agy names, and revoked when the
-  host ends (`server/bridge-mcp.ts`). Then the session's presence lock is taken (§10); then the phone's model, thinking
-  level and modes, in that order, each a `set_config_option` (a model has levels of its own). A refused setting
-  closes the session, deletes its empty conversation (`agy conversations clean --yes`, as a probe's) and refuses the
-  open. The snapshot carries agy's model, level and mode from its config options. The session is journaled (§5) once
-  its settings are taken, and the person's first prompt in it with the settings it is sent under.
+  its commands make. So the entry stays stdio though plain `agy acp` takes HTTP MCP servers too since 1.5.26 (§1): an
+  HTTP entry would need agy to trust the listener's self-signed certificate. `broski_notify` carries
+  `_meta: {"antigravity/alwaysLoad": true}` in the server's `tools/list` (`mcp/tools.ts`, beside
+  `anthropic/alwaysLoad`), so agy 1.5.26+ gives the model the tool itself, not behind `call_mcp_tool` (§1). The marker
+  is the tool's own, so it needs nothing of the session's `_meta` on `session/new`, `session/load` or a fork, nor the
+  server's name, which agy renames when it collides with one of the user's own servers. The token is issued under a
+  placeholder id, rebound to the session agy names, and revoked when the host ends (`server/bridge-mcp.ts`). Then the
+  session's presence lock is taken (§10); then the phone's model, thinking level and modes, in that order, each a
+  `set_config_option` (a model has levels of its own). A refused setting closes the session, deletes its empty
+  conversation (`agy conversations clean --yes`, as a probe's) and refuses the open. The snapshot carries agy's model,
+  level and mode from its config options. The session is journaled (§5) once its settings are taken, and the person's
+  first prompt in it with the settings it is sent under.
 - **Existing**, when no terminal holds its lock: the lock, then `session/load` on the front (`live/load.ts`), with the
   same stdio entry under the session's own id. The replay's history is where the host's history starts (§6); its
   `usage_update`, `available_commands_update` and `session_info_update` set the host's context fill, commands and
@@ -787,7 +819,8 @@ messages. The images of a prompt sent elsewhere, or before the bridge started, c
 
 ## 10. Presence locks and watch-only
 
-agy's terminal lock is the one thing of agy's the adapter touches (`live/lock.ts`). The bridge takes
+agy's terminal lock is the only file of agy's the adapter writes (`live/lock.ts`); what else of agy's it reads, it reads
+read-only (`store/disk.ts`, `store/step-log.ts`, §5, §6). The bridge takes
 `presence/<sessionId>.lock` under `$HOME/.gemini/antigravity-cli/` for every session it hosts, through the
 `FileLock` port (`platform/file-lock.ts`: `flock(LOCK_EX | LOCK_NB)`, the file made `0600`, the folder `0700`), and
 holds it until the host ends: 15 s after the phone's view closed, once the session is idle, or sooner to make room
@@ -829,10 +862,13 @@ does not list `not_found`. Its release checks the host again, then closes an idl
 grace (`session/close` ends its worker, then the bridge's presence lock goes), and is refused `busy` when that close
 outlives `HANDOFF_RELEASE_MS` (the close goes on, the lock held until it ends) or the lock is then held elsewhere (a
 terminal took it). The command is `[<the user's agy>, "--conversation", <id>]` (`agy --help`: `-r`, `--resume` and
-`--conversation` resume a conversation by id) in the session's folder, the home folder for one agy kept none of
-(`handoff.test.ts`: the turn keeps it, the offer sends nothing and keeps the lock, `session/close` goes out with no
-clock advanced, a real `flock` holder takes the lock after, and a `session/close` agy leaves unanswered is refused
-with the lock kept until it ends).
+`--conversation` resume a conversation by id) in the session's folder: a hosted one's is its host's, which holds the
+journal's folder for a session agy lists with none (§5), and any other's is the one agy lists. A session that kept no
+folder, or whose folder is gone, goes on in the home folder, and with no `HOME` is `not_found` (`handoff.test.ts`: the
+turn keeps it, the offer sends nothing and keeps the lock, `session/close` goes out with no clock advanced, a real
+`flock` holder takes the lock after, a `session/close` agy leaves unanswered is refused with the lock kept until it
+ends, a removed folder gives the home folder or `not_found`, and a session hosted again after a restart goes on in its
+journal's folder though agy lists it in its own).
 
 ## 11. Failures
 
@@ -864,7 +900,7 @@ Google's rules for third-party ACP clients (above) come first; these are the res
 | Never write agy's settings, trust list, hooks or plugins: settings are per session, and a probe selects its starting model again | `live/settings.ts`, `catalog/probe.ts` |
 | One prompt in flight per session | `live/turns.ts` |
 | No retry loops: a failed job, prompt or setting is reported once | `jobs.ts`, `live/outcomes.ts` |
-| History only through ACP: the adapter reads no file of agy's and writes only `presence/*.lock` (and `lsof` lists who holds them) | `store/`, `live/lock.ts`, `live/lock-holders.ts` |
+| History through ACP first, with read-only fallbacks only where agy's listing or replay leaves a conversation out: a conversation's last write and the folder of its last prompt in `history.jsonl` (`store/disk.ts`), and the step log of one agy replays nothing of (`store/step-log.ts`); the adapter writes only `presence/*.lock` (and `lsof` lists who holds them) | `store/`, `live/lock.ts`, `live/lock-holders.ts` |
 | No automatic answers | `live/asks.ts` |
 
 Outside the backend, the bridge reads Antigravity plan limits exclusively via official `agy usage --json`
@@ -901,15 +937,16 @@ watch-only one.
 
 - **Rename** a session: agy offers no ACP method for renaming (`session/rename` and `session/set_title` return `-32601`).
 - **Mid-conversation fork**: ACP forks at a point only by a session cursor the agent advertises with `fork`, and a
-  client must not send a `cursorId` without one (rfds/session-fork, "Forking at a cursor"); agy 1.5.24 advertises no
-  cursors. Broski forks whole sessions, `fork(ref, undefined)`, and rejects `ForkPoint` as `unsupported`.
+  client must not send a `cursorId` without one (rfds/session-fork, "Forking at a cursor"); agy 1.5.27 advertises no
+  cursors (§1). Broski forks whole sessions, `fork(ref, undefined)`, and rejects `ForkPoint` as `unsupported`.
 - **Children**: subagents are tool rows.
 - **Show a terminal's run live**, or answer a terminal's asks: ACP gives no feed of either, and agy has no permission
   hook. Such a session is watch-only until the terminal lets go.
 - **Keep a run through a bridge restart**: the front is the bridge's child and ends on its stdin's end, so a running
   turn ends with the bridge; the session reopens from agy's history. A new chat whose first turn the restart cut off
   is one agy never stored: it opens as a new session in its place, the person's words back in their composer (§7).
-- **Exact times in history**: agy replays none, so every item carries the session's `updatedAt`.
+- **Exact times in a replayed history**: `session/load` replays none, so every item carries the session's `updatedAt`;
+  only the items read from agy's step log (§6) carry each step's own time.
 
 ## 15. Tests
 
@@ -973,7 +1010,8 @@ In CI (`bun test`), no `agy` is started:
   (`lock-holder.ts`).
 - `jobs_shutdown.test.ts`: the short jobs and `dispose` against a stand-in process that hangs and speaks no ACP.
 - `record/scrub.test.ts`: the recorder's scrubber on frames built in the test, holding the run's home folder, this
-  Mac's user and host names, the temp folders' names (relative paths among them) and times with a UTC offset.
+  Mac's user and host names, the temp folders' names (relative paths among them) and times with a UTC offset; agy's
+  `_meta.antigravity` redacted but its `systemPrompt` and `autoReview`, which are scrubbed as any value.
 - `live_steer.test.ts` (over `live-rig.ts`, agy's refusal of a prompt while an ask waits as agy 1.5.24 wrote it): a
   steer as a second prompt in the run, the first's `end_turn` not ending it; a steer held while a question waits and
   sent after the person's answer; one agy refused held again and shown once; a stop handing a held steer back; agy
@@ -990,13 +1028,15 @@ In CI (`bun test`), no `agy` is started:
   relay's stdio entry), and `agy usage` sampled only for a person who chose Antigravity or used it through the bridge.
 - `src/__tests__/mcp_stdio_relay.test.ts`: the relay started as agy starts a stdio server, from the entry
   `antigravityMcp` gives (`src/index.ts __mcp-relay`), against the bridge's MCP server on a real loopback TLS listener
-  whose certificate no system store trusts: `initialize`, `tools/list` (`broski_notify` alone) and a `broski_notify`
-  that reaches the session the lease was rebound to; a revoked token answered with an error, a stderr line and exit 1.
+  whose certificate no system store trusts: `initialize`, `tools/list` (`broski_notify` alone, its
+  `antigravity/alwaysLoad` marker kept through the relay) and a `broski_notify` that reaches the session the lease was
+  rebound to; a revoked token answered with an error, a stderr line and exit 1.
 - `src/__tests__/usage_antigravity.test.ts`: besides the reader, a usage command past its timeout ended with the child
   it started, which held its output open.
 - `catalogs.test.ts`: what the catalog keeps and for how long, over probes that note each folder they are asked
   about: a commands wait in which agy announced none is a failure and not kept, the hour's limit, and the drops on
-  `invalidate`, an announcement and a new binary.
+  `invalidate`, an announcement and a new binary; the sign-in agy's answers show, `signed_out` on `-32000` or an error
+  about signing in and not on a word such as "author".
 - `live_gate.test.ts`: the opt-in gate every live, conformance and recorder file passes, the arguments the tap starts
   `agy` with (the profile with a relative app data dir for `agy acp`, `HOME` isolation for `agy conversations clean`,
   none for `agy --version`, nothing else), and reading `agy`'s profile logs with their pids.

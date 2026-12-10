@@ -1,8 +1,8 @@
 /**
  * The recorder's scrubber on frames built here, shaped as agy's but holding the run's home folder and this Mac's user
  * and host names: a listing row that is not the recording's keeps only its shape whichever of its optional fields it
- * carries, everything agy sends under `_meta.antigravity` but its `systemPrompt` offer is redacted whatever its type
- * while outbound bridge `_meta` stays intact, the home folder and the name of each temp folder are replaced wherever
+ * carries, everything agy sends under `_meta.antigravity` but its `systemPrompt` offer and its `autoReview` is redacted
+ * whatever its type while outbound bridge `_meta` stays intact, the home folder and the name of each temp folder are replaced wherever
  * and however they are spelled, and a time written with a UTC offset is the same instant in UTC.
  */
 
@@ -105,6 +105,32 @@ describe("the recorder's scrubber", () => {
 			agentCapabilities: { _meta: { antigravity: { tier: "<REDACTED>", systemPrompt: { append: true } } } },
 		});
 		expect(leaks(JSON.stringify([object, text, none, offer]))).toEqual([]);
+	});
+
+	test("agy's _meta.antigravity.autoReview is kept, scrubbed as any value, beside the account fields redacted", () => {
+		const review = { verdict: "ask", reason: `writes ${join(home, "notes.txt")}`, by: { accountEmail: "a@b.org" } };
+		const [offer, asked] = scrub(
+			{ id: 1, result: { agentCapabilities: { _meta: { antigravity: { tier: true, autoReview: true } } } } },
+			{
+				id: 9,
+				method: "session/request_permission",
+				params: { sessionId: OURS, _meta: { antigravity: { autoReview: review, tier: "Pro plan", quota: 3 } } },
+			},
+		);
+		expect(offer?.result).toEqual({
+			agentCapabilities: { _meta: { antigravity: { tier: "<REDACTED>", autoReview: true } } },
+		});
+		expect(asked?.params).toEqual({
+			sessionId: expect.any(String),
+			_meta: {
+				antigravity: {
+					autoReview: { verdict: "ask", reason: "writes /Users/me/notes.txt", by: { accountEmail: "<REDACTED>" } },
+					tier: "<REDACTED>",
+					quota: "<REDACTED>",
+				},
+			},
+		});
+		expect(leaks(JSON.stringify([offer, asked]))).toEqual([]);
 	});
 
 	test("outbound client _meta.antigravity stays intact for replay while paths inside it are still scrubbed", () => {
