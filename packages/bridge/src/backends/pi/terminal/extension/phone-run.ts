@@ -1,21 +1,21 @@
 // Which run the phone's template or skill started, so the bridge gives that run's first user message, Pi's expansion of
 // it, the phone's `clientRequestId`. Pi tells an extension neither which prompt starts a run nor that it dropped one
 // this extension's `input` handler passed: a later `input` handler that handles it, or a model with no key, ends it
-// with no run and no event (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1751, 1774-1777`); a later handler may
+// with no run and no event (pi-coding-agent 1.9.0 `dist/core/agent-session.js:1752, 1775-1778`); a later handler may
 // hold it for as long as it likes (`dist/core/extensions/runner.js:1216-1251`) or rewrite it (`:1233-1236`). So every
 // prompt that passed this handler is kept, with what Pi makes of it (`prompt-expansion.ts`) and its images, until a
 // run starts from it or Pi delivers it into a run. A prompt is told by its text and its images, the same at both: a
 // run's prompt and images are what Pi made of them (`before_agent_start`), and a delivered message keeps the same bytes
 // of each image whenever its text is still that prompt, since an image Pi drops, converts or resizes adds a hint to the
-// text (`:1946-1959`, `dist/utils/image-process.js:41-80`); only an image's MIME name may change without one
-// (`image-process.js:6-29`), so images are compared by their data. A run is the phone's when its prompt and images are
-// exactly what Pi makes of the phone's latest text, every kept prompt that would give the same is the phone's own, and
-// no other prompt passed this handler after the phone's text and is still kept. A prompt of the terminal's that gives
-// the same, dropped or still held, so leaves the run without an id: the link cannot tell whose run it is. So does a
-// kept prompt of the terminal's whose expansion cannot be told (a template changed since Pi loaded it,
-// `template-bodies.ts`): it could be any run's. The phone's own prompt never stands in the way, since a run it starts
-// shows the phone's own message either way; one whose expansion cannot be told names no run and is not kept, so it
-// holds nothing up. Identical texts expand alike, from the one body Pi loaded, whenever they are compared.
+// text (`dist/core/agent-session.js:1947-1960`, `dist/utils/image-process.js:41-80`); only an image's MIME name may
+// change without one (`image-process.js:6-29`), so images are compared by their data. A run is the phone's when its
+// prompt and images are exactly what Pi makes of the phone's latest text, every kept prompt that would give the same is
+// the phone's own, and no other prompt passed this handler after the phone's text and is still kept. A prompt of the
+// terminal's that gives the same, dropped or still held, so leaves the run without an id: the link cannot tell whose
+// run it is. So does a kept prompt of the terminal's whose expansion cannot be told (a template changed since Pi
+// loaded it, `template-bodies.ts`): it could be any run's. The phone's own prompt never stands in the way, since a run
+// it starts shows the phone's own message either way; one whose expansion cannot be told names no run and is not kept,
+// so it holds nothing up. Identical texts expand alike, from the one body Pi loaded, whenever they are compared.
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type {
 	BeforeAgentStartCustomEvent,

@@ -1,7 +1,7 @@
 /**
  * What a new session in a directory would offer, asked of a `pi --mode rpc --no-session` started there for the purpose
  * and stopped at once: the models it can run (`get_available_models`), the model and thinking level it starts on
- * (`get_state`), and its commands (`get_commands`). RPC has no listing without a session (pi-coding-agent 1.8.0
+ * (`get_state`), and its commands (`get_commands`). RPC has no listing without a session (pi-coding-agent 1.9.0
  * `docs/rpc.md:12-18`). The probe is nobody's session, and Pi reads no answer before its extensions have started
  * (`dist/modes/rpc/rpc-mode.js:306, 661-670`): a dialog an extension raises while it starts fails the probe at once, as
  * it fails a hosted session's start (`live/session-host.ts`), instead of holding it to its deadline.
@@ -61,8 +61,8 @@ export async function probeCatalog(install: PiInstall, cwd: string, stopping: Ab
 const MODELS_JSON_WARNING = "Warning: models.json error: ";
 
 /**
- * The lines Pi's message goes on with (pi-coding-agent 1.8.0 `dist/core/model-config.js:135-149`,
- * `dist/core/model-runtime.js:335-346`): a schema error's indented lines, blank lines, its `File:`, and each provider's
+ * The lines Pi's message goes on with (pi-coding-agent 1.9.0 `dist/core/model-config.js:135-149`,
+ * `dist/core/model-runtime.js:339-350`): a schema error's indented lines, blank lines, its `File:`, and each provider's
  * and the availability refresh's error. What follows is no longer it: another diagnostic, prefixed `Warning: ` or
  * `Error: `, or unprefixed for an info one (`dist/modes/diagnostics-stderr.js:6-8`), or what an extension printed.
  */

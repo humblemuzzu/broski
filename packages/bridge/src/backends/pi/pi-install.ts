@@ -10,14 +10,14 @@ export const PI_INSTALL_FIX = `Install Pi (${PI_INSTALL_COMMAND}), or set "pi": 
 export const PI_UPDATE_FIX = `Update Pi: ${PI_INSTALL_COMMAND}`;
 
 /**
- * 1.5.1 made a shutdown that stdin's end began survive the SIGTERM that follows it (pi-coding-agent 1.8.0
- * `CHANGELOG.md:325`), which the adapter's shutdown relies on (`rpc/child.ts`); the RPC features it uses are older:
- * prompt dispositions 0.99.0 (`:954`), `agent_settled.aborted` 1.1.0 (`:690`).
+ * 1.5.1 made a shutdown that stdin's end began survive the SIGTERM that follows it (pi-coding-agent 1.9.0
+ * `CHANGELOG.md:358`), which the adapter's shutdown relies on (`rpc/child.ts`); the RPC features it uses are older:
+ * prompt dispositions 0.99.0 (`:987`), `agent_settled.aborted` 1.1.0 (`:723`).
  */
 export const MIN_PI_VERSION = "1.5.1";
 
 /** The Pi the adapter's facts and tests were checked against: the devDependency's version (`pi_cli.test.ts` holds them equal). */
-export const CHECKED_PI_VERSION = "1.8.0";
+export const CHECKED_PI_VERSION = "1.9.0";
 
 export type PiCli =
 	| { readonly found: true; readonly path: string }
@@ -34,7 +34,7 @@ export interface PiInstall {
 }
 
 /**
- * `$PI_CODING_AGENT_DIR` with `~` expanded, else `~/.pi/agent` (pi-coding-agent 1.8.0
+ * `$PI_CODING_AGENT_DIR` with `~` expanded, else `~/.pi/agent` (pi-coding-agent 1.9.0
  * `dist/config.js:495-499, 517-531`).
  */
 export function agentDirOf(env: Readonly<Record<string, string | undefined>>): string {
@@ -47,7 +47,7 @@ export function agentDirOf(env: Readonly<Record<string, string | undefined>>): s
  * The environment of a `pi` the adapter starts: the bridge's, with Pi's automatic network activity off unless the user
  * set `PI_OFFLINE` themselves. Started with it on, Pi installs no missing npm or git package, downloads no fd or rg
  * (`managed-tools.ts`) and makes no startup request to pi.dev, such as a model catalog refresh, while it starts under a
- * phone's request (pi-coding-agent 1.8.0 `dist/core/package-manager.js:52-58`, `docs/environment-variables.md:84`);
+ * phone's request (pi-coding-agent 1.9.0 `dist/core/package-manager.js:52-58`, `docs/environment-variables.md:84`);
  * a `pi` the user runs in a terminal still does all three.
  */
 export function childEnv(install: PiInstall): Readonly<Record<string, string>> {

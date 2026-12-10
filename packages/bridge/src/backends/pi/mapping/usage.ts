@@ -5,7 +5,7 @@ import type { PromptCache, SessionStats } from "../rpc/replies";
 
 /**
  * Anthropic's lifetimes in seconds, for an `anthropic` model Pi reports none of (each `anthropic` model's
- * `promptCache`, pi-ai 1.8.0 `dist/providers/data/anthropic.json`).
+ * `promptCache`, pi-ai 1.9.0 `dist/providers/data/anthropic.json`).
  */
 const ANTHROPIC_CACHE: PromptCache = { short: 300, long: 3600 };
 
@@ -24,7 +24,7 @@ export interface CacheRequest {
 }
 
 /**
- * Pi's totals (`get_session_stats`, pi-coding-agent 1.8.0 `docs/rpc-commands.md:526-567`) copied as they stand. Its
+ * Pi's totals (`get_session_stats`, pi-coding-agent 1.9.0 `docs/rpc-commands.md:526-567`) copied as they stand. Its
  * `tokens` has no reasoning count, so `reasoningTokens` is never set. A context fill Pi does not know (`tokens: null`
  * right after a compaction) is left out, never 0, so the previous fill does not outlive the compaction.
  */
@@ -46,7 +46,7 @@ export function usageOf(stats: SessionStats, cache?: CacheWindow): Usage {
 }
 
 /**
- * The window a request left. `promptCache` is the model's (pi-ai 1.8.0 `dist/types.d.ts:695-696`); Anthropic's own
+ * The window a request left. `promptCache` is the model's (pi-ai 1.9.0 `dist/types.d.ts:705-706`); Anthropic's own
  * lifetimes stand in for an `anthropic` model Pi reports none of, and a model with neither gets no lifetime (GitHub
  * Copilot and MiniMax speak `anthropic-messages` without Anthropic's). Undefined for a request that touched no cache.
  */
@@ -71,7 +71,7 @@ export function cacheWindowOf(
 
 /**
  * A write's lifetime is its retention's tier, `long` for one written with long retention (`cacheWrite1h`), exactly
- * (pi-ai 1.8.0 `dist/cache-warming.js:26-33`). A request that only read the cache refreshed an entry an earlier one
+ * (pi-ai 1.9.0 `dist/cache-warming.js:26-33`). A request that only read the cache refreshed an entry an earlier one
  * wrote, whose retention it does not show: it keeps that one's lifetime, or the short one, estimated.
  */
 function lifetime(

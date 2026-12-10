@@ -2,7 +2,7 @@
  * One hosted session's pending asks: each becomes an `Interaction` in the live state, waits for a human, the end Pi
  * gives the dialog itself, the run's abort or the bridge's shutdown, and resolves exactly once. Nothing here answers
  * for the human: a dialog's `timeout` is Pi's own, which ends the dialog in Pi with its default
- * (pi-coding-agent 1.8.0 `docs/rpc-extension-ui.md:10`), and the ask is withdrawn when it does.
+ * (pi-coding-agent 1.9.0 `docs/rpc-extension-ui.md:10`), and the ask is withdrawn when it does.
  */
 
 import { ACCEPTED, rejected } from "../../../adapter-kit/rejections";
@@ -128,7 +128,7 @@ export class InteractionDesk implements InteractionPort {
 
 	/**
 	 * The run ended. An ask bound to the run's signal is withdrawn: a permission ask gating one of its tool calls, or
-	 * `broski_ask`'s questions. Pi has aborted that signal, ending the dialog without a word (pi-coding-agent 1.8.0
+	 * `broski_ask`'s questions. Pi has aborted that signal, ending the dialog without a word (pi-coding-agent 1.9.0
 	 * `dist/modes/rpc/rpc-mode.js:52-84`), so no answer could reach it. Any other ask came from outside the run (an
 	 * extension command, a timer) and still waits for a human: it is withdrawn from the run and raised again on its own,
 	 * its extension waiting on the same answer.
@@ -176,7 +176,7 @@ export class InteractionDesk implements InteractionPort {
 }
 
 /**
- * Pi starts a timer only for a positive `timeout` (pi-coding-agent 1.8.0 `dist/modes/rpc/rpc-mode.js:69-74`);
+ * Pi starts a timer only for a positive `timeout` (pi-coding-agent 1.9.0 `dist/modes/rpc/rpc-mode.js:69-74`);
  * the contract's `expiresAt` is a whole number.
  */
 function usableTimeout(timeoutMs: number | undefined): number | undefined {

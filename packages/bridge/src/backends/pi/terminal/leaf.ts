@@ -1,6 +1,6 @@
 /**
  * Where a terminal's session stands for the phone: the entry the next run starts after, which that run's transcript is
- * cut at, and where `/tree` moved the leaf, which Pi does not write (pi-coding-agent 1.8.0
+ * cut at, and where `/tree` moved the leaf, which Pi does not write (pi-coding-agent 1.9.0
  * `dist/core/session-manager.js:1202-1215`): the transcript ends there while the file's last entry is unchanged.
  */
 

@@ -111,7 +111,20 @@ describe("cost on large input", () => {
 	const MB = 1024 * 1024;
 
 	test("classifying a megabyte of error text, of any shape, stays linear", () => {
-		const shapes = ["x", "a ", "5", "50 ", "rate ", "timed ", "_", "server ", "connection ", "stream ", "\u001b["];
+		const shapes = [
+			"x",
+			"a ",
+			"5",
+			"50 ",
+			"rate ",
+			"timed ",
+			"_",
+			"server ",
+			"connection ",
+			"stream ",
+			"\u001b[",
+			"reached your monthly ",
+		];
 		const started = performance.now();
 		for (const unit of shapes) {
 			errorInfo(failed(unit.repeat(Math.ceil(MB / unit.length))));

@@ -4,6 +4,7 @@
  * session's opens and prompts go on between them (`SessionLocks` is a plain queue).
  */
 
+import { errorText } from "../../../adapter-kit/error-text";
 import { rejected } from "../../../adapter-kit/rejections";
 import type { Rejected, RunOutcome } from "../../../contract";
 import type { SessionHost } from "./session-host";
@@ -24,7 +25,7 @@ function unavailable(message: string): RunOutcome {
  * holder if one still runs it.
  */
 export async function reattachLost(
-	lost: SessionHost,
+	lost: Pick<SessionHost, "abandon">,
 	deps: {
 		readonly attempt: () => Promise<Adoption>;
 		/** Before anyone is told: `lost` no longer stands for the session. */
@@ -59,6 +60,7 @@ export type Reattached =
 	| { readonly kind: "closed" }
 	| { readonly kind: "failed"; readonly why: string };
 
+/** Never rejects: an attempt that throws fails the takeover, so `reattachLost` always settles. */
 export async function reattach(
 	attempt: () => Promise<Adoption>,
 	delays: readonly number[] = REATTACH_DELAYS_MS,
@@ -66,7 +68,12 @@ export async function reattach(
 	let why = "the session's holder did not answer";
 	for (const delay of delays) {
 		if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
-		const adopted = await attempt();
+		let adopted: Adoption;
+		try {
+			adopted = await attempt();
+		} catch (error) {
+			return { kind: "failed", why: errorText(error) };
+		}
 		if (adopted === undefined) return { kind: "gone" };
 		if (!("status" in adopted)) return { kind: "adopted", host: adopted };
 		const { code, message } = adopted.rejection;

@@ -2,7 +2,7 @@
  * A prompt is told by its text and its images, the same when a run starts from it and when Pi delivers it into a run:
  * a copy of a held terminal template, queued with an image and delivered, settles that copy and not the held prompt, and
  * a delivered copy with the phone's own image leaves the phone's later send named, since Pi keeps an image's bytes
- * when it adds no hint (`dist/core/agent-session.js:803-826, 1946-1959`).
+ * when it adds no hint (`dist/core/agent-session.js:803-826, 1947-1960`).
  */
 
 import { describe, expect, test } from "bun:test";

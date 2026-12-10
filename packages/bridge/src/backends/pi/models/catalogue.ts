@@ -1,7 +1,9 @@
 /**
  * `listModels` and the model a request names, from a directory's catalog (`catalog/`): the models Pi can run there now
- * (`get_available_models` lists `getAvailableSnapshot()`, pi-coding-agent 1.8.0 `dist/modes/rpc/rpc-mode.js:401-404`).
- * RPC names no model Pi knows but cannot run, nor why, so `includeUnavailable` adds nothing.
+ * (`get_available_models` lists `getAvailableSnapshot()`, pi-coding-agent 1.9.0 `dist/modes/rpc/rpc-mode.js:401-404`),
+ * in Pi's order, which is the provider's own: llama.cpp's lists its models ranked
+ * (`dist/extensions/llama/provider.js:30-34`, `model-kind.js:77-81`). RPC names no model Pi knows but cannot run, nor
+ * why, so `includeUnavailable` adds nothing.
  */
 
 import { rejected } from "../../../adapter-kit/rejections";
@@ -58,13 +60,18 @@ function tableOf(catalog: Catalog): ModelTable {
 	return table;
 }
 
-/** The model a new session starts on is the default, at the level it starts at. */
+/**
+ * The model a new session starts on is the default, at the level it starts at. Its label tells apart the entries a
+ * provider lists for one model, as Pi's `/model` shows it beside the id (`docs/custom-provider.md:151`).
+ */
 function summaryOf(model: PiModel, catalog: Catalog): ModelSummary {
 	const isDefault = catalog.model !== undefined && modelWireId(catalog.model) === modelWireId(model);
 	const contextWindow = model.contextWindow;
+	const label = rowText(model.label);
 	return {
 		id: modelWireId(model),
 		displayName: rowText(model.name) || clipStart(model.id, MAX_NAME_CHARS),
+		...(label !== "" && { description: label }),
 		providerId: clipStart(model.provider, MAX_NAME_CHARS),
 		...(contextWindow !== undefined && Number.isSafeInteger(contextWindow) && contextWindow > 0 && { contextWindow }),
 		...(model.input !== undefined && { inputModalities: [...new Set(model.input)].filter(isModality) }),

@@ -79,7 +79,43 @@ describe("the models", () => {
 		writeFileSync(path, JSON.stringify(config));
 		expect((await models(t)).has(wireIdOf(MODELS.tiny))).toBe(false);
 	});
+
+	test("a provider's labels are the models' descriptions, listed in the provider's order whatever their ranks", async () => {
+		t = await LiveRig.create();
+		const extensions = join(t.world.env.agentDir, "extensions");
+		mkdirSync(extensions, { recursive: true });
+		writeFileSync(join(extensions, "labelled-provider.ts"), LABELLED_PROVIDER);
+		const labelled = [...(await models(t)).values()].filter((model) => model.providerId === "labelled");
+		expect(labelled.map(({ id, description }) => ({ id, description }))).toEqual([
+			{ id: "labelled/cached", description: "hf cache" },
+			{ id: "labelled/preset", description: "preset" },
+			{ id: "labelled/plain", description: undefined },
+		]);
+		expect(labelled[2]).not.toHaveProperty("description");
+	});
 });
+
+/** A provider as llama.cpp's registers one: entries labelled by where they come from, a cached copy ranked lower. */
+const LABELLED_PROVIDER = `
+const model = (id, extra) => ({
+	id,
+	name: id,
+	reasoning: false,
+	input: ["text"],
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	contextWindow: 8192,
+	maxTokens: 1024,
+	...extra,
+});
+export default function (pi) {
+	pi.registerProvider("labelled", {
+		baseUrl: "http://127.0.0.1:9/v1",
+		apiKey: "unused",
+		api: "openai-completions",
+		models: [model("cached", { label: "hf cache", rank: 1 }), model("preset", { label: "preset" }), model("plain", {})],
+	});
+}
+`;
 
 describe("the commands", () => {
 	test("are Pi's templates, skills and extension commands, by kind, and never the bridge's own", async () => {
@@ -123,7 +159,7 @@ describe("the cache", () => {
 });
 
 describe("reading the catalog", () => {
-	// Any `pi` writes an empty `auth.json` and `models-store.json` at its first start (pi-coding-agent 1.8.0, as this test shows).
+	// Any `pi` writes an empty `auth.json` and `models-store.json` at its first start (pi-coding-agent 1.9.0, as this test shows).
 	test("models, status and commands leave the project as they found it, and the agent directory but for Pi's own first files", async () => {
 		t = await LiveRig.create();
 		const { agentDir } = t.world.env;

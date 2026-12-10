@@ -1,6 +1,6 @@
 /**
  * A template file edited while a terminal's Pi runs: Pi expands from the template it loaded, and reads the file again
- * only on a reload (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1346-1348, 1784`, `dist/core/prompt-templates.js:
+ * only on a reload (pi-coding-agent 1.9.0 `dist/core/agent-session.js:1347-1349, 1785`, `dist/core/prompt-templates.js:
  * 268-282`), so the link, which can only read the file, can no longer tell what Pi makes of it: an edit can only ever
  * leave a run without the phone's id.
  */

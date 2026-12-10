@@ -1,13 +1,14 @@
 /**
  * The status warns when a `pi` the bridge hosts could not run its find or grep tool: Pi finds fd and rg in the agent
  * dir's `bin` or on PATH, and downloads them only when it is not offline, which a hosted `pi` is unless the user set
- * `PI_OFFLINE` otherwise (pi-coding-agent 1.8.0 `dist/utils/tools-manager.js:13-18, 63-80, 289-297`).
+ * `PI_OFFLINE` otherwise (pi-coding-agent 1.9.0 `dist/utils/tools-manager.js:13-18, 63-80, 289-297`).
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPiParts, piBackendOf } from "../../backends/pi/backend";
+import { CHECKED_PI_VERSION } from "../../backends/pi/pi-install";
 import type { BackendStatus } from "../../contract";
 import { createPiTestEnv, type PiTestEnv } from "./helpers/pi-test-env";
 import { HOLDER_COMMAND } from "./helpers/pi-world";
@@ -29,7 +30,7 @@ function executable(dir: string, name: string): void {
 async function statusWith(path: string, extra: Record<string, string> = {}): Promise<BackendStatus> {
 	if (!env) throw new Error("no test env");
 	const pi = join(env.root, "pi");
-	writeFileSync(pi, "#!/bin/sh\necho 1.8.0\n");
+	writeFileSync(pi, `#!/bin/sh\necho ${CHECKED_PI_VERSION}\n`);
 	chmodSync(pi, 0o755);
 	const parts = createPiParts(
 		{ catalog: { emit: () => {} } },

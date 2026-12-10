@@ -9,10 +9,11 @@ import { ACCEPTED } from "../../adapter-kit/rejections";
 import { EXIT_AFTER_EOF_MS, STOP_BUDGET_MS } from "../../adapter-kit/stdio-child";
 import { promptRejection } from "../../backends/pi/live/prompt-errors";
 import { QueueMirror } from "../../backends/pi/live/queue-mirror";
+import { reattachLost } from "../../backends/pi/live/reattach";
 import { RunTracker } from "../../backends/pi/live/run-tracker";
 import type { AssistantMessage } from "../../backends/pi/messages";
 import type { InteractionPort } from "../../backends/pi/ports";
-import { type AgentEvent, emptySnapshot, type SinkRecord } from "../../contract";
+import { type AgentEvent, emptySnapshot, type RunOutcome, type SinkRecord } from "../../contract";
 import { useWatchdog } from "./helpers/use-watchdog";
 import { HostRig, pause } from "./host_rig";
 
@@ -182,6 +183,31 @@ describe("promptRejection", () => {
 		const result = promptRejection(message);
 		expect(result.rejection.code).toBe(code);
 		expect(result.rejection.message).not.toContain("/login");
+	});
+});
+
+describe("reattachLost", () => {
+	test("a takeover that throws settles the session and ends its run, saying why", async () => {
+		const steps: string[] = [];
+		const ended: RunOutcome[] = [];
+		await reattachLost(
+			{ abandon: (outcome) => ended.push(outcome) },
+			{
+				attempt: async () => {
+					steps.push("attempt");
+					throw new Error("EACCES: holder meta");
+				},
+				settled: () => steps.push("settled"),
+				adopted: () => steps.push("adopted"),
+			},
+		);
+		expect(steps).toEqual(["attempt", "settled"]);
+		expect(ended).toEqual([
+			{
+				kind: "error",
+				error: { code: "backend_unavailable", message: expect.stringContaining("(EACCES: holder meta)") },
+			},
+		]);
 	});
 });
 

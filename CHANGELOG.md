@@ -69,6 +69,19 @@ All notable changes to Broski are documented here.
 - **`broski_notify` never breaks a session**: under managed settings that refuse launches bringing their own MCP
   servers, sessions start without it and the backend status says why.
 
+### Pi 1.9.0
+
+- **Checked against Pi 1.9.0**: the Pi adapter and its notes were checked against Pi 1.9.0; Pi 1.5.1 stays the
+  oldest it supports.
+- **Google AI Ultra plan errors say what happened**: a spent monthly allowance shows as a used-up quota instead of a
+  rate limit, and a model the plan does not include, or the plan being unavailable in Pi, as a model that is not
+  available. An account without an eligible plan still shows Pi's own words with where to upgrade.
+- **Model labels on the phone**: a model Pi labels, such as llama.cpp's `preset` or `hf cache` entries for one model,
+  shows its label in the model picker, in the order Pi lists them.
+- **Usage counts Google AI Ultra as Google**: its sessions are priced at Google's own rates in the Usage tab.
+- **A failed reconnect no longer stops the bridge**: when the bridge cannot take a running Pi session over again
+  after losing it, the session ends its run and says why instead of an error shutting the bridge down.
+
 ### Pi 1.8.0
 
 - **Checked against Pi 1.8.0**: the Pi adapter and its notes were checked against Pi 1.8.0; Pi 1.5.1 stays the

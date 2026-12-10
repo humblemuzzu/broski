@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { UsageCall, UsageTokens } from "../stats/core/call";
-import { modelCandidates } from "../stats/core/normalize";
+import { canonicalProvider, isPlanProvider, modelCandidates } from "../stats/core/normalize";
 import { PriceBook } from "../stats/core/prices/book";
 import { mergeCatalogs, parseLitellm, parseModelsDev } from "../stats/core/prices/catalog";
 import { CURATED } from "../stats/core/prices/data";
@@ -153,6 +153,15 @@ describe("model ids and providers", () => {
 		expect(codex.source).toBe("catalog");
 		expect(codex.cost.total).toBeGreaterThan(0);
 		expect(book.price(call("kimi-coding", "k2p6", { input: 1e6 })).model).toBe("kimi-k2.6");
+	});
+
+	test("Pi's Google AI Ultra plan is Google's subscription, priced at Google's own rate", () => {
+		expect(canonicalProvider("google-ai-ultra")).toBe("google");
+		expect(isPlanProvider("google-ai-ultra")).toBe(true);
+		const ultra = book.price(call("google-ai-ultra", "gemini-4-neon", { input: 1e6 }));
+		expect(ultra).toMatchObject({ source: "official", model: "gemini-4-neon" });
+		expect(ultra.cost.total).toBe(book.price(call("google", "gemini-4-neon", { input: 1e6 })).cost.total);
+		expect(ultra.cost.total).toBeGreaterThan(0);
 	});
 
 	test("free and local models are free; a model nothing prices stays unpriced, never guessed", () => {

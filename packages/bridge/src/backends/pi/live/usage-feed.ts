@@ -77,7 +77,7 @@ export class UsageFeed {
 	}
 
 	/**
-	 * A request of this session's context Pi sent itself, as its idle cache warming does (pi-coding-agent 1.8.0
+	 * A request of this session's context Pi sent itself, as its idle cache warming does (pi-coding-agent 1.9.0
 	 * `dist/core/cache-warmer.js:188`): one that touched the cache keeps the window alive from its time, with the lifetime
 	 * it had, and its cost is in the totals.
 	 */

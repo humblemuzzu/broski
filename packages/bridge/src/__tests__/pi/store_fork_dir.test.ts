@@ -1,6 +1,6 @@
 /**
  * Where the store writes a fork of a session whose cwd is a symlink. Pi keeps a session in the directory it derives from
- * the cwd its header names, resolved but not followed through symlinks (pi-coding-agent 1.8.0
+ * the cwd its header names, resolved but not followed through symlinks (pi-coding-agent 1.9.0
  * `dist/core/session-manager.js:293-298, 665`), while a terminal lists the sessions of `process.cwd()`, the physical
  * path (`dist/main.js:98, 370`), and the bridge files the sessions it makes under that real path. A fork stays beside
  * its source when the source lies in either directory, so a terminal that listed the source lists the fork.

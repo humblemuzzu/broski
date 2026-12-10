@@ -7,7 +7,7 @@ const TRASH_TIMEOUT_MS = 15_000;
 
 /**
  * Moves a session file to the system Trash with the `trash` command, as Pi's session picker tries first
- * (pi-coding-agent 1.8.0 `dist/modes/interactive/components/session-selector.js:573-604`). The picker then removes the
+ * (pi-coding-agent 1.9.0 `dist/modes/interactive/components/session-selector.js:573-604`). The picker then removes the
  * file for good when that fails; this never does, so the file stays. Resolves with why it failed, or undefined.
  */
 export function trashFile(path: string): Promise<string | undefined> {

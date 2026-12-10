@@ -13,7 +13,7 @@ import { useWatchdog } from "./helpers/use-watchdog";
 
 useWatchdog();
 
-/** A failure Pi retries: its message names an overloaded provider (pi-ai 1.8.0 `dist/utils/retry.js:261-268`). */
+/** A failure Pi retries: its message names an overloaded provider (pi-ai 1.9.0 `dist/utils/retry.js:267-274`). */
 const OVERLOADED = failWith(503, "the provider is overloaded");
 
 let t: LiveRig | undefined;

@@ -1,7 +1,7 @@
 // The body of each prompt template as Pi loaded it. Pi expands a template from the text it read when it loaded its
-// resources (pi-coding-agent 1.8.0 `dist/core/agent-session.js:1346-1348, 1784`, `dist/core/prompt-templates.js:102-141,
+// resources (pi-coding-agent 1.9.0 `dist/core/agent-session.js:1347-1349, 1785`, `dist/core/prompt-templates.js:102-141,
 // 268-282`), not from the file, and loads them anew only with a fresh resource load, which loads this extension anew
-// first: extensions, then prompts (`dist/core/resource-loader.js:428, 461`; `agent-session.js:3138-3156`,
+// first: extensions, then prompts (`dist/core/resource-loader.js:428, 461`; `agent-session.js:3139-3157`,
 // `dist/core/agent-session-services.js:63-69`). So a file not changed since this extension was loaded still holds what
 // Pi read, and its body read then is kept for the extension's life, whatever the file says later; a file changed since,
 // or one that cannot be read, gives no body, and what Pi makes of it cannot be told.

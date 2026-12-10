@@ -139,7 +139,7 @@ function assistantMessage(message: unknown): Frame {
 
 /**
  * The session's leaf, and the file's last entry: a `/tree` move without a summary changes only the leaf, and writes
- * nothing (pi-coding-agent 1.8.0 `dist/core/session-manager.js:1202-1215`).
+ * nothing (pi-coding-agent 1.9.0 `dist/core/session-manager.js:1202-1215`).
  */
 export function branchOf(manager: Pick<ExtensionContext["sessionManager"], "getLeafId" | "getEntries">): Frame {
 	return { leafId: manager.getLeafId(), lastEntryId: manager.getEntries().at(-1)?.id ?? null };

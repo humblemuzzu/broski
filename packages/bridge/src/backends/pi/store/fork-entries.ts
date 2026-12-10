@@ -1,6 +1,6 @@
 /**
  * The entries a fork holds, as Pi's own `createBranchedSession` builds them (pi-coding-agent
- * 1.8.0 `dist/core/session-manager.js:1246-1351`): the branch without its `label` entries, every entry chained
+ * 1.9.0 `dist/core/session-manager.js:1246-1351`): the branch without its `label` entries, every entry chained
  * under the one kept before it, then one fresh `label` entry per label the whole file resolves for a kept entry.
  */
 
@@ -71,7 +71,7 @@ async function replacedFirstKept(
 
 /**
  * The labels the file resolves (each `label` entry in file order sets its target's label, an empty one clears
- * it, `_buildIndex` `:1103-1122`) for the kept entries, in the order Pi's map holds them, chained after `lastId`.
+ * it, `_buildIndex` `:764-772`) for the kept entries, in the order Pi's map holds them, chained after `lastId`.
  */
 async function recreatedLabels(
 	file: SessionFileIndex,
@@ -102,7 +102,7 @@ async function recreatedLabels(
 }
 
 /**
- * Pi's 8 hex characters, unused among `taken` (`generateId`, pi-coding-agent 1.8.0
+ * Pi's 8 hex characters, unused among `taken` (`generateId`, pi-coding-agent 1.9.0
  * `dist/core/session-manager.js:21-29`).
  */
 export function freshEntryId(taken: { has(id: string): boolean }): string {

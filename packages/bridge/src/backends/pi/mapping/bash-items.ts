@@ -15,7 +15,7 @@ import { clipStart } from "../bounds";
 import { entryItemId, storedToolCallId } from "../ids";
 import { phoneText } from "../phone-text";
 
-/** The parts of Pi's `BashExecutionMessage` (pi-coding-agent 1.8.0 `dist/core/messages.d.ts:16-29`) a card shows. */
+/** The parts of Pi's `BashExecutionMessage` (pi-coding-agent 1.9.0 `dist/core/messages.d.ts:16-29`) a card shows. */
 export interface BashRecord {
 	readonly command: string;
 	readonly output: string;
@@ -40,7 +40,7 @@ function bashOutcome(record: Pick<BashRecord, "cancelled" | "exitCode">): ToolOu
 	return typeof record.exitCode === "number" && record.exitCode !== 0 ? "failed" : "completed";
 }
 
-/** Pi's own words for it (pi-coding-agent 1.8.0 `dist/core/messages.js:40-46`, `bashTruncationNote`). */
+/** Pi's own words for it (pi-coding-agent 1.9.0 `dist/core/messages.js:40-46`, `bashTruncationNote`). */
 function truncationNote(record: BashRecord): string {
 	if (record.fullOutputPath) return `Output truncated. Full output: ${record.fullOutputPath}`;
 	if (record.fullOutputError) return `Output truncated. Could not save the full output: ${record.fullOutputError}`;

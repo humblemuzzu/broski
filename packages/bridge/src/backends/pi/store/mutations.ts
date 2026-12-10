@@ -109,7 +109,7 @@ export async function forkStored(
  * Where a fork is written: beside its source when the source lies where its cwd's sessions go, under the real path as
  * the bridge and a terminal in that folder file them (`forCwd`) or under the header's path as Pi keeps them
  * (`ofHeaderCwd`), so whoever listed the source lists the fork; else where Pi's own fork goes, the sessions directory
- * set or the header cwd's (pi-coding-agent 1.8.0 `dist/core/agent-session-runtime.js:221, 239`).
+ * set or the header cwd's (pi-coding-agent 1.9.0 `dist/core/agent-session-runtime.js:221, 239`).
  */
 function forkDirectory(dirs: SessionDirs, sourcePath: string, cwd: string | undefined): string {
 	const sourceDir = dirname(sourcePath);

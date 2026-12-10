@@ -1,6 +1,6 @@
 /**
  * `/tree` in a terminal moves the session's leaf in that `pi` alone: Pi writes nothing for a move without a summary
- * (pi-coding-agent 1.8.0 `dist/core/session-manager.js:1202-1215`, `dist/core/agent-session.js:3521-3529`), so the file's
+ * (pi-coding-agent 1.9.0 `dist/core/session-manager.js:1202-1215`, `dist/core/agent-session.js:3522-3530`), so the file's
  * last entry still ends the branch the terminal left. The link extension (v11) tells the bridge where the leaf went, and
  * the phone shows that branch until the terminal writes again, and names the leaf a compaction starts at, so the phone
  * keeps showing it while the compaction runs. An older extension says nothing, and the phone shows the file's last

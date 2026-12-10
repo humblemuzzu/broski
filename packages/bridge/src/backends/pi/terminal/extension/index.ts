@@ -135,7 +135,7 @@ function forwardRun(pi: ExtensionAPI, link: Link): void {
 	});
 }
 
-/** A user message's text as Pi queues it: its text blocks, one after another (`agent-session.js:1918-1944`). */
+/** A user message's text as Pi queues it: its text blocks, one after another (`agent-session.js:1919-1945`). */
 function userText(content: UserMessage["content"]): string {
 	if (typeof content === "string") return content;
 	return content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");

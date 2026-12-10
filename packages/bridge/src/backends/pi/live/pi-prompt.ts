@@ -1,8 +1,8 @@
 /**
  * One prompt sent to Pi, from the command until Pi decides what it did with it, and the answer the phone gets. Pi
- * answers a `prompt` once it has decided (`started`, `queued` or `handled`, pi-coding-agent 1.8.0
+ * answers a `prompt` once it has decided (`started`, `queued` or `handled`, pi-coding-agent 1.9.0
  * `docs/rpc-commands.md:7-42`): after the extensions' `input` handlers and, for a run, after a pre-prompt compaction
- * and the `before_agent_start` handlers (`dist/core/agent-session.js:1718-1787, 1509-1527, 1566-1574`). Any of them can
+ * and the `before_agent_start` handlers (`dist/core/agent-session.js:1719-1788, 1510-1528, 1567-1575`). Any of them can
  * take as long as a human or a model request does. A prompt sent while idle is therefore answered `started` early when
  * one of them asks a human or a compaction begins, and the run it started ends on its own if Pi then does not run it.
  */
