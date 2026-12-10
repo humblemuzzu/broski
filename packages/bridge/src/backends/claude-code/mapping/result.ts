@@ -1,9 +1,12 @@
-/** What a turn's `result` shows: the totals so far and the end of anything still open. Its outcome is the host's. */
+/**
+ * What a turn's `result` shows: the totals so far, the end of anything still open, and the calls auto mode refused
+ * unchecked. Its outcome is the host's.
+ */
 
 import type { SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { MappedEvent } from "../ports/mapping";
 import { endCompaction } from "./compaction";
-import { turnOutcome } from "./outcome";
+import { turnOutcome, uncheckedNotice } from "./outcome";
 import type { MapperState } from "./state";
 import { usageOf } from "./usage";
 
@@ -16,5 +19,10 @@ export function resultEvents(state: MapperState, frame: SDKResultMessage): Mappe
 	const compaction = endCompaction(state, turnOutcome(frame).kind === "aborted" ? "aborted" : "completed");
 	const usage = usageOf(frame, state.model, state.requestAt ?? state.now());
 	state.requestAt = undefined;
-	return [...compaction, ...(usage === undefined ? [] : [{ event: { type: "usage_updated" as const, usage } }])];
+	const notices = uncheckedNotice(frame).map((event) => ({ event }));
+	return [
+		...compaction,
+		...notices,
+		...(usage === undefined ? [] : [{ event: { type: "usage_updated" as const, usage } }]),
+	];
 }

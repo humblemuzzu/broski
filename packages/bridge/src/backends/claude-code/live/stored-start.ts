@@ -7,7 +7,7 @@ import { statSync } from "node:fs";
 import { isRejected, rejected } from "../../../adapter-kit/rejections";
 import { emptySnapshot, type Rejected, type SessionId, type SessionSnapshot } from "../../../contract";
 import type { HeldSettings } from "../holder/records";
-import { isPermissionMode, PERMISSIONS_AXIS, permissionSettings } from "../permission-modes";
+import { PERMISSIONS_AXIS, permissionSettings, reportedPermissionMode } from "../permission-modes";
 import type { LiveDeps } from "../ports/deps";
 import type { LiveOverlay, StoredSession } from "../ports/store";
 import type { Held } from "./holder-starts";
@@ -55,8 +55,7 @@ async function existingSnapshot(
 		permissionSettings(deps.services.sdk, stored.cwd, deps.services.mayBypassPermissions),
 	]);
 	const modelId = listed ?? recorded;
-	const mode =
-		cli.permissionMode !== undefined && isPermissionMode(cli.permissionMode) ? cli.permissionMode : undefined;
+	const mode = cli.permissionMode === undefined ? undefined : reportedPermissionMode(cli.permissionMode);
 	return {
 		...emptySnapshot(),
 		modes: [{ axis: PERMISSIONS_AXIS, value: mode ?? permissions.defaultMode }],

@@ -42,6 +42,7 @@ describe("the options of a new host", () => {
 			forwardSubagentText: true,
 			agentProgressSummaries: true,
 			perTaskStopAffordance: true,
+			askWhenAutoModeCannotCheck: true,
 			allowDangerouslySkipPermissions: true,
 			systemPrompt: { type: "preset", preset: "claude_code" },
 			pathToClaudeCodeExecutable: "/fake/claude",

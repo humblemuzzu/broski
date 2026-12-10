@@ -1,5 +1,5 @@
 /**
- * All 21 recorded scenarios through the real mapper: every stream is valid under the contract's rules with the traits
+ * All 23 recorded scenarios through the real mapper: every stream is valid under the contract's rules with the traits
  * Claude Code declares, nothing is open at rest, every event is a valid contract event, and no frame is touched.
  */
 
@@ -8,8 +8,8 @@ import { frameScenarios, readFrameFixture } from "../helpers/frame-fixtures";
 import { deepFreeze, newMapper, play, schemaProblems, violationsOf } from "./helpers";
 
 describe("the recorded scenarios", () => {
-	test("there are 21 of them", () => {
-		expect(frameScenarios()).toHaveLength(21);
+	test("there are 23 of them", () => {
+		expect(frameScenarios()).toHaveLength(23);
 	});
 
 	for (const scenario of frameScenarios()) {

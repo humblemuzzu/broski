@@ -15,7 +15,7 @@ import {
 	toolUse,
 	userText,
 } from "./frames";
-import { NOW, newMapper, ofType, play, shapeOf } from "./helpers";
+import { NOW, newMapper, ofType, play, SESSION_ID, shapeOf } from "./helpers";
 
 type ApiRetry = Extract<SDKMessage, { type: "system"; subtype: "api_retry" }>;
 
@@ -276,6 +276,24 @@ describe("a background task's end", () => {
 		expect(durationOf({ usage })).toEqual([9_999]);
 		expect(durationOf({})).toEqual([undefined]);
 		expect(durationOf({ duration_ms: -1 })).toEqual([undefined]);
+	});
+
+	test("a task a resumed CLI closed, never seen to start here, is the kind its own task_type says", () => {
+		const closed = (task_type?: string) =>
+			ofType(
+				events([ended({ task_id: "agent-1", status: "stopped", reason: "unfinished_at_resume", task_type })]),
+				"activity",
+			).map((event) => event.activity);
+		expect(closed("local_agent")).toEqual([
+			expect.objectContaining({
+				kind: "agent",
+				status: "stopped",
+				childSession: { backend: "claude-code", sessionId: `${SESSION_ID}/agent-1` },
+			}),
+		]);
+		const [shell] = closed(undefined);
+		expect(shell).toMatchObject({ kind: "task", status: "stopped" });
+		expect(shell?.childSession).toBeUndefined();
 	});
 
 	test("is an activity led by the CLI's summary; a task whose call is still open ends with its call", () => {

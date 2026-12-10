@@ -44,13 +44,14 @@ export function createTerminalWatch(deps: TerminalDeps): TerminalWatch {
 		},
 		hasIdleTerminal: async (sessionId) =>
 			!sessions.isAsked(sessionId) && (await processes.holder(sessionId))?.status === "idle",
+		holds: async (sessionId) => sessions.isAsked(sessionId) || (await processes.holder(sessionId)) !== undefined,
 		row: (sessionId) => {
 			const row = processes.row(sessionId);
 			const runStartedAt = sessions.runStartedAt(sessionId);
 			return row === undefined || runStartedAt === undefined ? row : { ...row, runStartedAt };
 		},
 		openWatchOnly: async (ref, stored, sink) => {
-			const active = underWay(processes.row(ref.sessionId)?.status);
+			const active = underWay((await processes.holder(ref.sessionId))?.status);
 			const session = await sessions.acquire(ref.sessionId, stored.path, sink, active).catch(() => undefined);
 			if (session === undefined) return rejected("backend_error", "the terminal session could not be followed");
 			const open = watchOnlySession(ref, session, takesAsks, () => sessions.release(ref.sessionId, sink));

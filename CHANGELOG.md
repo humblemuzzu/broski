@@ -49,7 +49,16 @@ All notable changes to Broski are documented here.
   limits come from agy's own `agy usage --json`, sampled only once you chose or used Antigravity, never from Google's
   internal endpoints or your sign-in (backend README, Usage).
 
-### Claude Code on Agent SDK 0.3.336
+### Claude Code on Agent SDK 0.3.341
+
+- **Auto mode that cannot check asks you**: where auto mode's safety check cannot run (behind a gateway that does not
+  pass it through), an action it would refuse unchecked asks on the phone instead, with Allow and Deny for that one
+  action and a note that the check did not run. A turn whose actions auto mode refused unchecked now ends normally,
+  with a warning that names them, instead of failing with Claude's own reply as the error.
+- **Continue in a terminal never starts a second `claude`**: a terminal that holds the conversation refuses the
+  hand-off, whatever state it reports, checked again when the hand-off happens.
+- **Background work a resumed session closes keeps its kind**: an agent the CLI finds unfinished after a restart ends
+  as an agent, linked to its conversation, not as a plain task.
 
 - **Runs outlive the bridge**: a Claude Code run started from the phone keeps going when the bridge restarts, crashes
   or updates. Each session's `claude` runs under a small holder process; the next bridge takes it over, shows the run

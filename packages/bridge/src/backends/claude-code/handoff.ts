@@ -16,7 +16,7 @@ export async function handoff(parts: ClaudeCodeParts, ref: SessionRef): Promise<
 	if (!isUuid(sessionId)) return rejected("unsupported", "a subagent's conversation cannot go on in a terminal");
 	const { cli } = parts.services;
 	if (!cli.found) return rejected("backend_error", cli.reason);
-	const held = terminalHolds(parts, sessionId);
+	const held = await terminalHolds(parts, sessionId);
 	if (held) return held;
 	if (parts.live.busy(sessionId)) return rejected("busy", "the session has work under way");
 	const cwd = parts.live.cwdOf(sessionId) ?? (await storedCwd(parts, sessionId));
@@ -26,11 +26,11 @@ export async function handoff(parts: ClaudeCodeParts, ref: SessionRef): Promise<
 }
 
 async function release(parts: ClaudeCodeParts, sessionId: string): Promise<ActionResult> {
-	return terminalHolds(parts, sessionId) ?? (await parts.live.handoff(sessionId)) ?? ACCEPTED;
+	return (await terminalHolds(parts, sessionId)) ?? (await parts.live.handoff(sessionId)) ?? ACCEPTED;
 }
 
-function terminalHolds(parts: ClaudeCodeParts, sessionId: string): Rejected | undefined {
-	if (parts.terminal.row(sessionId) === undefined) return undefined;
+async function terminalHolds(parts: ClaudeCodeParts, sessionId: string): Promise<Rejected | undefined> {
+	if (!(await parts.terminal.holds(sessionId))) return undefined;
 	return rejected("busy", "a terminal runs this session already");
 }
 

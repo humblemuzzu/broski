@@ -1,11 +1,11 @@
 /**
  * The CLI's own register of the `claude` processes that run (D28). Each writes `<configRoot>/sessions/<pid>.json`
- * while it runs and removes it at exit (CLI 2.1.336: `pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`
- * of `busy | shell | idle | waiting`, and more): a terminal REPL (`cli`), an IDE or desktop app, `claude -p`
- * (`sdk-cli`) and any SDK app (`sdk-ts`), so every process that writes a session holds it here. A live entry is
- * another writer of its session, unless the session is one this bridge hosts or the process is a CLI this bridge's
- * holders run (whose entry names the session it went on as after `/clear` before the host hears of it), and its status
- * is the session's in the list.
+ * while it runs and removes it at exit (`pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`: `busy |
+ * shell | idle | waiting` as observed on 2.1.336, `busy` verified on 2.1.341): a terminal REPL (`cli`), an IDE or desktop
+ * app, `claude -p` (`sdk-cli`) and any SDK app (`sdk-ts`), so every process that writes a session holds it here. A
+ * live entry holds its session for another process, unless the session is one this bridge hosts or the process is a
+ * CLI this bridge's holders run (whose entry names the session it went on as after `/clear` before the host hears of
+ * it); that process writes the session while its status is not idle, and its status is the session's in the list.
  */
 
 import { type FSWatcher, watch } from "node:fs";
@@ -56,7 +56,7 @@ export interface CliProcess {
 	readonly attended: boolean;
 }
 
-export type ProcessTransition = "entered" | "updated" | "exited";
+type ProcessTransition = "entered" | "updated" | "exited";
 
 /** The file's text, or undefined when it is longer than an entry can be. */
 async function readBounded(path: string): Promise<string | undefined> {

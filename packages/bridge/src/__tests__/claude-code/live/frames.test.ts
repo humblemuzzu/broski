@@ -155,6 +155,17 @@ describe("the mode and the model the CLI reports", () => {
 		await rig.dispose();
 	});
 
+	test("manual, the CLI's name for default, shows as default", async () => {
+		const { rig, query, live } = await hosted();
+		query.push(running(), init({ permissionMode: "plan" }), status({ permissionMode: "manual" }), idle());
+		await flush();
+		expect(live.events().filter((event) => event.type === "mode_changed")).toEqual([
+			{ type: "mode_changed", axis: "permissions", value: "plan" },
+			{ type: "mode_changed", axis: "permissions", value: "default" },
+		]);
+		await rig.dispose();
+	});
+
 	test("setMode shows the mode the CLI answers it is in, and the one asked for when the answer names none", async () => {
 		const answers = [{ mode: "default" as const }, undefined];
 		const query = new FakeQuery({ setPermissionMode: async () => answers.shift() });

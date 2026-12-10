@@ -2,16 +2,17 @@
 
 The contract backend for Claude Code (`packages/bridge/src/backends/claude-code/`). It implements `AgentBackend`
 (`src/contract/backend.ts`, [contract README](../../contract/README.md) §5) on `@anthropic-ai/claude-agent-sdk`
-**0.3.336** (exact pin), whose package names the CLI it was released with: `claudeCodeVersion` **2.1.336**. It drives
+**0.3.341** (exact pin), whose package names the CLI it was released with: `claudeCodeVersion` **2.1.341**. It drives
 the `claude` the user installed; the bridge carries no Claude Code binary. It is registered in every bridge
 (`server/contract-backends.ts`) and passes all 30 conformance rules against the real CLI
 (`src/__tests__/claude-code/conformance/`).
 
 It serves no ops, custom tools, hook activities or prompt suggestions: the phone is not where those are managed.
 
-Evidence below cites the installed SDK (`sdk.d.ts`, `sdk.mjs` of 0.3.336), the hooks reference
-(<https://code.claude.com/docs/en/hooks>), and the tests that hold each fact to the real CLI. Decisions are numbered
-D1–D32; the code cites them by these numbers.
+Evidence below cites the installed SDK (`sdk.d.ts`, `sdk.mjs` of 0.3.341 unless a fact names an older version), the
+hooks reference (<https://code.claude.com/docs/en/hooks>), and the tests that hold each fact to the real CLI. Decisions
+are numbered D1–D33; the code cites them by these numbers. A fact marked "measured on" or "read in" an older CLI was
+seen there and has not been measured again since.
 
 **Contents.** [1 Layout](#1-layout) · [2 Process and hosting](#2-process-and-hosting) ·
 [3 Runs and input](#3-runs-and-input) · [4 Asks](#4-asks) · [5 Mapping](#5-mapping-sdk-frames-to-contract-events) ·
@@ -29,6 +30,7 @@ backends/claude-code/
   ports.ts, ports/  the seams between the parts
   ids.ts cursor.ts bounds.ts json.ts catalog-feed.ts phone-text.ts trash.ts
   permission-modes.ts modes.ts commands.ts status.ts open-session.ts owned.ts
+  handoff.ts        a hosted session let go to a terminal (D33)
   sdk/              the ClaudeSdk port over the SDK (D6), command_lifecycle, interrupt and control-refusal typing
   process/          the CLI's env, a host's options, the open inbox, the probe, the wait on initialize, the version
                     check, the bypass rule
@@ -118,7 +120,9 @@ inherited from a terminal `claude`, so the SDK stamps its own (`process/env.ts`)
 not `default`), `includePartialMessages` (text and thinking deltas), `forwardSubagentText` (a subagent's text, D20),
 `agentProgressSummaries`, `systemPrompt: {type: "preset", preset: "claude_code"}` (the CLI's own prompt, as the terminal
 has it), `canUseTool` and `onElicitation` (D15), `sessionId` or `resume` (D2), and `model` / `effort` when the person
-chose them, and `perTaskStopAffordance: true` (Stop spares background tasks, each stopped from its row, D9).
+chose them, `perTaskStopAffordance: true` (Stop spares background tasks, each stopped from its row, D9), and
+`askWhenAutoModeCannotCheck: true` (a call auto mode's safety check cannot run for is asked, not refused, D15: every
+`canUseTool` ask waits for a person, D16, which is the condition `sdk.d.ts` sets for it).
 `allowDangerouslySkipPermissions` is passed only where neither the uid nor the settings turn bypass off
 (D13). When `bridgeTools.notify` is enabled and the installed CLI is at least `MIN_CLI_INITIALIZE_MCP` (2.1.326,
 `process/version-check.ts`: 0.3.336 `sdk.d.ts` `Options.mcpServersDelivery`, "Requires Claude Code 2.1.326 or newer"; an
@@ -321,7 +325,15 @@ where removing the API key comes first, `org_pin_mismatch`, `gateway_signin_requ
 `org_signin_ended`, both `consumer_terms_*`) is `auth` on a run and on a rejection; `missing`
 (`resume_target_not_found`) is `not_found` on a rejection and `backend_unavailable` on a run, whose `ErrorCode`s have no `not_found`; every other reason, `sideload_flags_disabled` included, is `backend_error` on a
 rejection and `backend_unavailable` on a run. The remaining failure reasons map to their `ErrorCode`s, an API error by
-its HTTP status. The first turn of a run that failed decides the run's outcome.
+its HTTP status. The text of an error is the CLI's `errors` where it gave any, a `success` result's too (a field its
+public type leaves out), else a `success`'s `result`, as `sdk.mjs` reads them, so a real error never shows the model's
+reply as its message. A `success` with `is_error` whose `permission_denials` mark a call `auto_mode_unchecked` (auto
+mode refused calls it could not check: `no_check_in_session`, or `no_verdict` in an outage) is `completed`: the turn
+ended on the model's reply, in `result`, and only those calls did not run; the result maps to a `warning` notice in the
+CLI's sentence from `errors`, which names their tools, without its `[auto_mode_unchecked]` tag
+(`fixtures/frames/auto-mode-unchecked.jsonl`, recorded with auto mode against the scripted endpoint, which passes no
+safety check through; there the CLI's own `informational` warning, a `notice` too, came before the refused call). The first
+turn of a run that failed decides the run's outcome.
 
 ### D9. Steer goes to the CLI; queue stays in the adapter; Stop
 
@@ -404,11 +416,17 @@ bypass warns), less the modes the settings disable. The axis is the backend's (`
 every model the CLI lists today supports `auto`. `setMode` is `setPermissionMode`, and what shows is the mode its answer
 names (0.3.336 `sdk.d.ts`: "record `mode`, not the argument"; the argument when the answer names none). The CLI's
 refusal is `invalid_input` in its own words: the SDK rejects with an `Error` carrying the control response's
-`error_code` as `errorCode` (`sdk/control-error.ts`; the 2.1.336 binary's `set_permission_mode` codes `invalid_mode`,
+`error_code` as `errorCode` (`sdk/control-error.ts`; the 2.1.341 binary's `set_permission_mode` codes `invalid_mode`,
 `bypass_*`, `auto_mode_*`), and any other failure is `backend_error` (`live/settings.test.ts`). A mode the CLI reports
 (`init`, `status.permissionMode`, a plan approval's `setMode`) is shown as `mode_changed`, so a session the CLI moves
 out of `auto` with a model that lacks it (agent-sdk docs, permissions) shows `default` from the `status` frame
-(`live/frames.test.ts`). When the phone does not specify a mode, new and resumed sessions inherit the user's configured
+(`live/frames.test.ts`). `manual` is the CLI's name for `default`: `claude --help` lists `manual` among
+`--permission-mode`'s choices and not `default`, yet 2.1.341 takes `--permission-mode default` and a
+`set_permission_mode` of either, and reports `default` in `init`, `status` and the request's answer (run against the
+2.1.341 binary); the SDK's `setPermissionMode` and `resolveSettings` map `manual` to `default` too. So the axis offers
+`default`, the launch passes it, and a mode the CLI reports is read through `reportedPermissionMode`
+(`permission-modes.ts`), which takes `manual` as `default`, live and from what a holder kept. When the phone does not
+specify a mode, new and resumed sessions inherit the user's configured
 `permissions.defaultMode`. A session taken over from its holder opens in the mode, model and effort its CLI runs with,
 which the holder keeps (D32), not in the configured default.
 
@@ -461,7 +479,11 @@ with a minted id; a redelivered request keeps its interaction, and an answered o
   suggested session updates, one Always-allow per settings file the CLI suggested a rule for (with the rule text,
   the updates echoed back; none when `suppressAlwaysAllowRule`), Deny (optional words), Deny and stop. Previews from
   the tool input (the command, the file changes, `blocked_path`). `requiresUserInteraction`, read with an `in`
-  check, is `deliberate`.
+  check, is `deliberate`. A call marked `autoModeUnchecked` (auto mode's safety check did not run for it, asked
+  because of `askWhenAutoModeCannotCheck`, D5) offers Allow, Deny and Deny and stop only, whatever the CLI suggested,
+  since "an allow covers this call only" (`sdk.d.ts`); its reason adds that the check did not run, and it is
+  `deliberate` and defaults to Deny (`spike/permissions.test.ts`: 2.1.341 also sends `defaultToNo`,
+  `requiresUserInteraction` and `suppressAlwaysAllowRule` with it).
 - **AskUserQuestion** → `questions`: question id = index, answers keyed by question text, multi-select joined with
   a comma, free text always allowed, every question required.
 - **ExitPlanMode** → `plan_approval` (D17).
@@ -543,7 +565,7 @@ mapper's `system` switch is exhaustive the same way (`mapping/system-frames.ts`)
 | `conversation_reset` | `session_replaced` (`/clear`, a plan-exit context clear): the host goes on under the new id |
 | `system/session_state_changed` | the host's: `idle` ends the run, `running` may start one (D8) |
 | `system/commands_changed` | the host's: the command catalogue is invalidated |
-| `system/task_notification` | the host ends the subagent's feed; a task in the background (not `skip_transcript`, not ambient) is an `activity` led by the CLI's `summary`, with its status, command, duration (a shell task's own `duration_ms`, 0.3.336, else `usage.duration_ms`) and child session; a foreground task ends with its call's `tool_result` |
+| `system/task_notification` | the host ends the subagent's feed; a task in the background (not `skip_transcript`, not ambient) is an `activity` led by the CLI's `summary`, with its status, command, duration (a shell task's own `duration_ms`, 0.3.336, else `usage.duration_ms`) and child session; a foreground task ends with its call's `tool_result`. A task a resumed CLI closed with no `task_started` of its own (`reason: "unfinished_at_resume"`, 0.3.341 `sdk.d.ts`) takes its kind and child session from the frame's `task_type` |
 | `system/elicitation_complete` | the host's: it withdraws a URL ask |
 | `prompt_suggestion`, `auth_status`, `tool_use_summary`, `system/hook_started`, `system/hook_progress`, `system/hook_response`, `system/thinking_tokens`, `system/memory_recall`, `system/files_persisted`, `system/control_request_progress` | nothing: not asked for, or no contract home |
 
@@ -662,7 +684,7 @@ Each emits its catalog event; a child session refuses all three.
 A session this bridge does not host opens watch-only (no `control`) only while another process runs a turn on it:
 the CLI's register of running processes names it with a `status` that is not idle (`busy`, `waiting`, or one it does
 not say), or a terminal's hook ask is raised on it (D29). Every running CLI keeps an entry in its register,
-`<configRoot>/sessions/<pid>.json` (2.1.336: `pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status` of `busy | shell | idle | waiting`, and more),
+`<configRoot>/sessions/<pid>.json` (`pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`: `busy | shell | idle | waiting` as observed on 2.1.336, `busy` verified on 2.1.341),
 rewritten as its status changes and removed at exit (`terminal/cli-processes.ts`). Every kind of writer keeps one: a
 terminal REPL (`entrypoint: "cli"`, driven in a terminal by `integration/register_writers.test.ts`), `claude -p`
 (`sdk-cli`), an SDK app (`sdk-ts`), an IDE or the desktop app, each `busy` while it runs a turn; the 2.1.336 binary
@@ -689,7 +711,8 @@ the register's change) and ends the run the file left open, and the promotable v
 there, so a run the file begins reads the register again (`terminal/watch-only.ts`): a process no longer under way
 ends it the same way (`terminal/missed_turn.test.ts`). A run otherwise ends where the file says so (`system/turn_duration`, which a REPL writes at the
 end of each turn) or at an interruption; a watch opened while the process is not running a turn starts with no run,
-whatever the file left open.
+whatever the file left open. Whether one is under way is read from the register afresh at the open, never from its last
+watch or sweep, which a turn shorter than the sweep (5 s) can leave behind.
 
 Each read of the register lists the live entries' processes with one `ps -o pid=,pgid=,lstart=` (`processIdentities`,
 1 s timeout): an entry counts only while its pid is still the process that wrote it (the start it noted), so a pid a
@@ -778,10 +801,11 @@ host and whichever decides first applies.
 `handoff` (contract README §5 rule 16, core README §27; `handoff.ts`, `live/registry.ts`) is how the phone's "Continue
 in a terminal" stops this bridge running a session so a terminal's `claude` can. The offer changes nothing and is
 refused for a subagent's conversation (`unsupported`: it is no session a CLI resumes), a missing CLI (`backend_error`),
-a session a terminal's process already runs (`busy`, the register as D28 reads it), a host with work under way (`busy`),
+a session a terminal's process holds (`busy`: the register read afresh, a live entry for it whatever status it gives,
+an unmapped or missing one included, or a hook ask raised on it; `TerminalWatch.holds`), a host with work under way (`busy`),
 or a session with no transcript (`not_found`); else it is the session's folder, where the CLI keeps its transcript
-under its project, and `[<the user's claude>, "--resume", <id>]`, the binary D3 resolves. Its release checks the
-register again, then, under the session's lock (after the takeover of holders an earlier bridge left, D32): a host with
+under its project, and `[<the user's claude>, "--resume", <id>]`, the binary D3 resolves. Its release reads the
+register afresh again, then, under the session's lock (after the takeover of holders an earlier bridge left, D32): a host with
 work under way (a run, an ask, a compaction, a retry, queued input, a background task) is `busy`; an idle one ends at
 once, with no idle grace (D1), its CLI ended by its holder's own ladder (stdin's end, SIGTERM after 1.5 s, SIGKILL
 0.75 s later) rather than the SDK's slower one (SIGTERM after 2 s, SIGKILL 5 s later); and the release waits until the
@@ -790,7 +814,8 @@ else `busy` ("still shutting down"), so the terminal's `claude` never starts bes
 end removes its register entry; a killed one leaves an entry D28 reads as gone, its pid dead
 (`integration/handoff.test.ts`: refused while a run holds, offered with the CLI still running after the view closed,
 released with it gone and its register entry with it; a CLI stopped with SIGSTOP, heeding neither stdin nor SIGTERM, is
-killed and released in under 4 s).
+killed and released in under 4 s; a terminal's entry for an unhosted session with a status the reader does not map, or none, refuses the offer,
+and one written after the offer refuses the release).
 
 ## 8. Capabilities
 
