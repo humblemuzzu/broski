@@ -155,7 +155,8 @@ export class SessionSettings {
 				if (isModeRefusal(error)) return rejected("invalid_input", phoneText(errorText(error)));
 				return rejected("backend_error", `the mode could not be changed: ${errorText(error)}`);
 			}
-			this.deps.live.emit({ type: "mode_changed", axis: PERMISSIONS_AXIS, value: answer?.mode ?? value });
+			const mode = (answer?.mode !== undefined ? reportedPermissionMode(answer.mode) : undefined) ?? value;
+			this.deps.live.emit({ type: "mode_changed", axis: PERMISSIONS_AXIS, value: mode });
 			return ACCEPTED;
 		});
 	}

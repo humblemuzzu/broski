@@ -10,6 +10,7 @@ import {
 	type InteractionId,
 	type InteractionReply,
 	MAX_LIST_ITEMS,
+	MAX_NAME_CHARS,
 	MAX_PATH_CHARS,
 	type PermissionOption,
 	type PermissionPreview,
@@ -18,12 +19,12 @@ import {
 } from "../../../contract";
 import { nameOr } from "../bounds";
 import { boundedJson, isRecord } from "../json";
-import { fileChangesOf } from "../mapping/file-changes";
 import { toolTitle } from "../mapping/tool-titles";
 import { phoneText } from "../phone-text";
 import type { TerminalPermissionDecision } from "../ports/terminal";
 import { humanDenial } from "../ui/denial";
 import { grantChoices, type OptionEffect } from "../ui/permission-options";
+import { permissionPreviews } from "../ui/permission-previews";
 
 export const ALLOW_ONCE = "allow-once";
 export const DENY_ONCE = "deny-once";
@@ -96,15 +97,16 @@ function permissionInteraction(
 	context: AskContext,
 	options: PermissionOption[],
 ): Interaction {
+	const toolName = phoneText(ask.tool_name, MAX_NAME_CHARS);
 	const title = toolTitle(ask.tool_name, ask.tool_input);
 	return {
 		id: context.id,
 		...(context.runId !== undefined && { runId: context.runId }),
 		createdAt: context.createdAt,
-		title: nameOr(title ?? ask.tool_name, "Permission"),
+		title: nameOr(title ?? toolName, "Permission"),
 		blocksRun: context.runId !== undefined,
 		origin: {
-			toolName: nameOr(ask.tool_name, "tool"),
+			toolName: nameOr(toolName, "tool"),
 			...(context.toolCallId !== undefined && {
 				toolCallId: context.toolCallId,
 			}),
@@ -122,18 +124,11 @@ function permissionInteraction(
 }
 
 function previewsOf(ask: PermissionRequestHookInput): PermissionPreview[] {
-	const input = ask.tool_input;
-	if (ask.tool_name === "Bash" && isRecord(input) && typeof input.command === "string") {
-		return [
-			{
-				kind: "command",
-				command: phoneText(input.command),
-				cwd: phoneText(ask.cwd, MAX_PATH_CHARS),
-			},
-		];
-	}
-	const changes = fileChangesOf(ask.tool_name, input, undefined);
-	return changes.length === 0 ? [] : [{ kind: "file_changes", changes }];
+	const input = isRecord(ask.tool_input) ? ask.tool_input : {};
+	const cwd = phoneText(ask.cwd, MAX_PATH_CHARS);
+	return permissionPreviews(ask.tool_name, input, undefined).map((preview) =>
+		preview.kind === "command" && cwd !== "" ? { ...preview, cwd } : preview,
+	);
 }
 
 export type HookDecision = {

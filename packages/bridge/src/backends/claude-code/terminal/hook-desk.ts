@@ -149,9 +149,14 @@ export class HookDesk {
 		for (const [id, entry] of [...this.pending]) if (entry.runId === runId) this.withdraw(id);
 	}
 
+	/** Withdraws every pending ask while leaving the desk open if watching continues. */
+	withdrawOpen(): void {
+		for (const id of [...this.pending.keys()]) this.withdraw(id);
+	}
+
 	/** The session is going: what is open is withdrawn and nothing new is raised. */
 	withdrawAll(): void {
 		this.shut = true;
-		for (const id of [...this.pending.keys()]) this.withdraw(id);
+		this.withdrawOpen();
 	}
 }

@@ -10,11 +10,10 @@ import type {
 	SDKTaskStartedMessage,
 	SDKTaskUpdatedMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { type BackgroundTask, MAX_LIST_ITEMS, MAX_TEXT_CHARS } from "../../../contract";
-import { clip } from "../bounds";
+import { type BackgroundTask, MAX_LIST_ITEMS } from "../../../contract";
 import { mintActivityId } from "../ids";
 import { isRecord } from "../json";
-import { phoneLine } from "../phone-text";
+import { phoneLine, phoneText } from "../phone-text";
 import type { MappedEvent } from "../ports/mapping";
 import { taskActivity, taskChildSession, taskKind, taskStatus } from "./activities";
 import type { MapperState } from "./state";
@@ -72,7 +71,7 @@ export function backgroundTasksEvents(state: MapperState, frame: SDKBackgroundTa
 					id,
 					kind: taskKind(taskType),
 					title: title === "" ? "Background task" : title,
-					...(known?.command !== undefined && { command: clip(known.command, MAX_TEXT_CHARS) }),
+					...(known?.command !== undefined && { command: phoneText(known.command) }),
 					...(known !== undefined && { startedAt: known.startedAt }),
 					...(childSession !== undefined && { childSession }),
 				},

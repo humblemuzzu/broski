@@ -15,7 +15,10 @@ export function thinkingSpec(model: ModelInfo): ThinkingSpec {
 	if (model.supportsEffort === false) return { options: [] };
 	const options: ThinkingOption[] = [];
 	for (const level of model.supportedEffortLevels ?? []) {
-		if (!options.some((option) => option.value === level)) options.push({ value: level, label: LABELS[level] });
+		if (!options.some((option) => option.value === level)) {
+			const label = Object.hasOwn(LABELS, level) ? LABELS[level] : level;
+			options.push({ value: level, label });
+		}
 	}
 	return { options };
 }

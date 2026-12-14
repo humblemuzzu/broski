@@ -127,6 +127,7 @@ export class HostLaunches {
 
 	initialized(init: SDKControlInitializeResponse): void {
 		this.launched += 1;
+		this.interruptedTurn = false;
 		this.host.deps.catalogue.observe(this.host.cwd, init, this.mcp.held);
 	}
 
@@ -134,8 +135,6 @@ export class HostLaunches {
 		const { host } = this;
 		const resume = this.persisted || (this.launched > 0 && (await this.onDisk()));
 		const mcpServer = await this.mcp.renew(() => host.sessionId, bridgeMcp, this.adoption?.hello.mcpToken);
-		const interruptedTurn = this.interruptedTurn;
-		this.interruptedTurn = false;
 		const options = await launchOptions({
 			services: host.deps.services,
 			cwd: host.cwd,
@@ -145,7 +144,7 @@ export class HostLaunches {
 			explicitModel: host.explicitModel,
 			desk: host.desk,
 			mcpServer,
-			interruptedTurn,
+			interruptedTurn: this.interruptedTurn,
 		});
 		if (!isRejected(options)) this.launchedWith = settingsOf(options);
 		return options;

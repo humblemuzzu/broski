@@ -50,8 +50,8 @@ export async function scanRaw(path: string, chain: ReadonlySet<string>): Promise
 	try {
 		await eachLine(path, (line, offset) => {
 			if (line.includes(RESULT_KEY)) noteResult(line, offset, chain, spans);
-			else if (line.includes(BLOCK_INDEX_KEY)) noteBlockIndex(line, chain, blockIndex);
-			else if (line.length <= MAX_SYSTEM_LINE_BYTES && line.includes(SYSTEM_TYPE)) noteSystem(line, chain, system);
+			if (line.includes(BLOCK_INDEX_KEY)) noteBlockIndex(line, chain, blockIndex);
+			if (line.length <= MAX_SYSTEM_LINE_BYTES && line.includes(SYSTEM_TYPE)) noteSystem(line, chain, system);
 		});
 	} catch {
 		return NO_RAW_FACTS;

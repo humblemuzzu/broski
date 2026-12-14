@@ -94,5 +94,6 @@ async function forgetToken(file: string): Promise<void> {
 }
 
 function claudeConfigRoot(): string {
-	return (process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude")).normalize("NFC");
+	const configured = process.env.CLAUDE_CONFIG_DIR?.trim();
+	return (configured ? configured : join(homedir(), ".claude")).normalize("NFC");
 }

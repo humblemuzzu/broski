@@ -49,7 +49,10 @@ export function createClaudeSdk(): ClaudeSdk {
 		resolveSettings: guarded(fns.resolveSettings),
 		query: ({ prompt, options }) => query({ prompt, options }),
 		filterEscalatingDefaultMode: (resolved) => filterEscalatingDefaultMode(resolved),
-		configRoot: () => (process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude")).normalize("NFC"),
+		configRoot: () => {
+			const configured = process.env.CLAUDE_CONFIG_DIR?.trim();
+			return (configured ? configured : join(homedir(), ".claude")).normalize("NFC");
+		},
 		dispose: async () => {
 			disposed = true;
 		},

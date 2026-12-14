@@ -166,6 +166,7 @@ class Registry implements LiveSessions, LiveOverlay {
 	/** Every host ends at once; one with work under way is let go instead, its holder keeping it for the next bridge. */
 	private async endAll(): Promise<void> {
 		await Promise.all([...this.hosts.values()].map((host) => (host.worthKeeping ? host.release() : host.finish())));
+		await this.adopting;
 	}
 
 	private async openNew(options: NewSessionOptions, sink: SessionSink): Promise<OpenResult> {

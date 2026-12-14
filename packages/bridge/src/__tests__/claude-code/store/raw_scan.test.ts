@@ -183,4 +183,11 @@ describe("block indices", () => {
 		expect(buildIndex(chain, stamp, raw).blockBase).toEqual([0, 2, 3]);
 		expect(buildIndex(chain, stamp, NO_RAW_FACTS).blockBase).toEqual([0, 1, 2]);
 	});
+
+	test("an assistant line mentioning toolUseResult in its text still keeps its apiBlockIndex", async () => {
+		const talking = assistant(uuid(), 'Look at "toolUseResult": in raw-scan.ts');
+		writeFileSync(path, `${line(talking, 3)}\n`);
+		const raw = await scanRaw(path, new Set([talking.uuid]));
+		expect(raw.blockIndex.get(talking.uuid)).toBe(3);
+	});
 });

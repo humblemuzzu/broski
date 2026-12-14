@@ -133,7 +133,8 @@ function plainOptions(values: unknown, names: unknown): Option[] | undefined {
 	const labels = Array.isArray(names) ? names : [];
 	return values.map((value, index) => {
 		const label = labels[index];
-		return { value, label: typeof label === "string" && label !== "" ? clip(label, MAX_NAME_CHARS) : value };
+		const text = typeof label === "string" ? phoneText(label, MAX_NAME_CHARS).trim() : "";
+		return { value, label: text !== "" ? text : phoneText(value, MAX_NAME_CHARS) };
 	});
 }
 
@@ -142,9 +143,10 @@ function titledOptions(entries: readonly unknown[]): Option[] | undefined {
 	for (const entry of entries) {
 		if (!isRecord(entry) || !fitsName(entry.const)) return undefined;
 		const title = entry.title;
+		const text = typeof title === "string" ? phoneText(title, MAX_NAME_CHARS).trim() : "";
 		options.push({
 			value: entry.const,
-			label: typeof title === "string" && title !== "" ? clip(title, MAX_NAME_CHARS) : entry.const,
+			label: text !== "" ? text : phoneText(entry.const, MAX_NAME_CHARS),
 		});
 	}
 	return options;

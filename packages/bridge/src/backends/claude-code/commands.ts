@@ -2,8 +2,9 @@
 
 import type { SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 import { type CommandSummary, MAX_CATALOG_ITEMS, MAX_NAME_CHARS, MAX_TEXT_CHARS } from "../../contract";
-import { boundList, clip } from "./bounds";
+import { boundList } from "./bounds";
 import { commandId } from "./ids";
+import { phoneLine, phoneText } from "./phone-text";
 
 /**
  * The built-in commands the CLI tags `terminalOriented`, whose UX is bound to the local terminal (the `init` frame lists
@@ -36,8 +37,8 @@ function runnableRows(commands: readonly SlashCommand[]): Map<string, SlashComma
 }
 
 function summary(id: string, row: SlashCommand, skills: ReadonlySet<string>): CommandSummary {
-	const description = clip(row.description, MAX_TEXT_CHARS);
-	const argumentHint = clip(row.argumentHint, MAX_NAME_CHARS);
+	const description = phoneText(row.description, MAX_TEXT_CHARS).trim();
+	const argumentHint = phoneLine(row.argumentHint, MAX_NAME_CHARS);
 	return {
 		id,
 		name: id,

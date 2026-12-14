@@ -43,4 +43,17 @@ describe("which terminal asks are raised", () => {
 		expect(await body(hook.handle(ask({ session_id: missing })))).toEqual({});
 		expect(rig.records).toEqual([]);
 	});
+
+	test("finishExited withdraws open asks without shutting the desk if watching goes on", async () => {
+		const hook = receiver();
+		const first = hook.handle(ask());
+		await pendingInteraction();
+		await rig.watch.finishExited(sessionId);
+		expect(await body(first)).toEqual({});
+		const second = hook.handle(ask());
+		const raised = await pendingInteraction();
+		expect(raised.id).toBeTruthy();
+		await rig.watch.dispose();
+		expect(await body(second)).toEqual({});
+	});
 });

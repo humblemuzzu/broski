@@ -3,6 +3,7 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { CompactionOutcome, CompactionTrigger } from "../../../contract";
 import { isRecord } from "../json";
+import { phoneText } from "../phone-text";
 import type { MappedEvent } from "../ports/mapping";
 import type { MapperState } from "./state";
 
@@ -46,7 +47,8 @@ function statusEvents(state: MapperState, frame: System<"status">): MappedEvent[
 		return [
 			finished({
 				kind: "failed",
-				message: (typeof frame.compact_error === "string" && frame.compact_error.trim()) || FAILED_COMPACTION,
+				message:
+					(typeof frame.compact_error === "string" && phoneText(frame.compact_error).trim()) || FAILED_COMPACTION,
 			}),
 		];
 	}

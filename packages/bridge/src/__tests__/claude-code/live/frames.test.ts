@@ -167,14 +167,16 @@ describe("the mode and the model the CLI reports", () => {
 	});
 
 	test("setMode shows the mode the CLI answers it is in, and the one asked for when the answer names none", async () => {
-		const answers = [{ mode: "default" as const }, undefined];
+		const answers = [{ mode: "default" as const }, undefined, JSON.parse(JSON.stringify({ mode: "manual" }))];
 		const query = new FakeQuery({ setPermissionMode: async () => answers.shift() });
 		const { rig, live } = await hosted({}, query);
 		expect((await live.control.setMode("permissions", "auto")).status).toBe("accepted");
 		expect((await live.control.setMode("permissions", "plan")).status).toBe("accepted");
+		expect((await live.control.setMode("permissions", "default")).status).toBe("accepted");
 		expect(live.events().filter((event) => event.type === "mode_changed")).toEqual([
 			{ type: "mode_changed", axis: "permissions", value: "default" },
 			{ type: "mode_changed", axis: "permissions", value: "plan" },
+			{ type: "mode_changed", axis: "permissions", value: "default" },
 		]);
 		await rig.dispose();
 	});

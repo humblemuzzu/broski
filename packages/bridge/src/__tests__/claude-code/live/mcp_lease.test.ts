@@ -10,7 +10,10 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import { isRejected } from "../../../adapter-kit/rejections";
+import { HostLaunches } from "../../../backends/claude-code/live/host-launch";
 import type { BridgeMcpServers } from "../../../backends/claude-code/services";
+import { emptySnapshot } from "../../../contract";
 import { McpSessionRegistry } from "../../../mcp";
 import { EXPECTED_CLAUDE_CLI_VERSION } from "../../../server/claude-code-backend";
 import { refusalQuery } from "../catalogue/rig";
@@ -198,5 +201,46 @@ describe("which CLI gets the server", () => {
 		expect(again.sdk.started).toHaveLength(2);
 		expect(again.catalogue.refusals.count).toBe(1);
 		await again.dispose();
+	});
+
+	test("an interrupted-turn resume keeps RESUME_INTERRUPTED_TURN across a sideload_flags_disabled retry", async () => {
+		const registry = new McpSessionRegistry();
+		const rig = fakeRig([], { mcpServer: leases(registry) });
+		const cwd = tempDir();
+		const desk = rig.deps.createDesk({
+			live: { snapshot: emptySnapshot, emit: () => undefined },
+			activeRunId: () => undefined,
+			abortRun: async () => undefined,
+			planModeOptions: () => undefined,
+			now: () => 0,
+		});
+		const launches = new HostLaunches(
+			{
+				deps: rig.deps,
+				cwd,
+				sessionId: crypto.randomUUID(),
+				desk,
+				explicitModel: undefined,
+				snapshot: emptySnapshot,
+			},
+			{
+				sessionId: crypto.randomUUID(),
+				cwd,
+				resume: true,
+				snapshot: emptySnapshot(),
+				tail: null,
+				interruptedTurn: true,
+			},
+		);
+		const first = await launches.options(true);
+		const retry = await launches.options(false);
+		expect(!isRejected(first) && first.env?.CLAUDE_CODE_RESUME_INTERRUPTED_TURN).toBe("1");
+		expect(!isRejected(retry) && retry.env?.CLAUDE_CODE_RESUME_INTERRUPTED_TURN).toBe("1");
+		launches.initialized(JSON.parse(JSON.stringify({ claude_code_version: EXPECTED_CLAUDE_CLI_VERSION })));
+		const later = await launches.options(false);
+		expect(isRejected(later)).toBe(false);
+		expect(!isRejected(later) ? later.env?.CLAUDE_CODE_RESUME_INTERRUPTED_TURN : "rejected").toBeUndefined();
+		launches.mcp.release();
+		await rig.dispose();
 	});
 });

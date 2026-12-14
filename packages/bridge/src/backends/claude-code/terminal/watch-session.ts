@@ -140,7 +140,7 @@ export class WatchedSession {
 		this.cancelFinish = undefined;
 		await this.catchUp();
 		if (this.closed) return;
-		this.desk.withdrawAll();
+		this.desk.withdrawOpen();
 		this.publish(this.translator.finishOpen());
 	}
 
