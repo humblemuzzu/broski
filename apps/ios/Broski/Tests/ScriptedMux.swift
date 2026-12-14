@@ -142,11 +142,11 @@ func until(_ condition: () -> Bool) async {
 extension MuxTerminal {
     static func fixture(
         _ id: String, provider: String = "broski", group: String? = nil, title: String = "zsh", cwd: String? = "/w",
-        agent: String? = nil, status: MuxStatus? = nil, undoUntilMs: UInt64? = nil
+        agent: String? = nil, foreground: MuxForeground? = nil, status: MuxStatus? = nil, undoUntilMs: UInt64? = nil
     ) -> MuxTerminal {
         MuxTerminal(
             id: id, provider: provider, group: group, title: title, cwd: cwd, cols: 80, rows: 24, agent: agent,
-            foreground: nil, status: status, owner: nil, exited: nil, undoUntilMs: undoUntilMs, linked: nil)
+            foreground: foreground, status: status, owner: nil, exited: nil, undoUntilMs: undoUntilMs, linked: nil)
     }
 }
 

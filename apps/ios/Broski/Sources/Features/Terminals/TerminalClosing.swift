@@ -14,6 +14,7 @@ extension View {
         }
         return swipeActions {
             Button("Close", systemImage: "xmark", role: .destructive, action: close)
+                .tint(Palette.failed)
         }
         .contextMenu {
             Button("Close Terminal", systemImage: "xmark", role: .destructive, action: close)

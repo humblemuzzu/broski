@@ -1,82 +1,116 @@
 import BroskiCore
 import SwiftUI
 
-/// One terminal, built as an inbox row: the agent's mark (or the terminal's, for a shell), the
-/// title on one line, how long since its status last changed, and its status in a column of its
-/// own; under it what the agent says (orange while it waits for the person) or the folder; then the
-/// last lines of its screen, when its provider reads them. The title, the status message and the
-/// screen are a program's text, drawn as written, never as markdown.
+/// One terminal, in the inbox's row anatomy: the agent's mark (or a terminal tile for a shell), the
+/// space or session it belongs to on one line, what its agent says or where it runs under it, how
+/// long since its status last changed, and its state in a column of its own. Program text is drawn
+/// as written, never as markdown.
 struct TerminalRowView: View {
     let terminal: MuxTerminal
-    var preview: MuxPreview?
-    @ScaledMetric(relativeTo: .body) private var markSide: CGFloat = 22
+    var groupPath: [String] = []
+    var showsDivider = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var scaledMark: CGFloat = 36
 
-    private var title: String {
-        terminal.title.isEmpty ? (terminal.foreground?.name ?? "Terminal") : terminal.title
-    }
-
-    private var folder: String? { terminal.cwd?.lastPathComponent }
-    private var status: MuxStatus? { terminal.status }
+    private var markSide: CGFloat { min(scaledMark, 56) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack(spacing: Spacing.m) {
-                TerminalMark(brand: AgentBrand(terminal: terminal), side: min(markSide, 30))
-                VStack(alignment: .leading, spacing: Spacing.xxs) {
-                    titleText.lineLimit(1)
-                    detail.font(.footnote).lineLimit(1)
-                }
-                Spacer(minLength: Spacing.s)
-                if let status {
-                    ShortAge(date: Date(unixMilliseconds: Int64(clamping: status.atMs)))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                TerminalStatusMark(state: status?.state)
+        let content = terminal.presentation(inGroup: groupPath, agentName: terminal.brand?.name)
+        Group {
+            if typeSize.isAccessibilitySize {
+                stacked(content)
+            } else {
+                line(content)
             }
-            .frame(minHeight: 30)
-            if let preview, !preview.text.isEmpty {
-                Text(verbatim: preview.text)
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3, reservesSpace: false)
-                    .truncationMode(.head)
-                    .padding(.leading, min(markSide, 30) + Spacing.m)
+        }
+        .padding(.vertical, Spacing.m)
+        .overlay(alignment: .top) {
+            if showsDivider {
+                Rectangle()
+                    .fill(Palette.hairline)
+                    .frame(height: 0.5)
+                    .padding(.leading, typeSize.isAccessibilitySize ? 0 : markSide + Spacing.m)
             }
         }
         .dimmed(terminal.exited != nil)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenLabel)
+        .accessibilityLabel(spokenLabel(content))
     }
 
-    private var titleText: Text {
-        terminal.title.isEmpty ? Text(title) : Text(verbatim: terminal.title)
-    }
-
-    private var detail: Text {
-        if let exited = terminal.exited {
-            return Text(exited.signal.map { "Ended by signal \($0)" } ?? "Exited \(exited.code ?? 0)").foregroundStyle(.secondary)
+    private func line(_ content: TerminalRowPresentation) -> some View {
+        HStack(spacing: Spacing.m) {
+            TerminalMark(brand: terminal.brand, side: markSide)
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(verbatim: content.title)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                if let detail = content.detail {
+                    detailText(detail, urgent: content.urgent)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: Spacing.s)
+            ageAndState
         }
-        if let status, let message = status.msg, !message.isEmpty {
-            return Text(verbatim: message).foregroundStyle(status.state == .blocked ? Palette.needsYou : .secondary)
-        }
-        return Text(folder ?? " ").foregroundStyle(.secondary)
+        .frame(minHeight: markSide)
     }
 
-    /// "Needs you. claude, Fix the login test. broski."
-    private var spokenLabel: String {
+    private func stacked(_ content: TerminalRowPresentation) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            HStack(spacing: Spacing.s) {
+                TerminalMark(brand: terminal.brand, side: markSide)
+                Spacer(minLength: Spacing.s)
+                ageAndState
+            }
+            Text(verbatim: content.title)
+                .font(.body.weight(.medium))
+                .lineLimit(2)
+            if let detail = content.detail {
+                detailText(detail, urgent: content.urgent)
+                    .font(.subheadline)
+                    .lineLimit(3)
+            }
+        }
+    }
+
+    private func detailText(_ detail: String, urgent: Bool) -> Text {
+        Text(verbatim: detail)
+            .foregroundStyle(urgent ? Palette.needsYou : .secondary)
+    }
+
+    @ViewBuilder
+    private var ageAndState: some View {
+        if let status = terminal.status {
+            ShortAge(date: Date(unixMilliseconds: Int64(clamping: status.atMs)))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        TerminalStatusMark(state: terminal.status?.state)
+        Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
+    }
+
+    /// "Working. broski. Redesign the terminal list. broski."
+    private func spokenLabel(_ content: TerminalRowPresentation) -> String {
         var sentences: [String] = []
-        if let state = status?.state { sentences.append(state.title) }
-        sentences.append(title)
-        if let message = status?.msg, !message.isEmpty { sentences.append(message) }
-        if let folder { sentences.append(folder) }
+        if let state = terminal.status?.state { sentences.append(state.title) }
+        sentences.append(content.title)
+        if let detail = content.detail { sentences.append(detail) }
+        if let folder, folder != content.title { sentences.append(folder) }
         if terminal.exited != nil { sentences.append("Exited") }
-        return sentences.map { $0.hasSuffix(".") ? $0 : $0 + "." }.joined(separator: " ")
+        return sentences.map { $0.hasSuffix(".") || $0.hasSuffix("…") ? $0 : $0 + "." }.joined(separator: " ")
+    }
+
+    private var folder: String? {
+        guard let cwd = terminal.cwd, !cwd.isEmpty else { return nil }
+        return URL(fileURLWithPath: cwd).lastPathComponent
     }
 }
 
 /// An agent's mark when the terminal runs one this phone knows, or one that reports its status;
-/// else the terminal's own symbol, so a shell is not dressed as an agent.
+/// else a terminal tile, so a shell is not dressed as an agent.
 struct TerminalMark: View {
     let brand: AgentBrand?
     let side: CGFloat
@@ -85,13 +119,20 @@ struct TerminalMark: View {
         if let brand {
             AgentLogo(brand: brand, side: side)
         } else {
+            let shape = RoundedRectangle(cornerRadius: side * 0.28, style: .continuous)
             Image(systemName: "apple.terminal")
-                .font(.system(size: side * 0.72))
+                .font(.system(size: side * 0.48, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: side, height: side)
+                .background(shape.fill(Palette.terminalMark))
+                .overlay { shape.strokeBorder(Color.primary.opacity(0.06), lineWidth: max(0.5, side / 80)) }
                 .accessibilityHidden(true)
         }
     }
+}
+
+extension MuxTerminal {
+    var brand: AgentBrand? { AgentBrand(terminal: self) }
 }
 
 extension AgentBrand {
@@ -106,7 +147,13 @@ extension AgentBrand {
         guard let agent = reporting ?? agent else { return nil }
         let logo = Logo(program: agent)
         guard logo != nil || reporting != nil else { return nil }
-        self.init(backend: agent, name: nil, accentHex: nil, logo: logo)
+        let name: String? = switch logo {
+        case .claude: "Claude Code"
+        case .pi: "Pi"
+        case .antigravity: "Antigravity"
+        case nil: reporting
+        }
+        self.init(backend: agent, name: name, accentHex: nil, logo: logo)
     }
 }
 

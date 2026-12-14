@@ -2,10 +2,9 @@ import BroskiCore
 import SwiftUI
 
 /// The Terminals tab: the terminals open on one Mac (herdr's, Rex's, tmux's and Broski's own),
-/// by provider and group, each a row like the inbox's with the last lines of its screen while
-/// this list is on screen. A row opens the terminal; New Terminal opens one in the Mac's home, by
-/// the provider the Mac picks or, held, by one the person picks. The Mac is a title menu once
-/// several are paired.
+/// one quiet card per provider, each row a terminal titled by the space or session it belongs to.
+/// A row opens the terminal; New Terminal opens one in the Mac's home, by the provider the Mac
+/// picks or, held, by one the person picks. The Mac is a menu once several are paired.
 struct TerminalsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -32,15 +31,10 @@ struct TerminalsScreen: View {
                     }
                 }
             }
-            .background(Palette.screen)
+            .background(Palette.terminalCanvas)
             .navigationTitle("Terminals")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar(removing: .title)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    TerminalsTitle(machine: machine)
-                }
-                .sharedBackgroundVisibility(.hidden)
                 if let machine {
                     ToolbarItem(placement: .primaryAction) {
                         NewTerminalButton(machine: machine, terminals: model.terminals.terminals(of: machine), open: open)
@@ -58,46 +52,6 @@ struct TerminalsScreen: View {
     private func open(_ place: WorkspacePlace) {
         guard let machine else { return }
         path.append(.workspace(machineId: machine.id, place: place))
-    }
-}
-
-/// "Terminals", and the Mac they are on as a menu of the paired Macs once there are several.
-private struct TerminalsTitle: View {
-    let machine: MachineModel?
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if model.machines.count > 1, let machine {
-            Menu {
-                Picker("Mac", selection: Binding { machine.id } set: { model.terminals.selectedMachineId = $0 }) {
-                    ForEach(model.machines) { paired in
-                        Label(paired.name, systemImage: paired.terminalsReachable ? "laptopcomputer" : "laptopcomputer.slash")
-                            .tag(paired.id)
-                    }
-                }
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                    title
-                    HStack(spacing: Spacing.xxs) {
-                        Text(machine.name).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityHint("Chooses the Mac")
-        } else {
-            title
-        }
-    }
-
-    private var title: some View {
-        Text("Terminals")
-            .font(.title3.weight(.bold))
-            .foregroundStyle(.primary)
-            .fixedSize()
-            .accessibilityAddTraits(.isHeader)
     }
 }
 

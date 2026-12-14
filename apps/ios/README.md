@@ -74,8 +74,9 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   replaced, taken once or dismissed, and a screen that goes away giving its file up on the Mac. The pump
   (`TerminalTests`, over a scripted `TerminalChannel`): a repaint replayed whole, cancelling the pump
   detaching the view, a failed view saying why. The Terminals tab (`TerminalsTabTests`): sections by
-  provider then group in their order with a closing terminal left out, a folder's terminals (links resolved, `/work` not under `/w`), and an agent's
-  mark only for an agent. Push (`PushTests`): the pinned push
+  provider then group in their order with a closing terminal left out, those folded into one card per
+  provider, a row titled by its space or session with what it does under it, a folder's terminals
+  (links resolved, `/work` not under `/w`), and an agent's mark only for an agent. Push (`PushTests`): the pinned push
   vector opened as the extension opens it (title, body, the Mac as subtitle, thread, `approval`,
   `userInfo`), a kind turned off in the app group arriving quietly, a muted session arriving quietly
   and only it, the relay's offline alert, a
@@ -307,8 +308,8 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   deadline) and disable what changes it.
 - **Terminals** (`MachineTerminals`, one per paired Mac in `AppModel.terminals`): the Mac's terminal
   hub through `machine.watchTerminals()` ([mobile-core.md](../../docs/architecture/mobile-core.md#terminals-over-the-link)),
-  opened only while a screen holds it from a `.task` (the Terminals tab with previews, a folder, a
-  terminal, the providers' settings), never from `MachineModel.start`; the last snapshot stays for
+  opened only while a screen holds it from a `.task` (the Terminals tab, a folder, a terminal, the
+  providers' settings), never from `MachineModel.start`; the last snapshot stays for
   the next screen. Create, close (with undo where the provider's caps say `undo_close`), switch a
   provider and rescan go through the held workspace or one opened for that request. Without
   `CAP_MUX` (`MachineModel.lacksTerminals`, from `machine.caps()` at each status) the screens say
@@ -500,17 +501,19 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   opens the list; Send creates the session (`session.create` with the chips' model, thinking and
   modes) and the screen becomes its chat in place, the first prompt handed over through
   `DraftStore`.
-- **Terminals** (`AppTab.terminals`, `TerminalsScreen`): one Mac's terminals (a title menu of the
-  paired Macs once there are several), by provider then group (herdr space › tab, Rex session ›
-  window, tmux session › window, Broski's own) under quiet headers, each row built like the inbox's:
-  the agent's mark (or the terminal symbol for a shell), the title on one line, the agent's status
-  message (orange when it waits for the person) or the folder, the age of its status and its state
-  mark, then the last lines of its screen in small monospaced type while the list is on screen (the
-  only time previews are asked for). New Terminal opens one in the Mac's home (the hub finds it), by the provider the
-  Mac picks, or held, by one the person picks; swipe or long-press closes, with Undo where the
-  provider keeps a closed terminal, else after a confirm. States: no terminals, connecting, out of
-  reach (the link down; a bridge down leaves the tab as it is), and "Update Broski on this Mac" without
-  `CAP_MUX`. A row opens the terminal screen.
+- **Terminals** (`AppTab.terminals`, `TerminalsScreen`): the terminal index, in the terminal's
+  graphite: the large "Terminals" title, the Mac beneath it (a menu of the paired Macs once there
+  are several), then one quiet card per provider (herdr, Rex, tmux, Broski's own) under a header
+  counting its terminals. Each row is built like the inbox's: a 36 pt agent mark (or a neutral
+  terminal tile for a shell), the space or session it belongs to (the group path's outermost name,
+  else the program's readable title, else its folder), what the agent says (orange when it waits for
+  the person) or its agent name or foreground program under it, the age of its status and its state
+  mark, and a chevron, with hairlines inset past the mark. No screen previews in the index; the
+  terminal screen shows the screen. New Terminal opens one in the Mac's home (the hub finds it), by
+  the provider the Mac picks, or held, by one the person picks; swipe or long-press closes, with
+  Undo where the provider keeps a closed terminal, else after a confirm. States: no terminals,
+  connecting, out of reach (the link down; a bridge down leaves the tab as it is), and "Update
+  Broski on this Mac" without `CAP_MUX`. A row opens the terminal screen.
 - **Machines**: per Mac its link (LAN / relay / waiting and why / revoked), last seen, bridge and
   agent versions, Terminals (each provider with its state and a switch the Mac keeps for every
   phone, Check Again), Restart Bridge when the bridge is down or crashed, Forget with the confirm

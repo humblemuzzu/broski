@@ -31,8 +31,6 @@ apps/ios/Broski/Sources/Features/Settings/Terminal/KeyBarLayoutScreen.swift | Te
 apps/ios/Broski/Sources/Features/Workspace/Terminal/TerminalMenus.swift | Text("\(chord.title) | the app's own control chord names (ControlChord)
 apps/android/app/src/main/kotlin/com/muzammil/broski/feature/settings/terminal/TerminalThemeScreen.kt | Text(theme.title, | the app's own terminal theme names (TerminalThemeChoice)
 apps/ios/Broski/Sources/Features/Settings/AppearancePicker.swift | Text(option.title) | the app's own appearance names (Appearance)
-apps/ios/Broski/Sources/Features/Terminals/TerminalRowView.swift | Text(verbatim: terminal.title) | a terminal's title as its program set it (OSC 0/2), one line drawn as written, never markdown
-apps/ios/Broski/Sources/Features/Terminals/TerminalRowView.swift | Text(verbatim: preview.text) | the last lines of a terminal's screen as text, monospaced as the program printed them, never markdown
-apps/ios/Broski/Sources/Features/Terminals/MachineTerminalsList.swift | Text(section.title) | "herdr · broski › api": a terminal provider's name and its group names, made by TerminalSection.title, never prose
+apps/ios/Broski/Sources/Features/Terminals/TerminalRowView.swift | Text(verbatim: content.title) | a terminal's row title: the space or session it belongs to, or its program title (OSC 0/2), one line drawn as written, never markdown
 apps/ios/Broski/Sources/Features/Terminals/TerminalProvidersScreen.swift | Text(provider.label) | a terminal provider's name as the Mac's hub reports it ("herdr", "Rex"), never prose
 apps/android/app/src/main/kotlin/com/muzammil/broski/feature/terminals/TerminalRowItem.kt | Text(terminal.title, style = MaterialTheme.typography.bodyLarge | a terminal's title as its program sets it (OSC title), one plain line like an inbox row's title; the agent's status message under it and the screen preview are the program's own text too, never markdown

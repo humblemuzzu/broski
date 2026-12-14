@@ -1,6 +1,27 @@
 import BroskiCore
 import Foundation
 
+/// One provider's terminals on a Mac, in its groups' order, for one card in the Terminals tab.
+nonisolated struct ProviderTerminals: Identifiable, Equatable {
+    let provider: MuxProvider
+    let sections: [TerminalSection]
+
+    var id: String { provider.id }
+    var count: Int { sections.reduce(0) { $0 + $1.terminals.count } }
+    var rows: [TerminalRowEntry] {
+        sections.flatMap { section in
+            section.terminals.map { TerminalRowEntry(terminal: $0, path: section.path) }
+        }
+    }
+}
+
+/// One terminal in a provider's card with the group path it sits under.
+nonisolated struct TerminalRowEntry: Identifiable, Equatable {
+    let terminal: MuxTerminal
+    let path: [String]
+    var id: String { terminal.id }
+}
+
 /// A run of terminals the Terminals tab lists together: one provider's, in one group (a herdr
 /// space's tab, a Rex session's window, a tmux session's window), or its terminals in none.
 nonisolated struct TerminalSection: Identifiable, Equatable {
@@ -35,6 +56,19 @@ nonisolated extension MuxSnapshot {
             .sorted { $0.order.lexicographicallyPrecedes($1.order) }
             .map(\.section)
         }
+    }
+
+    /// The sections folded into one entry per provider, in the hub's provider order.
+    var providerGroups: [ProviderTerminals] {
+        var grouped: [ProviderTerminals] = []
+        for section in sections {
+            if let index = grouped.firstIndex(where: { $0.provider.id == section.provider.id }) {
+                grouped[index] = ProviderTerminals(provider: grouped[index].provider, sections: grouped[index].sections + [section])
+            } else {
+                grouped.append(ProviderTerminals(provider: section.provider, sections: [section]))
+            }
+        }
+        return grouped
     }
 
     /// Live terminals running in one of `folders` or below, as a folder screen lists them.

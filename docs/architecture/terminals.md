@@ -62,7 +62,8 @@ with no folder starts (Routing).
   `resync` with the whole state, so no subscriber ever holds an unbounded queue. `previews` events
   share the log but change no state and carry no `seq`, so the log counts its own positions and a
   subscription that did not ask for previews skips them.
-- **Previews** (`hub/previews.rs`): the last lines of terminals' screens as text, for the Terminals tab.
+- **Previews** (`hub/previews.rs`): the last lines of terminals' screens as text, for a list that asks
+  for them (Android's Terminals tab).
   `subscribe_previews()` (`mux.subscribe {previews: true}`) counts a subscription that asked, and only
   while one lives does the hub read anything. Once a second it reads the terminals that changed since
   their last read (an upsert, a status, or `ProviderEvent::Printed` from their connector) of providers

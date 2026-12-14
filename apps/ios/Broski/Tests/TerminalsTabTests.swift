@@ -33,6 +33,47 @@ struct TerminalsTabTests {
         ], "a terminal closing with its undo still open is left out")
     }
 
+    @Test func providerGroupsFoldSectionsIntoOneCardPerProvider() {
+        let snapshot = MuxSnapshot(
+            live: true,
+            providers: [.fixture("herdr-core:default", label: "herdr"), .fixture("tmux:default", label: "tmux")],
+            groups: [
+                MuxGroup(id: "g1", provider: "herdr-core:default", name: "studio", cwd: nil, parent: nil, order: 0),
+                MuxGroup(id: "g2", provider: "herdr-core:default", name: "api", cwd: nil, parent: nil, order: 1),
+            ],
+            terminals: [
+                .fixture("h/1", provider: "herdr-core:default", group: "g1"),
+                .fixture("h/2", provider: "herdr-core:default", group: "g2"),
+                .fixture("t/1", provider: "tmux:default"),
+            ],
+            previews: [])
+
+        let groups = snapshot.providerGroups
+
+        #expect(groups.map(\.provider.label) == ["herdr", "tmux"])
+        #expect(groups.map(\.count) == [2, 1])
+        #expect(groups[0].rows.map(\.terminal.id) == ["h/1", "h/2"])
+        #expect(groups[0].rows.map(\.path) == [["studio"], ["api"]])
+    }
+
+    @Test func aTerminalRowIsTitledByItsSpaceAndSaysWhatItDoes() {
+        let shell = MuxTerminal.fixture(
+            "h/1", provider: "herdr-core:default", group: "g1", title: "sam@studio:~/Documents/studio",
+            cwd: "/Users/sam/Documents/studio", foreground: MuxForeground(pid: nil, name: "zsh", argv: nil))
+        #expect(shell.presentation(inGroup: ["studio", "1"], agentName: nil) == TerminalRowPresentation(title: "studio", detail: "zsh", urgent: false))
+
+        let blocked = MuxStatus(state: .blocked, kind: nil, progress: nil, app: "pi", title: nil, msg: "Needs approval", atMs: 0)
+        let agent = MuxTerminal.fixture("h/2", provider: "herdr-core:default", group: "g1", title: "π - work", agent: "pi", status: blocked)
+        #expect(agent.presentation(inGroup: ["broski", "1"], agentName: "Pi") == TerminalRowPresentation(title: "broski", detail: "Needs approval", urgent: true))
+
+        let duplicate = MuxTerminal.fixture(
+            "t/1", provider: "tmux:default", title: "tmux", cwd: "/w", foreground: MuxForeground(pid: nil, name: "bun", argv: nil))
+        #expect(duplicate.presentation(inGroup: ["htai-www", "bun"], agentName: nil).detail == "bun", "a window and its program named alike are said once")
+
+        let ungrouped = MuxTerminal.fixture("b/1", title: "sam@studio:~/work", cwd: "/work/notes")
+        #expect(ungrouped.presentation(inGroup: [], agentName: nil) == TerminalRowPresentation(title: "notes", detail: nil, urgent: false))
+    }
+
     @Test func aFolderListsTheTerminalsRunningInItOrBelow() {
         let snapshot = MuxSnapshot(
             live: true, providers: [.fixture("broski", label: "Broski")], groups: [],

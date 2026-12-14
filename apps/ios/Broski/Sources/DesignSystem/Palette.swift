@@ -28,6 +28,11 @@ enum Palette {
 
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
     static let screen = Color(uiColor: .systemGroupedBackground)
+    /// The terminals index: the terminal's own near-black graphite and the card just above it.
+    static let terminalCanvas = Color(light: 0xF2F2F7, dark: 0x111114)
+    static let terminalCard = Color(light: 0xFFFFFF, dark: 0x1B1B1F)
+    static let terminalMark = Color(light: 0xE9E9EE, dark: 0x2A2A2F)
+    static let hairline = Color.primary.opacity(0.08)
     static let chatCanvas = Color(light: 0xFFFFFF, dark: 0x000000)
     static let chatCanvasCharcoal = Color(light: 0xFFFFFF, dark: 0x121214)
     static let userBubble = Color(light: 0xF0F0F3, dark: 0x1C1C1E)
