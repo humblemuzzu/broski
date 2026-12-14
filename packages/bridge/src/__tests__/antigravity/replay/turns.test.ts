@@ -16,8 +16,10 @@ import {
 	chunkMessageIds,
 	chunkText,
 	fillOf,
+	maybeTitleOf,
 	promptOf,
 	promptUsage,
+	recordsOf,
 	settingOf,
 	textArgument,
 	titleOf,
@@ -117,7 +119,8 @@ describe("agy's recorded turns, on the bridge's host", () => {
 				lastOutcome: { kind: "completed" },
 			});
 			expect(snapshot.usage?.cache?.promptTokens).toBe(inputTokens + cachedReadTokens);
-			expect(rig.host.summary().title).toEqual({ text: titleOf(front), source: "generated" });
+			const title = maybeTitleOf(front);
+			expect(rig.host.summary().title).toEqual(title === undefined ? undefined : { text: title, source: "generated" });
 			expect(rig.commands.at(-1)).toContain("compact");
 			expect(rig.host.commandList()?.map((command) => command.name)).toEqual(rig.commands.at(-1));
 			expect(rig.catalog).toContainEqual({ type: "catalog_invalidated", scope: "commands" });
@@ -228,8 +231,11 @@ describe("agy's recorded turns, on the bridge's host", () => {
 		const rig = await hostedReplay("compact", { compacts: true });
 		await rig.asRecorded();
 		const events = rig.events();
+		const modelChanges = recordsOf(rig.front, "session/set_config_option", "client").filter(
+			(params) => params.configId === "model" || params.configId === "thought_level",
+		).length;
 		expect(events.map((event) => event.type).filter((type) => type !== "usage_updated")).toEqual([
-			"model_changed",
+			...Array.from({ length: modelChanges }, () => "model_changed" as const),
 			"compaction_started",
 			"compaction_finished",
 		]);

@@ -6,7 +6,7 @@
  * is scrubbed (`scrub.ts`); a fixture reaches the repository only once `scripts/check-personal-info.sh --files` passes
  * on it.
  *
- * Re-record after an `agy` update (twelve prompts), then read the diff of `fixtures/frames/` (each fixture names the
+ * Re-record after an `agy` update (seventeen prompts), then read the diff of `fixtures/frames/` (each fixture names the
  * `agy` it was recorded on) and run the tests that replay them, as CI does (`replay/`):
  *
  *   BROSKI_AGY_RECORD=1 bun test src/__tests__/antigravity/record/record_frames.test.ts
@@ -20,6 +20,7 @@ import type { SessionRef } from "../../../contract";
 import { account } from "../live/account";
 import { gated, RECORD, testMs } from "../live/gate";
 import { liveTest } from "../live/live-test";
+import { askOnWrites } from "../live/profile";
 import { resultOf, type TappedAgy } from "../live/wire-log";
 import { AgyWorld } from "../live/world";
 import { type Recording, SCENARIOS, type Scenario } from "./scenarios";
@@ -36,6 +37,7 @@ describe.skipIf(!RECORD.runs)(gated("agy's frames, recorded through the producti
 
 	beforeAll(() => {
 		world = AgyWorld.create({ label: "recorder" });
+		askOnWrites(world.profile);
 	});
 	afterAll(async () => {
 		await world?.dispose();

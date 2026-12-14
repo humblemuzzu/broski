@@ -273,7 +273,7 @@ Keep files under 400 lines and functions under 50; a new concern gets a new file
   marked `_meta["antigravity/alwaysLoad"]` so agy 1.5.26+ loads it eagerly rather than behind `call_mcp_tool`), and
   supported prompt extensions (`_meta.antigravity.systemPrompt.append` for `PHONE_WRITING`) on the user's own sign-in is
   explicitly permitted; Broski never touches Google's internal endpoints or agy's OAuth tokens. Its facts are of agy
-  1.5.28, the backend README marking each one recorded, run, documented or older; after an update, re-record the frames
+  1.5.30, the backend README marking each one recorded, run, documented or older; after an update, re-record the frames
   (`BROSKI_AGY_RECORD=1`) and run the live suite (`BROSKI_TEST_AGY=1`) in an isolated temp profile on the user's own
   sign-in ([`docs/architecture/backends/antigravity/README.md`](docs/architecture/backends/antigravity/README.md)).
 - Use the SDK's exported types (Pi's RPC frames: the zod schemas in `backends/pi/rpc/`; Antigravity's ACP payloads:

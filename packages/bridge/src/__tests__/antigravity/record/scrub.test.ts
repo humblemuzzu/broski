@@ -1,9 +1,10 @@
 /**
  * The recorder's scrubber on frames built here, shaped as agy's but holding the run's home folder and this Mac's user
  * and host names: a listing row that is not the recording's keeps only its shape whichever of its optional fields it
- * carries, everything agy sends under `_meta.antigravity` but its `systemPrompt` offer and its `autoReview` is redacted
- * whatever its type while outbound bridge `_meta` stays intact, the home folder and the name of each temp folder are replaced wherever
- * and however they are spelled, and a time written with a UTC offset is the same instant in UTC.
+ * carries, everything agy sends under `_meta.antigravity` but its `systemPrompt` offer, its `autoReview`, and its
+ * `turnUsage` is redacted whatever its type while outbound bridge `_meta` stays intact, the home folder and the name
+ * of each temp folder are replaced wherever and however they are spelled, and a time written with a UTC offset is the
+ * same instant in UTC.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -131,6 +132,45 @@ describe("the recorder's scrubber", () => {
 			},
 		});
 		expect(leaks(JSON.stringify([offer, asked]))).toEqual([]);
+	});
+
+	test("agy's _meta.antigravity.turnUsage is kept on initialize and usage_update while account fields stay redacted", () => {
+		const counts = {
+			inputTokens: 1000,
+			outputTokens: 20,
+			cachedReadTokens: 0,
+			cachedWriteTokens: 0,
+			thoughtTokens: 0,
+			totalTokens: 1020,
+		};
+		const [offer, usage] = scrub(
+			{ id: 1, result: { agentCapabilities: { _meta: { antigravity: { tier: true, turnUsage: true } } } } },
+			{
+				method: "session/update",
+				params: {
+					sessionId: OURS,
+					update: {
+						sessionUpdate: "usage_update",
+						used: 1020,
+						size: 1048576,
+						_meta: { antigravity: { turnUsage: counts, tier: "Pro plan" } },
+					},
+				},
+			},
+		);
+		expect(offer?.result).toEqual({
+			agentCapabilities: { _meta: { antigravity: { tier: "<REDACTED>", turnUsage: true } } },
+		});
+		expect(usage?.params).toEqual({
+			sessionId: expect.any(String),
+			update: {
+				sessionUpdate: "usage_update",
+				used: 1020,
+				size: 1048576,
+				_meta: { antigravity: { turnUsage: counts, tier: "<REDACTED>" } },
+			},
+		});
+		expect(leaks(JSON.stringify([offer, usage]))).toEqual([]);
 	});
 
 	test("outbound client _meta.antigravity stays intact for replay while paths inside it are still scrubbed", () => {

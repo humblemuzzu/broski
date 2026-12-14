@@ -1,7 +1,7 @@
 /**
  * The doctor's Antigravity check. Its sources are injected, and the one doctor run here is under a profile without
  * dependencies or agents, with `antigravity.cliPath` naming a script that only notes it was run: no `agy` is started.
- * `agy login --status` runs against stand-in scripts that answer as agy 1.5.28 and an older `agy` do.
+ * `agy login --status` runs against stand-in scripts that answer as agy 1.5.30 and an older `agy` do.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -20,7 +20,7 @@ import type { DoctorContext } from "../doctor/context";
 import { linkPaths } from "../doctor/link-paths";
 
 const AGY = { found: true, path: "/Users/me/.local/bin/agy" } as const;
-/** agy 1.5.28's answer to `agy login --status` without a sign-in. */
+/** agy 1.5.30's answer to `agy login --status` without a sign-in. */
 const NOT_SIGNED_IN = "Error: not signed in; run 'agy login' to sign in";
 
 /**
@@ -32,7 +32,7 @@ function sources(signIn: SignIn, faults: string[] = [], login?: LoginStatus) {
 	const injected: AgyCheckSources = {
 		version: async (path) => {
 			asked.push(`version ${path}`);
-			return { version: "1.5.28" };
+			return { version: "1.5.30" };
 		},
 		loginStatus: async (cli) => {
 			asked.push(`login --status ${cli.path}`);
@@ -106,13 +106,13 @@ describe("the doctor's agy check", () => {
 			id: "antigravity",
 			category: "dependencies",
 			status: "ok",
-			message: `Antigravity CLI 1.5.28 (${AGY.path}), signed in`,
+			message: `Antigravity CLI 1.5.30 (${AGY.path}), signed in`,
 		});
 		expect(signedIn.asked).toEqual([`version ${AGY.path}`, `login --status ${AGY.path}`]);
 		const signedOut = sources({ kind: "unknown" }, [], { kind: "signed_out", text: NOT_SIGNED_IN });
 		expect(await agyCliCheck(AGY, signedOut.injected)).toMatchObject({
 			status: "warning",
-			message: `Antigravity CLI 1.5.28 (${AGY.path}), not signed in`,
+			message: `Antigravity CLI 1.5.30 (${AGY.path}), not signed in`,
 			details: [NOT_SIGNED_IN],
 			fix: AGY_SIGN_IN_FIX,
 		});
@@ -125,20 +125,20 @@ describe("the doctor's agy check", () => {
 			id: "antigravity",
 			category: "dependencies",
 			status: "ok",
-			message: `Antigravity CLI 1.5.28 (${AGY.path}), signed in`,
+			message: `Antigravity CLI 1.5.30 (${AGY.path}), signed in`,
 		});
 		expect(signedIn.asked).toEqual([`version ${AGY.path}`, `login --status ${AGY.path}`, `probe ${AGY.path}`]);
 		const signedOut = await agyCliCheck(AGY, sources({ kind: "signed_out", text: "Authentication required" }).injected);
 		expect(signedOut).toMatchObject({
 			status: "warning",
-			message: `Antigravity CLI 1.5.28 (${AGY.path}), not signed in`,
+			message: `Antigravity CLI 1.5.30 (${AGY.path}), not signed in`,
 			details: ["Authentication required"],
 			fix: AGY_SIGN_IN_FIX,
 		});
 		const unknown = await agyCliCheck(AGY, sources({ kind: "unknown" }).injected);
 		expect(unknown).toMatchObject({
 			status: "info",
-			message: `Antigravity CLI 1.5.28 (${AGY.path}), sign-in not reported`,
+			message: `Antigravity CLI 1.5.30 (${AGY.path}), sign-in not reported`,
 		});
 	});
 
@@ -147,7 +147,7 @@ describe("the doctor's agy check", () => {
 		const check = await agyCliCheck(AGY, sources(failed, ["agy sent a line that is not JSON"]).injected);
 		expect(check).toMatchObject({
 			status: "warning",
-			message: `Antigravity CLI 1.5.28 (${AGY.path}), could not open a session`,
+			message: `Antigravity CLI 1.5.30 (${AGY.path}), could not open a session`,
 			details: ["agy did not answer session/new within 60 s", "agy sent a line that is not JSON"],
 		});
 	});

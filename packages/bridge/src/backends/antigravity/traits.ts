@@ -1,5 +1,5 @@
 /**
- * The capabilities Antigravity CLI 1.5.28 declares over `agy acp` (plus official CLI subcommands).
+ * The capabilities Antigravity CLI 1.5.30 declares over `agy acp` (plus official CLI subcommands).
  * `fork` uses ACP `session/fork` (whole-session fork); `delete` uses `agy conversations clean --yes <id>`.
  * `steer` is agy's own: a second `session/prompt` mid-turn steers the turn (`live/turns.ts`); `queue` is the core's.
  */

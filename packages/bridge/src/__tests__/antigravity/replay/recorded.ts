@@ -103,6 +103,12 @@ function textOf(block: Fields): string {
 	return typeof block.text === "string" ? block.text : "";
 }
 
+/** The title agy gave the session last, or undefined when the turn ended before agy emitted one. */
+export function maybeTitleOf(agy: RecordedAgy): string | undefined {
+	const raw = updatesOf(agy, "session_info_update").at(-1)?.title;
+	return raw === undefined ? undefined : read(z.string(), raw, "session title");
+}
+
 /** The title agy gave the session last. */
 export function titleOf(agy: RecordedAgy): string {
 	return read(z.string(), updatesOf(agy, "session_info_update").at(-1)?.title, "session title");

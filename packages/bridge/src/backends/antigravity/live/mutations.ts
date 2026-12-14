@@ -121,7 +121,7 @@ async function locateForFork(deps: MutationsDeps, sessionId: string) {
 
 function forkFailure(sessionId: string, failure: RpcFailure) {
 	if (failure.code === METHOD_NOT_FOUND) return rejected("unsupported", failure.message);
-	if (failure.code === RESOURCE_NOT_FOUND || /not found/i.test(failure.message)) return notFound(sessionId);
+	if (failure.code === RESOURCE_NOT_FOUND) return notFound(sessionId);
 	if (failure.code === AUTH_REQUIRED)
 		return rejected("auth", `Antigravity could not fork the session: ${failure.message}`);
 	return rejected("backend_error", `Antigravity could not fork the session: ${failure.message}`);

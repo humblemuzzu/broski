@@ -1,7 +1,7 @@
 {
 	"scenario": "plain-turn",
 	"about": "A new session on the per-session front (the catalog probe's short job first), one prompt answered with text.",
-	"agy": "1.5.28",
+	"agy": "1.5.30",
 	"processes": [
 		{
 			"args": [
@@ -35,7 +35,7 @@
 					}
 				},
 				{
-					"at": 53,
+					"at": 55,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -80,24 +80,20 @@
 										"systemPrompt": {
 											"append": true
 										},
-										"autoReview": true
+										"autoReview": true,
+										"turnUsage": true
 									}
 								}
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.28"
+								"version": "1.5.30"
 							},
 							"authMethods": [
 								{
 									"id": "oauth-personal",
-									"name": "Log in with Google",
+									"name": "Continue with Google",
 									"description": "Log in with your Google account"
-								},
-								{
-									"id": "oauth-business",
-									"name": "Log in with Gemini Enterprise",
-									"description": "Log in with your Gemini Enterprise account"
 								},
 								{
 									"id": "gemini-api-key",
@@ -115,7 +111,7 @@
 					}
 				},
 				{
-					"at": 59,
+					"at": 61,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -128,7 +124,7 @@
 					}
 				},
 				{
-					"at": 4057,
+					"at": 2890,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -351,7 +347,7 @@
 					}
 				},
 				{
-					"at": 4061,
+					"at": 2894,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -365,7 +361,7 @@
 					}
 				},
 				{
-					"at": 4062,
+					"at": 2898,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -468,7 +464,21 @@
 					}
 				},
 				{
-					"at": 4063,
+					"at": 2899,
+					"from": "client",
+					"message": {
+						"jsonrpc": "2.0",
+						"id": 4,
+						"method": "session/set_config_option",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"configId": "model",
+							"value": "gemini-4-hydrogen"
+						}
+					}
+				},
+				{
+					"at": 2900,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -575,21 +585,75 @@
 					}
 				},
 				{
-					"at": 4065,
-					"from": "client",
+					"at": 2902,
+					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
-						"id": 4,
-						"method": "session/set_config_option",
+						"method": "session/update",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"configId": "model",
-							"value": "gemini-4-hydrogen"
+							"update": {
+								"sessionUpdate": "available_commands_update",
+								"availableCommands": [
+									{
+										"name": "goal",
+										"description": "Run until the specified goal is completely finished."
+									},
+									{
+										"name": "compact",
+										"description": "Compact the conversation now (summarize history to free up the context window)."
+									},
+									{
+										"name": "schedule",
+										"description": "Run an instruction on a recurring schedule or as a one-time timer."
+									},
+									{
+										"name": "browser",
+										"description": "Invoke a browser agent for web tasks."
+									},
+									{
+										"name": "plan",
+										"description": "Plan carefully before executing a task."
+									},
+									{
+										"name": "grill-me",
+										"description": "Interview me to align on a plan."
+									},
+									{
+										"name": "teamwork",
+										"description": "Invoke a team of agents to autonomously tackle large projects."
+									},
+									{
+										"name": "learn",
+										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
+									},
+									{
+										"name": "boost",
+										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
+									},
+									{
+										"name": "agy-customizations",
+										"description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
+									},
+									{
+										"name": "antigravity-guide",
+										"description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
+									},
+									{
+										"name": "run-workflow",
+										"description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
+									},
+									{
+										"name": "swarm",
+										"description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
+									}
+								]
+							}
 						}
 					}
 				},
 				{
-					"at": 4066,
+					"at": 2904,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -696,7 +760,37 @@
 					}
 				},
 				{
-					"at": 4066,
+					"at": 2904,
+					"from": "client",
+					"message": {
+						"jsonrpc": "2.0",
+						"id": 5,
+						"method": "session/set_config_option",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"configId": "model",
+							"value": "gemini-pro-orchestrator-neon"
+						}
+					}
+				},
+				{
+					"at": 2904,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "usage_update",
+								"used": 0,
+								"size": 1048576
+							}
+						}
+					}
+				},
+				{
+					"at": 2906,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -807,173 +901,7 @@
 					}
 				},
 				{
-					"at": 4066,
-					"from": "client",
-					"message": {
-						"jsonrpc": "2.0",
-						"id": 5,
-						"method": "session/set_config_option",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"configId": "model",
-							"value": "gemini-pro-orchestrator-neon"
-						}
-					}
-				},
-				{
-					"at": 4071,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "available_commands_update",
-								"availableCommands": [
-									{
-										"name": "goal",
-										"description": "Run until the specified goal is completely finished."
-									},
-									{
-										"name": "compact",
-										"description": "Compact the conversation now (summarize history to free up the context window)."
-									},
-									{
-										"name": "schedule",
-										"description": "Run an instruction on a recurring schedule or as a one-time timer."
-									},
-									{
-										"name": "browser",
-										"description": "Invoke a browser agent for web tasks."
-									},
-									{
-										"name": "plan",
-										"description": "Plan carefully before executing a task."
-									},
-									{
-										"name": "grill-me",
-										"description": "Interview me to align on a plan."
-									},
-									{
-										"name": "teamwork",
-										"description": "Invoke a team of agents to autonomously tackle large projects."
-									},
-									{
-										"name": "learn",
-										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
-									},
-									{
-										"name": "boost",
-										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
-									},
-									{
-										"name": "agy-customizations",
-										"description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
-									},
-									{
-										"name": "antigravity-guide",
-										"description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
-									},
-									{
-										"name": "run-workflow",
-										"description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
-									},
-									{
-										"name": "swarm",
-										"description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
-									}
-								]
-							}
-						}
-					}
-				},
-				{
-					"at": 4071,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "usage_update",
-								"used": 0,
-								"size": 1048576
-							}
-						}
-					}
-				},
-				{
-					"at": 4072,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "available_commands_update",
-								"availableCommands": [
-									{
-										"name": "goal",
-										"description": "Run until the specified goal is completely finished."
-									},
-									{
-										"name": "compact",
-										"description": "Compact the conversation now (summarize history to free up the context window)."
-									},
-									{
-										"name": "schedule",
-										"description": "Run an instruction on a recurring schedule or as a one-time timer."
-									},
-									{
-										"name": "browser",
-										"description": "Invoke a browser agent for web tasks."
-									},
-									{
-										"name": "plan",
-										"description": "Plan carefully before executing a task."
-									},
-									{
-										"name": "grill-me",
-										"description": "Interview me to align on a plan."
-									},
-									{
-										"name": "teamwork",
-										"description": "Invoke a team of agents to autonomously tackle large projects."
-									},
-									{
-										"name": "learn",
-										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
-									},
-									{
-										"name": "boost",
-										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
-									},
-									{
-										"name": "agy-customizations",
-										"description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
-									},
-									{
-										"name": "antigravity-guide",
-										"description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
-									},
-									{
-										"name": "run-workflow",
-										"description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
-									},
-									{
-										"name": "swarm",
-										"description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
-									}
-								]
-							}
-						}
-					}
-				},
-				{
-					"at": 4073,
+					"at": 2908,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1055,107 +983,7 @@
 					}
 				},
 				{
-					"at": 4074,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "config_option_update",
-								"configOptions": [
-									{
-										"id": "model",
-										"name": "Model",
-										"category": "model",
-										"type": "select",
-										"currentValue": "gemini-pro-orchestrator-neon",
-										"options": [
-											{
-												"value": "gemini-4-neon",
-												"name": "Gemini 4 Neon"
-											},
-											{
-												"value": "gemini-4-carbon",
-												"name": "Gemini 4 Carbon"
-											},
-											{
-												"value": "gemini-4-hydrogen",
-												"name": "Gemini 4 Hydrogen"
-											},
-											{
-												"value": "gemini-pro-orchestrator-neon",
-												"name": "Orchestrator (Neon)"
-											},
-											{
-												"value": "gemini-pro-orchestrator",
-												"name": "Orchestrator (Carbon)"
-											},
-											{
-												"value": "gemini-pro-orchestrator-argon",
-												"name": "Orchestrator (Argon)"
-											},
-											{
-												"value": "claude-opus-5-5",
-												"name": "Claude Opus 5.5"
-											},
-											{
-												"value": "claude-sonnet-5-5",
-												"name": "Claude Sonnet 5.5"
-											}
-										]
-									},
-									{
-										"id": "mode",
-										"name": "Mode",
-										"category": "mode",
-										"type": "select",
-										"currentValue": "default",
-										"options": [
-											{
-												"value": "default",
-												"name": "Default",
-												"description": "Ask before edits and commands, per your permission settings."
-											},
-											{
-												"value": "accept-edits",
-												"name": "Accept edits",
-												"description": "Approve file edits in the workspace without asking."
-											},
-											{
-												"value": "auto",
-												"name": "Auto",
-												"description": "Approve edits and safe commands; ask before irreversible actions."
-											},
-											{
-												"value": "plan",
-												"name": "Plan",
-												"description": "Plan carefully before executing a task."
-											}
-										]
-									}
-								]
-							}
-						}
-					}
-				},
-				{
-					"at": 4074,
-					"from": "client",
-					"message": {
-						"jsonrpc": "2.0",
-						"id": 6,
-						"method": "session/set_config_option",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"configId": "model",
-							"value": "gemini-pro-orchestrator"
-						}
-					}
-				},
-				{
-					"at": 4074,
+					"at": 2908,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1223,7 +1051,21 @@
 					}
 				},
 				{
-					"at": 4075,
+					"at": 2908,
+					"from": "client",
+					"message": {
+						"jsonrpc": "2.0",
+						"id": 6,
+						"method": "session/set_config_option",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"configId": "model",
+							"value": "gemini-pro-orchestrator"
+						}
+					}
+				},
+				{
+					"at": 2914,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1305,7 +1147,7 @@
 					}
 				},
 				{
-					"at": 4075,
+					"at": 2914,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1319,7 +1161,7 @@
 					}
 				},
 				{
-					"at": 4075,
+					"at": 2916,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1405,7 +1247,7 @@
 					}
 				},
 				{
-					"at": 4080,
+					"at": 2918,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1473,7 +1315,93 @@
 					}
 				},
 				{
-					"at": 4081,
+					"at": 2920,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "config_option_update",
+								"configOptions": [
+									{
+										"id": "model",
+										"name": "Model",
+										"category": "model",
+										"type": "select",
+										"currentValue": "gemini-pro-orchestrator",
+										"options": [
+											{
+												"value": "gemini-4-neon",
+												"name": "Gemini 4 Neon"
+											},
+											{
+												"value": "gemini-4-carbon",
+												"name": "Gemini 4 Carbon"
+											},
+											{
+												"value": "gemini-4-hydrogen",
+												"name": "Gemini 4 Hydrogen"
+											},
+											{
+												"value": "gemini-pro-orchestrator-neon",
+												"name": "Orchestrator (Neon)"
+											},
+											{
+												"value": "gemini-pro-orchestrator",
+												"name": "Orchestrator (Carbon)"
+											},
+											{
+												"value": "gemini-pro-orchestrator-argon",
+												"name": "Orchestrator (Argon)"
+											},
+											{
+												"value": "claude-opus-5-5",
+												"name": "Claude Opus 5.5"
+											},
+											{
+												"value": "claude-sonnet-5-5",
+												"name": "Claude Sonnet 5.5"
+											}
+										]
+									},
+									{
+										"id": "mode",
+										"name": "Mode",
+										"category": "mode",
+										"type": "select",
+										"currentValue": "default",
+										"options": [
+											{
+												"value": "default",
+												"name": "Default",
+												"description": "Ask before edits and commands, per your permission settings."
+											},
+											{
+												"value": "accept-edits",
+												"name": "Accept edits",
+												"description": "Approve file edits in the workspace without asking."
+											},
+											{
+												"value": "auto",
+												"name": "Auto",
+												"description": "Approve edits and safe commands; ask before irreversible actions."
+											},
+											{
+												"value": "plan",
+												"name": "Plan",
+												"description": "Plan carefully before executing a task."
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"at": 2922,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1555,7 +1483,7 @@
 					}
 				},
 				{
-					"at": 4081,
+					"at": 2922,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1569,7 +1497,7 @@
 					}
 				},
 				{
-					"at": 4081,
+					"at": 2924,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1655,7 +1583,7 @@
 					}
 				},
 				{
-					"at": 4082,
+					"at": 2925,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1723,7 +1651,91 @@
 					}
 				},
 				{
-					"at": 4082,
+					"at": 2926,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "available_commands_update",
+								"availableCommands": [
+									{
+										"name": "goal",
+										"description": "Run until the specified goal is completely finished."
+									},
+									{
+										"name": "compact",
+										"description": "Compact the conversation now (summarize history to free up the context window)."
+									},
+									{
+										"name": "schedule",
+										"description": "Run an instruction on a recurring schedule or as a one-time timer."
+									},
+									{
+										"name": "browser",
+										"description": "Invoke a browser agent for web tasks."
+									},
+									{
+										"name": "plan",
+										"description": "Plan carefully before executing a task."
+									},
+									{
+										"name": "grill-me",
+										"description": "Interview me to align on a plan."
+									},
+									{
+										"name": "teamwork",
+										"description": "Invoke a team of agents to autonomously tackle large projects."
+									},
+									{
+										"name": "learn",
+										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
+									},
+									{
+										"name": "boost",
+										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
+									},
+									{
+										"name": "agy-customizations",
+										"description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
+									},
+									{
+										"name": "antigravity-guide",
+										"description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
+									},
+									{
+										"name": "run-workflow",
+										"description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
+									},
+									{
+										"name": "swarm",
+										"description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"at": 2927,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "usage_update",
+								"used": 0,
+								"size": 1000000
+							}
+						}
+					}
+				},
+				{
+					"at": 2928,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1826,7 +1838,7 @@
 					}
 				},
 				{
-					"at": 4082,
+					"at": 2929,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1840,7 +1852,75 @@
 					}
 				},
 				{
-					"at": 4083,
+					"at": 2929,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "available_commands_update",
+								"availableCommands": [
+									{
+										"name": "goal",
+										"description": "Run until the specified goal is completely finished."
+									},
+									{
+										"name": "compact",
+										"description": "Compact the conversation now (summarize history to free up the context window)."
+									},
+									{
+										"name": "schedule",
+										"description": "Run an instruction on a recurring schedule or as a one-time timer."
+									},
+									{
+										"name": "browser",
+										"description": "Invoke a browser agent for web tasks."
+									},
+									{
+										"name": "plan",
+										"description": "Plan carefully before executing a task."
+									},
+									{
+										"name": "grill-me",
+										"description": "Interview me to align on a plan."
+									},
+									{
+										"name": "teamwork",
+										"description": "Invoke a team of agents to autonomously tackle large projects."
+									},
+									{
+										"name": "learn",
+										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
+									},
+									{
+										"name": "boost",
+										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
+									},
+									{
+										"name": "agy-customizations",
+										"description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
+									},
+									{
+										"name": "antigravity-guide",
+										"description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
+									},
+									{
+										"name": "run-workflow",
+										"description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
+									},
+									{
+										"name": "swarm",
+										"description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"at": 2930,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1947,7 +2027,7 @@
 					}
 				},
 				{
-					"at": 4085,
+					"at": 2931,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -2050,7 +2130,7 @@
 					}
 				},
 				{
-					"at": 4085,
+					"at": 2931,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -2064,7 +2144,7 @@
 					}
 				},
 				{
-					"at": 4085,
+					"at": 2932,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -2171,7 +2251,7 @@
 					}
 				},
 				{
-					"at": 4086,
+					"at": 2934,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -2278,7 +2358,96 @@
 					}
 				},
 				{
-					"at": 4086,
+					"at": 2934,
+					"from": "client",
+					"message": {
+						"jsonrpc": "2.0",
+						"id": 11,
+						"method": "session/close",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001"
+						}
+					}
+				},
+				{
+					"at": 2934,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "available_commands_update",
+								"availableCommands": [
+									{
+										"name": "goal",
+										"description": "Run until the specified goal is completely finished."
+									},
+									{
+										"name": "compact",
+										"description": "Compact the conversation now (summarize history to free up the context window)."
+									},
+									{
+										"name": "schedule",
+										"description": "Run an instruction on a recurring schedule or as a one-time timer."
+									},
+									{
+										"name": "browser",
+										"description": "Invoke a browser agent for web tasks."
+									},
+									{
+										"name": "plan",
+										"description": "Plan carefully before executing a task."
+									},
+									{
+										"name": "grill-me",
+										"description": "Interview me to align on a plan."
+									},
+									{
+										"name": "teamwork",
+										"description": "Invoke a team of agents to autonomously tackle large projects."
+									},
+									{
+										"name": "learn",
+										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
+									},
+									{
+										"name": "boost",
+										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
+									},
+									{
+										"name": "agy-customizations",
+										"description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
+									},
+									{
+										"name": "antigravity-guide",
+										"description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
+									},
+									{
+										"name": "run-workflow",
+										"description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
+									},
+									{
+										"name": "swarm",
+										"description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"at": 2934,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"result": {},
+						"id": 11
+					}
+				},
+				{
+					"at": 2935,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -2389,19 +2558,23 @@
 					}
 				},
 				{
-					"at": 4086,
-					"from": "client",
+					"at": 2935,
+					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
-						"id": 11,
-						"method": "session/close",
+						"method": "session/update",
 						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001"
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "usage_update",
+								"used": 0,
+								"size": 1048576
+							}
 						}
 					}
 				},
 				{
-					"at": 4087,
+					"at": 2937,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -2469,152 +2642,7 @@
 					}
 				},
 				{
-					"at": 4088,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"result": {},
-						"id": 11
-					}
-				},
-				{
-					"at": 4089,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "available_commands_update",
-								"availableCommands": [
-									{
-										"name": "goal",
-										"description": "Run until the specified goal is completely finished."
-									},
-									{
-										"name": "compact",
-										"description": "Compact the conversation now (summarize history to free up the context window)."
-									},
-									{
-										"name": "schedule",
-										"description": "Run an instruction on a recurring schedule or as a one-time timer."
-									},
-									{
-										"name": "browser",
-										"description": "Invoke a browser agent for web tasks."
-									},
-									{
-										"name": "plan",
-										"description": "Plan carefully before executing a task."
-									},
-									{
-										"name": "grill-me",
-										"description": "Interview me to align on a plan."
-									},
-									{
-										"name": "teamwork",
-										"description": "Invoke a team of agents to autonomously tackle large projects."
-									},
-									{
-										"name": "learn",
-										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
-									},
-									{
-										"name": "boost",
-										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
-									},
-									{
-										"name": "agy-customizations",
-										"description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
-									},
-									{
-										"name": "antigravity-guide",
-										"description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
-									},
-									{
-										"name": "run-workflow",
-										"description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
-									},
-									{
-										"name": "swarm",
-										"description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
-									}
-								]
-							}
-						}
-					}
-				},
-				{
-					"at": 4090,
-					"from": "agent",
-					"message": {
-						"jsonrpc": "2.0",
-						"method": "session/update",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"update": {
-								"sessionUpdate": "available_commands_update",
-								"availableCommands": [
-									{
-										"name": "goal",
-										"description": "Run until the specified goal is completely finished."
-									},
-									{
-										"name": "compact",
-										"description": "Compact the conversation now (summarize history to free up the context window)."
-									},
-									{
-										"name": "schedule",
-										"description": "Run an instruction on a recurring schedule or as a one-time timer."
-									},
-									{
-										"name": "browser",
-										"description": "Invoke a browser agent for web tasks."
-									},
-									{
-										"name": "plan",
-										"description": "Plan carefully before executing a task."
-									},
-									{
-										"name": "grill-me",
-										"description": "Interview me to align on a plan."
-									},
-									{
-										"name": "teamwork",
-										"description": "Invoke a team of agents to autonomously tackle large projects."
-									},
-									{
-										"name": "learn",
-										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
-									},
-									{
-										"name": "boost",
-										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
-									},
-									{
-										"name": "agy-customizations",
-										"description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
-									},
-									{
-										"name": "antigravity-guide",
-										"description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
-									},
-									{
-										"name": "run-workflow",
-										"description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
-									},
-									{
-										"name": "swarm",
-										"description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
-									}
-								]
-							}
-						}
-					}
-				},
-				{
-					"at": 4092,
+					"at": 2940,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -2720,7 +2748,7 @@
 					}
 				},
 				{
-					"at": 52,
+					"at": 53,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -2765,24 +2793,20 @@
 										"systemPrompt": {
 											"append": true
 										},
-										"autoReview": true
+										"autoReview": true,
+										"turnUsage": true
 									}
 								}
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.28"
+								"version": "1.5.30"
 							},
 							"authMethods": [
 								{
 									"id": "oauth-personal",
-									"name": "Log in with Google",
+									"name": "Continue with Google",
 									"description": "Log in with your Google account"
-								},
-								{
-									"id": "oauth-business",
-									"name": "Log in with Gemini Enterprise",
-									"description": "Log in with your Gemini Enterprise account"
 								},
 								{
 									"id": "gemini-api-key",
@@ -2800,7 +2824,7 @@
 					}
 				},
 				{
-					"at": 82,
+					"at": 86,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -2813,7 +2837,7 @@
 					}
 				},
 				{
-					"at": 3180,
+					"at": 2729,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -3036,7 +3060,7 @@
 					}
 				},
 				{
-					"at": 3181,
+					"at": 2729,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -3104,7 +3128,7 @@
 					}
 				},
 				{
-					"at": 3181,
+					"at": 2729,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -3120,7 +3144,7 @@
 					}
 				},
 				{
-					"at": 3183,
+					"at": 2731,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -3128,13 +3152,13 @@
 						"method": "session/set_config_option",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000002",
-							"configId": "thought_level",
-							"value": "low"
+							"configId": "model",
+							"value": "gemini-4-hydrogen"
 						}
 					}
 				},
 				{
-					"at": 3184,
+					"at": 2734,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -3145,7 +3169,239 @@
 									"name": "Model",
 									"category": "model",
 									"type": "select",
-									"currentValue": "gemini-4-neon",
+									"currentValue": "gemini-4-hydrogen",
+									"options": [
+										{
+											"value": "gemini-4-neon",
+											"name": "Gemini 4 Neon"
+										},
+										{
+											"value": "gemini-4-carbon",
+											"name": "Gemini 4 Carbon"
+										},
+										{
+											"value": "gemini-4-hydrogen",
+											"name": "Gemini 4 Hydrogen"
+										},
+										{
+											"value": "gemini-pro-orchestrator-neon",
+											"name": "Orchestrator (Neon)"
+										},
+										{
+											"value": "gemini-pro-orchestrator",
+											"name": "Orchestrator (Carbon)"
+										},
+										{
+											"value": "gemini-pro-orchestrator-argon",
+											"name": "Orchestrator (Argon)"
+										},
+										{
+											"value": "claude-opus-5-5",
+											"name": "Claude Opus 5.5"
+										},
+										{
+											"value": "claude-sonnet-5-5",
+											"name": "Claude Sonnet 5.5"
+										}
+									]
+								},
+								{
+									"id": "thought_level",
+									"name": "Thinking Level",
+									"category": "thought_level",
+									"type": "select",
+									"currentValue": "high",
+									"options": [
+										{
+											"value": "low",
+											"name": "Low"
+										},
+										{
+											"value": "medium",
+											"name": "Medium"
+										},
+										{
+											"value": "high",
+											"name": "High"
+										},
+										{
+											"value": "xhigh",
+											"name": "Extra"
+										}
+									]
+								},
+								{
+									"id": "mode",
+									"name": "Mode",
+									"category": "mode",
+									"type": "select",
+									"currentValue": "default",
+									"options": [
+										{
+											"value": "default",
+											"name": "Default",
+											"description": "Ask before edits and commands, per your permission settings."
+										},
+										{
+											"value": "accept-edits",
+											"name": "Accept edits",
+											"description": "Approve file edits in the workspace without asking."
+										},
+										{
+											"value": "auto",
+											"name": "Auto",
+											"description": "Approve edits and safe commands; ask before irreversible actions."
+										},
+										{
+											"value": "plan",
+											"name": "Plan",
+											"description": "Plan carefully before executing a task."
+										}
+									]
+								}
+							]
+						},
+						"id": 3
+					}
+				},
+				{
+					"at": 2734,
+					"from": "client",
+					"message": {
+						"jsonrpc": "2.0",
+						"id": 4,
+						"method": "session/set_config_option",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000002",
+							"configId": "thought_level",
+							"value": "low"
+						}
+					}
+				},
+				{
+					"at": 2735,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000002",
+							"update": {
+								"sessionUpdate": "config_option_update",
+								"configOptions": [
+									{
+										"id": "model",
+										"name": "Model",
+										"category": "model",
+										"type": "select",
+										"currentValue": "gemini-4-hydrogen",
+										"options": [
+											{
+												"value": "gemini-4-neon",
+												"name": "Gemini 4 Neon"
+											},
+											{
+												"value": "gemini-4-carbon",
+												"name": "Gemini 4 Carbon"
+											},
+											{
+												"value": "gemini-4-hydrogen",
+												"name": "Gemini 4 Hydrogen"
+											},
+											{
+												"value": "gemini-pro-orchestrator-neon",
+												"name": "Orchestrator (Neon)"
+											},
+											{
+												"value": "gemini-pro-orchestrator",
+												"name": "Orchestrator (Carbon)"
+											},
+											{
+												"value": "gemini-pro-orchestrator-argon",
+												"name": "Orchestrator (Argon)"
+											},
+											{
+												"value": "claude-opus-5-5",
+												"name": "Claude Opus 5.5"
+											},
+											{
+												"value": "claude-sonnet-5-5",
+												"name": "Claude Sonnet 5.5"
+											}
+										]
+									},
+									{
+										"id": "thought_level",
+										"name": "Thinking Level",
+										"category": "thought_level",
+										"type": "select",
+										"currentValue": "high",
+										"options": [
+											{
+												"value": "low",
+												"name": "Low"
+											},
+											{
+												"value": "medium",
+												"name": "Medium"
+											},
+											{
+												"value": "high",
+												"name": "High"
+											},
+											{
+												"value": "xhigh",
+												"name": "Extra"
+											}
+										]
+									},
+									{
+										"id": "mode",
+										"name": "Mode",
+										"category": "mode",
+										"type": "select",
+										"currentValue": "default",
+										"options": [
+											{
+												"value": "default",
+												"name": "Default",
+												"description": "Ask before edits and commands, per your permission settings."
+											},
+											{
+												"value": "accept-edits",
+												"name": "Accept edits",
+												"description": "Approve file edits in the workspace without asking."
+											},
+											{
+												"value": "auto",
+												"name": "Auto",
+												"description": "Approve edits and safe commands; ask before irreversible actions."
+											},
+											{
+												"value": "plan",
+												"name": "Plan",
+												"description": "Plan carefully before executing a task."
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"at": 2737,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"result": {
+							"configOptions": [
+								{
+									"id": "model",
+									"name": "Model",
+									"category": "model",
+									"type": "select",
+									"currentValue": "gemini-4-hydrogen",
 									"options": [
 										{
 											"value": "gemini-4-neon",
@@ -3237,11 +3493,11 @@
 								}
 							]
 						},
-						"id": 3
+						"id": 4
 					}
 				},
 				{
-					"at": 3184,
+					"at": 2738,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -3256,7 +3512,7 @@
 										"name": "Model",
 										"category": "model",
 										"type": "select",
-										"currentValue": "gemini-4-neon",
+										"currentValue": "gemini-4-hydrogen",
 										"options": [
 											{
 												"value": "gemini-4-neon",
@@ -3352,11 +3608,11 @@
 					}
 				},
 				{
-					"at": 3187,
+					"at": 2739,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
-						"id": 4,
+						"id": 5,
 						"method": "session/prompt",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000002",
@@ -3370,7 +3626,7 @@
 					}
 				},
 				{
-					"at": 3189,
+					"at": 2740,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -3438,7 +3694,75 @@
 					}
 				},
 				{
-					"at": 5143,
+					"at": 2743,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000002",
+							"update": {
+								"sessionUpdate": "available_commands_update",
+								"availableCommands": [
+									{
+										"name": "goal",
+										"description": "Run until the specified goal is completely finished."
+									},
+									{
+										"name": "compact",
+										"description": "Compact the conversation now (summarize history to free up the context window)."
+									},
+									{
+										"name": "schedule",
+										"description": "Run an instruction on a recurring schedule or as a one-time timer."
+									},
+									{
+										"name": "browser",
+										"description": "Invoke a browser agent for web tasks."
+									},
+									{
+										"name": "plan",
+										"description": "Plan carefully before executing a task."
+									},
+									{
+										"name": "grill-me",
+										"description": "Interview me to align on a plan."
+									},
+									{
+										"name": "teamwork",
+										"description": "Invoke a team of agents to autonomously tackle large projects."
+									},
+									{
+										"name": "learn",
+										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
+									},
+									{
+										"name": "boost",
+										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
+									},
+									{
+										"name": "agy-customizations",
+										"description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
+									},
+									{
+										"name": "antigravity-guide",
+										"description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
+									},
+									{
+										"name": "run-workflow",
+										"description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
+									},
+									{
+										"name": "swarm",
+										"description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"at": 4151,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -3447,13 +3771,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000002",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Ok Reply Request"
+								"title": "Acknowledge Request Confirmation"
 							}
 						}
 					}
 				},
 				{
-					"at": 6189,
+					"at": 4865,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -3472,7 +3796,7 @@
 					}
 				},
 				{
-					"at": 6412,
+					"at": 5099,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -3481,29 +3805,41 @@
 							"sessionId": "00000000-0000-4000-8000-000000000002",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9670,
-								"size": 1048576
+								"used": 10380,
+								"size": 1048576,
+								"_meta": {
+									"antigravity": {
+										"turnUsage": {
+											"inputTokens": 10358,
+											"outputTokens": 22,
+											"cachedReadTokens": 0,
+											"cachedWriteTokens": 0,
+											"thoughtTokens": 20,
+											"totalTokens": 10380
+										}
+									}
+								}
 							}
 						}
 					}
 				},
 				{
-					"at": 6422,
+					"at": 5103,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 9648,
+								"inputTokens": 10358,
 								"outputTokens": 22,
 								"cachedReadTokens": 0,
 								"cachedWriteTokens": 0,
 								"thoughtTokens": 20,
-								"totalTokens": 9670
+								"totalTokens": 10380
 							}
 						},
-						"id": 4
+						"id": 5
 					}
 				}
 			],

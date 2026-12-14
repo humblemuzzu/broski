@@ -22,13 +22,13 @@ import { unstoredRow } from "../store/list";
 import type { MadeSessions } from "../store/made";
 import type { AgySessions, HostedRows } from "../store/sessions";
 import type { AgyTranscripts, HostedHistories } from "../store/transcript";
-import { capacityRefusal, evictionCandidate } from "./cap";
 import { AgyFront } from "./front";
 import { deleteConversation, dropSession, type FrontOpener, loadOnFront, newOnFront } from "./front-open";
 import { AgyHost, type HostFacts } from "./host";
 import { refuseAsks } from "./load";
 import { isLockableId, POLL_MS, PresenceLocks, type Taken } from "./lock";
 import type { PhonePrompts } from "./phone-prompts";
+import { HostRoom } from "./room";
 import {
 	type AgyMcpLease,
 	type AgyMcpServers,
@@ -37,7 +37,6 @@ import {
 	locateSession,
 	refusalOf,
 } from "./session-params";
-import { UnviewedHosts } from "./unviewed";
 import { AgyView, type Reopened } from "./view";
 import { openWatched, WATCHING_NOTICE, type WatchDeps } from "./watch";
 
@@ -66,20 +65,22 @@ type Loaded = AgyHost | Rejected | "held";
 type Hosted = Reopened | Rejected | "held";
 
 export class AgyHosts implements HostedRows, HostedHistories {
-	private readonly hosts = new Map<string, AgyHost>();
-	private readonly closing = new Map<string, Promise<void>>();
 	private readonly loading = new Map<string, Promise<unknown>>();
-	private readonly unviewed: UnviewedHosts;
 	private readonly locks: PresenceLocks;
 	private readonly front: AgyFront;
 	private readonly opener: FrontOpener;
 	private readonly shutdown = new AbortController();
+	private readonly room: HostRoom;
 	private readonly now: () => number;
-	private opening = 0;
 
 	constructor(private readonly deps: HostsDeps) {
 		this.now = () => deps.clock.now();
-		this.unviewed = new UnviewedHosts(deps.clock, (host) => void this.closeHost(host));
+		this.room = new HostRoom({
+			maxSessions: deps.maxSessions,
+			clock: deps.clock,
+			shutdown: this.shutdown.signal,
+			transcripts: deps.transcripts,
+		});
 		this.locks = new PresenceLocks(presenceDirOf(deps.install), deps.fileLock);
 		this.front = new AgyFront(deps.launch, {
 			client: deps.client,
@@ -87,14 +88,14 @@ export class AgyHosts implements HostedRows, HostedHistories {
 			signal: this.shutdown.signal,
 			...(deps.stamp !== undefined && { stamp: deps.stamp }),
 			exited: (process, reason) => {
-				for (const host of [...this.hosts.values()]) {
+				for (const host of this.room.all()) {
 					if (host.process === process) host.lose(reason);
 				}
 			},
 		});
 		this.opener = {
 			front: this.front,
-			idle: () => this.hosts.size === 0,
+			idle: () => this.room.empty,
 			install: deps.install,
 			catalogs: deps.catalogs,
 			...(deps.cleanup !== undefined && { cleanup: deps.cleanup }),
@@ -102,7 +103,7 @@ export class AgyHosts implements HostedRows, HostedHistories {
 	}
 
 	async openNew(options: NewSessionOptions, sink: SessionSink): Promise<OpenResult> {
-		const made = await this.withRoom(() => this.created(options));
+		const made = await this.room.withRoom(() => this.created(options));
 		return isRejected(made) ? made : this.viewOf({ host: made }, sink);
 	}
 
@@ -117,23 +118,19 @@ export class AgyHosts implements HostedRows, HostedHistories {
 	}
 
 	row(sessionId: string): SessionSummary | undefined {
-		const host = this.hosts.get(sessionId);
-		return host === undefined || host.ended ? undefined : host.summary();
+		return this.room.get(sessionId)?.summary();
 	}
 
 	host(sessionId: string): AgyHost | undefined {
-		const host = this.hosts.get(sessionId);
-		return host?.ended === false ? host : undefined;
+		return this.room.get(sessionId);
 	}
 
 	heldElsewhere(sessionId: string): boolean {
 		return this.locks.heldElsewhere(sessionId);
 	}
 
-	async closeSession(sessionId: string): Promise<void> {
-		const host = this.host(sessionId);
-		if (host !== undefined) await this.closeHost(host);
-		await this.closing.get(sessionId);
+	closeSession(sessionId: string): Promise<void> {
+		return this.room.closeSession(sessionId);
 	}
 
 	/**
@@ -146,36 +143,24 @@ export class AgyHosts implements HostedRows, HostedHistories {
 		await this.loading.get(sessionId);
 		const host = this.host(sessionId);
 		if (host !== undefined && !host.idle()) return rejected("busy", "the session has work under way");
-		if (!(await this.closedBy(sessionId, until))) return rejected("busy", "Antigravity is still closing the session");
+		if (!(await this.room.closedBy(sessionId, until))) {
+			return rejected("busy", "Antigravity is still closing the session");
+		}
 		return this.locks.heldElsewhere(sessionId) ? rejected("busy", "a terminal runs this session already") : undefined;
 	}
 
-	private closedBy(sessionId: string, until: number): Promise<boolean> {
-		return new Promise((resolve) => {
-			const cancel = this.deps.clock.after(until - this.now(), () => resolve(false));
-			const settle = (closed: boolean) => {
-				cancel();
-				resolve(closed);
-			};
-			this.closeSession(sessionId).then(
-				() => settle(true),
-				() => settle(false),
-			);
-		});
-	}
-
 	async history(sessionId: string): Promise<readonly TranscriptItem[] | undefined> {
-		await this.closing.get(sessionId);
+		await this.room.awaitClosing(sessionId);
 		await this.loading.get(sessionId);
 		return this.host(sessionId)?.transcript();
 	}
 
 	async dispose(): Promise<void> {
 		this.shutdown.abort();
-		const hosts = [...this.hosts.values()];
+		const hosts = this.room.all();
 		for (const host of hosts) host.shutDown();
 		await this.front.stopped();
-		await Promise.all(this.closing.values());
+		await this.room.waitClosing();
 		for (const host of hosts) host.releaseLock();
 	}
 
@@ -241,19 +226,19 @@ export class AgyHosts implements HostedRows, HostedHistories {
 	private async replaced(lost: string): Promise<Reopened | Rejected | undefined> {
 		const made = this.deps.made.get(lost);
 		if (made === undefined || made.stored || made.forked) return undefined;
-		const host = await this.withRoom(() => this.created(made.options, lost));
+		const host = await this.room.withRoom(() => this.created(made.options, lost));
 		if (isRejected(host)) return host;
 		return { host, returned: made.firstPrompt === undefined ? [] : [made.firstPrompt] };
 	}
 
 	private async loaded(sessionId: string): Promise<Loaded> {
-		await this.closing.get(sessionId);
+		await this.room.awaitClosing(sessionId);
 		const hosted = this.host(sessionId);
 		if (hosted !== undefined) return hosted;
 		const found = await this.located(sessionId);
 		if (isRejected(found)) return found;
 		if (found.listed.unstored !== undefined) return rejected("not_found", `no Antigravity session ${sessionId}`);
-		return this.withRoom<AgyHost | "held">(() => this.load(found));
+		return this.room.withRoom<AgyHost | "held">(() => this.load(found));
 	}
 
 	private async load(facts: LocatedSession): Promise<Loaded> {
@@ -286,56 +271,12 @@ export class AgyHosts implements HostedRows, HostedHistories {
 	}
 
 	private loadRefused(sessionId: string, failure: RpcFailure, taken: TakenLock): Rejected {
-		if (failure.code === RESOURCE_NOT_FOUND || /not found/i.test(failure.message)) {
+		if (failure.code === RESOURCE_NOT_FOUND) {
 			taken.discard();
 			return rejected("not_found", `no Antigravity session ${sessionId}`);
 		}
 		taken.lock.release();
 		return refusalOf("could not load the session", failure);
-	}
-
-	private async withRoom<T extends AgyHost | "held">(open: () => Promise<T | Rejected>): Promise<T | Rejected> {
-		const room = this.makeRoom();
-		if (isRejected(room)) return room;
-		this.opening += 1;
-		try {
-			await room.done;
-			if (this.shutdown.signal.aborted) return rejected("closed", "the Antigravity backend has shut down");
-			const opened = await open();
-			if (!(opened instanceof AgyHost)) return opened;
-			if (this.shutdown.signal.aborted) {
-				opened.shutDown();
-				opened.releaseLock();
-				return rejected("closed", "the Antigravity backend has shut down");
-			}
-			this.hosts.set(opened.sessionId, opened);
-			this.unviewed.review(opened);
-			return opened;
-		} finally {
-			this.opening -= 1;
-		}
-	}
-
-	private makeRoom(): { readonly done: Promise<unknown> } | Rejected {
-		const closing: Promise<void>[] = [];
-		while (this.hosts.size + this.opening >= this.deps.maxSessions) {
-			const victim = evictionCandidate(this.hosts.values());
-			if (victim === undefined) return capacityRefusal(this.deps.maxSessions);
-			closing.push(this.closeHost(victim));
-		}
-		return { done: Promise.all(closing) };
-	}
-
-	private closeHost(host: AgyHost): Promise<void> {
-		this.forget(host);
-		const done = host
-			.close()
-			.then(() => this.deps.transcripts.handOver(host.sessionId, host.transcript()))
-			.finally(() => {
-				if (this.closing.get(host.sessionId) === done) this.closing.delete(host.sessionId);
-			});
-		this.closing.set(host.sessionId, done);
-		return done;
 	}
 
 	private hostOf(agy: AgyProcess, lock: LockFile, facts: HostFacts, mcpLease?: AgyMcpLease): AgyHost {
@@ -359,8 +300,8 @@ export class AgyHosts implements HostedRows, HostedHistories {
 						? undefined
 						: unstoredRow(host.sessionId, made, this.deps.install.voidDir);
 				},
-				viewChanged: (host) => this.unviewed.review(host),
-				ended: (host) => this.forget(host),
+				viewChanged: (host) => this.room.review(host),
+				ended: (host) => this.room.forget(host),
 			},
 			facts,
 		);
@@ -375,12 +316,6 @@ export class AgyHosts implements HostedRows, HostedHistories {
 	private async reopened(sessionId: string): Promise<Reopened | Rejected> {
 		const hosted = await this.hosted(sessionId);
 		return hosted === "held" ? rejected("busy", WATCHING_NOTICE) : hosted;
-	}
-
-	private forget(host: AgyHost): void {
-		this.unviewed.forget(host);
-		if (this.hosts.get(host.sessionId) === host) this.hosts.delete(host.sessionId);
-		this.deps.transcripts.forget(host.sessionId);
 	}
 
 	private located(sessionId: string): Promise<LocatedSession | Rejected> {

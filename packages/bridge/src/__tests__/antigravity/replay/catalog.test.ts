@@ -14,7 +14,7 @@ import { InitializeResult } from "../../../backends/antigravity/acp/frames";
 import { catalogProbes } from "../../../backends/antigravity/catalog/probe";
 import { ShortJobs } from "../../../backends/antigravity/jobs";
 import { AnsweringAgy } from "../answering-agy";
-import { INIT_1_5_28 } from "../backend-rig";
+import { INIT_1_5_30 } from "../backend-rig";
 import type { Frame } from "../live/wire-log";
 import { jobOf, recording } from "./recordings";
 import { Replay } from "./replay";
@@ -84,7 +84,7 @@ describe("the probe selecting the model it started on again", () => {
 		const agy = new AnsweringAgy(
 			{},
 			{
-				initialize: [INIT_1_5_28],
+				initialize: [INIT_1_5_30],
 				"session/new": [
 					{
 						result: { sessionId: "sess_probe", configOptions: models("model-1") },

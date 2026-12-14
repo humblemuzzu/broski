@@ -9,9 +9,9 @@
  * with a UTC offset (`2026-11-27T17:15:30+05:30`, as agy writes a command's times) becomes the same instant in UTC
  * (`2026-11-27T11:45:30Z`), as the offset is the Mac's time zone. A field that names an account, and everything agy
  * sends under `_meta.antigravity` (the plan's `tier`, of whatever type) but its offer of a system prompt addition
- * (`systemPrompt`) and its auto-review (`autoReview`), which say nothing of the account, become `<REDACTED>`; those two
- * are scrubbed as any other value, a `null` stays `null`, since it says no account is there, and the bridge's own
- * outbound `_meta.antigravity` stays intact for replay. Every session id and every other UUID becomes a placeholder
+ * (`systemPrompt`), its auto-review (`autoReview`), and its per-turn token counts (`turnUsage`), which say nothing of
+ * the account, become `<REDACTED>`; those three are scrubbed as any other value, a `null` stays `null`, since it says
+ * no account is there, and the bridge's own outbound `_meta.antigravity` stays intact for replay. Every session id and every other UUID becomes a placeholder
  * UUID, the same one for the same id across a scenario, so references between frames survive. A row of a `sessions` list that is not one of
  * the recording's conversations keeps only its shape, whichever fields it carries: its title numbered, its folder a
  * numbered one spelled the way agy spelled the real one (under the temp folder or not, or agy's own folder for a
@@ -97,10 +97,11 @@ function replacements(paths: ScrubPaths): Array<[RegExp, string]> {
 
 const REDACTED = "<REDACTED>";
 /**
- * What agy says under `_meta.antigravity` that names no account: its `initialize` offers `systemPrompt: {append}` and
- * (agy 1.5.25) `autoReview`, which a fixture recorded since must show as agy sent it.
+ * What agy says under `_meta.antigravity` that names no account: its `initialize` offers `systemPrompt: {append}`,
+ * `autoReview` (agy 1.5.25), and `turnUsage` (agy 1.5.30, also carried on `usage_update` with per-turn token counts),
+ * which fixtures recorded since must show as agy sent them.
  */
-const AGY_META_KEPT = new Set(["systemPrompt", "autoReview"]);
+const AGY_META_KEPT = new Set(["systemPrompt", "autoReview", "turnUsage"]);
 
 /** What reveals nothing stays (`null`, an absent value); anything else, of whatever type, is redacted. */
 function redacted(value: unknown): unknown {

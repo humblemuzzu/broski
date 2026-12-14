@@ -43,6 +43,18 @@ export function trustFolder(profile: AgyProfile, folder: string): void {
 }
 
 /**
+ * Has the profile's `agy` ask before `write_file`/`edit_file` inside the workspace: agy 1.5.30 auto-allows workspace
+ * writes by default while honoring `permissions.ask` in `settings.json`, so the recorder uses this to capture file
+ * permission diff previews.
+ */
+export function askOnWrites(profile: AgyProfile): void {
+	writeFileSync(
+		join(profile.appDataDir, "settings.json"),
+		`${JSON.stringify({ permissions: { ask: ["write_file(*)"] } })}\n`,
+	);
+}
+
+/**
  * What the wire tap starts the real `agy` with when the backend asks for `args`: `agy acp` in the profile,
  * `agy conversations clean` (isolated via `HOME` in `wire-tap.ts`), and `agy --version`, which reads no profile.
  */

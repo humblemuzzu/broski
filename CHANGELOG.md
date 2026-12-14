@@ -49,6 +49,17 @@ All notable changes to Broski are documented here.
   limits come from agy's own `agy usage --json`, sampled only once you chose or used Antigravity, never from Google's
   internal endpoints or your sign-in (backend README, Usage).
 
+### Antigravity on agy 1.5.30
+
+- **Saved permission rules apply in ACP**: agy 1.5.30 honors your saved `allow`, `deny`, and `ask` rules in
+  `settings.json` over `agy acp`, and auto-allows workspace file edits in `default` mode while still asking before
+  commands; Broski passes through every ask agy raises.
+- **Informational quota groups parse cleanly**: on plans whose `agy usage --json` includes informational groups without
+  metered buckets (such as shared-pool Workspace plans), the Usage tab reads the output cleanly instead of reporting a
+  parse problem.
+- **Strict missing-session handling**: missing sessions on `session/load` and `session/fork` match ACP's `-32002` error
+  code directly rather than a broad English "not found" fallback, avoiding false lock discards on unrelated errors.
+
 ### Antigravity on agy 1.5.28
 
 - **`broski doctor` asks agy whether you are signed in**: with agy 1.5.28 it runs `agy login --status`, which opens no

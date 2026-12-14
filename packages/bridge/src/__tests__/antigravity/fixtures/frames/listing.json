@@ -1,7 +1,7 @@
 {
 	"scenario": "listing",
 	"about": "session/list on a short job: every conversation at once (the user's own reduced to numbered shapes).",
-	"agy": "1.5.28",
+	"agy": "1.5.30",
 	"processes": [
 		{
 			"args": [
@@ -80,24 +80,20 @@
 										"systemPrompt": {
 											"append": true
 										},
-										"autoReview": true
+										"autoReview": true,
+										"turnUsage": true
 									}
 								}
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.28"
+								"version": "1.5.30"
 							},
 							"authMethods": [
 								{
 									"id": "oauth-personal",
-									"name": "Log in with Google",
+									"name": "Continue with Google",
 									"description": "Log in with your Google account"
-								},
-								{
-									"id": "oauth-business",
-									"name": "Log in with Gemini Enterprise",
-									"description": "Log in with your Gemini Enterprise account"
 								},
 								{
 									"id": "gemini-api-key",
@@ -125,7 +121,7 @@
 					}
 				},
 				{
-					"at": 3499,
+					"at": 2640,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -134,68 +130,68 @@
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000001",
 									"cwd": "<WORKSPACE>",
-									"title": "Start Sleep Daemon Process",
-									"updatedAt": "2026-12-10T18:20:35Z"
+									"title": "Run Daemon Process Sleep",
+									"updatedAt": "2026-12-14T04:41:27Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000002",
 									"cwd": "<WORKSPACE>",
-									"title": "Testing Tool Usage And Options",
-									"updatedAt": "2026-12-10T18:20:04Z"
+									"title": "Tool Use and Response Instructions",
+									"updatedAt": "2026-12-14T04:40:55Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000003",
 									"cwd": "<WORKSPACE>",
-									"title": "Writing Whole Numbers 1 To 300",
-									"updatedAt": "2026-12-10T18:19:55Z"
+									"title": "Counting Numbers From 1 To 300",
+									"updatedAt": "2026-12-14T04:40:45Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000004",
 									"cwd": "<WORKSPACE>",
 									"title": "Using Ask Question Tool",
-									"updatedAt": "2026-12-10T18:19:39Z"
+									"updatedAt": "2026-12-14T04:40:31Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000005",
 									"cwd": "<WORKSPACE>",
-									"title": "Fruit Selection Tool Request",
-									"updatedAt": "2026-12-10T18:19:28Z"
+									"title": "Apple, Pear, and Plum Selection",
+									"updatedAt": "2026-12-14T04:40:22Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000006",
 									"cwd": "<WORKSPACE>",
 									"title": "Red Or Blue Choice",
-									"updatedAt": "2026-12-10T18:19:15Z"
+									"updatedAt": "2026-12-14T04:40:15Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000007",
 									"cwd": "<WORKSPACE>",
-									"title": "Tool Use Instruction Testing",
-									"updatedAt": "2026-12-10T18:19:03Z"
+									"title": "Use your ask_question tool to ask me one question, \"Shall I go on?\", with the op...",
+									"updatedAt": "2026-12-14T04:40:08Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000008",
 									"cwd": "<WORKSPACE>",
 									"title": "Run Shell Command Touch",
-									"updatedAt": "2026-12-10T18:18:53Z"
+									"updatedAt": "2026-12-14T04:40:02Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-000000000009",
 									"cwd": "<WORKSPACE>",
-									"title": "Create Allowed.txt File",
-									"updatedAt": "2026-12-10T18:18:38Z"
+									"title": "Execute Shell Command Touch",
+									"updatedAt": "2026-12-14T04:39:53Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-00000000000a",
 									"cwd": "<WORKSPACE>",
-									"title": "Step-by-step Multiplication of 4567 and 89",
-									"updatedAt": "2026-12-10T18:18:20Z"
+									"title": "Step-by-Step Multiplication of 4567 and 89",
+									"updatedAt": "2026-12-14T04:39:38Z"
 								},
 								{
 									"sessionId": "00000000-0000-4000-8000-00000000000b",
 									"cwd": "<WORKSPACE>",
-									"title": "Ok Reply Request",
-									"updatedAt": "2026-12-10T18:18:14Z"
+									"title": "Acknowledge Request Confirmation",
+									"updatedAt": "2026-12-14T04:39:31Z"
 								}
 							]
 						},

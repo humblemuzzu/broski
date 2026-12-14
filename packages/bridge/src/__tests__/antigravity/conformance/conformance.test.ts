@@ -1,6 +1,6 @@
 /**
  * The conformance rules on the real `agy` (`BROSKI_TEST_AGY=1`, in an isolated temp profile on the user's signed-in
- * account): about 37 prompts, from the account's budget. A rule that fails prints the wire since it began and ends its
+ * account): 40 prompts, from the account's budget. A rule that fails prints the wire since it began and ends its
  * turns (`live/live-test.ts`).
  *   BROSKI_TEST_AGY=1 bun test src/__tests__/antigravity/conformance/conformance.test.ts
  */

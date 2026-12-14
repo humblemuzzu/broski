@@ -582,7 +582,7 @@ Does the agent speak ACP (Agent Client Protocol, e.g. --acp or agent stdio)?
 
 ### 4.2 Tier 0: Building the Shared ACP v1/v2 Adapter
 
-**What exists:** Antigravity is a built-in backend that runs `agy acp` (`packages/bridge/src/backends/antigravity/`, [notes](backends/antigravity/README.md)). Its `acp/` folder is an agent-neutral ACP v1 client (connection, JSON-RPC both ways, the payload readers); it moves to `adapter-kit/` when a second ACP agent arrives, and the shared adapter below starts from it. `agy 1.5.28` speaks ACP v1 only: the client asks for v1 and refuses an agent that answers another version, so the v2 rows below do not apply to it.
+**What exists:** Antigravity is a built-in backend that runs `agy acp` (`packages/bridge/src/backends/antigravity/`, [notes](backends/antigravity/README.md)). Its `acp/` folder is an agent-neutral ACP v1 client (connection, JSON-RPC both ways, the payload readers); it moves to `adapter-kit/` when a second ACP agent arrives, and the shared adapter below starts from it. `agy 1.5.30` speaks ACP v1 only (negotiating `protocolVersion: 1` even when offered ACP v2 Preview, tracked upstream in `antigravity-cli#2400`): the client asks for v1 and refuses an agent that answers another version, so the v2 rows below do not apply to it yet.
 
 When you are ready to unlock Gemini CLI, Cursor CLI, Grok Build, OpenCode, Codex-ACP, and 40+ ACP Registry agents in one move, build **one** adapter at `packages/bridge/src/backends/acp/`.
 
@@ -613,7 +613,7 @@ packages/bridge/src/backends/acp/
 | ACP Method / Notification | Broski Contract Equivalent | Notes |
 |---|---|---|
 | `initialize` → `capabilities` | `BackendTraits` + `BackendStatus` | Negotiate v2 first, fallback to v1; never spawn sessions during `status()` probe |
-| `session/new({ cwd, mcpServers, configOptions })` | `open({ kind: "new" })` | **Inject Broski's `/mcp` server directly in `mcpServers`!** (Must use absolute path if stdio, or HTTP URL + bearer header if agent advertises HTTP MCP.) agy advertises no HTTP MCP, so Antigravity opens every session with `mcpServers: []` |
+| `session/new({ cwd, mcpServers, configOptions })` | `open({ kind: "new" })` | **Inject Broski's `/mcp` server directly in `mcpServers`!** (Must use absolute path if stdio, or HTTP URL + bearer header if agent advertises HTTP MCP.) `agy` advertises `mcpCapabilities.http: true` (1.5.24 front, 1.5.26 plain), but Antigravity passes `broski_notify` as a stdio relay (`__mcp-relay`) on the live front so `agy`'s TLS trust store stays untouched, and sends `mcpServers: []` on probes, short-job loads, and forks |
 | `session/list` | `listSessions(query, page)` | Paginate via `adapter-kit/cursor.ts`; filter by canonical `cwd` |
 | `session/resume` / `session/load` | `open({ kind: "existing" })` + `readTranscript` | Wait for ACP v2 `replay_complete` before resolving `open()` snapshot; over v1, agy replays the history before it answers `session/load` |
 | `session/fork` (when advertised) | `fork(ref, at?)` | Omit `backend.fork` when agent doesn't advertise `session.fork` → `BridgeCore` portable fork kicks in automatically! |

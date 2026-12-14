@@ -1,7 +1,7 @@
 {
 	"scenario": "question-multi",
 	"about": "ask_question as elicitation/create with a qN array of anyOf choices, accepted with two consts.",
-	"agy": "1.5.28",
+	"agy": "1.5.30",
 	"processes": [
 		{
 			"args": [
@@ -36,7 +36,7 @@
 					}
 				},
 				{
-					"at": 51,
+					"at": 53,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -81,24 +81,20 @@
 										"systemPrompt": {
 											"append": true
 										},
-										"autoReview": true
+										"autoReview": true,
+										"turnUsage": true
 									}
 								}
 							},
 							"agentInfo": {
 								"name": "Antigravity ACP Server",
-								"version": "1.5.28"
+								"version": "1.5.30"
 							},
 							"authMethods": [
 								{
 									"id": "oauth-personal",
-									"name": "Log in with Google",
+									"name": "Continue with Google",
 									"description": "Log in with your Google account"
-								},
-								{
-									"id": "oauth-business",
-									"name": "Log in with Gemini Enterprise",
-									"description": "Log in with your Gemini Enterprise account"
 								},
 								{
 									"id": "gemini-api-key",
@@ -116,7 +112,7 @@
 					}
 				},
 				{
-					"at": 80,
+					"at": 83,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -129,7 +125,7 @@
 					}
 				},
 				{
-					"at": 3151,
+					"at": 2672,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -352,7 +348,7 @@
 					}
 				},
 				{
-					"at": 3151,
+					"at": 2673,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -420,7 +416,7 @@
 					}
 				},
 				{
-					"at": 3151,
+					"at": 2673,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -436,7 +432,7 @@
 					}
 				},
 				{
-					"at": 3151,
+					"at": 2673,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -444,13 +440,13 @@
 						"method": "session/set_config_option",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"configId": "thought_level",
-							"value": "low"
+							"configId": "model",
+							"value": "gemini-4-hydrogen"
 						}
 					}
 				},
 				{
-					"at": 3152,
+					"at": 2676,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -461,7 +457,239 @@
 									"name": "Model",
 									"category": "model",
 									"type": "select",
-									"currentValue": "gemini-4-neon",
+									"currentValue": "gemini-4-hydrogen",
+									"options": [
+										{
+											"value": "gemini-4-neon",
+											"name": "Gemini 4 Neon"
+										},
+										{
+											"value": "gemini-4-carbon",
+											"name": "Gemini 4 Carbon"
+										},
+										{
+											"value": "gemini-4-hydrogen",
+											"name": "Gemini 4 Hydrogen"
+										},
+										{
+											"value": "gemini-pro-orchestrator-neon",
+											"name": "Orchestrator (Neon)"
+										},
+										{
+											"value": "gemini-pro-orchestrator",
+											"name": "Orchestrator (Carbon)"
+										},
+										{
+											"value": "gemini-pro-orchestrator-argon",
+											"name": "Orchestrator (Argon)"
+										},
+										{
+											"value": "claude-opus-5-5",
+											"name": "Claude Opus 5.5"
+										},
+										{
+											"value": "claude-sonnet-5-5",
+											"name": "Claude Sonnet 5.5"
+										}
+									]
+								},
+								{
+									"id": "thought_level",
+									"name": "Thinking Level",
+									"category": "thought_level",
+									"type": "select",
+									"currentValue": "high",
+									"options": [
+										{
+											"value": "low",
+											"name": "Low"
+										},
+										{
+											"value": "medium",
+											"name": "Medium"
+										},
+										{
+											"value": "high",
+											"name": "High"
+										},
+										{
+											"value": "xhigh",
+											"name": "Extra"
+										}
+									]
+								},
+								{
+									"id": "mode",
+									"name": "Mode",
+									"category": "mode",
+									"type": "select",
+									"currentValue": "default",
+									"options": [
+										{
+											"value": "default",
+											"name": "Default",
+											"description": "Ask before edits and commands, per your permission settings."
+										},
+										{
+											"value": "accept-edits",
+											"name": "Accept edits",
+											"description": "Approve file edits in the workspace without asking."
+										},
+										{
+											"value": "auto",
+											"name": "Auto",
+											"description": "Approve edits and safe commands; ask before irreversible actions."
+										},
+										{
+											"value": "plan",
+											"name": "Plan",
+											"description": "Plan carefully before executing a task."
+										}
+									]
+								}
+							]
+						},
+						"id": 3
+					}
+				},
+				{
+					"at": 2676,
+					"from": "client",
+					"message": {
+						"jsonrpc": "2.0",
+						"id": 4,
+						"method": "session/set_config_option",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"configId": "thought_level",
+							"value": "low"
+						}
+					}
+				},
+				{
+					"at": 2677,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "config_option_update",
+								"configOptions": [
+									{
+										"id": "model",
+										"name": "Model",
+										"category": "model",
+										"type": "select",
+										"currentValue": "gemini-4-hydrogen",
+										"options": [
+											{
+												"value": "gemini-4-neon",
+												"name": "Gemini 4 Neon"
+											},
+											{
+												"value": "gemini-4-carbon",
+												"name": "Gemini 4 Carbon"
+											},
+											{
+												"value": "gemini-4-hydrogen",
+												"name": "Gemini 4 Hydrogen"
+											},
+											{
+												"value": "gemini-pro-orchestrator-neon",
+												"name": "Orchestrator (Neon)"
+											},
+											{
+												"value": "gemini-pro-orchestrator",
+												"name": "Orchestrator (Carbon)"
+											},
+											{
+												"value": "gemini-pro-orchestrator-argon",
+												"name": "Orchestrator (Argon)"
+											},
+											{
+												"value": "claude-opus-5-5",
+												"name": "Claude Opus 5.5"
+											},
+											{
+												"value": "claude-sonnet-5-5",
+												"name": "Claude Sonnet 5.5"
+											}
+										]
+									},
+									{
+										"id": "thought_level",
+										"name": "Thinking Level",
+										"category": "thought_level",
+										"type": "select",
+										"currentValue": "high",
+										"options": [
+											{
+												"value": "low",
+												"name": "Low"
+											},
+											{
+												"value": "medium",
+												"name": "Medium"
+											},
+											{
+												"value": "high",
+												"name": "High"
+											},
+											{
+												"value": "xhigh",
+												"name": "Extra"
+											}
+										]
+									},
+									{
+										"id": "mode",
+										"name": "Mode",
+										"category": "mode",
+										"type": "select",
+										"currentValue": "default",
+										"options": [
+											{
+												"value": "default",
+												"name": "Default",
+												"description": "Ask before edits and commands, per your permission settings."
+											},
+											{
+												"value": "accept-edits",
+												"name": "Accept edits",
+												"description": "Approve file edits in the workspace without asking."
+											},
+											{
+												"value": "auto",
+												"name": "Auto",
+												"description": "Approve edits and safe commands; ask before irreversible actions."
+											},
+											{
+												"value": "plan",
+												"name": "Plan",
+												"description": "Plan carefully before executing a task."
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"at": 2679,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"result": {
+							"configOptions": [
+								{
+									"id": "model",
+									"name": "Model",
+									"category": "model",
+									"type": "select",
+									"currentValue": "gemini-4-hydrogen",
 									"options": [
 										{
 											"value": "gemini-4-neon",
@@ -553,11 +781,29 @@
 								}
 							]
 						},
-						"id": 3
+						"id": 4
 					}
 				},
 				{
-					"at": 3152,
+					"at": 2679,
+					"from": "client",
+					"message": {
+						"jsonrpc": "2.0",
+						"id": 5,
+						"method": "session/prompt",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"prompt": [
+								{
+									"type": "text",
+									"text": "Use your ask_question tool to ask me one question, \"Which ones?\", letting me choose any number of Apple, Pear and Plum. Then reply with what I chose, or with exactly: none if I chose nothing."
+								}
+							]
+						}
+					}
+				},
+				{
+					"at": 2680,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -572,7 +818,7 @@
 										"name": "Model",
 										"category": "model",
 										"type": "select",
-										"currentValue": "gemini-4-neon",
+										"currentValue": "gemini-4-hydrogen",
 										"options": [
 											{
 												"value": "gemini-4-neon",
@@ -668,25 +914,7 @@
 					}
 				},
 				{
-					"at": 3153,
-					"from": "client",
-					"message": {
-						"jsonrpc": "2.0",
-						"id": 4,
-						"method": "session/prompt",
-						"params": {
-							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"prompt": [
-								{
-									"type": "text",
-									"text": "Use your ask_question tool to ask me one question, \"Which ones?\", letting me choose any number of Apple, Pear and Plum. Then reply with what I chose, or with exactly: none if I chose nothing."
-								}
-							]
-						}
-					}
-				},
-				{
-					"at": 3157,
+					"at": 2682,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -754,7 +982,75 @@
 					}
 				},
 				{
-					"at": 4140,
+					"at": 2687,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "available_commands_update",
+								"availableCommands": [
+									{
+										"name": "goal",
+										"description": "Run until the specified goal is completely finished."
+									},
+									{
+										"name": "compact",
+										"description": "Compact the conversation now (summarize history to free up the context window)."
+									},
+									{
+										"name": "schedule",
+										"description": "Run an instruction on a recurring schedule or as a one-time timer."
+									},
+									{
+										"name": "browser",
+										"description": "Invoke a browser agent for web tasks."
+									},
+									{
+										"name": "plan",
+										"description": "Plan carefully before executing a task."
+									},
+									{
+										"name": "grill-me",
+										"description": "Interview me to align on a plan."
+									},
+									{
+										"name": "teamwork",
+										"description": "Invoke a team of agents to autonomously tackle large projects."
+									},
+									{
+										"name": "learn",
+										"description": "Reflect on recent successes or corrections to capture reusable skills or rules."
+									},
+									{
+										"name": "boost",
+										"description": "Invoke the Boost multi-agent orchestrator for complex tasks."
+									},
+									{
+										"name": "agy-customizations",
+										"description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
+									},
+									{
+										"name": "antigravity-guide",
+										"description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
+									},
+									{
+										"name": "run-workflow",
+										"description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
+									},
+									{
+										"name": "swarm",
+										"description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
+									}
+								]
+							}
+						}
+					}
+				},
+				{
+					"at": 4145,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -763,13 +1059,13 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "session_info_update",
-								"title": "Fruit Selection Tool Request"
+								"title": "Apple, Pear, and Plum Selection"
 							}
 						}
 					}
 				},
 				{
-					"at": 7786,
+					"at": 4713,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -778,14 +1074,26 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9812,
-								"size": 1048576
+								"used": 10550,
+								"size": 1048576,
+								"_meta": {
+									"antigravity": {
+										"turnUsage": {
+											"inputTokens": 10407,
+											"outputTokens": 143,
+											"cachedReadTokens": 0,
+											"cachedWriteTokens": 0,
+											"thoughtTokens": 96,
+											"totalTokens": 10550
+										}
+									}
+								}
 							}
 						}
 					}
 				},
 				{
-					"at": 7795,
+					"at": 4716,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -794,7 +1102,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call",
-								"toolCallId": "call_6650923091266185632",
+								"toolCallId": "call_4340269208417024579",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -830,7 +1138,7 @@
 					}
 				},
 				{
-					"at": 7798,
+					"at": 4718,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -839,7 +1147,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_6650923091266185632",
+								"toolCallId": "call_4340269208417024579",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -875,7 +1183,7 @@
 					}
 				},
 				{
-					"at": 7799,
+					"at": 4719,
 					"from": "agent",
 					"message": {
 						"id": "jetski-acp-front:2",
@@ -883,7 +1191,7 @@
 						"method": "elicitation/create",
 						"params": {
 							"sessionId": "00000000-0000-4000-8000-000000000001",
-							"toolCallId": "call_6650923091266185632",
+							"toolCallId": "call_4340269208417024579",
 							"mode": "form",
 							"message": "The agent has a question.",
 							"requestedSchema": {
@@ -920,7 +1228,7 @@
 					}
 				},
 				{
-					"at": 7801,
+					"at": 4720,
 					"from": "client",
 					"message": {
 						"jsonrpc": "2.0",
@@ -937,7 +1245,7 @@
 					}
 				},
 				{
-					"at": 7803,
+					"at": 4723,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -946,7 +1254,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_6650923091266185632",
+								"toolCallId": "call_4340269208417024579",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -982,7 +1290,7 @@
 					}
 				},
 				{
-					"at": 7804,
+					"at": 4725,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -991,7 +1299,7 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "tool_call_update",
-								"toolCallId": "call_6650923091266185632",
+								"toolCallId": "call_4340269208417024579",
 								"name": "ask_question",
 								"args": {
 									"questions": [
@@ -1027,7 +1335,7 @@
 					}
 				},
 				{
-					"at": 10699,
+					"at": 6753,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1038,7 +1346,7 @@
 								"sessionUpdate": "agent_message_chunk",
 								"content": {
 									"type": "text",
-									"text": "You chose: Apple, Pear."
+									"text": "You chose: Apple, Pear"
 								},
 								"messageId": "step-3"
 							}
@@ -1046,7 +1354,26 @@
 					}
 				},
 				{
-					"at": 10788,
+					"at": 6808,
+					"from": "agent",
+					"message": {
+						"jsonrpc": "2.0",
+						"method": "session/update",
+						"params": {
+							"sessionId": "00000000-0000-4000-8000-000000000001",
+							"update": {
+								"sessionUpdate": "agent_message_chunk",
+								"content": {
+									"type": "text",
+									"text": "."
+								},
+								"messageId": "step-3"
+							}
+						}
+					}
+				},
+				{
+					"at": 7090,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
@@ -1055,29 +1382,41 @@
 							"sessionId": "00000000-0000-4000-8000-000000000001",
 							"update": {
 								"sessionUpdate": "usage_update",
-								"used": 9862,
-								"size": 1048576
+								"used": 10601,
+								"size": 1048576,
+								"_meta": {
+									"antigravity": {
+										"turnUsage": {
+											"inputTokens": 12625,
+											"outputTokens": 168,
+											"cachedReadTokens": 8358,
+											"cachedWriteTokens": 0,
+											"thoughtTokens": 113,
+											"totalTokens": 21151
+										}
+									}
+								}
 							}
 						}
 					}
 				},
 				{
-					"at": 10799,
+					"at": 7096,
 					"from": "agent",
 					"message": {
 						"jsonrpc": "2.0",
 						"result": {
 							"stopReason": "end_turn",
 							"usage": {
-								"inputTokens": 12074,
-								"outputTokens": 145,
-								"cachedReadTokens": 7455,
+								"inputTokens": 12625,
+								"outputTokens": 168,
+								"cachedReadTokens": 8358,
 								"cachedWriteTokens": 0,
-								"thoughtTokens": 90,
-								"totalTokens": 19674
+								"thoughtTokens": 113,
+								"totalTokens": 21151
 							}
 						},
-						"id": 4
+						"id": 5
 					}
 				}
 			],

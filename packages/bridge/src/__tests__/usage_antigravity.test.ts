@@ -128,6 +128,16 @@ describe("Antigravity's plan usage, from official `agy usage --json`", () => {
 		});
 	});
 
+	test("accepts informational groups without metered buckets, as 1.5.30 handles on shared-pool plans", async () => {
+		const groups = [{ name: "Shared Pool" }, { name: "Info Only", buckets: null }];
+		const json = JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups } } });
+		const source = antigravitySource(
+			fakeSystem(async () => json),
+			{ cliPath: () => "/bin/agy", plan: () => "Google Workspace" },
+		);
+		expect(await source.read()).toEqual({ tier: "Google Workspace", windows: [] });
+	});
+
 	test("returns undefined without spawning when agy is not installed, or when signed out with no known tier", async () => {
 		let runs = 0;
 		const system = fakeSystem(async () => {

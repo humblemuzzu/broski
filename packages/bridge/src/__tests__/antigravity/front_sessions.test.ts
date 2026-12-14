@@ -14,7 +14,7 @@ import { cleanConversation } from "../../backends/antigravity/cli-ops";
 import type { AgyCli } from "../../backends/antigravity/install";
 import type { CatalogEvent, SessionRef, SinkRecord } from "../../contract";
 import { AnsweringAgy } from "./answering-agy";
-import { INIT_1_5_28, makeBackend, SINK, tempRoot, versionOnlyAgy } from "./backend-rig";
+import { INIT_1_5_30, makeBackend, SINK, tempRoot, versionOnlyAgy } from "./backend-rig";
 
 const SESSION = "sess_abc123def456";
 
@@ -63,7 +63,7 @@ describe("a session the bridge hosts on the live front", () => {
 		const forked = "sess_forked_002";
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_28],
+				initialize: [INIT_1_5_30],
 				"session/new": [{ result: { sessionId: SESSION } }],
 				"session/fork": [{ result: { sessionId: forked } }],
 				"session/close": [{ result: {} }, { result: {} }],
@@ -100,7 +100,7 @@ describe("a session the bridge hosts on the live front", () => {
 		const toCode = { sessionId: SESSION, update: { sessionUpdate: "current_mode_update", currentModeId: "code" } };
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_28],
+				initialize: [INIT_1_5_30],
 				"session/new": [{ result: { sessionId: SESSION, configOptions: OPTIONS } }],
 				"session/prompt": [{ result: { stopReason: "end_turn" }, updates: [toCode] }],
 				"session/set_config_option": [{ result: { configOptions: OPTIONS } }],
@@ -137,7 +137,7 @@ describe("a session the bridge hosts on the live front", () => {
 		});
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_28],
+				initialize: [INIT_1_5_30],
 				"session/new": [{ result: { sessionId: SESSION }, updates: [announce(["compact"])] }],
 				"session/prompt": [
 					{ result: { stopReason: "end_turn" }, updates: [announce(["compact"])] },
@@ -171,7 +171,7 @@ describe("the live front's own answers", () => {
 		const plans: string[] = [];
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_28],
+				initialize: [INIT_1_5_30],
 				"session/new": [
 					{ error: { code: -32000, message: "Authentication required" } },
 					{ result: { sessionId: SESSION, _meta: { antigravity: { tier: { name: "Plus", id: "plus" } } } } },
@@ -198,8 +198,8 @@ describe("the live front's own answers", () => {
 	test("an ask agy sends again as the front loads a session is the host's to raise and answer", async () => {
 		const paths = tempRoot();
 		const agy = new AnsweringAgy(
-			{ initialize: [INIT_1_5_28], "session/load": [{ result: {}, requests: [PERMISSION] }] },
-			{ initialize: [INIT_1_5_28], "session/list": [LISTED] },
+			{ initialize: [INIT_1_5_30], "session/load": [{ result: {}, requests: [PERMISSION] }] },
+			{ initialize: [INIT_1_5_30], "session/list": [LISTED] },
 		);
 		const backend = makeBackend(paths, agy.launch);
 		const sink = recording();
@@ -231,7 +231,7 @@ describe("a new session agy made that the bridge does not keep", () => {
 		const cleaned: string[] = [];
 		const agy = new AnsweringAgy(
 			{
-				initialize: [INIT_1_5_28],
+				initialize: [INIT_1_5_30],
 				"session/new": [{ result: { sessionId: SESSION, configOptions: OPTIONS } }],
 				"session/set_config_option": [{ error: { code: -32602, message: "Invalid params" } }],
 				"session/close": [{ result: {} }],
@@ -274,5 +274,50 @@ describe("agy conversations clean", () => {
 		});
 		const failed = cleaning(root, "Error: database is locked", 1);
 		expect(await cleanConversation(failed, {}, SESSION)).toEqual({ ok: false, message: "Error: database is locked" });
+	});
+});
+
+describe("missing sessions on load and fork", () => {
+	test("only ACP -32002 maps to not_found; another error saying 'not found' stays backend_error", async () => {
+		const paths = tempRoot();
+		const ref: SessionRef = { backend: "antigravity", sessionId: SESSION };
+		const agy = new AnsweringAgy(
+			{
+				initialize: [INIT_1_5_30],
+				"session/load": [
+					{ error: { code: -32603, message: "model not found in catalog" } },
+					{ error: { code: -32002, message: `Session not found: ${SESSION}` } },
+				],
+			},
+			{
+				initialize: [INIT_1_5_30],
+				"session/list": [LISTED],
+				"session/fork": [
+					{ error: { code: -32603, message: "parent workspace not found" } },
+					{ error: { code: -32002, message: `Session not found: ${SESSION}` } },
+				],
+			},
+		);
+		const backend = makeBackend(paths, agy.launch);
+		try {
+			expect(await backend.open({ kind: "existing", session: ref }, SINK)).toMatchObject({
+				status: "rejected",
+				rejection: { code: "backend_error" },
+			});
+			expect(await backend.open({ kind: "existing", session: ref }, SINK)).toMatchObject({
+				status: "rejected",
+				rejection: { code: "not_found" },
+			});
+			expect(await backend.fork?.(ref, undefined)).toMatchObject({
+				status: "rejected",
+				rejection: { code: "backend_error" },
+			});
+			expect(await backend.fork?.(ref, undefined)).toMatchObject({
+				status: "rejected",
+				rejection: { code: "not_found" },
+			});
+		} finally {
+			await backend.dispose();
+		}
 	});
 });
