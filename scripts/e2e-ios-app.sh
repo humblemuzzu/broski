@@ -25,7 +25,7 @@
 # leaves the app's notification answer behind (no simctl service resets it), which would skip the
 # pairing test's notification ask. BROSKI_E2E_ONLY names UI tests to run alone
 # ("Class/testName", space separated; the first, PairingEndToEndTests/test1…, pairs the phone).
-# BROSKI_E2E_XAI_KEY, when set, is saved in Settings › Voice so dictation goes through xAI; without it
+# BROSKI_E2E_GEMINI_KEY, when set, is saved in Settings › Voice so dictation goes through Gemini; without it
 # the simulator's own recognizer transcribes. Needs what scripts/build-ios-app.sh needs, plus Bun and
 # `bun install` in packages/bridge.
 set -euo pipefail
@@ -241,7 +241,7 @@ log_pid=$!
 speaker_pid=$!
 e2e_tests() {
   TEST_RUNNER_BROSKI_E2E_COMMANDS="$COMMANDS" \
-    TEST_RUNNER_BROSKI_E2E_XAI_KEY="${BROSKI_E2E_XAI_KEY:-}" \
+    TEST_RUNNER_BROSKI_E2E_GEMINI_KEY="${BROSKI_E2E_GEMINI_KEY:-}" \
     TEST_RUNNER_BROSKI_E2E_SCREENSHOTS="$OUT/screenshots" \
     TEST_RUNNER_BROSKI_E2E_ROOT="$served" \
     TEST_RUNNER_BROSKI_E2E_UPLOADS="$uploads" \

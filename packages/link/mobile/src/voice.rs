@@ -1,12 +1,30 @@
-//! Dictation (`broski-voice`): the names a session gives the speech model, and xAI's upload and
-//! answer. Pure; the apps record, send the request themselves, and hand the answer back.
+//! Dictation (`broski-voice`): the names a session gives the speech model, and the request and
+//! answer each speech engine uses (xAI's Grok or Google's Gemini Transcribe 1). Pure; the apps
+//! record, send the request themselves, and hand the answer back.
 
 use broski_contract::{FilesListed, GitStatusRead, TranscriptItem};
 use broski_voice::{
-    DictationError, DictationInsert, DictationLanguage, DictationSources, Recording, Transcription,
+    DictationEngine as CoreEngine, DictationError, DictationInsert, DictationLanguage,
+    DictationSources, Recording, Transcription,
 };
 
 use crate::push::HttpHeader;
+
+/// Which speech model transcribes.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DictationEngine {
+    Grok,
+    Gemini,
+}
+
+impl From<DictationEngine> for CoreEngine {
+    fn from(engine: DictationEngine) -> Self {
+        match engine {
+            DictationEngine::Grok => CoreEngine::Grok,
+            DictationEngine::Gemini => CoreEngine::Gemini,
+        }
+    }
+}
 
 #[uniffi::remote(Record)]
 pub struct DictationSources {
@@ -20,8 +38,6 @@ pub struct DictationSources {
 #[uniffi::remote(Record)]
 pub struct Transcription {
     pub text: String,
-    pub language: Option<String>,
-    pub duration_seconds: f64,
 }
 
 #[uniffi::remote(Record)]
@@ -77,9 +93,11 @@ pub fn dictation_terms(sources: DictationSources) -> Vec<String> {
     broski_voice::dictation_terms(&sources)
 }
 
-/// The upload of a recording; `language` `nil` lets xAI detect it.
+/// The request transcribing a recording with `engine`; `language` `nil` lets it detect the
+/// language.
 #[uniffi::export]
 pub fn dictation_request(
+    engine: DictationEngine,
     api_key: String,
     audio: Vec<u8>,
     file_name: String,
@@ -92,20 +110,31 @@ pub fn dictation_request(
         file_name,
         mime_type,
     };
-    broski_voice::transcription_request(&api_key, &recording, language.as_deref(), &terms).into()
+    broski_voice::transcription_request(
+        engine.into(),
+        &api_key,
+        &recording,
+        language.as_deref(),
+        &terms,
+    )
+    .into()
 }
 
-/// A request that succeeds only when `api_key` can transcribe; its answer reads with
+/// A request that succeeds only when `api_key` can transcribe with `engine`; its answer reads with
 /// `dictation_result`.
 #[uniffi::export]
-pub fn dictation_key_check(api_key: String) -> HttpRequest {
-    broski_voice::key_check_request(&api_key).into()
+pub fn dictation_key_check(engine: DictationEngine, api_key: String) -> HttpRequest {
+    broski_voice::key_check_request(engine.into(), &api_key).into()
 }
 
-/// What xAI answered, from its HTTP status and body.
+/// What `engine` answered, from its HTTP status and body.
 #[uniffi::export]
-pub fn dictation_result(status: u16, body: Vec<u8>) -> Result<Transcription, DictationError> {
-    broski_voice::transcription_result(status, &body)
+pub fn dictation_result(
+    engine: DictationEngine,
+    status: u16,
+    body: Vec<u8>,
+) -> Result<Transcription, DictationError> {
+    broski_voice::transcription_result(engine.into(), status, &body)
 }
 
 /// Whether the same recording may be sent again unchanged.
@@ -115,8 +144,14 @@ pub fn dictation_error_retryable(error: DictationError) -> bool {
 }
 
 #[uniffi::export]
-pub fn dictation_languages() -> Vec<DictationLanguage> {
-    broski_voice::dictation_languages()
+pub fn dictation_languages(engine: DictationEngine) -> Vec<DictationLanguage> {
+    broski_voice::dictation_languages(engine.into())
+}
+
+/// The canonical language code for `engine`, or `None` when it does not list it.
+#[uniffi::export]
+pub fn dictation_language_code(engine: DictationEngine, code: String) -> Option<String> {
+    broski_voice::language_code(engine.into(), &code)
 }
 
 /// Inserts a spoken transcript into `draft` at `cursor_utf16` (or the end when `nil`), respecting

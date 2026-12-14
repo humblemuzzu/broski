@@ -130,7 +130,7 @@ curl -fsSL https://raw.githubusercontent.com/humblemuzzu/broski/main/packages/br
 - **Full chat experience:** live streaming answers, thinking blocks, collapsible "Worked for" turn summaries, custom Markdown formatting, syntax highlighting (`@pierre/highlights`), word-level diffs, prompt cache timer, and steer-by-default (tap Send to steer mid-run, long-press to queue).
 - **Terminal handoff:** follow sessions started in your Mac terminal and answer Claude Code terminal permission prompts from your phone.
 - **Workspace tools:** browse, read, and search project files; inspect git status, diffs, staging, commits, branches, and log; open a native `libghostty` terminal inside the session folder.
-- **Voice dictation:** transcribe with your own xAI key (`api.x.ai/v1/stt`) seeded with workspace/session names, or fall back to on-device speech recognition with no key.
+- **Voice dictation:** transcribe with your own Gemini API key (Gemini Transcribe 1) or xAI key (Grok Voice Transcribe 2.0), seeded with workspace/session names, or fall back to on-device speech recognition with no key.
 - **Live Activity (iOS) and Live Update (Android)** while agents work, daemon-synced notification switches that hold with the app closed, plan usage tracking, and local token/cost stats.
 - **Bridge MCP tools:** authenticated loopback `/mcp` endpoint giving Claude Code `broski_notify`, Pi native `broski_ask`, and plugin/future adapters `broski_ask`, `broski_propose_plan`, and `broski_notify` ([`docs/bridge-mcp.md`](docs/bridge-mcp.md)).
 

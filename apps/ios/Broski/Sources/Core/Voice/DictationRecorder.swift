@@ -2,11 +2,11 @@ import AVFoundation
 import Foundation
 import os
 
-/// The microphone, recorded to an AAC `.m4a` at 16 kHz mono and 32 kbit/s: what xAI's model takes
-/// natively, about 4 KB a second, so a minute uploads in a blink even on a weak connection.
+/// The microphone, recorded to an AAC `.m4a` at 16 kHz mono and 32 kbit/s: what both speech models
+/// take natively, about 4 KB a second, so a minute uploads in a blink even on a weak connection.
 @MainActor
 final class DictationRecorder: NSObject, AVAudioRecorderDelegate {
-    /// xAI takes 500 MB; ten minutes is a long prompt already, and 2.4 MB.
+    /// Ten minutes is a long prompt already, and 2.4 MB, under both services' limits.
     static let longest: TimeInterval = 600
 
     /// The recording stopped by itself: it reached `longest`, or the system interrupted it.

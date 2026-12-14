@@ -132,23 +132,19 @@ fn the_key_check_is_a_short_silent_wav() {
 }
 
 #[test]
-fn a_transcript_is_read_trimmed_with_its_language_and_duration() {
+fn a_transcript_is_read_trimmed() {
     let body = br#"{"text":" Run bun test. ","language":"en","duration":11.382,"words":[]}"#;
     assert_eq!(
         transcription_result(200, body),
         Ok(Transcription {
-            text: "Run bun test.".to_owned(),
-            language: Some("en".to_owned()),
-            duration_seconds: 11.382
+            text: "Run bun test.".to_owned()
         })
     );
     let silent = br#"{"text":"","language":"","duration":0.25}"#;
     assert_eq!(
         transcription_result(200, silent),
         Ok(Transcription {
-            text: String::new(),
-            language: None,
-            duration_seconds: 0.25
+            text: String::new()
         })
     );
 }

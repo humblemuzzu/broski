@@ -115,6 +115,15 @@ class Vault(private val store: DataStore<Preferences>, private val cipher: Secre
         store.edit { it.remove(XAI_KEY) }
     }
 
+    /** The Gemini API key dictation sends with, sealed like everything here; `null` when none is saved. */
+    suspend fun geminiKey(): String? = read(GEMINI_KEY)?.decodeToString()?.trim()?.ifEmpty { null }
+
+    suspend fun saveGeminiKey(key: String) = write(GEMINI_KEY, key.trim().encodeToByteArray())
+
+    suspend fun deleteGeminiKey() {
+        store.edit { it.remove(GEMINI_KEY) }
+    }
+
     /** Saved Screen Sharing credentials for [machineId], sealed like everything else; `null` when none. */
     suspend fun screenCredentials(machineId: String): Pair<String, String>? {
         val raw = try {
@@ -193,6 +202,7 @@ class Vault(private val store: DataStore<Preferences>, private val cipher: Secre
         val SEEN = byteArrayPreferencesKey("seen")
         val CACHE = byteArrayPreferencesKey("cache")
         val XAI_KEY = byteArrayPreferencesKey("voice:xai-key")
+        val GEMINI_KEY = byteArrayPreferencesKey("voice:gemini-key")
         val KEYS = SetSerializer(SessionKey.serializer())
         val json = Json { ignoreUnknownKeys = true }
 

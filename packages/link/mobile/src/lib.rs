@@ -3,7 +3,8 @@
 //! pairing scanner call without a `Phone`, and the rendering both apps draw the same way
 //! (`broski-render`), including how a tool call reads in the work fold, how an activity reads in
 //! the transcript, how long text is cut to a row, and what a form shows; dictation
-//! (`broski-voice`): the words a session gives the speech model, and xAI's upload and answer; and
+//! (`broski-voice`): the words a session gives the speech model, and Gemini Transcribe 1's request
+//! and answer; and
 //! the machine's terminals over the link, whose model records `broski-mux-proto` exports itself.
 //!
 //! Every export is a thin wrapper; the behaviour lives in the client, session, contract and render
@@ -59,8 +60,9 @@ pub use terminals::{
 pub use version::{core_version, CoreVersion};
 pub use views::{SessionList, SessionView};
 pub use voice::{
-    dictation_error_retryable, dictation_insert, dictation_key_check, dictation_languages,
-    dictation_request, dictation_result, dictation_terms, HttpRequest,
+    dictation_error_retryable, dictation_insert, dictation_key_check, dictation_language_code,
+    dictation_languages, dictation_request, dictation_result, dictation_terms, DictationEngine,
+    HttpRequest,
 };
 pub use work::{
     fold_counts, form_field_default, form_field_shown, format_log, tool_arguments, tool_body,

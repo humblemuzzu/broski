@@ -264,8 +264,9 @@ terminal/     the :terminal module: libghostty-vt's JNI shim (src/main/c) and Vt
   [dictation.md](../../docs/architecture/dictation.md)): `AppCore.dictation`, one for the process, reached by
   composers through `LocalDictation`. `DictationRecorder` (`MediaRecorder`, AAC 16 kHz mono) records; on
   stop the session's names (`dictationTerms`, from the chat's newest items and `WorkspaceGlance`) go with
-  the file to xAI through `GrokTranscriber`, exactly as the core built the request. The key is sealed in
-  the vault (`voice:xai-key`) and checked with xAI in Settings › Voice before it is kept; with none, the
+  the file to the chosen model (Gemini Transcribe 1 by default, or xAI's Grok) through `VoiceTranscriber`,
+  exactly as the core built the request. Each model's key is sealed in the vault (`voice:xai-key` and
+  `voice:gemini-key`) and checked with its service in Settings › Voice before it is kept; with none, the
   phone's own recognizer (`RecognizerIntent`) stands in. `RECORD_AUDIO` is asked on the first press.
   While recording, the composer wears `voiceGlow`, fed `Dictation.level` (the recorder's meter every
   50 ms, outside `state` so nothing recomposes) and faded out while sliding to cancel; while a run is

@@ -6,104 +6,11 @@ use serde_json::Value;
 use crate::languages;
 use crate::multipart::{self, Part, Value as PartValue};
 use crate::terms::MAX_TERMS;
+use crate::types::{excerpt, DictationError, HttpRequest, Recording, Transcription};
 use crate::words;
 
 pub const ENDPOINT: &str = "https://api.x.ai/v1/stt";
 pub const MODEL: &str = "grok-voice-transcribe-2.0";
-
-/// What the app sends with its own HTTP stack, byte for byte.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HttpRequest {
-    pub url: String,
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
-}
-
-/// A recording as the app's recorder wrote it; xAI reads the container from the bytes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Recording {
-    pub audio: Vec<u8>,
-    pub file_name: String,
-    pub mime_type: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Transcription {
-    /// Empty when nothing was said.
-    pub text: String,
-    pub language: Option<String>,
-    pub duration_seconds: f64,
-}
-
-/// Why xAI did not transcribe. `detail` is xAI's own words when it gave any.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DictationError {
-    InvalidKey {
-        detail: String,
-    },
-    OutOfCredits {
-        detail: String,
-    },
-    /// The key or its team may not use speech to text, or is blocked.
-    Forbidden {
-        detail: String,
-    },
-    RateLimited {
-        detail: String,
-    },
-    TooLarge,
-    /// The request itself was refused: audio xAI could not decode, a parameter it did not take.
-    Rejected {
-        detail: String,
-    },
-    Unavailable {
-        status: u16,
-        detail: String,
-    },
-    /// An answer this crate does not know how to read.
-    Unexpected {
-        status: u16,
-        detail: String,
-    },
-}
-
-impl std::fmt::Display for DictationError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            DictationError::InvalidKey { detail } => write!(f, "xAI refused the API key: {detail}"),
-            DictationError::OutOfCredits { detail } => {
-                write!(f, "the xAI account has no credits left: {detail}")
-            }
-            DictationError::Forbidden { detail } => {
-                write!(f, "xAI forbids this key speech to text: {detail}")
-            }
-            DictationError::RateLimited { detail } => {
-                write!(f, "xAI is limiting requests: {detail}")
-            }
-            DictationError::TooLarge => f.write_str("the recording is larger than xAI takes"),
-            DictationError::Rejected { detail } => write!(f, "xAI refused the request: {detail}"),
-            DictationError::Unavailable { status, detail } => {
-                write!(f, "xAI is unavailable ({status}): {detail}")
-            }
-            DictationError::Unexpected { status, detail } => {
-                write!(f, "an answer xAI does not document ({status}): {detail}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for DictationError {}
-
-impl DictationError {
-    /// Whether the same recording may go again unchanged.
-    pub fn retryable(&self) -> bool {
-        match self {
-            DictationError::RateLimited { .. } | DictationError::Unavailable { .. } => true,
-            DictationError::Unexpected { status, .. } => *status >= 500 || *status == 200,
-            _ => false,
-        }
-    }
-}
 
 /// The upload of `recording` under `api_key`. `language` pins the spoken language (an unknown
 /// code is dropped, leaving detection to xAI) and turns on written-form formatting where xAI has
@@ -116,7 +23,7 @@ pub fn transcription_request(
 ) -> HttpRequest {
     let language = language
         .map(str::trim)
-        .filter(|code| languages::known(code));
+        .filter(|code| languages::grok_known(code));
     let terms: Vec<&str> = terms
         .iter()
         .map(|term| term.trim())
@@ -132,7 +39,7 @@ pub fn transcription_request(
             name: "language",
             value: PartValue::Text(code),
         });
-        if languages::formats(code) {
+        if languages::grok_formats(code) {
             parts.push(Part {
                 name: "format",
                 value: PartValue::Text("true"),
@@ -242,23 +149,7 @@ pub fn transcription_result(status: u16, body: &[u8]) -> Result<Transcription, D
 fn transcription(json: &Value) -> Option<Transcription> {
     Some(Transcription {
         text: json.get("text")?.as_str()?.trim().to_owned(),
-        language: json
-            .get("language")
-            .and_then(Value::as_str)
-            .filter(|code| !code.is_empty())
-            .map(str::to_owned),
-        duration_seconds: json.get("duration").and_then(Value::as_f64).unwrap_or(0.0),
     })
-}
-
-/// At most 300 characters of a body that was not the JSON expected, for a log or a detail line.
-fn excerpt(body: &[u8]) -> String {
-    String::from_utf8_lossy(body)
-        .chars()
-        .take(300)
-        .collect::<String>()
-        .trim()
-        .to_owned()
 }
 
 #[cfg(test)]

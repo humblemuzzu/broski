@@ -56,11 +56,14 @@ apps. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/architecture/`](docs/a
   [`docs/architecture/rendering.md`](docs/architecture/rendering.md),
   [`docs/architecture/formatting.md`](docs/architecture/formatting.md).
 - **Dictation** (`packages/link/voice/`, crate `broski-voice`) — the composer's mic, the same in both apps: the
-  phone records an AAC `.m4a` and uploads it itself to xAI's Grok Voice Transcribe 2.0 (`api.x.ai/v1/stt`, the
-  person's own key, about $0.10 per hour of speech); this crate picks the up to 100 names the session gives the
-  model (inline code, identifiers, tool paths and commands, git's changed files, the folder's entries, the person's
-  own words), builds the multipart request and reads xAI's answer. No I/O; the bridge takes no part. With no key
-  the phone's own recognizer stands in. Doc: [`docs/architecture/dictation.md`](docs/architecture/dictation.md).
+  phone records an AAC `.m4a` and uploads it itself to the chosen model: Google's Gemini Transcribe 1
+  (`generativelanguage.googleapis.com/v1beta/interactions`, the person's own Gemini API key, JSON with the audio
+  inline as base64, about $0.19 per hour) or xAI's Grok Voice Transcribe 2.0 (`api.x.ai/v1/stt`, the person's
+  own xAI key, multipart with the file last, about $0.10 per hour). This crate picks the up to 100 names the
+  session gives the model (inline code, identifiers, tool paths and commands, git's changed files, the folder's
+  entries, the person's own words), builds the request for the model chosen in Settings › Voice (Gemini by
+  default) and reads its answer. No I/O; the bridge takes no part. With no key the phone's own recognizer stands
+  in. Doc: [`docs/architecture/dictation.md`](docs/architecture/dictation.md).
 - **BroskiCore** (`packages/link/mobile/`, crate `broski-mobile`, library `libbroski_core`) — the UniFFI 0.32.2
   facade both apps call: thin wrappers over the client core (`Phone`, `Machine`, `SessionView`, `SessionList`,
   `Inbox`, `MuxWorkspace`, `MuxTerminalView`, `MuxUpload`), its values restated with `#[uniffi::remote]`
@@ -228,7 +231,7 @@ packages/bridge/src/
                  prices) is pure and may be vendored by other tools (docs/architecture/stats.md)
   transport/     send queue and frame limits
   platform/ config/ doctor/ wizard/ commands/ lifecycle/ logging/  the CLI and service around the bridge
-packages/link/   the Rust link stack: crypto, proto, core, mux-proto (shared terminals' frames, control messages and model on streams 3 and 4), mux (the daemon's terminal hub, the provider interface, Broski's own PTYs and the tmux connector; docs/architecture/terminals.md), daemon, power, relay; contract (the phone core's models and reducer); session (the phone side of the link); client (the mobile core over it); render (highlighting via @pierre/highlights wasm2c, diffs and tool rows for both apps); voice (dictation's names, xAI request and answer); testkit (the daemon, relay, LAN and bridge harness the phone crates' tests share); mobile (BroskiCore, the UniFFI facade); push-mobile (BroskiPush, minimal push-only facade for the iOS NotificationService extension); uniffi-bindgen
+packages/link/   the Rust link stack: crypto, proto, core, mux-proto (shared terminals' frames, control messages and model on streams 3 and 4), mux (the daemon's terminal hub, the provider interface, Broski's own PTYs and the tmux connector; docs/architecture/terminals.md), daemon, power, relay; contract (the phone core's models and reducer); session (the phone side of the link); client (the mobile core over it); render (highlighting via @pierre/highlights wasm2c, diffs and tool rows for both apps); voice (dictation's names, Gemini Transcribe 1 and xAI Grok request and answer); testkit (the daemon, relay, LAN and bridge harness the phone crates' tests share); mobile (BroskiCore, the UniFFI facade); push-mobile (BroskiPush, minimal push-only facade for the iOS NotificationService extension); uniffi-bindgen
 apps/ios/BroskiCore/  the Swift package of BroskiCore (generated bindings + XCFramework, both from scripts/build-ios-core.sh)
 apps/ios/BroskiPush/  the push-only Swift package for NotificationService (generated bindings + XCFramework, both from scripts/build-ios-core.sh)
 apps/ios/Broski/  the iOS app (project.yml, Sources/{App,Core,DesignSystem,Features}, Shared, Extensions, Tests, UITests)

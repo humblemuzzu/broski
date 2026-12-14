@@ -8,6 +8,7 @@ apps/ios/Broski/Sources/Features/Workspace/Git/GitScreen.swift | Text(upstream.s
 apps/ios/Broski/Sources/Features/Workspace/Git/BranchesScreen.swift | Text(upstream.summary) | "2 ahead, 1 behind origin/main", made by GitUpstream.summary
 apps/ios/Broski/Sources/DesignSystem/DiffView.swift | Text("@@ | a hunk's line numbers from git, drawn as git writes them
 apps/ios/Broski/Sources/Features/Settings/AppearanceSettingsScreen.swift | Text(option.title) | the app's own appearance and keep-awake names
+apps/ios/Broski/Sources/Features/Settings/VoiceSettingsScreen.swift | Text(engine.title) | the app's own speech model names (VoiceEngine)
 apps/ios/Broski/Sources/Features/Chat/Composer/ComposerButtons.swift | Text(way.title) | the app's own Send, Queue and Steer
 apps/ios/Broski/Sources/Features/Chat/Composer/ComposerPickers.swift | Text(option.label) | a mode name from the agent's catalog, not its prose
 apps/android/app/src/main/kotlin/com/muzammil/broski/feature/chat/composer/ComposerPickers.kt | Text(option.label | a mode name from the agent's catalog, not its prose

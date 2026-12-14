@@ -1,10 +1,11 @@
 import XCTest
 
 /// Dictation against the real machine, after the pairing tests: Settings › Voice keeps the
-/// person's words and, when the script hands one in (`BROSKI_E2E_XAI_KEY`), saves an xAI key that
-/// xAI checked. Then the mic in a chat records while the script speaks through the Mac's speakers
-/// (it says the line when the test leaves `speak-now` in the screenshots folder) and the words land
-/// in the composer: through Grok with a key, through this iPhone's recognizer without one.
+/// person's words and, when the script hands one in (`BROSKI_E2E_GEMINI_KEY`), saves a Gemini key
+/// that Google checked. Then the mic in a chat records while the script speaks through the Mac's
+/// speakers (it says the line when the test leaves `speak-now` in the screenshots folder) and the
+/// words land in the composer: through Gemini with a key, through this iPhone's recognizer without
+/// one.
 final class VoiceEndToEndTests: XCTestCase {
     private let timeout: TimeInterval = 30
     private let session = "Rename the settings screen"
@@ -31,16 +32,16 @@ final class VoiceEndToEndTests: XCTestCase {
         app.buttons["Add"].tap()
         XCTAssertTrue(app.staticTexts["Zanzibar"].waitForExistence(timeout: timeout))
 
-        if let key = environment["BROSKI_E2E_XAI_KEY"], !key.isEmpty {
-            let field = app.secureTextFields["Paste your xAI API key"]
+        if let key = environment["BROSKI_E2E_GEMINI_KEY"], !key.isEmpty {
+            let field = app.secureTextFields["Paste your Gemini API key"]
             for _ in 0..<4 where !field.isHittable {
                 app.swipeDown()
             }
             field.tap()
             field.typeText(key)
             app.buttons["Save Key"].tap()
-            XCTAssertTrue(app.staticTexts["xAI Key"].waitForExistence(timeout: timeout), app.debugDescription)
-            XCTAssertTrue(app.staticTexts["xAI took the key. Dictation now uses Grok."].exists)
+            XCTAssertTrue(app.staticTexts["Gemini API Key"].waitForExistence(timeout: timeout), app.debugDescription)
+            XCTAssertTrue(app.staticTexts["Google took the key. Dictation now uses Gemini."].exists)
         }
         try screenshot("voice-settings")
     }
@@ -48,7 +49,7 @@ final class VoiceEndToEndTests: XCTestCase {
     @MainActor
     func test2DictatesIntoTheComposer() throws {
         // A simulator has no on-device speech models, so without a key there is nothing to transcribe with.
-        try XCTSkipIf((environment["BROSKI_E2E_XAI_KEY"] ?? "").isEmpty, "needs BROSKI_E2E_XAI_KEY")
+        try XCTSkipIf((environment["BROSKI_E2E_GEMINI_KEY"] ?? "").isEmpty, "needs BROSKI_E2E_GEMINI_KEY")
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.buttons["inbox.search"].waitForExistence(timeout: timeout))

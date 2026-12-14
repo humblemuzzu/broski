@@ -17,14 +17,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 
 /**
  * Dictation on the real machine: Settings › Voice keeps the person's words and, when the run hands one
- * in (`-e xaiKey`), a key xAI checked. Then the mic of a chat records until ✓, and the recording makes
- * the round trip to xAI: the emulator's microphone hears silence, so it comes back as "Didn't catch any
- * words." Without a key the mic hands over to the phone's own recognizer, which the test cannot drive.
+ * in (`-e geminiKey`), a Gemini key Google checked. Then the mic of a chat records until ✓, and the
+ * recording makes the round trip to Gemini: the emulator's microphone hears silence, so it comes back
+ * as "Didn't catch any words." Without a key the mic hands over to the phone's own recognizer, which
+ * the test cannot drive.
  */
 @OptIn(ExperimentalTestApi::class)
 class VoiceFlow(private val ui: WorkspaceUiDriver, private val machine: RealMachine) {
     private val compose get() = ui.compose
-    private val key: String? = InstrumentationRegistry.getArguments().getString("xaiKey")?.takeIf { it.isNotBlank() }
+    private val key: String? = InstrumentationRegistry.getArguments().getString("geminiKey")?.takeIf { it.isNotBlank() }
 
     fun run() {
         ui.tapIcon(ui.string(R.string.nav_settings))

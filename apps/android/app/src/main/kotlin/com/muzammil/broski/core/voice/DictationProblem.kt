@@ -9,7 +9,7 @@ import java.net.UnknownHostException
 import uniffi.broski_core.DictationException
 import uniffi.broski_core.dictationErrorRetryable
 
-/** Why a recording did not become text: a plain sentence, xAI's or the system's words under it, and what the person can do. */
+/** Why a recording did not become text: a plain sentence, the service's or the system's words under it, and what the person can do. */
 data class DictationProblem(@param:StringRes val message: Int, val detail: String? = null, val fix: Fix) {
     enum class Fix {
         /** Nothing to do but discard. */

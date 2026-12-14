@@ -2,16 +2,16 @@ import AVFoundation
 import Foundation
 import Speech
 
-/// This iPhone's own recognizer, for when there is no xAI key or no connection: free and private,
+/// This iPhone's own recognizer, for when there is no speech-model key or no connection: free and private,
 /// weaker with code. Apple's dictation model takes the session's names as context; with them it got
 /// 34 of 64 developer terms right on Broski's test clips, against 21 for its transcription model.
 enum OnDeviceTranscriber {
-    /// - Parameter language: an xAI language code, `nil` for this phone's language.
+    /// - Parameter language: the chosen engine's language code, `nil` for this phone's language.
     static func transcribe(_ file: URL, language: String?, terms: [String]) async throws(DictationProblem) -> String {
         let wanted = language.map { Locale(identifier: $0) } ?? Locale.current
         guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: wanted) else {
             throw DictationProblem(
-                message: "This iPhone can't transcribe \(wanted.localizedString(forIdentifier: wanted.identifier) ?? "this language") by itself. Add an xAI key in Settings › Voice.",
+                message: "This iPhone can't transcribe \(wanted.localizedString(forIdentifier: wanted.identifier) ?? "this language") by itself. Add a Gemini or xAI key in Settings › Voice.",
                 fix: .voiceSettings)
         }
         do {

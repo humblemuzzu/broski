@@ -1,6 +1,7 @@
 package com.muzammil.broski.feature.settings
 
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -35,23 +36,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muzammil.broski.R
 import com.muzammil.broski.core.AppCore
+import com.muzammil.broski.core.settings.VoiceEngine
 import com.muzammil.broski.core.settings.VoiceSettings
 import com.muzammil.broski.design.Banner
 import com.muzammil.broski.design.BannerStyle
 import com.muzammil.broski.design.Grouped
 import com.muzammil.broski.design.Haptic
+import com.muzammil.broski.design.IosText
 import com.muzammil.broski.design.Orb
 import com.muzammil.broski.design.orb.OrbState
 import com.muzammil.broski.design.perform
-import com.muzammil.broski.design.IosText
+import uniffi.broski_core.DictationEngine
 import uniffi.broski_core.dictationLanguages
 
-/** Settings › Voice: the xAI key, the spoken language, sending after dictating, project words, and the person's own words. */
+/** Settings › Voice: the speech model and its key, the spoken language, sending after dictating, project words, and the person's own words. */
 @Composable
 fun VoiceSettingsScreen(core: AppCore, onBack: () -> Unit) {
     val viewModel = viewModel { VoiceSettingsViewModel(core.settingsStore, core.settings, core.dictation) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     SettingsPage(stringResource(R.string.voice_title), onBack) {
+        item(key = "model") { ModelSection(state.voice.engine, viewModel) }
         item(key = "key") { KeySection(state, viewModel) }
         dictation(state.voice, viewModel)
         words(state.voice.dictionary, viewModel)
@@ -59,15 +63,66 @@ fun VoiceSettingsScreen(core: AppCore, onBack: () -> Unit) {
 }
 
 @Composable
+private fun ModelSection(engine: VoiceEngine, viewModel: VoiceSettingsViewModel) {
+    FormHeader(stringResource(R.string.voice_model))
+    FormMenuRow(
+        0, 1, stringResource(R.string.voice_model),
+        options = VoiceEngine.entries,
+        selected = engine,
+        label = { stringResource(it.label) },
+        onSelect = viewModel::setEngine,
+    )
+}
+
+@get:StringRes
+private val VoiceEngine.label: Int
+    get() = when (this) {
+        VoiceEngine.Grok -> R.string.voice_engine_grok
+        VoiceEngine.Gemini -> R.string.voice_engine_gemini
+    }
+
+@get:StringRes
+private val VoiceEngine.keyLabel: Int
+    get() = if (this == VoiceEngine.Gemini) R.string.voice_key else R.string.voice_key_xai
+
+@get:StringRes
+private val VoiceEngine.keyField: Int
+    get() = if (this == VoiceEngine.Gemini) R.string.voice_key_field else R.string.voice_key_field_xai
+
+@get:StringRes
+private val VoiceEngine.keyChecking: Int
+    get() = if (this == VoiceEngine.Gemini) R.string.voice_key_checking else R.string.voice_key_checking_xai
+
+@get:StringRes
+private val VoiceEngine.keyGet: Int
+    get() = if (this == VoiceEngine.Gemini) R.string.voice_key_get else R.string.voice_key_get_xai
+
+@get:StringRes
+private val VoiceEngine.keyFooter: Int
+    get() = if (this == VoiceEngine.Gemini) R.string.voice_key_footer else R.string.voice_key_footer_xai
+
+@StringRes
+private fun VoiceEngine.checkedMessage(): Int =
+    if (this == VoiceEngine.Gemini) R.string.voice_key_checked else R.string.voice_key_checked_xai
+
+@StringRes
+private fun VoiceEngine.uncheckedMessage(): Int =
+    if (this == VoiceEngine.Gemini) R.string.voice_key_unchecked else R.string.voice_key_unchecked_xai
+
+private fun VoiceEngine.keysUrl(): String =
+    if (this == VoiceEngine.Gemini) KEYS_URL_GEMINI else KEYS_URL_XAI
+
+@Composable
 private fun KeySection(state: VoiceUiState, viewModel: VoiceSettingsViewModel) {
     val context = LocalContext.current
-    var entry by rememberSaveable { mutableStateOf("") }
+    val engine = state.voice.engine
+    var entry by rememberSaveable(engine.stored) { mutableStateOf("") }
     val key = state.key
     val note = (state.status as? KeyStatus.Said)?.let { stringResource(it.message) }
-    FormHeader(stringResource(R.string.voice_xai))
+    FormHeader(stringResource(if (engine == VoiceEngine.Gemini) R.string.voice_google else R.string.voice_xai))
     if (key != null) {
         val count = if (note != null) 3 else 2
-        FormValueRow(0, count, stringResource(R.string.voice_key), masked(key))
+        FormValueRow(0, count, stringResource(engine.keyLabel), masked(key))
         FormButtonRow(1, count, stringResource(R.string.voice_key_remove), viewModel::removeKey, destructive = true)
         note?.let { NoteRow(2, count, it) }
     } else {
@@ -80,20 +135,20 @@ private fun KeySection(state: VoiceUiState, viewModel: VoiceSettingsViewModel) {
                 entry = it
                 viewModel.clearStatus()
             },
-            placeholder = stringResource(R.string.voice_key_field),
+            placeholder = stringResource(engine.keyField),
             onDone = save,
             secure = true,
         )
         if (checking) {
             FormRow(1, count) {
                 Orb(OrbState.CONNECTING)
-                Text(stringResource(R.string.voice_key_checking), style = IosText.body, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(engine.keyChecking), style = IosText.body, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             FormButtonRow(1, count, stringResource(R.string.voice_key_save), save, enabled = entry.isNotBlank())
         }
-        FormButtonRow(2, count, stringResource(R.string.voice_key_get), onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, KEYS_URL.toUri()))
+        FormButtonRow(2, count, stringResource(engine.keyGet), onClick = {
+            context.startActivity(Intent(Intent.ACTION_VIEW, engine.keysUrl().toUri()))
         })
         note?.let { NoteRow(3, count, it) }
     }
@@ -105,7 +160,7 @@ private fun KeySection(state: VoiceUiState, viewModel: VoiceSettingsViewModel) {
             detail = failed.problem.detail,
         )
     }
-    FormFooter(stringResource(R.string.voice_key_footer))
+    FormFooter(stringResource(engine.keyFooter))
 }
 
 @Composable
@@ -117,14 +172,16 @@ private fun NoteRow(index: Int, count: Int, text: String) {
 
 private fun LazyListScope.dictation(voice: VoiceSettings, viewModel: VoiceSettingsViewModel) {
     item(key = "dictation") {
-        val languages = remember { dictationLanguages() }
-        val formats = languages.firstOrNull { it.code == voice.language }?.formats == true
+        val engine = if (voice.engine == VoiceEngine.Gemini) DictationEngine.GEMINI else DictationEngine.GROK
+        val languages = remember(voice.engine) { dictationLanguages(engine) }
+        val selected = if (voice.engine == VoiceEngine.Gemini) voice.geminiLanguage else voice.language
+        val formats = languages.firstOrNull { it.code == selected }?.formats == true
         val detect = stringResource(R.string.voice_language_detect)
         FormHeader(stringResource(R.string.voice_dictation))
         FormMenuRow(
             0, 3, stringResource(R.string.voice_language),
             options = listOf<String?>(null) + languages.map { it.code },
-            selected = voice.language,
+            selected = selected,
             label = { code -> languages.firstOrNull { it.code == code }?.name ?: detect },
             onSelect = viewModel::setLanguage,
         )
@@ -208,10 +265,11 @@ private fun WordEntry(index: Int, count: Int, words: List<String>, onAdd: (Strin
     }
 }
 
-/** `xai-…7Q2f`: enough to tell keys apart, never the key. */
+/** `AIza…7Q2f`, or `xai-…7Q2f`: enough to tell keys apart, never the key. */
 internal fun masked(key: String): String {
-    val prefix = key.substringBefore('-', missingDelimiterValue = "").takeIf { it.isNotEmpty() }?.let { "$it-" }.orEmpty()
-    return "$prefix…${key.takeLast(4)}"
+    if (key.startsWith("xai-") && key.length > 8) return "xai-…${key.takeLast(4)}"
+    return if (key.length > 8) "${key.take(4)}…${key.takeLast(4)}" else "…${key.takeLast(4)}"
 }
 
-private const val KEYS_URL = "https://console.x.ai/team/default/api-keys"
+private const val KEYS_URL_GEMINI = "https://aistudio.google.com/app/apikey"
+private const val KEYS_URL_XAI = "https://console.x.ai/team/default/api-keys"

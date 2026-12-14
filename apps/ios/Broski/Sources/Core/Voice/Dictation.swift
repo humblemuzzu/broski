@@ -6,8 +6,9 @@ import UIKit
 import os
 
 /// The app's one dictation, for whichever composer started it: hold the mic to talk and let go to
-/// insert, or tap it to start and tap ✓ to insert. The recording goes to xAI with the session's
-/// names; with no key, or no connection, this iPhone's recognizer transcribes it instead.
+/// insert, or tap it to start and tap ✓ to insert. The recording goes to the chosen speech model
+/// with the session's names; with no key, or no connection, this iPhone's recognizer transcribes it
+/// instead.
 @Observable
 final class Dictation {
     enum Phase: Equatable {
@@ -261,7 +262,7 @@ final class Dictation {
     private func transcribe() {
         guard let file, let target else { return }
         let settings = VoiceSettings.current()
-        let key = keys.key()
+        let key = keys.key(for: settings.engine)
         phase = .transcribing(onDevice: key == nil)
         holdBackground()
         work = Task { [weak self] in
@@ -297,12 +298,13 @@ final class Dictation {
         if let key {
             do {
                 let audio = try Data(contentsOf: file)
-                let done = try await GrokTranscriber.shared.transcribe(audio: audio, key: key, language: settings.language, terms: terms)
+                let done = try await VoiceTranscriber.shared.transcribe(
+                    engine: settings.engine, audio: audio, key: key, language: settings.activeLanguage, terms: terms)
                 return .success(Text(text: done.text, onDevice: false))
             } catch let error as DictationError {
                 return .failure(DictationProblem(error))
             } catch let error as URLError where DictationProblem.isOffline(error) {
-                Logger.core.info("xAI is out of reach; transcribing on this iPhone")
+                Logger.core.info("the transcription service is out of reach; transcribing on this iPhone")
                 if case .success(let text) = await onDevice(file, settings: settings, terms: terms) { return .success(text) }
                 return .failure(DictationProblem(transport: error))
             } catch let error as URLError {
@@ -316,7 +318,7 @@ final class Dictation {
 
     private func onDevice(_ file: URL, settings: VoiceSettings, terms: [String]) async -> Result<Text, DictationProblem> {
         do throws(DictationProblem) {
-            let text = try await OnDeviceTranscriber.transcribe(file, language: settings.language, terms: terms)
+            let text = try await OnDeviceTranscriber.transcribe(file, language: settings.activeLanguage, terms: terms)
             return .success(Text(text: text, onDevice: true))
         } catch {
             return .failure(error)
@@ -388,8 +390,8 @@ struct DictationNotice: Equatable {
         switch kind {
         case .heardNothing: "Didn't catch any words."
         case .tooShort: "Hold the mic while you talk, or tap it once and tap ✓ when you're done."
-        case .noKey: "Transcribed on this iPhone. Add an xAI key in Settings › Voice for sharper code words."
-        case .offline: "Transcribed on this iPhone while xAI was out of reach."
+        case .noKey: "Transcribed on this iPhone. Add a Gemini or xAI key in Settings › Voice for sharper code words."
+        case .offline: "Transcribed on this iPhone while the transcription service was out of reach."
         case .microphoneReady: "Microphone on. Tap the mic to dictate."
         }
     }

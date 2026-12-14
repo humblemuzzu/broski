@@ -1,8 +1,8 @@
 import BroskiCore
 import Foundation
 
-/// Why a recording did not become text: a plain sentence, xAI's or the system's own words beneath
-/// it, and what the person can do about it.
+/// Why a recording did not become text: a plain sentence, the service's or the system's own words
+/// beneath it, and what the person can do about it.
 struct DictationProblem: Error, Equatable {
     enum Fix: Equatable {
         /// Nothing to do but discard.
@@ -32,21 +32,23 @@ struct DictationProblem: Error, Equatable {
         let retry: Fix = dictationErrorRetryable(error: error) ? .retry : .none
         switch error {
         case .InvalidKey(let detail):
-            self.init(message: "xAI didn't accept your API key.", detail: detail, fix: .voiceSettings)
+            self.init(message: "The transcription service didn't accept your API key.", detail: detail, fix: .voiceSettings)
         case .OutOfCredits(let detail):
-            self.init(message: "Your xAI account is out of credits. Add some at console.x.ai.", detail: detail, fix: .retry)
+            self.init(
+                message: "Your transcription account is out of credits or quota. Check your plan.",
+                detail: detail, fix: .retry)
         case .Forbidden(let detail):
-            self.init(message: "This xAI key isn't allowed to transcribe.", detail: detail, fix: .voiceSettings)
+            self.init(message: "This API key isn't allowed to transcribe.", detail: detail, fix: .voiceSettings)
         case .RateLimited(let detail):
-            self.init(message: "xAI is busy right now. Try again in a moment.", detail: detail, fix: retry)
+            self.init(message: "Transcription is busy right now. Try again in a moment.", detail: detail, fix: retry)
         case .TooLarge:
             self.init(message: "That recording is too long to send.", fix: .none)
         case .Rejected(let detail):
-            self.init(message: "xAI couldn't transcribe this recording.", detail: detail, fix: .none)
+            self.init(message: "The transcription service couldn't transcribe this recording.", detail: detail, fix: .none)
         case .Unavailable(let status, let detail):
-            self.init(message: "xAI's transcription isn't answering. Try again.", detail: "\(status) \(detail)".trimmed, fix: retry)
+            self.init(message: "Transcription isn't answering. Try again.", detail: "\(status) \(detail)".trimmed, fix: retry)
         case .Unexpected(let status, let detail):
-            self.init(message: "xAI answered in a way Broski didn't expect.", detail: "\(status) \(detail)".trimmed, fix: retry)
+            self.init(message: "Transcription answered in a way Broski didn't expect.", detail: "\(status) \(detail)".trimmed, fix: retry)
         }
     }
 
@@ -55,11 +57,11 @@ struct DictationProblem: Error, Equatable {
         switch error.code {
         case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff,
             .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-            self.init(message: "No connection to xAI. Your recording is kept; try again when you're online.", fix: .retry)
+            self.init(message: "No connection to transcription. Your recording is kept; try again when you're online.", fix: .retry)
         case .timedOut:
-            self.init(message: "xAI took too long to answer. Your recording is kept.", fix: .retry)
+            self.init(message: "Transcription took too long to answer. Your recording is kept.", fix: .retry)
         default:
-            self.init(message: "The recording didn't reach xAI.", detail: error.localizedDescription, fix: .retry)
+            self.init(message: "The recording didn't reach the transcription service.", detail: error.localizedDescription, fix: .retry)
         }
     }
 

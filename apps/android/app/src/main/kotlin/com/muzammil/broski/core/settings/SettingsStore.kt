@@ -12,6 +12,8 @@ import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import uniffi.broski_core.DictationEngine
+import uniffi.broski_core.dictationLanguageCode
 
 enum class Appearance { System, Light, Dark }
 
@@ -22,6 +24,16 @@ enum class KeepScreenAwake { DictationOnly, WhileWorking, Always }
  * Mac, which then never sends what is off, so they hold with the app closed.
  */
 enum class NotificationKind { NeedsYou, Done, Failures }
+
+/** Which speech model turns a recording into text. */
+enum class VoiceEngine(val stored: String) {
+    Grok("grok"),
+    Gemini("gemini");
+
+    companion object {
+        fun of(stored: String?): VoiceEngine? = entries.firstOrNull { it.stored == stored }
+    }
+}
 
 data class AppSettings(
     val appearance: Appearance = Appearance.System,
@@ -67,18 +79,23 @@ data class ReadingSettings(
 }
 
 /**
- * What a dictation goes out with: the spoken language (an xAI code; `null` lets xAI detect it), whether
- * the composer sends once the text is in, whether the session's names go with the recording, and the
- * person's own words. The xAI key itself is in the vault.
+ * What a dictation goes out with: the speech model, each model's spoken language (`null` lets it
+ * detect the language), whether the composer sends once the text is in, whether the session's names
+ * go with the recording, and the person's own words. The API keys themselves are in the vault.
  */
 data class VoiceSettings(
+    val engine: VoiceEngine = VoiceEngine.Gemini,
+    /** xAI's language code; `null` lets xAI detect it. */
     val language: String? = DEFAULT_LANGUAGE,
+    /** Gemini's BCP-47 locale; `null` lets Gemini detect it. */
+    val geminiLanguage: String? = GEMINI_DEFAULT_LANGUAGE,
     val sendAfterDictating: Boolean = false,
     val projectWords: Boolean = true,
     val dictionary: List<String> = emptyList(),
 ) {
     companion object {
         const val DEFAULT_LANGUAGE = "en"
+        const val GEMINI_DEFAULT_LANGUAGE = "en-US"
     }
 }
 
@@ -101,13 +118,9 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             notifications = NotificationKind.entries.filterTo(mutableSetOf()) { preferences[notifyKey(it)] ?: true },
             liveUpdates = preferences[LIVE_UPDATES] ?: true,
             voice = VoiceSettings(
-                language = preferences[VOICE_LANGUAGE].let { stored ->
-                    when (stored) {
-                        null -> VoiceSettings.DEFAULT_LANGUAGE
-                        DETECT -> null
-                        else -> stored
-                    }
-                },
+                engine = VoiceEngine.of(preferences[VOICE_ENGINE]) ?: VoiceEngine.Gemini,
+                language = language(preferences, VOICE_LANGUAGE, VoiceSettings.DEFAULT_LANGUAGE, DictationEngine.GROK),
+                geminiLanguage = language(preferences, VOICE_GEMINI_LANGUAGE, VoiceSettings.GEMINI_DEFAULT_LANGUAGE, DictationEngine.GEMINI),
                 sendAfterDictating = preferences[VOICE_SEND_AFTER] ?: false,
                 projectWords = preferences[VOICE_PROJECT_WORDS] ?: true,
                 dictionary = words(preferences[VOICE_DICTIONARY].orEmpty()),
@@ -155,9 +168,14 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         store.edit { it[LIVE_UPDATES] = enabled }
     }
 
-    /** `null` lets xAI detect the language. */
-    suspend fun setVoiceLanguage(code: String?) {
-        store.edit { it[VOICE_LANGUAGE] = code ?: DETECT }
+    suspend fun setVoiceEngine(engine: VoiceEngine) {
+        store.edit { it[VOICE_ENGINE] = engine.stored }
+    }
+
+    /** `null` lets the chosen engine detect the language. */
+    suspend fun setVoiceLanguage(engine: VoiceEngine, code: String?) {
+        val key = if (engine == VoiceEngine.Gemini) VOICE_GEMINI_LANGUAGE else VOICE_LANGUAGE
+        store.edit { it[key] = code ?: DETECT }
     }
 
     suspend fun setSendAfterDictating(enabled: Boolean) {
@@ -227,11 +245,22 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             )
         }
 
+        fun language(preferences: Preferences, key: Preferences.Key<String>, fallback: String, engine: DictationEngine): String? =
+            preferences[key].let { stored ->
+                when (stored) {
+                    null -> fallback
+                    DETECT -> null
+                    else -> dictationLanguageCode(engine, stored)
+                }
+            }
+
         const val DETECT = "detect"
         val APPEARANCE = stringPreferencesKey("appearance")
         val DYNAMIC_COLOR = booleanPreferencesKey("appearance.dynamicColor")
         val KEEP_SCREEN_AWAKE = stringPreferencesKey("display.keepScreenAwake")
+        val VOICE_ENGINE = stringPreferencesKey("voice.engine")
         val VOICE_LANGUAGE = stringPreferencesKey("voice.language")
+        val VOICE_GEMINI_LANGUAGE = stringPreferencesKey("voice.geminiLanguage")
         val VOICE_SEND_AFTER = booleanPreferencesKey("voice.sendAfterDictating")
         val VOICE_PROJECT_WORDS = booleanPreferencesKey("voice.projectWords")
         val VOICE_DICTIONARY = stringPreferencesKey("voice.dictionary")

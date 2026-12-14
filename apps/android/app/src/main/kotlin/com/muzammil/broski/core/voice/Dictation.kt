@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.muzammil.broski.R
 import com.muzammil.broski.core.settings.AppSettings
+import com.muzammil.broski.core.settings.VoiceEngine
 import com.muzammil.broski.core.settings.VoiceSettings
 import com.muzammil.broski.core.vault.Vault
 import java.io.File
@@ -32,9 +33,9 @@ import uniffi.broski_core.dictationTerms
 
 /**
  * The app's one dictation, for whichever composer started it: hold the mic to talk and let go to
- * insert, or tap it to start and tap ✓ to insert. The recording goes to xAI with the session's names
- * and the person's own words; with no key the phone's recognizer stands in, from the composer.
- * Runs on the main thread; the upload and the names run off it.
+ * insert, or tap it to start and tap ✓ to insert. The recording goes to the chosen speech model
+ * with the session's names and the person's own words; with no key the phone's recognizer stands
+ * in, from the composer. Runs on the main thread; the upload and the names run off it.
  */
 class Dictation(context: Context, private val vault: Vault, private val settings: StateFlow<AppSettings?>) {
     private val context = context.applicationContext
@@ -42,13 +43,17 @@ class Dictation(context: Context, private val vault: Vault, private val settings
     private val recorder = DictationRecorder(this.context)
     private val mutableState = MutableStateFlow(DictationState())
     private val mutableFeedback = MutableSharedFlow<DictationFeedback>(extraBufferCapacity = 8)
-    private val mutableKey = MutableStateFlow<String?>(null)
+    private val mutableXaiKey = MutableStateFlow<String?>(null)
+    private val mutableGeminiKey = MutableStateFlow<String?>(null)
 
     val state: StateFlow<DictationState> = mutableState.asStateFlow()
     val feedback: SharedFlow<DictationFeedback> = mutableFeedback.asSharedFlow()
 
     /** The saved xAI key; `null` while none is. */
-    val key: StateFlow<String?> = mutableKey.asStateFlow()
+    val xaiKey: StateFlow<String?> = mutableXaiKey.asStateFlow()
+
+    /** The saved Gemini API key; `null` while none is. */
+    val geminiKey: StateFlow<String?> = mutableGeminiKey.asStateFlow()
 
     /**
      * The loudness now, 0 to 1, read every [METER_MS] while recording. Kept out of [state] so the
@@ -70,10 +75,16 @@ class Dictation(context: Context, private val vault: Vault, private val settings
         DictationRecorder.removeLeftovers(this.context)
         recorder.onStoppedByItself = { scope.launch { finish() } }
         scope.launch {
-            mutableKey.value = try {
+            mutableXaiKey.value = try {
                 vault.xaiKey()
             } catch (error: IOException) {
                 Log.e(TAG, "the xAI key could not be read", error)
+                null
+            }
+            mutableGeminiKey.value = try {
+                vault.geminiKey()
+            } catch (error: IOException) {
+                Log.e(TAG, "the Gemini key could not be read", error)
                 null
             }
         }
@@ -96,7 +107,7 @@ class Dictation(context: Context, private val vault: Vault, private val settings
             DictationPhase.Idle -> Unit
         }
         if (state.value.busyApartFrom(target.id)) return PressOutcome.Ignored
-        if (key.value == null) return PressOutcome.NeedsPhoneRecognizer
+        if (keyFor(activeEngine()) == null) return PressOutcome.NeedsPhoneRecognizer
         start(target)
         return PressOutcome.Started
     }
@@ -221,11 +232,24 @@ class Dictation(context: Context, private val vault: Vault, private val settings
         show(DictationNotice.Kind.PhoneRecognizer, target.id)
     }
 
-    /** The spoken language the person pinned; `null` to let it be detected. */
-    fun language(): String? = (settings.value?.voice ?: VoiceSettings()).language
+    /** The spoken language the person pinned for the chosen model; `null` to let it be detected. */
+    fun language(): String? = activeLanguage(currentVoice())
+
+    /** Whether the chosen model has a key saved. */
+    fun hasKey(): Boolean = keyFor(activeEngine()) != null
 
     /** The phone has no recognizer of its own and there is no key. */
     fun noRecognizer(owner: String) = show(DictationNotice.Kind.NoRecognizer, owner)
+
+    private fun currentVoice(): VoiceSettings = settings.value?.voice ?: VoiceSettings()
+
+    private fun activeEngine(): VoiceEngine = currentVoice().engine
+
+    private fun activeLanguage(voice: VoiceSettings): String? =
+        if (voice.engine == VoiceEngine.Gemini) voice.geminiLanguage else voice.language
+
+    private fun keyFor(engine: VoiceEngine): String? =
+        if (engine == VoiceEngine.Grok) xaiKey.value else geminiKey.value
 
     private fun fail(problem: DictationProblem, owner: String) {
         if (problem.fix != DictationProblem.Fix.Retry) {
@@ -254,14 +278,15 @@ class Dictation(context: Context, private val vault: Vault, private val settings
     private fun transcribe() {
         val target = target ?: return
         val recording = file ?: return
-        val key = key.value ?: return fail(DictationProblem(R.string.dictation_no_key, fix = DictationProblem.Fix.VoiceSettings), target.id)
-        val voice = settings.value?.voice ?: VoiceSettings()
+        val voice = currentVoice()
+        val engine = voice.engine
+        val key = keyFor(engine) ?: return fail(DictationProblem(R.string.dictation_no_key, fix = DictationProblem.Fix.VoiceSettings), target.id)
         mutableState.update { it.copy(phase = DictationPhase.Transcribing) }
         work = scope.launch {
             val terms = terms(voice)
             val outcome = try {
                 val audio = withContext(Dispatchers.IO) { recording.readBytes() }
-                Result.success(GrokTranscriber.transcribe(audio, key, voice.language, terms).text)
+                Result.success(VoiceTranscriber.transcribe(engine, audio, key, activeLanguage(voice), terms).text)
             } catch (error: DictationException) {
                 Result.failure(Failed(DictationProblem.of(error)))
             } catch (error: IOException) {
@@ -306,13 +331,13 @@ class Dictation(context: Context, private val vault: Vault, private val settings
         if (voice.sendAfterDictating) target.send?.invoke()
     }
 
-    // The key
+    // The keys
 
-    /** Checks [entry] with xAI and keeps it when xAI takes it, or when xAI cannot be reached to say. */
-    suspend fun saveKey(entry: String): KeyOutcome {
+    /** Checks [entry] with the chosen service and keeps it when the service takes it, or when it cannot be reached to say. */
+    suspend fun saveKey(entry: String, engine: VoiceEngine): KeyOutcome {
         val candidate = entry.trim()
         val outcome = try {
-            GrokTranscriber.check(candidate)
+            VoiceTranscriber.check(engine, candidate)
             KeyOutcome.Checked
         } catch (error: DictationException) {
             return KeyOutcome.Refused(DictationProblem.of(error))
@@ -320,23 +345,39 @@ class Dictation(context: Context, private val vault: Vault, private val settings
             KeyOutcome.Unchecked(error.message)
         }
         return try {
-            vault.saveXaiKey(candidate)
-            mutableKey.value = candidate
+            when (engine) {
+                VoiceEngine.Grok -> {
+                    vault.saveXaiKey(candidate)
+                    mutableXaiKey.value = candidate
+                }
+                VoiceEngine.Gemini -> {
+                    vault.saveGeminiKey(candidate)
+                    mutableGeminiKey.value = candidate
+                }
+            }
             outcome
         } catch (error: IOException) {
             KeyOutcome.Refused(DictationProblem(R.string.voice_key_not_saved, error.message, DictationProblem.Fix.None))
         }
     }
 
-    suspend fun removeKey() {
-        vault.deleteXaiKey()
-        mutableKey.value = null
+    suspend fun removeKey(engine: VoiceEngine) {
+        when (engine) {
+            VoiceEngine.Grok -> {
+                vault.deleteXaiKey()
+                mutableXaiKey.value = null
+            }
+            VoiceEngine.Gemini -> {
+                vault.deleteGeminiKey()
+                mutableGeminiKey.value = null
+            }
+        }
     }
 
     sealed interface KeyOutcome {
         data object Checked : KeyOutcome
 
-        /** Saved, but xAI could not be reached to check it. */
+        /** Saved, but the service could not be reached to check it. */
         data class Unchecked(val detail: String?) : KeyOutcome
 
         data class Refused(val problem: DictationProblem) : KeyOutcome

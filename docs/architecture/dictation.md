@@ -5,62 +5,84 @@ and uploads; the bridge and the Mac take no part, so dictation works while the M
 
 ```
 mic → AAC .m4a (16 kHz mono, 32 kbit/s) ─┐
-session items, folder listing, git status ┼→ broski-voice: up to 100 names → multipart request
-the person's own words ──────────────────┘                     │
-                                       the app POSTs it to api.x.ai/v1/stt
-                                                               │
-                         broski-voice reads the answer → text into the draft, or a problem
+session items, folder listing, git status ┼→ broski-voice: up to 100 names → request for the chosen model
+the person's own words ──────────────────┘        │
+                    Gemini: POST generativelanguage.googleapis.com/v1beta/interactions (JSON, audio base64)
+                    Grok:   POST api.x.ai/v1/stt (multipart/form-data, the file last)
+                                                  │
+                       broski-voice reads the answer → text into the draft, or a problem
 ```
 
-## Why xAI's Grok Voice Transcribe 2.0, uploaded once
+## Two engines, one recording
 
-Measured on 16 Nov 2026 (`/tmp/sttbench`, not committed): 12 developer prompts of about 10 s, spoken
-by macOS voices in US and Indian English, 64 terms that must come out as typed (`useEffect`,
-`contract/limits.ts`, `UniFFI`, `kubectl rollout restart`), from India.
+Settings › Voice chooses the speech model; new installs start on **Gemini Transcribe 1**
+(`gemini-transcribe-1`), and **xAI's Grok Voice Transcribe 2.0** (`grok-voice-transcribe-2.0`) stays
+selectable alongside it. Each model keeps its own API key in the keychain/vault and its own pinned
+language, so switching models never throws the other one's setup away. Settings shows the chosen
+model's key, language list and pricing; the gesture, the glow, the notices and the fallback are the
+same for both.
 
-| Engine | Terms exactly right | Wait after release, 10 s clip | Price |
-|---|---|---|---|
-| Apple SpeechTranscriber | 21/64 | on device | free |
-| Apple DictationTranscriber + the names as context | 34/64 | on device | free |
-| Parakeet TDT 0.6B v3 | 29/64 | on device | free |
-| Grok 2.0, upload | 38/64 | 678 ms p50 | $0.10/h |
-| Grok 2.0, upload + names as key terms | 46/64 | 647 ms p50 | $0.10/h |
-| Gemini 3.5 Transcribe + vocabulary | 61/64 | 3.4 s | ~$0.32/h |
+**Gemini Transcribe 1** (ai.google.dev/gemini-api/docs/transcribe) is Google's pre-recorded
+speech-to-text model: recordings up to 8 hours, 83 BCP-47 locales listed in its supported-languages
+table (the page counts up to 93 languages), formatting and normalization, and up to 1,000 custom
+vocabulary terms, about $0.19 per hour of speech ($0.0032/min
+blended) on the paid tier and free within AI Studio's limits. The app records one clip and uploads it
+when the person stops talking, so it uses the batch Interactions API (`POST /v1beta/interactions`)
+rather than Gemini Transcribe Live 1 (`gemini-transcribe-live-1`), which streams interim and
+finalized transcripts over the Live API WebSocket while audio is still arriving. The batch request
+answers once, when the transcript is ready; on 14 Dec 2026 the verbatim request for a short AAC
+`.m4a` clip took about 5.4 s, and the composer shows "Transcribing…" until the text lands. The
+request pins the documented verbatim object, `mode: {"type": "verbatim"}`: on 250 ms of silence
+verbatim returned an empty transcript while smart mode invented "👀", and verbatim still
+capitalizes, punctuates and formats numbers and the custom vocabulary. Audio goes inline as base64
+(2.4 MB at the 10-minute cap, well under the 20 MB inline audio request limit) with
+`mime_type: "audio/m4a"`; a pinned language goes in `language_codes`, otherwise the model detects it
+and handles code-switching.
 
-Grok is the one model that is fast, cheap and a real speech model: its formatting writes "use effect
-hook in session view dot T S X" as `useEffect hook in sessionView.tsx`, it returns nothing for
-silence where Gemini Flash-Lite invented "Hello" from it five times out of five, and its answer time
-stayed between 557 and 868 ms over 24 uploads. On Artificial Analysis' board it scores 2.3% WER at
-182× real time. Streaming would return the text about 0.2 s sooner for twice the price; the upload
-is what ships.
-
-A hundred key terms, 71 of them unrelated to what was said, put none of them into a transcript and
-did not lower accuracy, so the list is filled to the limit.
+**Grok Voice Transcribe 2.0** (docs.x.ai, Speech to Text) is xAI's speech-to-text model: 38 languages
+(11 of them formatted), up to 100 key terms of at most 50 characters, about $0.10 per hour of speech.
+Measured on 16 Nov 2026 at 647 ms p50 for a 10-second clip; its formatting writes "use effect hook in
+session view dot T S X" as `useEffect hook in sessionView.tsx`, and it returns nothing for silence.
+The upload is one `multipart/form-data` request with `model`, optional `language` and `format=true`,
+the `keyterm` fields, and the `.m4a` file last.
 
 ## The shared part: `packages/link/voice` (`broski-voice`)
 
 Pure, no I/O, exported through BroskiCore like `decisionLetter`:
 
-- `dictationTerms(sources:)` — the names for the model, best first, at most 100 of at most 50
-  characters (xAI's limits). The person's own words come first, then the project folder's name, then
-  what ranks highest: inline code and identifiers in the newest 120 transcript items (the person's
-  weighted over the agent's, thinking and subagent text at half), the paths and commands of tool
-  calls (read through `broski-render`'s `tool_look`, as the work fold reads them), changed files and
-  the branch from git status, and the session folder's entries. A name's weight halves every 15
-  items back. Code blocks are skipped: their keywords are not what anyone says. Plain English and
-  lowercase folder names like `src` are left out; the model spells those already.
-- `dictationRequest(apiKey:audio:fileName:mimeType:language:terms:)` — the `multipart/form-data`
-  upload: `model=grok-voice-transcribe-2.0`, `language` and `format=true` when the language is one xAI
-  formats, `keyterm` × n, the file last (xAI ignores fields after it). The boundary is random and
-  checked absent from every part.
-- `dictationKeyCheck(apiKey:)` — the same upload of 250 ms of silence: a working key gets an empty
-  transcript, so Save in Voice settings proves the key can transcribe, not only that it exists.
-- `dictationResult(status:body:)` — the transcript, or a `DictationError`: `InvalidKey` (401, or 400
-  naming the API key, which is how xAI refuses a wrong one), `OutOfCredits` (credit or spending-limit
-  words on any 4xx, or 402), `Forbidden`, `RateLimited`, `TooLarge`, `Rejected` (audio xAI could not
-  decode), `Unavailable` (5xx), `Unexpected`. `dictationErrorRetryable(error:)` says whether the same
-  recording may go again.
-- `dictationLanguages()` — xAI's 38 languages, marked where it formats.
+- `dictation_terms(sources:)` — the names for the model, best first, at most 100 of at most 50
+  characters each (the same set goes to either model; Gemini also takes up to 1,000). The person's
+  own words come first, then the project folder's name, then what ranks highest: inline code and
+  identifiers in the newest 120 transcript items (the person's weighted over the agent's, thinking
+  and subagent text at half), the paths and commands of tool calls (read through `broski-render`'s
+  `tool_look`, as the work fold reads them), changed files and the branch from git status, and the
+  session folder's entries. A name's weight halves every 15 items back. Code blocks are skipped:
+  their keywords are not what anyone says. Plain English and lowercase folder names like `src` are
+  left out; the model spells those already.
+- `dictation_request(engine:api_key:audio:file_name:mime_type:language:terms:)` — dispatches to the
+  chosen engine. Gemini gets the JSON POST to
+  `https://generativelanguage.googleapis.com/v1beta/interactions`: `model` `gemini-transcribe-1`,
+  `input[0]` the audio inline as base64 with `mime_type` (`audio/m4a` for the recorder's AAC), and
+  `generation_config.transcription_config` carrying `language_codes` (when pinned and known),
+  `custom_vocabulary` and `mode: {"type": "verbatim"}`; the key goes in `x-goog-api-key`. Grok gets the xAI
+  multipart upload to `https://api.x.ai/v1/stt` with `Authorization: Bearer`. Stored language codes
+  are resolved per engine: xAI's short codes (`en`, `zh`, …) for Grok, Gemini's BCP-47 locales
+  (`en-US`, `cmn-Hans-CN`, …) for Gemini, accepting the short codes as aliases; an unknown one is
+  dropped, leaving detection to the model.
+- `key_check_request(engine:api_key:)` — the same request with 250 ms of silence as a WAV: a working
+  key gets an empty transcript from either service, so Save in Voice settings proves the key can
+  transcribe, not only that it exists.
+- `transcription_result(engine:status:body:)` — the transcript (Grok's `text`; Gemini's
+  `steps[].content[].text`, empty when silence has no steps), or a `DictationError`: `InvalidKey`
+  (401, 400 naming an invalid xAI key, or Google's 400/403 `API_KEY_INVALID` when its error body is
+  wrapped in a one-element array), `OutOfCredits` (402, billing on 403, credit or spending words on
+  4xx), `Forbidden`, `RateLimited` (429), `TooLarge` (413), `Rejected` (400/404/415/422, audio the
+  service could not decode), `Unavailable` (5xx), `Unexpected`.
+  `dictation_error_retryable(error:)` says whether the same recording may go again.
+- `dictation_languages(engine:)` — xAI's 38 languages, marked where it formats, or Gemini's 83
+  listed BCP-47 locales, every one formatted.
+- `dictation_language_code(engine:code:)` — the canonical code for a stored language, or `nil` for
+  one that engine does not list.
 
 ## The apps
 
@@ -69,8 +91,9 @@ Pure, no I/O, exported through BroskiCore like `decisionLetter`:
 | Controller | `Core/Voice/Dictation.swift`, one per app on `AppModel` | `core/voice/Dictation.kt`, one per process on `AppCore`, given to composers through `LocalDictation` |
 | Recorder | `AVAudioRecorder`, `.playAndRecord` ducking other audio | `MediaRecorder`, `VOICE_RECOGNITION` source, transient audio focus |
 | Upload | `URLSession` (ephemeral, 30 s request, 180 s resource) | `HttpURLConnection` (15 s connect, 60 s read) |
-| Key | the app's keychain, `xai-api-key` | the vault, sealed, `voice:xai-key` |
-| Settings | `@AppStorage` `voice.*`, Settings › Voice | `SettingsStore` `voice.*`, Settings › Voice |
+| Keys | the app's keychain: `xai-api-key` and `gemini-api-key` | the vault, sealed: `voice:xai-key` and `voice:gemini-key` |
+| Settings | `@AppStorage` `voice.*` and `voice.geminiLanguage`, Settings › Voice | `SettingsStore` `voice.*` and `voice.geminiLanguage`, Settings › Voice |
+| Model | `voice.engine` (`gemini` default, `grok` selectable) | `voice.engine` (`gemini` default, `grok` selectable) |
 | No key | this iPhone's `DictationTranscriber`, with the names as `contextualStrings` | the phone's own recognizer (`RecognizerIntent`) |
 | No connection | the same on-device fallback | the recording is kept for Try again |
 
@@ -92,15 +115,17 @@ folder), and a Mac that does not answer only means fewer names.
 ## Tests
 
 - `cargo test -p broski-voice`: the name rules on real shapes (identifiers, paths, commands, prose),
-  ranking and limits, the multipart layout read back field by field, xAI's own refusals as they came
-  back, languages. `packages/link/mobile/tests/voice.rs` calls the exports.
-- iOS `VoiceTests`, Android `VoiceTest`: the core's request reaches a local server byte for byte
-  with its headers, a refused key asks for Voice settings, which failures are retryable, the key and
+  ranking and limits, each engine's request read back (Grok's multipart fields; Gemini's JSON with
+  base64 audio, language resolution, custom vocabulary and mode), both services' own refusals as
+  they came back, and both language lists. `packages/link/mobile/tests/voice.rs` calls the exports.
+- iOS `VoiceTests`, Android `VoiceTest`: each engine's request reaches a local server byte for byte
+  with its headers, a refused key asks for Voice settings, which failures are retryable, the keys and
   settings round trip.
-- `scripts/e2e-ios-app.sh` (`VoiceEndToEndTests`): words and, given `BROSKI_E2E_XAI_KEY`, a key xAI
-  checked; then a tapped and a held recording in a chat, each of which has to come back from xAI. The
-  Mac says a line for its microphone; where the simulator hears silence, the round trip still has to
-  end in "Didn't catch any words." Without a key the chat part is skipped: a simulator has no
-  on-device speech models (`bestAvailableAudioFormat` answers `nil`, which the app reports).
+- `scripts/e2e-ios-app.sh` (`VoiceEndToEndTests`): words and, given `BROSKI_E2E_GEMINI_KEY`, a Gemini
+  key Google checked (the default model); then a tapped and a held recording in a chat, each of which
+  has to come back from Gemini. The Mac says a line for its microphone; where the simulator hears
+  silence, the round trip still has to end in "Didn't catch any words." Without a key the chat part
+  is skipped: a simulator has no on-device speech models (`bestAvailableAudioFormat` answers `nil`,
+  which the app reports).
 - `scripts/test-android-real-machine.sh` (`RealMachineTest#u_…`, `VoiceFlow`): the same on the
-  emulator, given `BROSKI_E2E_XAI_KEY`; `BROSKI_ANDROID_TESTS` runs it alone with the pairing test.
+  emulator, given `BROSKI_E2E_GEMINI_KEY`; `BROSKI_ANDROID_TESTS` runs it alone with the pairing test.

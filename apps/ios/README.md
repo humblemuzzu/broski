@@ -386,9 +386,11 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   one for the app, owned by the composer that started it (`DictationTarget`: the chat's draft or New
   session's). `DictationRecorder` records AAC at 16 kHz mono; on stop the session's names
   (`dictationTerms`, from `ChatModel.recentItems()` and `WorkspaceGlance`'s folder listing and git status)
-  go with the file to xAI through `GrokTranscriber`, exactly as the core built the request. No key, or no
-  connection: `OnDeviceTranscriber` (`DictationTranscriber`, the names as `contextualStrings`). The key
-  is in the app's keychain (`xai-api-key`), the rest in `@AppStorage` `voice.*`. Leaving the app ends a
+  go with the file to the chosen model (Gemini Transcribe 1 by default, or xAI's Grok) through
+  `VoiceTranscriber`, exactly as the core built the request. No key, or no connection:
+  `OnDeviceTranscriber` (`DictationTranscriber`, the names as `contextualStrings`). Each model's key is
+  in the app's keychain (`xai-api-key` and `gemini-api-key`), the rest in `@AppStorage` `voice.*`
+  (`voice.engine`, `voice.language`, `voice.geminiLanguage`). Leaving the app ends a
   recording and transcribes it in background time. While recording, the composer wears VoiceGlowKit's
   `VoiceGlow`, fed `Dictation.level` (the recorder's meter every 50 ms) through `levelProvider`, so no
   second microphone opens; sliding to cancel fades it.
@@ -520,9 +522,9 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   fitted by `TableLayout` with a viewer, code blocks with wrap, copy and a viewer, the long-press answer
   menu with Select Text; Settings › Reading (`reading.*` in `@AppStorage`) and Settings › Formatting, the
   core's samples in every appearance.
-- **Settings**: notification kinds (`NotificationPreferences`, in the app group), Voice (the xAI key,
-  checked with xAI before it is kept; the language; send after dictating; project words; the person's
-  own words), appearance (system / light / dark), About (app version and build, core version and protocol, each Mac's bridge), the
+- **Settings**: notification kinds (`NotificationPreferences`, in the app group), Voice (the model and its
+  key, checked with the service before it is kept; the language; send after dictating; project words; the
+  person's own words), appearance (system / light / dark), About (app version and build, core version and protocol, each Mac's bridge), the
   privacy line.
 - **A session's files** (no tab of their own: the chat's **Files** pushes the session's folder, and
   tool rows, answers' paths and "Open in Files" push a file; an unreachable Mac shows its status over

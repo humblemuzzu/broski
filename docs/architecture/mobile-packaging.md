@@ -63,8 +63,8 @@ view is exported as `detach`, of a list as `stop`; a machine is ended through `P
 | `tableMarkdown(table:)`, `tableCsv(table:)`, `tableTsv(table:)`, `tableHtml(table:)` → `String`, `formatJson(text:) → [CodeLine]?`, `languageLabel(label:) → String` | a table's exports, JSON pretty-printed and coloured, a fence's language named |
 | `toolBody(facts:output:) → ToolBody`, `toolArguments(facts:) → [ToolArgument]`, `formatLog(text:maxLines:keep:) → LogText` | `broski_render::tool_body`, `tool_arguments`, `format_log`: how an opened call's result, arguments and logs read |
 | `dictationTerms(sources:) → [String]` | `broski_voice::dictation_terms`: the up to 100 names a session gives the speech model ([dictation.md](dictation.md)) |
-| `dictationRequest(apiKey:audio:fileName:mimeType:language:terms:) → HttpRequest { url, headers, body }`, `dictationKeyCheck(apiKey:) → HttpRequest` | `broski_voice::transcription_request`, `key_check_request`: xAI's upload, which the app `POST`s itself |
-| `dictationResult(status:body:) throws → Transcription`, `dictationErrorRetryable(error:) → Bool`, `dictationLanguages() → [DictationLanguage]` | `broski_voice::transcription_result`, `DictationError::retryable`, `dictation_languages` |
+| `dictationRequest(engine:apiKey:audio:fileName:mimeType:language:terms:) → HttpRequest { url, headers, body }`, `dictationKeyCheck(engine:apiKey:) → HttpRequest` | `broski_voice::transcription_request`, `key_check_request`: Gemini Transcribe 1's or xAI Grok's request, chosen by `DictationEngine`, which the app `POST`s itself |
+| `dictationResult(engine:status:body:) throws → Transcription`, `dictationErrorRetryable(error:) → Bool`, `dictationLanguages(engine:) → [DictationLanguage]`, `dictationLanguageCode(engine:code:) → String?` | `broski_voice::transcription_result`, `DictationError::retryable`, `dictation_languages`, `language_code` |
 
 ### Values
 

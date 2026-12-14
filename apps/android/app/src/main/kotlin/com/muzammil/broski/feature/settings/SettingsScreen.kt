@@ -28,6 +28,7 @@ import com.muzammil.broski.app.VoiceRoute
 import com.muzammil.broski.core.AppCore
 import com.muzammil.broski.core.PhoneSession
 import com.muzammil.broski.core.settings.Appearance
+import com.muzammil.broski.core.settings.VoiceEngine
 import com.muzammil.broski.feature.notifications.NotificationStatus
 import com.muzammil.broski.feature.notifications.rememberNotificationStatus
 import com.muzammil.broski.feature.workspace.terminal.rememberTerminalPreferences
@@ -37,7 +38,10 @@ import com.muzammil.broski.feature.workspace.terminal.rememberTerminalPreference
 fun SettingsScreen(core: AppCore, phone: PhoneSession, open: (Route) -> Unit) {
     val machines by phone.machines.collectAsStateWithLifecycle()
     val settings by core.settings.collectAsStateWithLifecycle()
-    val voiceKey by core.dictation.key.collectAsStateWithLifecycle()
+    val xaiKey by core.dictation.xaiKey.collectAsStateWithLifecycle()
+    val geminiKey by core.dictation.geminiKey.collectAsStateWithLifecycle()
+    val voiceEngine = settings?.voice?.engine ?: VoiceEngine.Gemini
+    val voiceKey = if (voiceEngine == VoiceEngine.Grok) xaiKey else geminiKey
     val notificationsOn = rememberNotificationStatus().first == NotificationStatus.On
     val appearance = settings?.appearance ?: Appearance.System
     val terminalTheme = rememberTerminalPreferences().value.settings.theme
@@ -71,7 +75,13 @@ fun SettingsScreen(core: AppCore, phone: PhoneSession, open: (Route) -> Unit) {
             SettingsLink(
                 2, 3, stringResource(R.string.voice_title), R.drawable.ic_graphic_eq,
                 onClick = { open(VoiceRoute) },
-                value = stringResource(if (voiceKey != null) R.string.settings_voice_grok else R.string.settings_voice_device),
+                value = stringResource(
+                    when {
+                        voiceKey == null -> R.string.settings_voice_device
+                        voiceEngine == VoiceEngine.Grok -> R.string.settings_voice_grok
+                        else -> R.string.settings_voice_gemini
+                    },
+                ),
             )
         }
         item(key = "mac") {

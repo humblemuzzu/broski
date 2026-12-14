@@ -39,8 +39,8 @@ val LocalDictation = staticCompositionLocalOf<Dictation?> { null }
 class DictationHook(val dictation: Dictation, val target: DictationTarget, val openVoiceSettings: (() -> Unit)?)
 
 /**
- * The mic with what it needs first: the microphone permission, asked on the first press; with no xAI
- * key, the phone's own recognizer in place of the recording.
+ * The mic with what it needs first: the microphone permission, asked on the first press; with no key
+ * for the chosen model, the phone's own recognizer in place of the recording.
  */
 @Composable
 fun DictationMic(hook: DictationHook, phase: DictationPhase, busy: Boolean) {
@@ -73,7 +73,7 @@ fun DictationMic(hook: DictationHook, phase: DictationPhase, busy: Boolean) {
         onPress = {
             val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             when {
-                dictation.key.value == null && phase == DictationPhase.Idle -> recognize()
+                !dictation.hasKey() && phase == DictationPhase.Idle -> recognize()
                 !allowed -> permission.launch(Manifest.permission.RECORD_AUDIO)
                 dictation.press(target) == PressOutcome.NeedsPhoneRecognizer -> recognize()
             }

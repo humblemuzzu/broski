@@ -8,7 +8,7 @@ use broski_render::{format_markdown, tool_look, FormatContent, FormatSpan, ToolF
 
 use crate::words::{self, Kind};
 
-/// xAI takes at most 100 key terms of at most 50 characters each.
+/// Broski sends at most 100 names, best first; Gemini Transcribe 1 takes up to 1,000 custom terms.
 pub const MAX_TERMS: usize = 100;
 pub const MAX_TERM_CHARS: usize = 50;
 

@@ -27,7 +27,7 @@ data class ScreenRoute(val machineId: String) : Route
 @Serializable
 data object PairRoute : Route
 
-/** Settings › Voice: the xAI key, the language and the person's own words. */
+/** Settings › Voice: the speech model and its key, the language and the person's own words. */
 @Serializable
 data object VoiceRoute : Route
 

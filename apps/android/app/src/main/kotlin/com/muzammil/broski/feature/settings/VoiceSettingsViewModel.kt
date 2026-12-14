@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.muzammil.broski.R
 import com.muzammil.broski.core.settings.AppSettings
 import com.muzammil.broski.core.settings.SettingsStore
+import com.muzammil.broski.core.settings.VoiceEngine
 import com.muzammil.broski.core.settings.VoiceSettings
 import com.muzammil.broski.core.voice.Dictation
 import com.muzammil.broski.core.voice.DictationProblem
@@ -31,31 +32,39 @@ sealed interface KeyStatus {
 
 data class VoiceUiState(val voice: VoiceSettings, val key: String?, val status: KeyStatus)
 
-/** Settings › Voice: the key goes through [Dictation], which checks it with xAI first; the rest is local preferences. */
+/** Settings › Voice: the chosen model's key goes through [Dictation], which checks it first; the rest is local preferences. */
 class VoiceSettingsViewModel(private val store: SettingsStore, settings: StateFlow<AppSettings?>, private val dictation: Dictation) : ViewModel() {
     private val status = MutableStateFlow<KeyStatus>(KeyStatus.None)
+    private val keys = combine(dictation.xaiKey, dictation.geminiKey) { xai, gemini -> xai to gemini }
 
-    val state: StateFlow<VoiceUiState> = combine(settings, dictation.key, status) { current, key, said ->
-        VoiceUiState(current?.voice ?: VoiceSettings(), key, said)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VoiceUiState(settings.value?.voice ?: VoiceSettings(), dictation.key.value, KeyStatus.None))
+    private val initialVoice = settings.value?.voice ?: VoiceSettings()
+    private val initialKey = if (initialVoice.engine == VoiceEngine.Grok) dictation.xaiKey.value else dictation.geminiKey.value
 
-    /** Saves [entry] once xAI took it, or when xAI could not be reached to say, then calls [saved]. */
+    val state: StateFlow<VoiceUiState> = combine(settings, keys, status) { current, pair, said ->
+        val voice = current?.voice ?: VoiceSettings()
+        val key = if (voice.engine == VoiceEngine.Grok) pair.first else pair.second
+        VoiceUiState(voice, key, said)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VoiceUiState(initialVoice, initialKey, KeyStatus.None))
+
+    /** Saves [entry] once the chosen service took it, or when it could not be reached to say, then calls [saved]. */
     fun saveKey(entry: String, saved: () -> Unit) {
         if (entry.isBlank() || status.value == KeyStatus.Checking) return
+        val engine = state.value.voice.engine
         status.value = KeyStatus.Checking
         viewModelScope.launch {
-            status.value = when (val outcome = dictation.saveKey(entry)) {
-                Dictation.KeyOutcome.Checked -> KeyStatus.Said(R.string.voice_key_checked).also { saved() }
-                is Dictation.KeyOutcome.Unchecked -> KeyStatus.Said(R.string.voice_key_unchecked).also { saved() }
+            status.value = when (val outcome = dictation.saveKey(entry, engine)) {
+                Dictation.KeyOutcome.Checked -> KeyStatus.Said(engine.checkedMessage()).also { saved() }
+                is Dictation.KeyOutcome.Unchecked -> KeyStatus.Said(engine.uncheckedMessage()).also { saved() }
                 is Dictation.KeyOutcome.Refused -> KeyStatus.Failed(outcome.problem)
             }
         }
     }
 
     fun removeKey() {
+        val engine = state.value.voice.engine
         viewModelScope.launch {
             status.value = try {
-                dictation.removeKey()
+                dictation.removeKey(engine)
                 KeyStatus.None
             } catch (error: IOException) {
                 KeyStatus.Failed(DictationProblem(R.string.voice_key_not_removed, error.message, DictationProblem.Fix.None))
@@ -63,7 +72,12 @@ class VoiceSettingsViewModel(private val store: SettingsStore, settings: StateFl
         }
     }
 
-    fun setLanguage(code: String?) = launch { store.setVoiceLanguage(code) }
+    fun setEngine(engine: VoiceEngine) = launch {
+        store.setVoiceEngine(engine)
+        status.update { if (it is KeyStatus.Checking) it else KeyStatus.None }
+    }
+
+    fun setLanguage(code: String?) = launch { store.setVoiceLanguage(state.value.voice.engine, code) }
 
     fun setSendAfter(enabled: Boolean) = launch { store.setSendAfterDictating(enabled) }
 
@@ -88,3 +102,11 @@ class VoiceSettingsViewModel(private val store: SettingsStore, settings: StateFl
         const val MAX_WORD = 50
     }
 }
+
+@StringRes
+private fun VoiceEngine.checkedMessage(): Int =
+    if (this == VoiceEngine.Gemini) R.string.voice_key_checked else R.string.voice_key_checked_xai
+
+@StringRes
+private fun VoiceEngine.uncheckedMessage(): Int =
+    if (this == VoiceEngine.Gemini) R.string.voice_key_unchecked else R.string.voice_key_unchecked_xai

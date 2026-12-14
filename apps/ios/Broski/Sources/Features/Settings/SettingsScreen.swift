@@ -8,7 +8,8 @@ struct SettingsScreen: View {
     @Environment(\.startPairing) private var startPairing
     @AppStorage(Preference.appearance) private var appearance: Appearance = .system
     @AppStorage(TerminalPreference.theme) private var terminalTheme: TerminalThemeChoice = .broski
-    @State private var hasVoiceKey = false
+    @AppStorage(VoicePreference.engine) private var voiceEngine = VoiceEngine.gemini.rawValue
+    @State private var voiceValue = "On Device"
 
     var body: some View {
         NavigationStack {
@@ -28,7 +29,7 @@ struct SettingsScreen: View {
                     NavigationLink {
                         VoiceSettingsScreen()
                     } label: {
-                        SettingsRow(title: "Voice", symbol: "waveform", value: hasVoiceKey ? "Grok" : "On Device")
+                        SettingsRow(title: "Voice", symbol: "waveform", value: voiceValue)
                     }
                 }
                 Section {
@@ -64,7 +65,10 @@ struct SettingsScreen: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            .onAppear { hasVoiceKey = VoiceKeyStore().key() != nil }
+            .onAppear {
+                let engine = VoiceEngine(rawValue: voiceEngine) ?? .gemini
+                voiceValue = VoiceKeyStore().key(for: engine) != nil ? engine.model : "On Device"
+            }
             .backSwipeHaptic()
             .routeDestinations()
         }

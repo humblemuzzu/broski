@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "Dictation both phone apps do the same way: the words a session gives the speech model, and xAI's speech-to-text request and answer"
+description = "Dictation both phone apps do the same way: the words a session gives the speech model, and Gemini Transcribe 1's and xAI Grok's requests and answers"
 
 [lib]
 doctest = false
@@ -15,7 +15,9 @@ broski-contract = { path = "../contract" }
 # broski-render — how a tool call reads (its paths and command) and markdown's inline code, as the
 # work fold and the transcript already read them.
 broski-render = { path = "../render" }
-# serde_json 1.0.154 — the contract crate's pin; reads xAI's answers.
+# serde_json 1.0.154 — the contract crate's pin; builds Gemini's request and reads its answers.
 serde_json = "1.0.154"
+# base64 0.22.1 — the link crates' pin; Gemini's inline audio data.
+base64 = "0.22.1"
 # getrandom 0.3.4 — the session crate's pin; the multipart boundary.
 getrandom = "0.3.4"

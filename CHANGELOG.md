@@ -4,6 +4,15 @@ All notable changes to Broski are documented here.
 
 ## Unreleased
 
+### Dictation adds Gemini Transcribe 1
+
+- **Two speech models in Settings › Voice**: dictation now offers Google's Gemini Transcribe 1
+  (`gemini-transcribe-1`) alongside xAI's Grok Voice Transcribe 2.0 (`grok-voice-transcribe-2.0`). Gemini is the
+  default for new installs; pick the model in Settings › Voice, and each model keeps its own API key (checked
+  with its service before it is kept, and by a 250 ms silent clip) and its own pinned language. Up to 100
+  session names (files, identifiers, commands, your own words) go with the recording as custom vocabulary or key
+  terms. On-device speech recognition still stands in when the chosen model has no key or there is no connection.
+
 ### Terminals live on your Mac, not in the bridge
 
 - **One kind of terminal**: every terminal the phone opens (the Terminals tab, Files' Open Terminal Here, the chat's

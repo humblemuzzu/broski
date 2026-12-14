@@ -63,6 +63,6 @@ enum class PressOutcome {
     Started,
     Ignored,
 
-    /** No xAI key: the phone's own recognizer stands in. */
+    /** No key for the chosen model: the phone's own recognizer stands in. */
     NeedsPhoneRecognizer,
 }

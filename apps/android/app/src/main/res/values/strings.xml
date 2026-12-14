@@ -182,6 +182,7 @@
     <string name="settings_pair_another">Pair another Mac</string>
     <string name="settings_on">On</string>
     <string name="settings_off">Off</string>
+    <string name="settings_voice_gemini">Gemini</string>
     <string name="settings_voice_grok">Grok</string>
     <string name="settings_voice_device">On device</string>
     <string name="settings_source">Source Code</string>

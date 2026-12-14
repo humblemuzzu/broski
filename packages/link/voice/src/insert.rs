@@ -10,7 +10,7 @@ pub struct DictationInsert {
 }
 
 /// Languages written without spaces between words.
-const NO_SPACE_LANGUAGES: &[&str] = &["ja", "zh", "yue", "th", "lo", "km", "my"];
+const NO_SPACE_LANGUAGES: &[&str] = &["ja", "zh", "cmn", "yue", "th", "lo", "km", "my"];
 
 /// Inserts `transcript` into `draft` at `cursor_utf16` (or the end when `None`), returning the
 /// joined text and the new UTF-16 cursor position.
@@ -165,6 +165,8 @@ mod tests {
     fn omits_spaces_for_cjk_and_southeast_asian_languages() {
         let res = insert_dictation("今日は", None, "いい天気", Some("ja-JP"));
         assert_eq!(res.text, "今日はいい天気");
+        let res = insert_dictation("你好", None, "世界", Some("cmn-Hans-CN"));
+        assert_eq!(res.text, "你好世界");
         let res = insert_dictation("你好", None, "世界", None);
         assert_eq!(res.text, "你好世界");
     }

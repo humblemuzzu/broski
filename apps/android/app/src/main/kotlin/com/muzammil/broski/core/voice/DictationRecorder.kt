@@ -10,9 +10,9 @@ import java.io.File
 import java.util.UUID
 
 /**
- * The microphone, recorded to an AAC `.m4a` at 16 kHz mono and 32 kbit/s: what xAI's model takes
- * natively, about 4 KB a second, so a minute uploads in a blink even on a weak connection. Other
- * audio pauses while it records.
+ * The microphone, recorded to an AAC `.m4a` at 16 kHz mono and 32 kbit/s: what both speech models
+ * take natively, about 4 KB a second, so a minute uploads in a blink even on a weak connection.
+ * Other audio pauses while it records.
  */
 class DictationRecorder(private val context: Context) {
     /** The recording stopped by itself: it reached [LONGEST_MS], or the recorder failed. */
@@ -104,7 +104,7 @@ class DictationRecorder(private val context: Context) {
     }
 
     companion object {
-        /** xAI takes 500 MB; ten minutes is a long prompt already, and 2.4 MB. */
+        /** Ten minutes is a long prompt already, and 2.4 MB, under both services' limits. */
         const val LONGEST_MS = 600_000
         private const val SAMPLE_RATE = 16_000
         private const val BIT_RATE = 32_000
