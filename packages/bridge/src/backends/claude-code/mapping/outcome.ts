@@ -7,51 +7,62 @@ import { isRecord } from "../json";
 import { refusalErrorCode, refusalText, type StartupFailure, startupFailureOf } from "../models/startup-failures";
 import { phoneText } from "../phone-text";
 
-type Failure = { readonly code: ErrorCode; readonly fallback: string };
+type ReasonKind =
+	| { readonly kind: "aborted" | "deferred" | "clean" }
+	| { readonly kind: "limit"; readonly limit: "max_turns" | "budget" }
+	| { readonly kind: "failure"; readonly code: ErrorCode; readonly fallback: string };
 
-/** The turn ended on a failure: `TerminalReason`s that are neither a clean end, an abort nor a limit. */
-const FAILURES: ReadonlyMap<TerminalReason, Failure> = new Map<TerminalReason, Failure>([
-	[
-		"blocking_limit",
-		{
-			code: "context_overflow",
-			fallback: "The conversation reached the context limit",
-		},
-	],
-	[
-		"rapid_refill_breaker",
-		{
-			code: "context_overflow",
-			fallback: "The context kept refilling right after compaction",
-		},
-	],
-	[
-		"prompt_too_long",
-		{
-			code: "context_overflow",
-			fallback: "The prompt is too long for the model",
-		},
-	],
-	[
-		"image_error",
-		{
-			code: "invalid_request",
-			fallback: "An image in the conversation was rejected",
-		},
-	],
-	["model_error", { code: "server", fallback: "The model failed" }],
-	["api_error", { code: "server", fallback: "The API request failed" }],
-	["malformed_tool_use_exhausted", { code: "tool", fallback: "The model kept sending malformed tool calls" }],
-	[
-		"structured_output_retry_exhausted",
-		{
-			code: "invalid_request",
-			fallback: "The structured output never matched its schema",
-		},
-	],
-	["tool_deferred_unavailable", { code: "tool", fallback: "A deferred tool call could not be resumed" }],
-	["turn_setup_failed", { code: "unknown", fallback: "The turn could not be set up" }],
-]);
+/** Exhaustive over `TerminalReason` so any new SDK member fails typecheck until classified. */
+const REASONS: Readonly<Record<TerminalReason, ReasonKind>> = {
+	aborted_streaming: { kind: "aborted" },
+	aborted_tools: { kind: "aborted" },
+	max_turns: { kind: "limit", limit: "max_turns" },
+	budget_exhausted: { kind: "limit", limit: "budget" },
+	five_hour_line_reached: { kind: "limit", limit: "budget" },
+	tool_deferred: { kind: "deferred" },
+	completed: { kind: "clean" },
+	background_requested: { kind: "clean" },
+	stop_hook_prevented: { kind: "clean" },
+	hook_stopped: { kind: "clean" },
+	blocking_limit: {
+		kind: "failure",
+		code: "context_overflow",
+		fallback: "The conversation reached the context limit",
+	},
+	rapid_refill_breaker: {
+		kind: "failure",
+		code: "context_overflow",
+		fallback: "The context kept refilling right after compaction",
+	},
+	prompt_too_long: {
+		kind: "failure",
+		code: "context_overflow",
+		fallback: "The prompt is too long for the model",
+	},
+	image_error: {
+		kind: "failure",
+		code: "invalid_request",
+		fallback: "An image in the conversation was rejected",
+	},
+	model_error: { kind: "failure", code: "server", fallback: "The model failed" },
+	api_error: { kind: "failure", code: "server", fallback: "The API request failed" },
+	malformed_tool_use_exhausted: {
+		kind: "failure",
+		code: "tool",
+		fallback: "The model kept sending malformed tool calls",
+	},
+	structured_output_retry_exhausted: {
+		kind: "failure",
+		code: "invalid_request",
+		fallback: "The structured output never matched its schema",
+	},
+	tool_deferred_unavailable: {
+		kind: "failure",
+		code: "tool",
+		fallback: "A deferred tool call could not be resumed",
+	},
+	turn_setup_failed: { kind: "failure", code: "unknown", fallback: "The turn could not be set up" },
+};
 
 /** The HTTP status of a failed API request, where the CLI reports one (`SDKResultSuccess.api_error_status`). */
 function codeOfStatus(status: number | null | undefined, fallback: ErrorCode): ErrorCode {
@@ -125,21 +136,22 @@ function failure(result: SDKResultMessage, code: ErrorCode, fallback: string): R
  */
 export function turnOutcome(result: SDKResultMessage): RunOutcome {
 	const reason = result.terminal_reason;
-	if (reason === "aborted_streaming" || reason === "aborted_tools") return { kind: "aborted" };
-	if (reason === "max_turns" || result.subtype === "error_max_turns") return { kind: "limit", limit: "max_turns" };
-	if (reason === "budget_exhausted" || result.subtype === "error_max_budget_usd")
-		return { kind: "limit", limit: "budget" };
-	if (reason === "tool_deferred") return { kind: "deferred" };
+	const classified: ReasonKind | undefined =
+		reason !== undefined && Object.hasOwn(REASONS, reason) ? REASONS[reason] : undefined;
+	if (classified?.kind === "aborted") return { kind: "aborted" };
+	if (classified?.kind === "limit") return { kind: "limit", limit: classified.limit };
+	if (result.subtype === "error_max_turns") return { kind: "limit", limit: "max_turns" };
+	if (result.subtype === "error_max_budget_usd") return { kind: "limit", limit: "budget" };
+	if (classified?.kind === "deferred") return { kind: "deferred" };
 	if (result.stop_reason === "refusal") return failure(result, "content_filter", "The model refused the request");
 	const refused = startupFailureOf(result);
 	if (refused !== undefined) return startupRefusal(refused);
-	const known = reason === undefined ? undefined : FAILURES.get(reason);
-	if (known !== undefined) {
+	if (classified?.kind === "failure") {
 		const code =
 			reason === "api_error" && result.subtype === "success"
-				? codeOfStatus(result.api_error_status, known.code)
-				: known.code;
-		return failure(result, code, known.fallback);
+				? codeOfStatus(result.api_error_status, classified.code)
+				: classified.code;
+		return failure(result, code, classified.fallback);
 	}
 	if (refusedUnchecked(result)) return { kind: "completed" };
 	if (result.is_error || result.subtype !== "success")

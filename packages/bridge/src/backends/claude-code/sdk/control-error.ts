@@ -3,7 +3,7 @@
  * `errorCode` (only a code matching `^[a-z][a-z0-9_]{0,63}$`); `sdk.d.ts` names the field for `reloadPlugins` alone.
  */
 
-/** `set_permission_mode`'s refusals, as the 2.1.341 binary lists them. */
+/** `set_permission_mode`'s refusals, as the 2.1.346 binary lists them. */
 const MODE_REFUSALS: ReadonlySet<string> = new Set([
 	"invalid_mode",
 	"bypass_restricted",

@@ -75,4 +75,22 @@ describe("a success with is_error", () => {
 		expect(outcome(failed)).toEqual({ kind: "error", error: { code: "server", message: "Overloaded" } });
 		expect(uncheckedNotice(failed)).toEqual([{ type: "notice", level: "warning", text: SAID }]);
 	});
+
+	test("nobody_to_ask leaves the turn completed with the CLI's warning sentence", () => {
+		const nobody = onWire(
+			uncheckedResult({
+				permission_denials: [
+					{
+						tool_name: "Bash",
+						tool_use_id: "toolu_1",
+						tool_input: { command: "git init repo" },
+						auto_mode_unchecked: "nobody_to_ask",
+					},
+				],
+			}),
+			{ errors: [`${SAID} [auto_mode_unchecked]`] },
+		);
+		expect(outcome(nobody)).toEqual({ kind: "completed" });
+		expect(uncheckedNotice(nobody)).toEqual([{ type: "notice", level: "warning", text: SAID }]);
+	});
 });
