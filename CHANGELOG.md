@@ -71,6 +71,15 @@ All notable changes to Broski are documented here.
 - **A quota agy cannot read is left out**: agy 1.5.28's `agy usage --json` leaves out a bucket's remaining quota when it
   does not know it, instead of reporting none left, and the Usage tab shows the buckets it does know.
 
+### Claude Code on Agent SDK 0.3.346
+
+- **5-hour session budget stops cleanly**: when Claude stops at a 5-hour usage budget cap set on the session, the run
+  ends as a budget limit instead of looking like an ordinary completion.
+- **No deprecation noise from inline settings**: probes and `broski_notify` launches declare how their non-secret
+  settings reach Claude Code, keeping compatibility with older CLIs and live sessions adopted across a bridge restart.
+- **Common slash commands come first**: built-in commands such as `/compact` and `/clear` now lead Claude Code's own
+  commands in the command picker, following CLI 2.1.346's ordering.
+
 ### Claude Code on Agent SDK 0.3.341
 
 - **Auto mode that cannot check asks you**: where auto mode's safety check cannot run (behind a gateway that does not

@@ -41,6 +41,7 @@ function probeOptions(services: ClaudeCodeServices, cliPath: string, cwd: string
 		permissionMode: "default",
 		persistSession: false,
 		settings: { disableAllHooks: true },
+		settingsDelivery: "argv",
 	};
 }
 

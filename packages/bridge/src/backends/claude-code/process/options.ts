@@ -26,8 +26,12 @@ export interface HostOptionsInput {
  * The server sent in the initialize request, so its token stays off the command line; always loaded, so tool search
  * never defers it; and its one tool allowed without a permission ask, by a flag-settings rule: a bare `allowedTools`
  * name does the same but makes the SDK warn, at every launch, that it shadows `canUseTool` for that tool.
+ * `settingsDelivery: "argv"` keeps the non-secret rule compatible with CLI 2.1.326 and with adopting live holders
+ * launched without `--initialize-fields=settings`, while avoiding the SDK's unset-delivery deprecation warning.
  */
-function mcpOptions(server: BridgeMcpServer): Pick<Options, "mcpServers" | "mcpServersDelivery" | "settings"> {
+function mcpOptions(
+	server: BridgeMcpServer,
+): Pick<Options, "mcpServers" | "mcpServersDelivery" | "settings" | "settingsDelivery"> {
 	return {
 		mcpServers: {
 			[server.name]: {
@@ -39,6 +43,7 @@ function mcpOptions(server: BridgeMcpServer): Pick<Options, "mcpServers" | "mcpS
 		},
 		mcpServersDelivery: "initialize",
 		settings: { permissions: { allow: [`mcp__${server.name}__broski_notify`] } },
+		settingsDelivery: "argv",
 	};
 }
 

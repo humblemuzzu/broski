@@ -1,6 +1,6 @@
 /**
  * The CLI's register of running processes (`<configRoot>/sessions/<pid>.json`) for tests that need a process holding a
- * session without starting a `claude`: a live stand-in process, and the entry CLI 2.1.341 writes for one (a terminal
+ * session without starting a `claude`: a live stand-in process, and the entry CLI 2.1.346 writes for one (a terminal
  * REPL's fields unless `fields` say otherwise, as `integration/register_writers.test.ts` reads them from the real CLI).
  */
 
@@ -33,7 +33,7 @@ export async function writeRegisterEntry(
 		sessionId,
 		startedAt: Date.now(),
 		procStart: await processStart(pid),
-		version: "2.1.341",
+		version: "2.1.346",
 		kind: "interactive",
 		entrypoint: "cli",
 		status: "busy",

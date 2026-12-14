@@ -47,6 +47,7 @@ describe("the probe", () => {
 			permissionMode: "default",
 			persistSession: false,
 			settings: { disableAllHooks: true },
+			settingsDelivery: "argv",
 		});
 		expect(started?.options.env).toMatchObject({
 			CLAUDE_CODE_STARTUP_FAILURE_RESULTS: "1",

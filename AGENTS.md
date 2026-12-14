@@ -246,7 +246,7 @@ Keep files under 400 lines and functions under 50; a new concern gets a new file
 
 ## SDK notes
 
-- **Claude Code** (`@anthropic-ai/claude-agent-sdk` 0.3.341, exact pin, released with CLI 2.1.341). The SDK
+- **Claude Code** (`@anthropic-ai/claude-agent-sdk` 0.3.346, exact pin, released with CLI 2.1.346). The SDK
   hands each hosted `claude` it would spawn to a holder (`Options.spawnClaudeCodeProcess`, adapter README D32), which
   starts it and keeps it through a bridge restart; the bridge embeds no binary and runs the user's installed one,
   found from the `claudeCode.cliPath` config key or the login shell's `PATH` (`server/claude-cli-path.ts`); a different

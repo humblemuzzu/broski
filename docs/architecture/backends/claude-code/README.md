@@ -2,14 +2,14 @@
 
 The contract backend for Claude Code (`packages/bridge/src/backends/claude-code/`). It implements `AgentBackend`
 (`src/contract/backend.ts`, [contract README](../../contract/README.md) §5) on `@anthropic-ai/claude-agent-sdk`
-**0.3.341** (exact pin), whose package names the CLI it was released with: `claudeCodeVersion` **2.1.341**. It drives
+**0.3.346** (exact pin), whose package names the CLI it was released with: `claudeCodeVersion` **2.1.346**. It drives
 the `claude` the user installed; the bridge carries no Claude Code binary. It is registered in every bridge
 (`server/contract-backends.ts`) and passes all 30 conformance rules against the real CLI
 (`src/__tests__/claude-code/conformance/`).
 
 It serves no ops, custom tools, hook activities or prompt suggestions: the phone is not where those are managed.
 
-Evidence below cites the installed SDK (`sdk.d.ts`, `sdk.mjs` of 0.3.341 unless a fact names an older version), the
+Evidence below cites the installed SDK (`sdk.d.ts`, `sdk.mjs` of 0.3.346 unless a fact names an older version), the
 hooks reference (<https://code.claude.com/docs/en/hooks>), and the tests that hold each fact to the real CLI. Decisions
 are numbered D1–D33; the code cites them by these numbers. A fact marked "measured on" or "read in" an older CLI was
 seen there and has not been measured again since.
@@ -130,7 +130,10 @@ older one started with servers fails at startup), each host also attaches Broski
 (`server/claude-code-mcp.ts`, `live/mcp-hold.ts`) via `mcpServers` + `mcpServersDelivery: "initialize"`, exposing
 only `broski_notify` (never duplicating native `AskUserQuestion` or `ExitPlanMode`) and rebinding its lease across
 `conversation_reset`. The tool runs unasked by a flag-settings rule, `settings: {permissions: {allow:
-["mcp__broski__broski_notify"]}}`: a bare `allowedTools` entry does the same, but then the SDK warns at every launch
+["mcp__broski__broski_notify"]}}` with `settingsDelivery: "argv"` (no secrets sit in that rule; explicit `"argv"`
+silences 0.3.345's unset-delivery deprecation warning while keeping CLI 2.1.326 support and letting a restarted bridge
+adopt holders launched without `--initialize-fields=settings`): a bare `allowedTools` entry does the same, but then the
+SDK warns at every launch
 that it shadows `canUseTool` (`CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`, which it raises for bare `allowedTools` names and
 for `bypassPermissions`, and not for settings rules; `integration/mcp_notify.test.ts` runs the tool unasked).
 `spawnClaudeCodeProcess` hands the spawn to the session's holder (D32). Never set: `settingSources` (the user's settings load as in the terminal), `persistSession:
@@ -168,8 +171,9 @@ after their first `await`, so swapping `process.env` around a call would leak be
 ### D7. The catalogue: a probe, a cache, the status
 
 Models, commands and the account come from the CLI's `initialize` answer. With no host for the cwd, a probe
-(`process/probe.ts`) starts a `query()` with an empty inbox, `settings: {disableAllHooks: true}` (a project's
-`SessionStart` hook would otherwise run) and `persistSession: false`, awaits `initializationResult()` and the skill
+(`process/probe.ts`) starts a `query()` with an empty inbox, `settings: {disableAllHooks: true}` with
+`settingsDelivery: "argv"` (a project's `SessionStart` hook would otherwise run, and a probe runs before the CLI's
+version is known) and `persistSession: false`, awaits `initializationResult()` and the skill
 names `reloadSkills()` lists, and closes it once (answered or failed, after its frames drained, so a refusal's
 `result` is read); it is bounded by 20 s (`process/startup-wait.ts`), since no control request has a timeout of its
 own, and the catalogue's `dispose()` (first after the config watch in `backend.ts`) aborts a probe in flight, its CLI
@@ -313,9 +317,10 @@ while a `run_in_background` shell runs), so a Stop that spares an agent would ot
 agent ends. It also ends when the process ends (aborted after a Stop, else an `error` outcome `backend_unavailable`),
 and when a Stop cancelled the only send before the CLI began it.
 
-A turn's outcome (`mapping/outcome.ts`) reads `terminal_reason` first: `aborted_streaming`/`aborted_tools` are
-`aborted` although the subtype is `error_during_execution` and `is_error` is true; `max_turns`, `budget_exhausted`
-are `limit`; `tool_deferred` is `deferred`; a `refusal` stop reason is an error (`content_filter`), never
+A turn's outcome (`mapping/outcome.ts`, exhaustive over `TerminalReason`) reads `terminal_reason` first:
+`aborted_streaming`/`aborted_tools` are `aborted` although the subtype is `error_during_execution` and `is_error` is
+true; `max_turns`, `budget_exhausted` and `five_hour_line_reached` (0.3.346) are `limit`; `tool_deferred` is `deferred`;
+a `refusal` stop reason is an error (`content_filter`), never
 `completed`; a `startup_failure_reason` is an error in the phone's words, naming the file for `config_file_invalid`
 (`invalid_config_file.path`, proven with a broken `.claude.json`, `real_catalogue.test.ts`) and, for
 `consumer_terms_accept_on_web`, the page to accept the terms on: the first https URL of the result's `errors` (0.3.336
@@ -328,7 +333,8 @@ rejection and `backend_unavailable` on a run. The remaining failure reasons map 
 its HTTP status. The text of an error is the CLI's `errors` where it gave any, a `success` result's too (a field its
 public type leaves out), else a `success`'s `result`, as `sdk.mjs` reads them, so a real error never shows the model's
 reply as its message. A `success` with `is_error` whose `permission_denials` mark a call `auto_mode_unchecked` (auto
-mode refused calls it could not check: `no_check_in_session`, or `no_verdict` in an outage) is `completed`: the turn
+mode refused calls it could not check: `no_check_in_session`, `no_verdict` in an outage, or `nobody_to_ask` when nobody
+could be asked) is `completed`: the turn
 ended on the model's reply, in `result`, and only those calls did not run; the result maps to a `warning` notice in the
 CLI's sentence from `errors`, which names their tools, without its `[auto_mode_unchecked]` tag
 (`fixtures/frames/auto-mode-unchecked.jsonl`, recorded with auto mode against the scripted endpoint, which passes no
@@ -416,14 +422,14 @@ bypass warns), less the modes the settings disable. The axis is the backend's (`
 every model the CLI lists today supports `auto`. `setMode` is `setPermissionMode`, and what shows is the mode its answer
 names (0.3.336 `sdk.d.ts`: "record `mode`, not the argument"; the argument when the answer names none). The CLI's
 refusal is `invalid_input` in its own words: the SDK rejects with an `Error` carrying the control response's
-`error_code` as `errorCode` (`sdk/control-error.ts`; the 2.1.341 binary's `set_permission_mode` codes `invalid_mode`,
+`error_code` as `errorCode` (`sdk/control-error.ts`; the 2.1.346 binary's `set_permission_mode` codes `invalid_mode`,
 `bypass_*`, `auto_mode_*`), and any other failure is `backend_error` (`live/settings.test.ts`). A mode the CLI reports
 (`init`, `status.permissionMode`, a plan approval's `setMode`) is shown as `mode_changed`, so a session the CLI moves
 out of `auto` with a model that lacks it (agent-sdk docs, permissions) shows `default` from the `status` frame
 (`live/frames.test.ts`). `manual` is the CLI's name for `default`: `claude --help` lists `manual` among
-`--permission-mode`'s choices and not `default`, yet 2.1.341 takes `--permission-mode default` and a
+`--permission-mode`'s choices and not `default`, yet 2.1.346 takes `--permission-mode default` and a
 `set_permission_mode` of either, and reports `default` in `init`, `status` and the request's answer (run against the
-2.1.341 binary); the SDK's `setPermissionMode` and `resolveSettings` map `manual` to `default` too. So the axis offers
+2.1.346 binary); the SDK's `setPermissionMode` and `resolveSettings` map `manual` to `default` too. So the axis offers
 `default`, the launch passes it, and a mode the CLI reports is read through `reportedPermissionMode`
 (`permission-modes.ts`), which takes `manual` as `default`, live and from what a holder kept. When the phone does not
 specify a mode, new and resumed sessions inherit the user's configured
@@ -482,7 +488,7 @@ with a minted id; a redelivered request keeps its interaction, and an answered o
   check, is `deliberate`. A call marked `autoModeUnchecked` (auto mode's safety check did not run for it, asked
   because of `askWhenAutoModeCannotCheck`, D5) offers Allow, Deny and Deny and stop only, whatever the CLI suggested,
   since "an allow covers this call only" (`sdk.d.ts`); its reason adds that the check did not run, and it is
-  `deliberate` and defaults to Deny (`spike/permissions.test.ts`: 2.1.341 also sends `defaultToNo`,
+  `deliberate` and defaults to Deny (`spike/permissions.test.ts`: 2.1.346 also sends `defaultToNo`,
   `requiresUserInteraction` and `suppressAlwaysAllowRule` with it).
 - **AskUserQuestion** → `questions`: question id = index, answers keyed by question text, multi-select joined with
   a comma, free text always allowed, every question required.
@@ -684,7 +690,7 @@ Each emits its catalog event; a child session refuses all three.
 A session this bridge does not host opens watch-only (no `control`) only while another process runs a turn on it:
 the CLI's register of running processes names it with a `status` that is not idle (`busy`, `waiting`, or one it does
 not say), or a terminal's hook ask is raised on it (D29). Every running CLI keeps an entry in its register,
-`<configRoot>/sessions/<pid>.json` (`pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`: `busy | shell | idle | waiting` as observed on 2.1.336, `busy` verified on 2.1.341),
+`<configRoot>/sessions/<pid>.json` (`pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`: `busy | shell | idle | waiting` as observed on 2.1.336, `busy` verified on 2.1.346),
 rewritten as its status changes and removed at exit (`terminal/cli-processes.ts`). Every kind of writer keeps one: a
 terminal REPL (`entrypoint: "cli"`, driven in a terminal by `integration/register_writers.test.ts`), `claude -p`
 (`sdk-cli`), an SDK app (`sdk-ts`), an IDE or the desktop app, each `busy` while it runs a turn; the 2.1.336 binary

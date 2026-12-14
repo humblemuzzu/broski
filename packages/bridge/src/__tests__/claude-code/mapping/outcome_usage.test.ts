@@ -43,6 +43,10 @@ describe("turnOutcome by terminal_reason first", () => {
 			kind: "limit",
 			limit: "budget",
 		});
+		expect(outcome(success({ terminal_reason: "five_hour_line_reached", is_error: false }))).toEqual({
+			kind: "limit",
+			limit: "budget",
+		});
 		expect(outcome(failure({ subtype: "error_max_turns", terminal_reason: undefined }))).toEqual({
 			kind: "limit",
 			limit: "max_turns",

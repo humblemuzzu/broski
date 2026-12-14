@@ -1,7 +1,7 @@
 /**
  * The CLI's own register of the `claude` processes that run (D28). Each writes `<configRoot>/sessions/<pid>.json`
  * while it runs and removes it at exit (`pid`, `sessionId`, `procStart`, `kind`, `entrypoint`, `status`: `busy |
- * shell | idle | waiting` as observed on 2.1.336, `busy` verified on 2.1.341): a terminal REPL (`cli`), an IDE or desktop
+ * shell | idle | waiting` as observed on 2.1.336, `busy` verified on 2.1.346): a terminal REPL (`cli`), an IDE or desktop
  * app, `claude -p` (`sdk-cli`) and any SDK app (`sdk-ts`), so every process that writes a session holds it here. A
  * live entry holds its session for another process, unless the session is one this bridge hosts or the process is a
  * CLI this bridge's holders run (whose entry names the session it went on as after `/clear` before the host hears of
