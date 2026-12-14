@@ -10,12 +10,9 @@ import os
 /// attached only while the screen shows and the app is in front; attaching again starts over from a
 /// repaint.
 ///
-/// Size (plan §6.3): a terminal another screen may show opens passive and is drawn at the host's
-/// grid. The first interaction (the keyboard, a prompt the Mac took) takes the size: the phone's
-/// grid goes out, then the claim, and from then on the emulator's bytes go as typing. Until then
-/// they go as the emulator's replies, which never take the size: GhosttyKit hands keystrokes and
-/// replies to one `write` closure, so which one a byte is follows from whether the phone has the
-/// size.
+/// Size: a terminal always opens active at this phone's grid, so the program reflows to the phone
+/// from its first paint. If the host says another screen leads, the phone claims the size back
+/// once; only when the host refuses does the screen fall back to drawing the host's grid fitted.
 @Observable
 final class TerminalModel {
     enum Phase: Equatable {
@@ -32,10 +29,9 @@ final class TerminalModel {
     private(set) var folder: String?
     /// The title the terminal's provider reports; without one the screen shows the emulator's.
     private(set) var title: String?
-    /// Who sets the size: while the phone does, the grid follows the screen and the bytes go as
-    /// typing.
-    private(set) var lead = TerminalLead(phoneLeads: false)
-    /// Counts the times the size went back to the Mac, so the screen lets go of the keyboard.
+    /// Who sets the size, and the host's grid to fit if the host refuses this phone's size.
+    private(set) var lead = TerminalLead()
+    /// Counts the times the Mac's size won, so the screen lets go of the keyboard.
     private(set) var sizeReturns = 0
     /// The terminal's channel went away and the core attaches it again: nothing typed reaches it
     /// until the repaint that follows.
@@ -60,11 +56,11 @@ final class TerminalModel {
     @ObservationIgnored private var transport: (any TerminalTransport)?
     @ObservationIgnored private var pump: Task<Void, Never>?
     @ObservationIgnored private var forwarding: Task<Void, Never>?
-    /// The emulator's grid when last laid out to the screen rather than to the host.
+    /// The emulator's grid when last laid out to the screen rather than to a host's fitted grid.
     @ObservationIgnored private var layoutGrid: TerminalGrid?
+    /// The grid the current attach asked for or last sent to the host.
+    @ObservationIgnored private var attachedGrid: TerminalGrid?
     @ObservationIgnored private var isOpening = false
-    /// This screen made the terminal and has not attached yet: no other screen sizes it.
-    @ObservationIgnored private var made = false
     /// Counts attaches, so the end of a pump that was let go is not taken for the current one's.
     @ObservationIgnored private var attachment = 0
     @ObservationIgnored private var focused = false
@@ -98,11 +94,9 @@ final class TerminalModel {
     /// The terminal's id, once a screen that opens one has made it.
     var terminalId: String? { id }
 
-
-    /// The host's grid while the Mac sets the size: the screen draws the terminal at it, fitted.
-    var fittedGrid: TerminalHostGrid? {
-        lead.fittedGrid(opensPassive: traits?.opensPassive ?? false)
-    }
+    /// The host's grid when the host refused this phone's size: drawn fitted, so the screen stays
+    /// readable. Nil while the phone sets the size.
+    var fittedGrid: TerminalHostGrid? { lead.fittedGrid }
 
     /// Updates Ghostty's active appearance in place without recreating the surface.
     func applyColorScheme(_ scheme: ColorScheme) {
@@ -151,15 +145,15 @@ final class TerminalModel {
             defer { isOpening = false }
             phase = .opening
             do throws(WorkspaceProblem) {
-                let opened = try await open(layoutGrid)
+                let opened = try await open()
                 id = opened
-                made = true
                 if folder == nil { folder = await source.folder(opened) }
             } catch {
                 phase = .failed(error)
                 return
             }
         }
+        await settledLayout()
         connect()
     }
 
@@ -172,33 +166,15 @@ final class TerminalModel {
         if phase == .attached { phase = .detached }
     }
 
-    /// The person reached for the terminal: from now on it is sized for this phone and typed into.
-    func take() {
-        guard let transport, phase == .attached, lead.take() else { return }
-        if let layoutGrid { transport.resize(layoutGrid) }
-        Task { [weak self] in
-            do throws(WorkspaceProblem) { try await transport.claim(true) } catch { self?.problem = error }
-        }
-    }
-
-    /// Hands the size back to the Mac: the terminal is drawn at the host's grid again.
-    func giveBack() {
-        guard let transport, transport.traits.givesSizeBack, lead.giveBack() else { return }
-        sizeReturns += 1
-        Task { [weak self] in
-            do throws(WorkspaceProblem) { try await transport.claim(false) } catch { self?.problem = error }
-        }
-    }
-
     func focusChanged(_ focused: Bool) {
         self.focused = focused
-        if focused { take() }
-        if lead.phoneLeads { transport?.focus(focused) }
+        if phase == .attached, fittedGrid == nil {
+            transport?.focus(focused)
+        }
     }
 
     /// The prompt bar's text and Enter, through the provider's human-typing gate; false keeps the
-    /// draft, with the refusal shown. Only a prompt the Mac took takes the size: a refused one
-    /// leaves the Mac's grid alone. A provider with no such gate, or no one-step send, gets the
+    /// draft, with the refusal shown. A provider with no such gate, or no one-step send, gets the
     /// prompt typed as the keyboard would.
     func send(_ text: String) async -> Bool {
         guard let transport, isLive else { return false }
@@ -211,14 +187,11 @@ final class TerminalModel {
             problem = error
             return false
         }
-        take()
         problem = nil
         return true
     }
 
-    /// Typing takes the size first, so the emulator's bytes go as typing.
     private func type(_ text: String) -> Bool {
-        take()
         state.paste(text: text)
         state.sendKey(.enter)
         problem = nil
@@ -243,29 +216,39 @@ final class TerminalModel {
                 try await transport.interrupt()
             } catch {
                 guard let self, isLive else { return }
-                take()
                 state.sendKey(.c, modifiers: .ctrl)
             }
         }
     }
 
+    /// Waits for the screen's first layout so the first attach carries its grid, not a guess.
+    private func settledLayout() async {
+        var waited = 0
+        while layoutGrid == nil, waited < 50, !Task.isCancelled {
+            waited += 1
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        if layoutGrid == nil { layoutGrid = .standard }
+    }
+
     private func connect() {
         guard let id, pump == nil else { return }
+        let grid = layoutGrid ?? .standard
         let transport: any TerminalTransport
         do throws(WorkspaceProblem) {
-            transport = try source.attach(id, layoutGrid, made) { [weak self] in self?.problem = $0 }
+            transport = try source.attach(id, grid) { [weak self] in self?.problem = $0 }
         } catch {
             phase = .failed(error)
             return
         }
         self.transport = transport
-        lead = TerminalLead(phoneLeads: made || !transport.traits.opensPassive)
-        made = false
-        if lead.phoneLeads, let layoutGrid { transport.resize(layoutGrid) }
+        lead.reset()
+        attachedGrid = grid
         phase = .opening
         problem = nil
         reattaching = false
         attachment += 1
+        Logger.core.info("terminal sized for this phone at \(grid.cols)x\(grid.rows)")
         pump = Task { [weak self, emulator, attachment] in
             let end = await TerminalPump.run(
                 transport.channel, into: emulator, answering: { transport.traits.answersQueries },
@@ -277,7 +260,11 @@ final class TerminalModel {
     private func signal(_ event: TerminalTransportEvent) {
         switch event {
         case .size(let grid, let leads):
-            if lead.hostSized(grid, leads: leads) { sizeReturns += 1 }
+            switch lead.hostSized(grid, leads: leads) {
+            case .reclaim: reclaimSize()
+            case .lost: sizeReturns += 1
+            case .unchanged: break
+            }
             answered()
         case .reattaching:
             reattaching = true
@@ -293,15 +280,40 @@ final class TerminalModel {
         }
     }
 
-    /// The view's first size or repaint: the terminal is there, and what was typed meanwhile goes,
-    /// taking the size as typing does.
+    /// Another screen took the size after this phone led: send the phone's grid and claim it once.
+    private func reclaimSize() {
+        guard let transport, let layoutGrid else {
+            lead.reclaimRefused()
+            return
+        }
+        transport.resize(layoutGrid)
+        Task { [weak self] in
+            do throws(WorkspaceProblem) {
+                try await transport.claim(true)
+            } catch {
+                self?.lead.reclaimRefused()
+            }
+        }
+    }
+
+    /// The view's first size or repaint: the terminal is there, and what was typed meanwhile goes.
     private func answered() {
         guard phase == .opening, let transport else { return }
         phase = .attached
-        if focused || !typedEarly.isEmpty { take() }
-        if focused, lead.phoneLeads { transport.focus(true) }
-        if !typedEarly.isEmpty { transport.type(typedEarly) }
-        typedEarly = Data()
+        syncGrid(transport)
+        if !typedEarly.isEmpty {
+            transport.type(typedEarly)
+            typedEarly = Data()
+        }
+        if focused, fittedGrid == nil { transport.focus(true) }
+    }
+
+    /// A grid that changed while the attach was out goes now, once the channel can carry it.
+    private func syncGrid(_ transport: some TerminalTransport) {
+        guard let layoutGrid, layoutGrid != attachedGrid else { return }
+        attachedGrid = layoutGrid
+        transport.resize(layoutGrid)
+        Logger.core.info("terminal sized for this phone at \(layoutGrid.cols)x\(layoutGrid.rows)")
     }
 
     /// A view another view of this terminal replaced is `detached`; one this screen let go of is
@@ -313,24 +325,29 @@ final class TerminalModel {
         phase = end == .detached ? .detached : .ended(end)
     }
 
-    /// While the Mac sets the size the surface is laid out to the host's grid, which is not the
-    /// phone's; the bytes go as typing only while the phone leads.
+    /// While another screen leads and the host refused this phone's size, the surface is laid out
+    /// to the host's grid; otherwise the emulator's grid is this phone's and goes to the host.
     func forward(_ item: TerminalOutgoing) {
         switch item {
         case .input(let data):
             if phase == .opening, transport != nil {
                 if typedEarly.count + data.count <= Self.maxTypedEarly { typedEarly.append(data) }
             } else if reattaching {
-                if lead.phoneLeads { problem = .typedWhileReattaching }
-            } else if lead.phoneLeads {
+                if fittedGrid == nil { problem = .typedWhileReattaching }
+            } else if lead.phoneLeads || lead.reclaiming {
                 transport?.type(data)
             } else {
                 transport?.answer(data)
             }
         case .resize(let grid):
             emulator.resized(to: TerminalHostGrid(cols: Int(grid.cols), rows: Int(grid.rows)))
-            if fittedGrid == nil { layoutGrid = grid }
-            if lead.phoneLeads { transport?.resize(grid) }
+            guard fittedGrid == nil else { return }
+            layoutGrid = grid
+            transport?.resize(grid)
+            if phase != .opening {
+                attachedGrid = grid
+                Logger.core.info("terminal sized for this phone at \(grid.cols)x\(grid.rows)")
+            }
         }
     }
 }

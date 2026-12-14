@@ -4,12 +4,9 @@ import Foundation
 /// What a terminal can do beyond being drawn, as its provider says; the screen branches on these,
 /// never on where the terminal lives.
 struct TerminalTraits: Equatable {
-    var opensPassive: Bool
     /// False when the provider answers the program's queries itself: all output is then replayed,
     /// which answers nothing.
     var answersQueries: Bool
-    /// `claim(false)` hands the size back to the Mac (the provider's `size_release`).
-    var givesSizeBack: Bool
     /// The prompt goes as one step, text and Enter, which the provider may refuse.
     var sendsAtomically: Bool
     var interrupts: Bool
@@ -33,9 +30,9 @@ protocol TerminalTransport: AnyObject {
 /// the core rides out and attaches again after.
 struct TerminalSource {
     /// For a screen that opens a new terminal: makes it and answers its id.
-    var open: ((TerminalGrid?) async throws(WorkspaceProblem) -> String)?
-    /// `made` when this screen opened the terminal, which no other screen sizes yet.
-    var attach: (_ id: String, _ grid: TerminalGrid?, _ made: Bool, _ refused: @escaping (WorkspaceProblem) -> Void)
+    var open: (() async throws(WorkspaceProblem) -> String)?
+    /// Attaches `id` active at this phone's `grid`.
+    var attach: (_ id: String, _ grid: TerminalGrid, _ refused: @escaping (WorkspaceProblem) -> Void)
         throws(WorkspaceProblem) -> any TerminalTransport
     var close: (String) async throws(WorkspaceProblem) -> Void
     var folder: (String) async -> String?

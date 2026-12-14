@@ -111,7 +111,7 @@ extension TerminalSource {
     static func scripted(_ view: ScriptedMuxView, caps: MuxProviderCaps) -> TerminalSource {
         TerminalSource(
             open: nil,
-            attach: { _, _, _, refused in MuxTerminalTransport(view: view, caps: { caps }, refused: refused) },
+            attach: { _, _, refused in MuxTerminalTransport(view: view, caps: { caps }, refused: refused) },
             close: { _ in },
             folder: { _ in nil })
     }

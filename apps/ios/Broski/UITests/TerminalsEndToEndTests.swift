@@ -28,11 +28,14 @@ final class TerminalsEndToEndTests: XCTestCase {
 
         openNewTerminal(in: app)
         let terminal = terminalView(in: app)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "terminal.size").firstMatch.exists)
+        XCTAssertTrue(app.buttons["Escape"].waitForExistence(timeout: timeout), "the key bar waits under the terminal")
+        XCTAssertTrue(app.buttons["terminal.compose"].exists)
+        XCTAssertTrue(app.buttons["terminal.return"].exists, "Return sits beside the bar while the keyboard is down")
         terminal.tap()
         sleep(2)
         app.typeText("echo tab | tee from-the-tab.txt\n")
         XCTAssertTrue(waitForFile(output, containing: "tab\n"), "the shell on the machine ran what was typed")
-        XCTAssertEqual(sizeButton(in: app).value as? String, "Sized for this iPhone", "a terminal this phone opened is sized for it")
         sleep(1)
         try screenshot("terminals-typed-light")
 
@@ -43,13 +46,13 @@ final class TerminalsEndToEndTests: XCTestCase {
 
         row.tap()
         XCTAssertTrue(terminalView(in: app).waitForExistence(timeout: timeout))
-        let size = sizeButton(in: app)
-        XCTAssertTrue(size.waitForExistence(timeout: timeout))
-        XCTAssertEqual(size.value as? String, "Your Mac sets the size", "a terminal opened from the list only watches")
+        XCTAssertFalse(
+            app.descendants(matching: .any).matching(identifier: "terminal.size").firstMatch.exists,
+            "a terminal opened from the list is sized for this phone from its first paint")
+        XCTAssertTrue(app.buttons["Escape"].waitForExistence(timeout: timeout), "the key bar is ready without a tap")
         sleep(1)
-        try screenshot("terminals-watching-light")
+        try screenshot("terminals-reopened-light")
         terminalView(in: app).tap()
-        XCTAssertTrue(waitForValue(size, "Sized for this iPhone"), "reaching for the keyboard takes the size")
         app.typeText("echo again >> from-the-tab.txt\n")
         XCTAssertTrue(waitForFile(output, containing: "tab\nagain\n"), "typing goes on once the phone took the size")
 
@@ -86,10 +89,10 @@ final class TerminalsEndToEndTests: XCTestCase {
         setAppearance("System", in: app)
     }
 
-    /// A terminal sized in landscape, then opened in portrait from the list: it is drawn at the
-    /// landscape grid, fitted to the width, so the long line stays one line.
+    /// A terminal used in landscape, then opened in portrait from the list: it opens at this
+    /// phone's portrait grid, reflowed for the phone, with no size step.
     @MainActor
-    func test3WatchesAtTheSizeAnotherScreenSet() throws {
+    func test3OpensFromTheListAtThisPhonesSize() throws {
         let app = XCUIApplication()
         app.launch()
         tab("Terminals", in: app)
@@ -105,11 +108,11 @@ final class TerminalsEndToEndTests: XCTestCase {
         let row = terminalRow(in: app)
         XCTAssertTrue(row.waitForExistence(timeout: timeout))
         row.tap()
-        let size = sizeButton(in: app)
-        XCTAssertTrue(size.waitForExistence(timeout: timeout))
-        XCTAssertEqual(size.value as? String, "Your Mac sets the size")
+        XCTAssertTrue(terminalView(in: app).waitForExistence(timeout: timeout))
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "terminal.size").firstMatch.exists)
+        XCTAssertTrue(app.buttons["Escape"].waitForExistence(timeout: timeout))
         sleep(2)
-        try screenshot("terminals-fitted")
+        try screenshot("terminals-reopened-portrait")
     }
 
     @MainActor
@@ -134,11 +137,6 @@ final class TerminalsEndToEndTests: XCTestCase {
     @MainActor
     private func terminalRow(in app: XCUIApplication) -> XCUIElement {
         terminalRows(in: app).firstMatch
-    }
-
-    @MainActor
-    private func sizeButton(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: "terminal.size").firstMatch
     }
 
     @MainActor

@@ -98,57 +98,60 @@ struct MuxTerminalTests {
                 == .end(.failed("This terminal can't be shown on a phone.")))
     }
 
-    @Test func whileTheMacSetsTheSizeTheEmulatorsBytesAreRepliesThenTypingOnceThePhoneTakesIt() async {
-        let view = ScriptedMuxView(updates: [.sizeControl(cols: 120, rows: 40, leads: false), .reset(historyBytes: 0)])
-        let model = await TerminalModel.attached(view, caps: .broski)
-        await until { model.fittedGrid == TerminalHostGrid(cols: 120, rows: 40) }
+    @Test func anActiveAttachLeadsAtThePhonesGridWithoutAClaim() async {
+        let view = ScriptedMuxView(updates: [.sizeControl(cols: 50, rows: 40, leads: true), .reset(historyBytes: 0)])
+        let model = await TerminalModel.live(view, caps: .herdrCore)
 
-        model.forward(.input(Data("\u{1B}[?62c".utf8)))
-        model.forward(.resize(TerminalGrid(cols: 120, rows: 40)))
-        #expect(view.sent == [.automatic("\u{1B}[?62c")], "a reply never takes the size, and a passive grid is not sent")
-
+        #expect(model.lead.phoneLeads)
+        #expect(model.fittedGrid == nil, "the phone draws its own grid from the first paint")
+        model.forward(.resize(TerminalGrid(cols: 50, rows: 40)))
+        await until { view.sent.contains(.resize(cols: 50, rows: 40)) }
         model.focusChanged(true)
-        model.forward(.input(Data("ls\r".utf8)))
-        await until { view.sent.contains(.claim(true)) }
-
-        #expect(model.fittedGrid == nil, "the phone's own grid is drawn")
-        #expect(view.sent.contains(.input("ls\r")))
         #expect(view.sent.contains(.focus(true)))
+        #expect(!view.sent.contains(.claim(true)), "an active attach already leads")
     }
 
-    @Test func aProviderThatAnswersItselfGetsNoRepliesFromAPassiveView() async {
+    @Test func aProviderThatAnswersItselfGetsNoRepliesWhenAnotherScreenSizes() async {
         let view = ScriptedMuxView(updates: [.sizeControl(cols: 100, rows: 30, leads: false)])
         let model = await TerminalModel.attached(view, caps: .rex)
+        await until { model.fittedGrid == TerminalHostGrid(cols: 100, rows: 30) }
         model.forward(.input(Data("\u{1B}[?62c".utf8)))
         #expect(view.sent.isEmpty)
     }
 
-    @Test func theMacTakingTheSizeBackEndsThePhonesLeadOnlyAfterThePhoneLed() async {
-        let view = ScriptedMuxView(updates: [.sizeControl(cols: 120, rows: 40, leads: false)])
-        let model = await TerminalModel.attached(view, caps: .broski)
-        await until { model.lead.hostGrid != nil }
-        model.take()
+    @Test func anotherScreenTakingTheSizeIsClaimedBackOnceThenRefusedFallback() async {
+        let view = ScriptedMuxView(updates: [.sizeControl(cols: 50, rows: 40, leads: true)])
+        let model = await TerminalModel.live(view, caps: .herdrCore)
+        model.forward(.resize(TerminalGrid(cols: 50, rows: 40)))
+        await until { view.sent.contains(.resize(cols: 50, rows: 40)) }
 
         view.push(.sizeControl(cols: 120, rows: 40, leads: false))
-        view.push(.title(title: "after"))
-        await until { model.title == "after" }
-        #expect(model.lead.phoneLeads, "a size from before the claim does not count")
+        await until { view.sent.contains(.claim(true)) }
+        #expect(model.fittedGrid == nil, "the phone keeps its own grid while it claims the size back")
+        #expect(view.sent.filter { $0 == .claim(true) }.count == 1)
 
-        view.push(.sizeControl(cols: 45, rows: 30, leads: true))
+        view.push(.sizeControl(cols: 50, rows: 40, leads: true))
+        await until { model.lead.phoneLeads && !model.lead.reclaiming }
+        #expect(model.fittedGrid == nil)
+
+        view.push(.sizeControl(cols: 120, rows: 40, leads: false))
+        await until { view.sent.filter { $0 == .claim(true) }.count == 2 }
         view.push(.sizeControl(cols: 120, rows: 40, leads: false))
         await until { model.sizeReturns == 1 }
-
-        #expect(!model.lead.phoneLeads)
-        #expect(model.fittedGrid == TerminalHostGrid(cols: 120, rows: 40))
-        model.forward(.input(Data("x".utf8)))
-        #expect(view.sent.last == .automatic("x"))
-
-        model.hide()
-        await until { view.detached }
-        #expect(view.detached, "leaving the screen lets go of the terminal")
+        #expect(model.fittedGrid == TerminalHostGrid(cols: 120, rows: 40), "a refused claim falls back to the host's grid")
+        #expect(view.sent.filter { $0 == .claim(true) }.count == 2, "no claim loop")
     }
 
-    @Test func aRefusedPromptKeepsTheDraftSaysWhyAndLeavesTheMacsSizeAlone() async {
+    @Test func aRefusedActiveAttachWatchesAtTheHostsGridWithoutClaiming() async {
+        let view = ScriptedMuxView(updates: [.sizeControl(cols: 120, rows: 40, leads: false)])
+        let model = await TerminalModel.attached(view, caps: .broski)
+        await until { model.fittedGrid == TerminalHostGrid(cols: 120, rows: 40) }
+        await Task.yield()
+        #expect(!model.lead.phoneLeads)
+        #expect(!view.sent.contains(.claim(true)))
+    }
+
+    @Test func aRefusedPromptKeepsTheDraftSaysWhyAndLeavesTheSizeAlone() async {
         let view = ScriptedMuxView(updates: [.sizeControl(cols: 120, rows: 40, leads: false)], refusing: [.respectHuman: .humanTyping])
         let model = await TerminalModel.live(view, caps: .broski)
 
@@ -158,23 +161,22 @@ struct MuxTerminalTests {
         #expect(!model.lead.phoneLeads)
     }
 
-    @Test func aPromptTheMacTookTakesTheSizeAfter() async {
-        let view = ScriptedMuxView(updates: [.sizeControl(cols: 120, rows: 40, leads: false)])
+    @Test func aPromptTheProviderTookNeedsNoClaim() async {
+        let view = ScriptedMuxView(updates: [.sizeControl(cols: 50, rows: 40, leads: true)])
         let model = await TerminalModel.live(view, caps: .broski)
 
         #expect(await model.send("npm test"))
-        await until { view.sent.contains(.claim(true)) }
-        #expect(view.sent == [.send("npm test", .respectHuman), .claim(true)])
+        #expect(view.sent == [.send("npm test", .respectHuman)])
     }
 
     @Test func aProviderWithoutAHumanGateGetsThePromptTyped() async {
-        let view = ScriptedMuxView(updates: [.sizeControl(cols: 100, rows: 30, leads: false)], refusing: [.respectHuman: .unsupported])
+        let view = ScriptedMuxView(updates: [.sizeControl(cols: 50, rows: 40, leads: true)], refusing: [.respectHuman: .unsupported])
         let model = await TerminalModel.live(view, caps: .rex)
 
         #expect(await model.send("npm test"))
-        await until { view.sent.contains(.claim(true)) }
+        await until { view.sent.contains { if case .input = $0 { true } else { false } } }
         #expect(model.problem == nil)
-        #expect(model.lead.phoneLeads, "typing takes the size, so the bytes go as typing")
+        #expect(model.lead.phoneLeads)
         #expect(view.sent.filter { if case .send = $0 { true } else { false } } == [.send("npm test", .respectHuman)])
     }
 
@@ -205,26 +207,16 @@ struct MuxTerminalTests {
         #expect(view.sent.isEmpty)
 
         view.push(.sizeControl(cols: 100, rows: 30, leads: false))
-        await until { view.sent.contains(.claim(true)) }
-        #expect(view.sent.contains(.input("ls")), "kept in order, then sent as typing")
-        #expect(model.lead.phoneLeads, "the keyboard took the size once there was a terminal")
+        await until { view.sent.contains(.input("ls")) }
+        #expect(view.sent.contains(.input("ls")), "kept in order, then sent once there is a terminal")
     }
 
     @Test func aStopTheProviderRefusesIsTypedAsCtrlC() async {
         let view = ScriptedMuxView(updates: [.sizeControl(cols: 100, rows: 30, leads: false)], refusesInterrupt: true)
         let model = await TerminalModel.live(view, caps: .broski)
         model.interrupt()
-        await until { view.sent.contains(.claim(true)) }
+        await until { view.sent.contains { if case .automatic = $0 { true } else { false } } }
         #expect(view.sent.first == .interrupt)
-        #expect(model.lead.phoneLeads, "Ctrl+C is typing, which takes the size")
-    }
-
-    @Test func theSizeIsGivenBackOnlyWhereTheProviderCanRelease() {
-        let traits = { (caps: MuxProviderCaps) in
-            MuxTerminalTransport(view: ScriptedMuxView(), caps: { caps }, refused: { _ in }).traits.givesSizeBack
-        }
-        #expect(traits(.rex) && traits(.broski))
-        #expect(!traits(.herdrCore), "herdr-core keeps the size with whoever typed last")
     }
 
     /// The surface's grid is the floor of its pixels less the padding over a cell, as Ghostty lays

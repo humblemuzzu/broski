@@ -7,8 +7,7 @@
 # run from the chat's composer, follow it in the Live Activity and stop it from there, drive the chat
 # (streamed work, permissions, a choice, a queue, Stop, jump to latest, rename, a new session, one
 # background task stopped on its own, a sign-in refusal of an attach, a prompt and a new session), browse,
-# diff, stage and commit in a git repository made in the served root, open, type into, watch at the
-# Mac's size and close the Mac's terminals from the Terminals tab and from a folder, link a terminal
+# diff, stage and commit in a git repository made in the served root, open, type into, fit to the phone's size and close the Mac's terminals from the Terminals tab and from a folder, link a terminal
 # to a conversation and send a photo, a Mac copy and a chat's message through it, leave a terminal
 # while a large photo is on its way up and find none of it on the Mac, dictate
 # into a chat (the Mac speaks a line into its own microphone), and save a screenshot of every screen. A second test machine serves `SessionMachineTests`, whose own phone
@@ -337,13 +336,13 @@ if [[ -z $refreshed ]]; then
 fi
 echo "==> Pull to refresh: ${refreshed##*] }"
 
-# A terminal watched at another screen's size is laid out at exactly the host's grid, then fitted.
-fitted="$(grep -E "terminal laid out at ([0-9]+)x([0-9]+) for the host's \1x\2" <<<"$app_log" | tail -1 || true)"
-if [[ -z $fitted ]]; then
-  echo "error: no terminal was laid out at its host's grid" >&2
+# A terminal opened from a list attaches active at this phone's own grid, so it reflows to the phone.
+sized="$(grep -E "terminal sized for this phone at ([0-9]+)x([0-9]+)" <<<"$app_log" | tail -1 || true)"
+if [[ -z $sized ]]; then
+  echo "error: no terminal was attached at this phone's grid" >&2
   exit 1
 fi
-echo "==> Host-size terminal: ${fitted##*] }"
+echo "==> Phone-sized terminal: ${sized##*] }"
 
 stopped="$(grep "a run was stopped from the Live Activity" <<<"$app_log" || true)"
 if [[ -z $stopped ]]; then

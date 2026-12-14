@@ -75,8 +75,8 @@ final class MuxTerminalTransport: TerminalTransport {
     var traits: TerminalTraits {
         let caps = caps()
         return TerminalTraits(
-            opensPassive: caps?.passiveAttach ?? true, answersQueries: caps?.automaticInput ?? false,
-            givesSizeBack: caps?.sizeRelease ?? false, sendsAtomically: caps?.atomicSend ?? false, interrupts: true)
+            answersQueries: caps?.automaticInput ?? false,
+            sendsAtomically: caps?.atomicSend ?? false, interrupts: true)
     }
 
     /// A keystroke the view has no channel for (it attaches again) is refused in those words.
@@ -128,17 +128,19 @@ extension TerminalSource {
     /// A terminal on the hub, or one made there in `cwd` (the Mac's home without one; by
     /// `provider`, else the one the hub picks) for a screen that opens a new one.
     static func mux(_ terminals: MachineTerminals, opening new: (cwd: String?, provider: String?)? = nil) -> TerminalSource {
-        TerminalSource(
-            open: new.map { new in
-                { _ async throws(WorkspaceProblem) in try await terminals.create(provider: new.provider, cwd: new.cwd) }
-            },
-            attach: { id, grid, made, refused throws(WorkspaceProblem) in
-                let passive = !made && (terminals.caps(ofTerminal: id)?.passiveAttach ?? true)
-                let grid = grid ?? .standard
+        let open: (() async throws(WorkspaceProblem) -> String)? = new.map { new in
+            {
+                () async throws(WorkspaceProblem) -> String in
+                try await terminals.create(provider: new.provider, cwd: new.cwd)
+            }
+        }
+        return TerminalSource(
+            open: open,
+            attach: { id, grid, refused throws(WorkspaceProblem) in
                 let view: MuxTerminalView
                 do {
                     view = try terminals.machine.attachTerminal(
-                        terminal: id, mode: passive ? .passive : .active,
+                        terminal: id, mode: .active,
                         cols: UInt16(clamping: grid.cols), rows: UInt16(clamping: grid.rows),
                         cellW: UInt16(clamping: grid.cellWidth ?? 0), cellH: UInt16(clamping: grid.cellHeight ?? 0))
                 } catch {

@@ -65,8 +65,8 @@ final class WorkspaceEndToEndTests: XCTestCase {
     }
 
     /// Open Terminal Here opens one of the Mac's own terminals (the test daemon's Broski terminals)
-    /// in the folder; the folder lists it by where it runs, and opened from there it only watches
-    /// until the person reaches for it.
+    /// in the folder; the folder lists it by where it runs, and opened from there it comes back
+    /// fitted to this phone.
     @MainActor
     func test2OpensATerminalInAFolderAndComesBackToItFromThere() throws {
         let output = URL(fileURLWithPath: try root).appending(path: "project/broski.txt")
@@ -93,15 +93,14 @@ final class WorkspaceEndToEndTests: XCTestCase {
         try screenshot("folder-terminals")
         row.tap()
         XCTAssertTrue(terminalView(in: app).waitForExistence(timeout: timeout))
-        let size = app.descendants(matching: .any).matching(identifier: "terminal.size").firstMatch
-        XCTAssertTrue(size.waitForExistence(timeout: timeout))
-        XCTAssertEqual(size.value as? String, "Your Mac sets the size")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "terminal.size").firstMatch.exists)
+        XCTAssertTrue(app.buttons["Escape"].waitForExistence(timeout: timeout))
         sleep(2)
         try screenshot("terminal-reattached")
     }
 
     /// The chat's Terminal opens one of the Mac's own terminals in the session's folder, as Files
-    /// does: the size is the hub's to share, and the folder lists it.
+    /// does: it opens at this phone's size, and the folder lists it.
     @MainActor
     func test4OpensTheChatsTerminalOnTheMacsHub() throws {
         let output = URL(fileURLWithPath: try root).appending(path: "from-the-chat.txt")
@@ -121,8 +120,7 @@ final class WorkspaceEndToEndTests: XCTestCase {
 
         let terminal = terminalView(in: app)
         XCTAssertTrue(terminal.waitForExistence(timeout: timeout))
-        let size = app.descendants(matching: .any).matching(identifier: "terminal.size").firstMatch
-        XCTAssertTrue(size.waitForExistence(timeout: timeout), "a terminal on the hub says who sets its size")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "terminal.size").firstMatch.exists)
         terminal.tap()
         sleep(2)
         app.typeText("echo chat | tee from-the-chat.txt\n")

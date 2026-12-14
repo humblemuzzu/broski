@@ -64,10 +64,15 @@ struct AppTabs: View {
             model.opensUsage = false
             tab = .usage
         }
-        .modifier(WorkingAccessory(count: tab != .inbox || model.inboxAtRoot ? model.inbox.workingCount : 0) {
+        .modifier(WorkingAccessory(count: showsWorkingAccessory ? model.inbox.workingCount : 0) {
             tab = .inbox
             model.inbox.filter.state = .working
         })
+    }
+
+    /// The accessory belongs to the tab list, not to a full-screen chat or terminal pushed off it.
+    private var showsWorkingAccessory: Bool {
+        (tab != .inbox || model.inboxAtRoot) && model.visibleSession == nil && model.visibleTerminal == nil
     }
 
     /// iOS 27 sets an action apart from the bar as its prominent tab; iOS 26 does that only for search.

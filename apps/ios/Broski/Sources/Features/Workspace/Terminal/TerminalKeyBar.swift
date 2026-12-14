@@ -9,14 +9,19 @@ struct TerminalBarActions {
     var interrupt: (() -> Void)?
 }
 
-/// The keys a phone keyboard lacks, as three pieces of glass on the keyboard: the terminal's
-/// commands on the left; the person's keys in the middle, scrolling under fading
-/// edges when they outgrow it; the arrow pad and the keyboard on the right. The outer pieces stay
-/// put so the thumbs learn them. Every key goes through the emulator, which encodes it for the
-/// program's key mode and applies an armed ctrl or alt to it.
+/// The keys a phone keyboard lacks, as three pieces of glass under the terminal: the terminal's
+/// commands and the compose box on the left; the person's keys in the middle, scrolling under
+/// fading edges when they outgrow it; the arrow pad, a Return key while the keyboard is down, and
+/// the keyboard toggle on the right. The outer pieces stay put so the thumbs learn them. Every key
+/// goes through the emulator, which encodes it for the program's key mode and applies an armed
+/// ctrl or alt to it.
 struct TerminalKeyBar: View {
     let state: TerminalViewState
     let actions: TerminalBarActions
+    let composing: Bool
+    let keyboardUp: Bool
+    let toggleCompose: () -> Void
+    let toggleKeyboard: () -> Void
     @AppStorage(TerminalPreference.keyBar) private var storedLayout = ""
     @AppStorage(TerminalPreference.keySymbols) private var symbols = true
     @AppStorage(TerminalPreference.keyHaptics) private var haptics = true
@@ -25,7 +30,6 @@ struct TerminalKeyBar: View {
     @AppStorage(TerminalPreference.horizontalInterval) private var horizontalInterval = 0.0
     @State private var ctrl: TerminalPublicStickyActivation = .inactive
     @State private var alt: TerminalPublicStickyActivation = .inactive
-    @State private var keyboardShown = false
 
     private var layout: KeyBarLayout { KeyBarLayout.decode(storedLayout) }
     private var feel: KeyBarFeel {
@@ -38,8 +42,11 @@ struct TerminalKeyBar: View {
         let feel = feel
         GlassEffectContainer(spacing: Spacing.s) {
             HStack(spacing: Spacing.s) {
-                TerminalCommandsMenu(state: state, actions: actions)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                HStack(spacing: 0) {
+                    TerminalCommandsMenu(state: state, actions: actions)
+                    composeButton(feel: feel)
+                }
+                .glassEffect(.regular.interactive(), in: .capsule)
 
                 FadingHorizontalScroll {
                     HStack(spacing: 0) {
@@ -53,6 +60,9 @@ struct TerminalKeyBar: View {
                 .glassEffect(.regular, in: .capsule)
 
                 HStack(spacing: 0) {
+                    if !keyboardUp {
+                        returnButton(feel: feel)
+                    }
                     TerminalJoystick(feel: feel) { state.attachedPlatformView?.sendKey($0.key) }
                     keyboardButton(feel: feel)
                 }
@@ -61,7 +71,42 @@ struct TerminalKeyBar: View {
         }
         .padding(.horizontal, Spacing.s)
         .padding(.vertical, Spacing.xs + Spacing.xxs)
-        .onReceive(state.$isFocused) { keyboardShown = $0 }
+    }
+
+    private func composeButton(feel: KeyBarFeel) -> some View {
+        Button(action: toggleCompose) {
+            Image(systemName: "square.and.pencil")
+                .font(.system(size: 17))
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(KeyPressStyle(state: composing ? .armed : .idle, haptics: feel.haptics))
+        .accessibilityLabel(composing ? "Close Compose" : "Compose")
+        .accessibilityHint(composing ? "Hides the compose box" : "Write a longer command or prompt")
+        .accessibilityIdentifier("terminal.compose")
+    }
+
+    /// Herdr and Rex keep Return beside the bar while the keyboard is down; with the keyboard up,
+    /// its own Return key has it.
+    private func returnButton(feel: KeyBarFeel) -> some View {
+        Button {
+            state.attachedPlatformView?.sendKey(.enter)
+        } label: {
+            KeyGlyph(key: .enter, symbols: true)
+        }
+        .buttonStyle(KeyPressStyle(haptics: feel.haptics))
+        .accessibilityLabel("Return")
+        .accessibilityIdentifier("terminal.return")
+    }
+
+    private func keyboardButton(feel: KeyBarFeel) -> some View {
+        Button(action: toggleKeyboard) {
+            Image(systemName: keyboardUp ? "keyboard.chevron.compact.down" : "keyboard")
+                .font(.system(size: 17))
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(KeyPressStyle(haptics: feel.haptics))
+        .accessibilityLabel(keyboardUp ? "Hide Keyboard" : "Show Keyboard")
+        .accessibilityIdentifier("terminal.keyboard")
     }
 
     @ViewBuilder
@@ -138,23 +183,6 @@ struct TerminalKeyBar: View {
         .accessibilityLabel(key.title)
         .accessibilityValue(activation == .locked ? "Locked" : activation == .armed ? "On for the next key" : "Off")
         .accessibilityHint("Applies \(key.title) to the next key. Tap twice to keep it on.")
-    }
-
-    private func keyboardButton(feel: KeyBarFeel) -> some View {
-        Button {
-            guard let view = state.attachedPlatformView else { return }
-            if keyboardShown {
-                _ = view.resignFirstResponder()
-            } else {
-                view.acquireProgrammaticFocus()
-            }
-        } label: {
-            Image(systemName: keyboardShown ? "keyboard.chevron.compact.down" : "keyboard")
-                .font(.system(size: 17))
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(KeyPressStyle(haptics: feel.haptics))
-        .accessibilityLabel(keyboardShown ? "Hide Keyboard" : "Show Keyboard")
     }
 }
 

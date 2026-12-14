@@ -58,6 +58,7 @@ final class TerminalFusionEndToEndTests: XCTestCase {
         copy.tap()
         XCTAssertTrue(copy.waitForNonExistence(timeout: timeout))
         app.buttons["Hide Keyboard"].tap()
+        app.buttons["terminal.compose"].tap()
         let field = composer(in: app)
         XCTAssertTrue(field.waitForExistence(timeout: timeout))
         field.press(forDuration: 1.2)
@@ -150,6 +151,7 @@ final class TerminalFusionEndToEndTests: XCTestCase {
         XCTAssertTrue(new.waitForExistence(timeout: timeout))
         new.tap()
         XCTAssertTrue(terminalView(in: app).waitForExistence(timeout: timeout))
+        app.buttons["terminal.compose"].tap()
         XCTAssertTrue(composer(in: app).waitForExistence(timeout: timeout))
 
         app.buttons["terminal.send"].tap()

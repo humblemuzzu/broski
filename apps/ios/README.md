@@ -138,15 +138,15 @@ The target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPRO
   its Files (the root), the folder, the file, the diff, stage by swipe, commit, the log, a checkout;
   Open Terminal Here opening one of the Mac's own terminals in `project/` (the test daemon's Broski
   terminals), where `echo broski | tee broski.txt` is typed and the file appears on the machine, then
-  the terminal again from the folder's list, watching at the Mac's size; dark and the largest text
-  size; the chat's Terminal opening one of the Mac's own terminals in the session's folder (it says who
-  sets the size, runs what is typed there, and the folder lists it). `TerminalsEndToEndTests`: the Terminals tab empty, New Terminal in the Mac's home (the test
-  machine's, which its bridge serves as the root; the hub finds it, no bridge call), typing whose file appears on the machine, the tab's row, the terminal opened from
-  it watching ("Your Mac sets the size") until a tap takes the size and typing goes on, a close by
-  swipe and confirm emptying the tab; the terminal, the tab and the Mac's terminal providers in dark;
-  a terminal sized in landscape and opened in portrait from the list, drawn at the landscape grid and
-  fitted to the width (its 90-character line keeps the landscape wrap; the app logs the grid the
-  surface laid out against the host's). `TerminalFusionEndToEndTests`: the chat session's Continue in a
+  the terminal again from the folder's list, coming back fitted to the phone; dark and the largest
+  text size; the chat's Terminal opening one of the Mac's own terminals in the session's folder (it
+  runs what is typed there, and the folder lists it). `TerminalsEndToEndTests`: the Terminals tab
+  empty, New Terminal in the Mac's home (the test machine's, which its bridge serves as the root;
+  the hub finds it, no bridge call), whose key bar waits under it with Compose and Return and no size
+  button, typing whose file appears on the machine, the tab's row, the terminal opened from it at
+  this phone's grid with no size step and typing going on, a close by swipe and confirm emptying the
+  tab; the terminal, the tab and the Mac's terminal providers in dark; a terminal used in landscape
+  and opened in portrait from the list, attached at the portrait phone grid. `TerminalFusionEndToEndTests`: the chat session's Continue in a
   Terminal refused in words (the test bridge's agent has no handoff); the seventh session, "Run it in
   the terminal", seeded as another client's (`{"seed":…,"external":true}`), watched with its note and
   no composer; a terminal from the tab whose shell writes its pid, which the machine is told runs the
@@ -344,25 +344,22 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   tmux: their servers answer the program's queries) every byte goes through `receiveReplay`, so
   Ghostty makes no replies there and its `write` closure carries only keystrokes (libghostty-spm
   patch 0011 parses a replay exactly as live output, per call, with no reset of its own).
-  **Size** (plan §6.3, `TerminalLead`): a terminal opened from a list attaches passive and is drawn
-  at the host's grid (`TerminalFittedSurface`: the frame sized in the surface's own cells plus its
-  padding, which Ghostty reads at 96 DPI off macOS, and half a cell, checked against the grid the
-  surface measured and nudged, then scaled to fit, never reflowed); one this screen opened attaches active.
-  The surface takes a new grid only once it is laid out again, and Ghostty reports it from its IO thread
-  just before it resizes the terminal, while `receive` parses at once: so the output after a size the
-  screen draws at waits until the emulator reports that grid (`GhosttyScreen.settle`, at most 1 s;
-  the app logs how long). GhosttyKit hands keystrokes and
-  replies to one `write` closure, so while the Mac leads its bytes go as `sendAutomaticInput`; the
-  keyboard taking focus, Fit to This iPhone or a prompt sends the phone's grid, then `claim(true)`,
-  and from then on its bytes go as `sendInput`. A size from the host saying another screen leads,
-  once the phone led, hands it back (the keyboard goes down, and nothing is sent until the person
-  reaches for it again); Give Size Back (where the caps say `size_release`; herdr-core has none) is
-  `claim(false)`. The prompt bar sends `mux.send` with `respect_human` and takes the size only once
-  the Mac took the prompt; a provider with no such gate (`unsupported`) or no one-step send gets it
-  typed as paste and Enter, which takes the size as typing does; the draft stays until it is taken
-  and a refusal shows in the screen's banner. Stop is the provider's own, else Ctrl+C typed.
-  Keystrokes, sizes and focus are frames sent at once (those before the attach answers are kept and
-  sent once it has). A view the core attaches again (`Reattaching`) says "Reconnecting…" and refuses
+  **Size** (plan §6.3, `TerminalLead`): every terminal opens active at this phone's grid, so it
+  reflows to the phone from its first paint; there is no Fit or size menu. `TerminalModel` waits for
+  the surface's first layout so the attach carries the phone's real grid, and a size that changes
+  while the attach is out is sent once attached. If the host says another screen took the size after
+  this phone led, the phone sends its grid and claims it back once; only when the host refuses does
+  the screen fall back to the host's grid fitted (`TerminalFittedSurface`: the frame sized in the
+  surface's own cells plus its padding and half a cell, checked against the grid the surface
+  measured and nudged, then scaled to fit, never reflowed; output after such a size waits for
+  `GhosttyScreen.settle`, at most 1 s). Opening or coming back attaches active again, so a terminal
+  resized elsewhere fits this phone when it returns. GhosttyKit hands keystrokes and replies to one
+  `write` closure, so its bytes go as `sendInput` while this phone sizes the terminal and as
+  `sendAutomaticInput` while another screen's grid is drawn. The compose box sends `mux.send` with
+  `respect_human`; a provider with no such gate (`unsupported`) or no one-step send gets it typed as
+  paste and Enter; the draft stays until it is taken and a refusal shows in the screen's banner.
+  Stop is the provider's own, else Ctrl+C typed. Keystrokes, sizes and focus are frames sent at once
+  (those before the attach answers are kept and sent once it has). A view the core attaches again (`Reattaching`) says "Reconnecting…" and refuses
   typing in words until its repaint. A terminal is attached while the screen shows and the app is
   active, through the link's drops. Leaving detaches, and a file still on its way up is given up when
   the screen goes away (`TerminalTransfers`, whose run holds it only between its steps).
@@ -592,8 +589,14 @@ terminal emulator is [libghostty-spm](https://github.com/Lakr233/libghostty-spm)
   the inbox) pushes another session onto the same stack (a fork).
 - **Seen**: the chat calls `AppModel.markSeen(machineId:session:)` when it appears and when it
   disappears, and sets `AppModel.visibleSession` while it is on screen.
-- **The tab bar** is hidden in the chat (`toolbarVisibility(.hidden, for: .tabBar)`), and the
-  working accessory is left out while a chat is on screen.
+- **The tab bar** is hidden in the chat (`toolbarVisibility(.hidden, for: .tabBar)`) and terminal
+  (`toolbar(.hidden, for: .tabBar)`), and the working accessory is left out while a chat or
+  terminal is on screen. The terminal's key bar sits under it at all times (`TerminalKeyBar`: the
+  commands and Compose together on the left, the customizable scrolling keys in the middle, the
+  joystick, a Return key while the keyboard is down and the keyboard toggle on the right); Compose
+  opens the prompt bar above the key bar for a command or prompt, uploads and dictation, and folds
+  away when it is empty. The status strip sits over the terminal for opening, reconnecting and
+  errors.
 
 ## Not verified here
 

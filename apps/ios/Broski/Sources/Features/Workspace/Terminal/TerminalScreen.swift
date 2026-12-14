@@ -2,15 +2,12 @@ import BroskiCore
 import GhosttyTerminal
 import SwiftUI
 
-/// A real terminal on the machine: Ghostty's emulator fed by the terminal's bytes, under the
-/// program's title and the folder it runs in. While the terminal has the keyboard the key bar rides
-/// on it; otherwise the prompt bar waits under the terminal, to write or dictate a command and run
-/// it whole. While the Mac sets the size the terminal is drawn at the Mac's grid, fitted, and the
-/// size button says so; reaching for the keyboard or sending takes the size for this phone. Pinch
-/// changes the font size, which the next terminal keeps; Settings › Terminal changes the rest, in
-/// place. Reader opens the chat of the conversation the terminal's program runs; the prompt bar's
-/// `+` sends files and this phone's clipboard to the Mac where it takes them; a copy made on the Mac
-/// is offered above the bar.
+/// A real terminal on the machine: Ghostty's emulator fed by the terminal's bytes, always sized to
+/// this phone, under the program's title and the folder it runs in. The key bar sits below it at
+/// all times; the compose box opens above the key bar for a longer command or prompt, with a photo
+/// or file where the Mac takes one. Pinch changes the font size, which the next terminal keeps;
+/// Settings › Terminal changes the rest, in place. Reader opens the chat of the conversation the
+/// terminal's program runs; a copy made on the Mac is offered above the bar.
 struct TerminalScreen: View {
     let machine: Machine
     let machineId: String
@@ -21,6 +18,7 @@ struct TerminalScreen: View {
     @State private var background: Color
     @State private var typing = false
     @State private var writing = false
+    @State private var composing: Bool
     @State private var draft: ComposerDraft
     /// The chat's message the prompt bar started with, which stays the chat's draft until sent here.
     @State private var arrival: TerminalArrival?
@@ -43,6 +41,7 @@ struct TerminalScreen: View {
         self.machine = machine
         self.machineId = machineId
         self.terminals = terminals
+        _composing = State(initialValue: arrival != nil)
         _draft = State(initialValue: ComposerDraft(text: arrival?.draft ?? ""))
         _arrival = State(initialValue: arrival)
         _arrivalNote = State(initialValue: arrival?.reason.message)
@@ -70,11 +69,6 @@ struct TerminalScreen: View {
                         .accessibilityIdentifier("terminal.reader")
                     }
                 }
-                if let traits = model.traits, traits.opensPassive {
-                    ToolbarItem(placement: .primaryAction) {
-                        TerminalSizeMenu(model: model, givesBack: traits.givesSizeBack)
-                    }
-                }
             }
             .background(background.ignoresSafeArea())
             .inkTint()
@@ -99,6 +93,20 @@ struct TerminalScreen: View {
             .onReceive(model.state.$isFocused) { focused in
                 typing = focused
                 model.focusChanged(focused)
+                if focused {
+                    composing = false
+                    writing = false
+                }
+            }
+            .onChange(of: writing) { _, focused in
+                if !focused, composing, draft.text.trimmed.isEmpty {
+                    withAnimation(.snappy(duration: 0.22)) { composing = false }
+                }
+            }
+            .onChange(of: draft.text) { _, text in
+                if !writing, composing, text.trimmed.isEmpty {
+                    withAnimation(.snappy(duration: 0.22)) { composing = false }
+                }
             }
             .onChange(of: model.sizeReturns) {
                 _ = model.state.attachedPlatformView?.resignFirstResponder()
@@ -149,22 +157,46 @@ struct TerminalScreen: View {
     private var bottomBar: some View {
         VStack(spacing: Spacing.s) {
             TerminalTray(copied: model.copied, transfers: transfers, takeCopy: takeCopy, dismissCopy: model.dismissCopy)
-            if typing {
-                TerminalKeyBar(state: model.state, actions: actions)
-                    .disabled(!model.isLive)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else {
+            if composing {
                 PromptBar(
                     id: "terminal:\(machineId)", isEnabled: model.isLive,
                     draft: $draft, focus: $writing, folder: model.folder.map { PromptFolder(machine: machine, machineId: machineId, cwd: $0) },
-                    attachments: sendMenu
+                    attachments: sendMenu, placeholder: "Write a command or prompt"
                 ) { text in
                     let sent = await model.send(text)
                     if sent { delivered() }
                     return sent
                 }
-                .transition(.opacity)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+            TerminalKeyBar(
+                state: model.state, actions: actions, composing: composing, keyboardUp: typing || writing,
+                toggleCompose: toggleCompose, toggleKeyboard: toggleKeyboard)
+                .disabled(!model.isLive)
+        }
+        .animation(.snappy(duration: 0.22), value: composing)
+    }
+
+    private func toggleCompose() {
+        if composing {
+            composing = false
+            writing = false
+        } else {
+            _ = model.state.attachedPlatformView?.resignFirstResponder()
+            composing = true
+            writing = true
+        }
+    }
+
+    private func toggleKeyboard() {
+        if writing {
+            writing = false
+        } else if typing {
+            _ = model.state.attachedPlatformView?.resignFirstResponder()
+        } else if composing {
+            writing = true
+        } else {
+            model.state.attachedPlatformView?.acquireProgrammaticFocus()
         }
     }
 
@@ -248,41 +280,6 @@ struct TerminalScreen: View {
         if let signal { return "Ended by \(signal)" }
         if let code { return code == 0 ? "Exited" : "Exited with code \(code)" }
         return "Exited"
-    }
-}
-
-/// Who sets the terminal's size, as the toolbar's one quiet button: the Mac, while this phone
-/// watches at its size, or this phone. Its menu takes the size, or gives it back where the
-/// provider can tell the Mac.
-private struct TerminalSizeMenu: View {
-    let model: TerminalModel
-    let givesBack: Bool
-
-    var body: some View {
-        Menu {
-            if model.lead.phoneLeads {
-                Section(grid.map { "Sized for this \(device) · \($0)" } ?? "Sized for this \(device)") {
-                    if givesBack {
-                        Button("Give Size Back to Mac", systemImage: "laptopcomputer") { model.giveBack() }
-                    }
-                }
-            } else {
-                Section(grid.map { "Your Mac sets the size · \($0)" } ?? "Your Mac sets the size") {
-                    Button("Fit to This \(device)", systemImage: "iphone") { model.take() }
-                }
-            }
-        } label: {
-            Label("Terminal Size", systemImage: model.lead.phoneLeads ? "iphone" : "laptopcomputer")
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .accessibilityValue(model.lead.phoneLeads ? "Sized for this \(device)" : "Your Mac sets the size")
-        .accessibilityIdentifier("terminal.size")
-    }
-
-    private var device: String { UIDevice.current.model }
-
-    private var grid: String? {
-        model.lead.hostGrid.map { "\($0.cols) × \($0.rows)" }
     }
 }
 

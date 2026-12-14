@@ -24,6 +24,8 @@ struct ComposerView: View {
     let perform: (SendAction) -> Void
     let refuse: (String) -> Void
     @Binding var focus: Bool
+    /// The field's invitation, where the default chat wording is not right.
+    var placeholder: String? = nil
     /// Where dictated text goes; `nil` shows no mic.
     var dictation: DictationTarget?
     /// Project file search for `@file` mentions; `nil` when no working folder is known.
@@ -65,7 +67,8 @@ struct ComposerView: View {
     /// With nothing to send and nothing running, the mic ends the row; Send comes in with the text.
     private var showsSend: Bool { dictation == nil || action != .send || draft.hasContent }
 
-    private var placeholder: String {
+    private var placeholderText: String {
+        if let placeholder { return placeholder }
         if action != .send, let invitation = SendAction.resolve(running: true, hasContent: true, modes: modes).invitation {
             return invitation
         }
@@ -185,7 +188,7 @@ struct ComposerView: View {
                     .transition(.opacity)
             } else {
                 ComposerTextView(
-                    placeholder: placeholder, text: $draft.text, isFocused: $focus, cursorUtf16: $cursorUtf16, maxLines: 6,
+                    placeholder: placeholderText, text: $draft.text, isFocused: $focus, cursorUtf16: $cursorUtf16, maxLines: 6,
                     pasteImages: attachments.takesImages ? { attach($0, to: $draft, refuse: refuse) } : nil,
                     onSubmit: { if isEnabled && draft.hasContent { perform(action) } }
                 )
