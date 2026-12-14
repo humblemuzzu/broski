@@ -129,7 +129,7 @@ export function registerAsk(pi: ExtensionAPI): void {
  * that ran without `broski_ask` (begun in a terminal, or before the tool existed) goes on without it, so its tools and
  * its cache stay. A new session takes it unless another extension's questions tool reaches the phone (`phoneAsk`). It
  * is only ever added: a call that drops a tool of the restored loadout, and before Pi 1.6.0 any tool, also drops the
- * restored tools still to register (pi-coding-agent 1.9.0 `dist/core/agent-session.js:1196-1207`), such as an MCP
+ * restored tools still to register (pi-coding-agent 1.10.0 `dist/core/agent-session.js:1213-1224`), such as an MCP
  * server's that is still connecting.
  */
 export function offerAsk(pi: ExtensionAPI, system: SystemMessages, phoneAsk: boolean): void {

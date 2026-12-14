@@ -1,9 +1,9 @@
 // What Pi makes of a template or skill the phone sends, so the run it starts is told by its prompt: Pi expands a skill
 // command into a `<skill>` block and a template into its body with the arguments put in, after every `input` handler
-// (pi-coding-agent 1.9.0 `dist/core/agent-session.js:1780-1786, 1851-1875`, `dist/core/prompt-templates.js:268-282`). A
+// (pi-coding-agent 1.10.0 `dist/core/agent-session.js:1800-1806, 1871-1895`, `dist/core/prompt-templates.js:268-282`). A
 // skill's block is read with Pi's own `parseSkillBlock`, so its match needs no file. Pi exports no template expansion,
 // so it is computed here from the body Pi loaded for the template `getCommands` names (`template-bodies.ts`), with Pi's
-// argument parsing and substitution copied (`prompt-templates.js:11-100`, the same from 1.5.1 to 1.9.0). A template
+// argument parsing and substitution copied (`prompt-templates.js:11-100`, the same from 1.5.1 to 1.10.0). A template
 // whose body cannot be told, and anything else this cannot work out, gives no match at all, never a wrong one.
 import { type ExtensionAPI, parseSkillBlock } from "@earendil-works/pi-coding-agent";
 import type { TemplateBodies } from "./template-bodies";

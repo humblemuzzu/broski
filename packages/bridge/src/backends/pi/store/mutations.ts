@@ -60,8 +60,8 @@ export async function renameStored(deps: MutationDeps, sessionId: SessionId, nam
 }
 
 /**
- * Emits `session_removed`. `release` runs once the file is known to be deletable, before it goes to the Trash: the
- * session's host ends then, and a refused delete leaves it running.
+ * Emits `session_removed`. `release` runs once the file is known to be contained, before it goes to the Trash: the
+ * session's host ends then, and a containment refusal leaves it running.
  */
 export async function removeStored(
 	deps: MutationDeps,
@@ -109,7 +109,7 @@ export async function forkStored(
  * Where a fork is written: beside its source when the source lies where its cwd's sessions go, under the real path as
  * the bridge and a terminal in that folder file them (`forCwd`) or under the header's path as Pi keeps them
  * (`ofHeaderCwd`), so whoever listed the source lists the fork; else where Pi's own fork goes, the sessions directory
- * set or the header cwd's (pi-coding-agent 1.9.0 `dist/core/agent-session-runtime.js:221, 239`).
+ * set or the header cwd's (pi-coding-agent 1.10.0 `dist/core/agent-session-runtime.js:221, 239`).
  */
 function forkDirectory(dirs: SessionDirs, sourcePath: string, cwd: string | undefined): string {
 	const sourceDir = dirname(sourcePath);

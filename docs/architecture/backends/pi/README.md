@@ -5,7 +5,7 @@ runs the user's own installed `pi`: one `pi --mode rpc` per hosted session, kept
 bridge (§1.1), plus short-lived `pi --mode rpc --no-session` probes for the catalogs. It bundles no Pi and imports no Pi package; the contract README
 cites this file as `pi §n`, and the sections below keep that numbering.
 
-Every Pi fact here was checked against Pi 1.9.0 (`@earendil-works/pi-coding-agent`, the devDependency the tests run),
+Every Pi fact here was checked against Pi 1.10.0 (`@earendil-works/pi-coding-agent`, the devDependency the tests run),
 by its docs and `dist/`, or by an experiment with `PI_CODING_AGENT_DIR` on a temp dir. Paths are relative to that
 package, or name pi-ai's, pi-agent-core's and pi-mcp's of the same version. A fact that holds only from a release
 later than 1.5.1, the oldest the adapter supports, names it.
@@ -56,9 +56,9 @@ itself, and that everything else reads it with `with { type: "text" }`.
   the start deadline (20 s). Pi issue #12147 (open) reports the order.
 - **Stop ladder** (`rpc/child.ts`): stdin EOF, 1.5 s; SIGTERM to the process group, 0.75 s; SIGKILL, 0.25 s. Pi runs
   `session_shutdown` on EOF; one SIGTERM during that shutdown does not interrupt it (`docs/rpc.md:93-97`, since 1.5.1:
-  `CHANGELOG.md:358`). A healthy `pi` is gone in a few hundred ms. Session files cannot be cut by any timing, since Pi
+  `CHANGELOG.md:409`). A healthy `pi` is gone in a few hundred ms. Session files cannot be cut by any timing, since Pi
   appends them synchronously (`dist/core/session-manager.js:842`). What a SIGKILL can cut is Pi's wait for an OAuth
-  refresh in flight to be saved (`dist/core/agent-session-runtime.js:329-338`, since 1.5.1: `CHANGELOG.md:364`), which
+  refresh in flight to be saved (`dist/core/agent-session-runtime.js:329-338`, since 1.5.1: `CHANGELOG.md:415`), which
   loses the rotated token; a refresh normally takes well under a second, and hosted children run with `PI_OFFLINE=1`,
   so none starts by itself. A stop the bridge asks for keeps this short ladder because a host's settle wait plus the
   ladder must fit the bridge's 5 s teardown (`host_hooks.test.ts`), after which a `pi` stuck in its shutdown would
@@ -180,7 +180,7 @@ a session so a terminal's `pi` can. The offer changes nothing: a subagent's chil
 registry) or a host reconnecting to its holder or with work in flight `busy`. Its release runs under the session lock, as
 a delete does, and checks the terminal and the host again; then an idle host ends at once (its `pi` stopped through its
 holder's ladder, at most 2.75 s, before the lock frees). The offer is the session's folder and
-`[<the user's pi>, …, "--session", <id or file>]` as Pi's own resume command names a session (pi-coding-agent 1.9.0
+`[<the user's pi>, …, "--session", <id or file>]` as Pi's own resume command names a session (pi-coding-agent 1.10.0
 `docs/terminal-setup.md`, Program resume): `--agent-dir <dir>` when the bridge's agent folder is not the default one,
 the session's id when its file lies in that folder's `sessions/`, else its file (`pi/live_handoff.test.ts`: the offer
 leaves the host's `pi` running, the release ends it).
@@ -188,15 +188,15 @@ leaves the host's `pi` running, the release ends it).
 ## 2. Status
 
 `status.ts`: `pi` found or not (with the fix), `pi --version` (cached by the file's stamp; a warning below 1.5.1, the
-release with the RPC shutdown fix, and one above `CHECKED_PI_VERSION`, the devDependency's 1.9.0 these facts were
+release with the RPC shutdown fix, and one above `CHECKED_PI_VERSION`, the devDependency's 1.10.0 these facts were
 checked against), and whether the agent dir's catalog has a model. `pi --version` loads no extension (experiment). A
 `models.json` Pi cannot read is reported in Pi's own words, which the probe reads from its stderr
 (`Warning: models.json error: …`, `dist/core/agent-session-services.js:114-117`; RPC mode prints it from 1.7.0,
-`CHANGELOG.md:136`): an error in place of the sign-in hint when no model is left, else a warning. A warning also says
+`CHANGELOG.md:187`): an error in place of the sign-in hint when no model is left, else a warning. A warning also says
 when a hosted `pi` could not run its find or grep tool: Pi takes fd and rg from `<agentDir>/bin` or the PATH and
 downloads them only when not offline (`dist/utils/tools-manager.js:13-18, 63-80, 289-299`), which a hosted `pi` is
 (`managed-tools.ts`, checked only while `PI_OFFLINE` is on); a terminal `pi` downloads both as it starts
-(`dist/modes/interactive/interactive-mode.js:884-885`).
+(`dist/modes/interactive/interactive-mode.js:886-887`).
 
 ## 3. Sessions and listing
 
@@ -224,7 +224,7 @@ Read from the file, newest first; a hosted run cuts the transcript at the entry 
 tool result from `broski.tool_outcome`. The transcript keeps the branch's entries from before a compaction as well as
 the compaction itself, so the phone can scroll back past it (`live_compaction.test.ts`); Pi's terminal draws only
 what the model still reads, the compaction and the entries from its first kept one
-(`dist/modes/interactive/interactive-mode.js:3615-3620, 3651-3653`, `dist/core/session-manager.js:201-231`).
+(`dist/modes/interactive/interactive-mode.js:3626-3631, 3662-3664`, `dist/core/session-manager.js:201-231`).
 
 ## 5. Live events
 
@@ -233,8 +233,8 @@ are minted by the adapter. A run starts on `agent_start` or a `started` prompt, 
 (`aborted` decides aborted). Usage is pulled with `get_session_stats` after each assistant message, before a run's and
 a compaction run's end, as a session opens, and when Pi appends a `usage` entry (`entry_appended`). Only the idle
 cache warmer's entry (`kind: "cache_warm"`, `dist/core/cache-warmer.js:188`) moves the cache window: usage an
-extension records with `pi.appendUsage` (1.8.0+, `dist/core/agent-session.js:2927-2929`), such as a subagent's, was
-another context's request, and only its cost counts, in the totals `get_session_stats` reports (`CHANGELOG.md:56`).
+extension records with `pi.appendUsage` (1.8.0+, `dist/core/agent-session.js:2947-2949`), such as a subagent's, was
+another context's request, and only its cost counts, in the totals `get_session_stats` reports (`CHANGELOG.md:107`).
 `Usage.cache` reads the model's `promptCache` (`short` / `long` with `cacheWrite1h`, falling back to Anthropic 5m/1h
 only on `provider === "anthropic"` without `promptCache`), labelling explicit writes `exact` and read-only refreshes
 `estimated`. Oversized `agent_end` dumps are dropped silently in both `rpc/client.ts` and `holder/holder.ts`
@@ -309,7 +309,7 @@ registered with `defaultActive: false` and additively enabled in new phone sessi
 The gate is off unless the session's mode is "Ask first" (`modes.ts`, default `off`). A user's own approval
 extension runs beside it, not instead of it: Pi runs every extension's `tool_call` handler in turn and stops at the
 first that blocks (`dist/core/extensions/runner.js:972-987`), and loads `-e` extensions, the bridge's among them,
-before those it finds (`dist/core/resource-loader.js:426`). So in "Ask first" the phone is asked first; a call it
+before those it finds (`dist/core/resource-loader.js:432`). So in "Ask first" the phone is asked first; a call it
 allows still goes to the user's extension, which may ask again with a dialog of its own (§8.1), and a call it denies
 never reaches it.
 
@@ -331,7 +331,7 @@ and `setThinking`, `compact` and a prompt (which Pi refuses as "No API key found
 
 The commands of Pi's built-in extensions are listed like any extension's. Over RPC, `/mcp` answers with a notice of
 the MCP servers' state (with none configured, where to add them) and `/llama` with a warning that it works in
-interactive mode only, both `handled` (1.9.0, experiment with an empty agent dir). The agent dir is watched, folders
+interactive mode only, both `handled` (1.10.0, experiment with an empty agent dir). The agent dir is watched, folders
 included (`config-watch.ts`): a change to `auth.json`, `models.json` or `models-store.json` invalidates the models,
 one to `settings.json`, `trust.json` or under `extensions/` the models and the commands, one under `prompts/` or
 `skills/` the commands; nothing under a hidden folder or `node_modules`, which Pi's discovery skips. Each is announced
@@ -404,7 +404,7 @@ from Pi's totals and per-model `promptCache`.
 | `set_model` / `set_thinking_level` do not persist | `dist/modes/rpc/rpc-mode.js:385-411` |
 | `PI_OFFLINE` stops package installs, fd and rg downloads, and startup requests such as catalog refreshes | `dist/core/package-manager.js:52-58`; `dist/utils/tools-manager.js:13-18, 289-299`; `docs/environment-variables.md:84`; `host_hosting.test.ts` |
 | an OAuth refresh in flight is saved before `pi` exits, within 15 s | `dist/core/agent-session-runtime.js:329-338`; pi-ai `dist/auth/resolve.js:47, 78`; pi-mcp `dist/oauth/client-settings.js:78` |
-| only the cache warmer's `usage` entries are this context's requests | `dist/core/cache-warmer.js:188`; `dist/core/agent-session.js:2927-2929` |
+| only the cache warmer's `usage` entries are this context's requests | `dist/core/cache-warmer.js:188`; `dist/core/agent-session.js:2947-2949` |
 | an extension that fails to load ends `pi` with the reason on stderr | `start_reports.test.ts` |
 | the provider gets the session id when the model asks for affinity | pi-ai `dist/api/openai-completions.js:482-492` |
 | retryable provider errors | pi-ai `dist/utils/retry.js:4-167, 267-274` |
@@ -422,7 +422,7 @@ from Pi's totals and per-model `promptCache`.
 - A prompt during Pi's settle is `busy` (§6).
 - Start problems are reported only when they end `pi` (an extension that fails to load); a missing package is not
   reported. A project Pi does not trust is: the host extension warns as the session opens, by Pi's own test
-  (`ctx.isProjectTrusted()` and `hasTrustRequiringProjectResources`, `dist/modes/interactive/interactive-mode.js:3630-3637`),
+  (`ctx.isProjectTrusted()` and `hasTrustRequiringProjectResources`, `dist/modes/interactive/interactive-mode.js:3641-3648`),
   that the folder's resources were skipped and that `/trust` in a terminal `pi` loads them; nothing trusts it for the
   user. A view that attaches to the host later is not told again.
 - No unavailable models are listed (§9).
@@ -454,7 +454,7 @@ devDependency's Pi; a test that compares a terminal's prompt with a hosted one r
 Pi lacks runs only when `piBinIsAtLeast` the release that added it. The three Pis the adapter is checked against:
 
 ```bash
-bun test src/__tests__/pi                                   # the devDependency's 1.9.0
+bun test src/__tests__/pi                                   # the devDependency's 1.10.0
 BROSKI_TEST_PI=/path/to/pi-1.6.0/node_modules/.bin/pi bun test src/__tests__/pi
 BROSKI_TEST_PI="$(which pi)" bun test src/__tests__/pi      # the user's own
 ```

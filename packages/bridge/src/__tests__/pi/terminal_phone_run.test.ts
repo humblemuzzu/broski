@@ -1,7 +1,7 @@
 /**
- * `PhoneRun` (terminal/extension/phone-run.ts) driven as the link's handlers drive it, in Pi 1.9.0's order: `input`
+ * `PhoneRun` (terminal/extension/phone-run.ts) driven as the link's handlers drive it, in Pi 1.10.0's order: `input`
  * (`passed`), `before_agent_start` (`runStarting`), `agent_start` (`take`), a user `message_end` (`delivered`), with a
- * prompt queued during a run delivered as a user message of that run (`dist/core/agent-session.js:1919-1945`).
+ * prompt queued during a run delivered as a user message of that run (`dist/core/agent-session.js:1939-1965`).
  */
 
 import { expect, test } from "bun:test";

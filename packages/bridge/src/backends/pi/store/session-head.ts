@@ -19,7 +19,7 @@ export interface SessionHead {
 	/** The header `cwd` as Pi wrote it; undefined for `""`. */
 	readonly cwd: string | undefined;
 	readonly createdAt: Timestamp | undefined;
-	/** Pi's `modified` (pi-coding-agent 1.9.0 `dist/core/session-manager.js:558-562`), read from the file's tail. */
+	/** Pi's `modified` (pi-coding-agent 1.10.0 `dist/core/session-manager.js:558-562`), read from the file's tail. */
 	readonly updatedAt: Timestamp;
 	readonly parentPath: string | undefined;
 	/** The last `model_change` or assistant message's model, as a wire id. */
@@ -133,7 +133,7 @@ function validTime(value: number): number | undefined {
 }
 
 /**
- * Pi counts only a positive activity time (`lastActivityTime > 0`, pi-coding-agent 1.9.0
+ * Pi counts only a positive activity time (`lastActivityTime > 0`, pi-coding-agent 1.10.0
  * `dist/core/session-manager.js:558`).
  */
 function positiveTime(value: number | undefined): number | undefined {

@@ -30,7 +30,7 @@ const piAiFailure = (errorMessage: string, provider: string): PiAiAssistantMessa
 const overflows = (text: string, provider?: string) => errorInfo(failed(text, provider)).code === "context_overflow";
 
 /**
- * Provider and text: pi-ai 1.9.0's own examples of each pattern (`dist/utils/overflow.js:7-36, 96-116`, upstream
+ * Provider and text: pi-ai 1.10.0's own examples of each pattern (`dist/utils/overflow.js:7-36, 96-116`, upstream
  * `packages/ai/test/overflow.test.ts`), and beside a pattern with a required tail the same words without it.
  */
 const CASES: readonly (readonly [string, string])[] = [

@@ -167,7 +167,7 @@ class PermissionGate {
 
 /**
  * The sections the session's system prompt already has, replayed from its system messages; undefined before its first
- * run. Each holds its rendered text, `<name>\n…\n</name>` (pi-coding-agent 1.9.0 `dist/core/system-prompt.js:114-118`).
+ * run. Each holds its rendered text, `<name>\n…\n</name>` (pi-coding-agent 1.10.0 `dist/core/system-prompt.js:122-126`).
  */
 function recordedSections(ctx: ExtensionContext): Record<string, string | null> | undefined {
 	const system = systemMessagesOf(ctx);
@@ -220,8 +220,8 @@ function placeNote(
 }
 
 /**
- * Pi's own test before it warns its terminal user (pi-coding-agent 1.9.0
- * `dist/modes/interactive/interactive-mode.js:3630-3637`): the folder holds what needs trust, and Pi was not given it.
+ * Pi's own test before it warns its terminal user (pi-coding-agent 1.10.0
+ * `dist/modes/interactive/interactive-mode.js:3641-3648`): the folder holds what needs trust, and Pi was not given it.
  */
 function warnIfUntrusted(ctx: ExtensionContext): void {
 	if (!ctx.isProjectTrusted() && hasTrustRequiringProjectResources(ctx.sessionManager.getCwd())) {

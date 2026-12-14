@@ -1,6 +1,6 @@
 /**
  * What a terminal `pi` and the bridge say to each other over the link socket, one JSON object per line. The terminal's
- * side is the extension (`extension/`), which sends only what Pi's extension events carry (pi-coding-agent 1.9.0
+ * side is the extension (`extension/`), which sends only what Pi's extension events carry (pi-coding-agent 1.10.0
  * `docs/extensions.md:305-1161`): the run, its text, thinking and tools, compactions, the model and the thinking level,
  * the session's name, and the background tasks other extensions announce on Pi's event bus (`broski:tasks`). Pi hands
  * extensions no event for its queue or its automatic retries, so the link carries neither. The dialogs the terminal

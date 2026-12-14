@@ -119,7 +119,7 @@ export class SessionIndex {
 	}
 
 	/**
-	 * The session id of the file at `path`: a fork names its parent by path (`parentSession`, pi-coding-agent 1.9.0
+	 * The session id of the file at `path`: a fork names its parent by path (`parentSession`, pi-coding-agent 1.10.0
 	 * `dist/core/session-manager.js:1289, 1443`). A path that is not a regular file is not opened: a named pipe would
 	 * block.
 	 */

@@ -1,5 +1,5 @@
 /**
- * The `data` of the command responses the adapter reads (pi-coding-agent 1.9.0 `docs/rpc-commands.md`,
+ * The `data` of the command responses the adapter reads (pi-coding-agent 1.10.0 `docs/rpc-commands.md`,
  * `dist/modes/rpc/rpc-types.d.ts:162-404`): only the fields it uses.
  */
 
@@ -9,7 +9,7 @@ import { z } from "zod";
 export const PiModel = z.object({
 	id: z.string(),
 	name: z.string().optional(),
-	/** The note Pi's model lists show beside the model, such as "preset" or "hf cache" (pi-ai 1.9.0 `dist/types.d.ts:688-689`). */
+	/** The note Pi's model lists show beside the model, such as "preset" or "hf cache" (pi-ai 1.10.0 `dist/types.d.ts:688-689`). */
 	label: z.string().optional(),
 	provider: z.string(),
 	api: z.string(),
@@ -18,7 +18,7 @@ export const PiModel = z.object({
 	thinkingLevelMap: z.record(z.string(), z.string().nullable()).optional(),
 	input: z.array(z.string()).optional(),
 	contextWindow: z.number().optional(),
-	/** Seconds a prompt cache entry lives per retention (pi-ai 1.9.0 `dist/types.d.ts:705-706`); unset when unknown. */
+	/** Seconds a prompt cache entry lives per retention (pi-ai 1.10.0 `dist/types.d.ts:705-706`); unset when unknown. */
 	promptCache: z
 		.object({ short: z.number().positive().optional(), long: z.number().positive().optional() })
 		.optional()
@@ -40,7 +40,7 @@ export type PiState = z.output<typeof StateReply>;
 
 /**
  * The model a session runs, or undefined when it has none: Pi's agent then holds a placeholder whose id, provider and
- * api are all "unknown" (pi-agent-core 1.9.0 `dist/agent.js:18-29`), and `get_state` reports it as the model.
+ * api are all "unknown" (pi-agent-core 1.10.0 `dist/agent.js:18-29`), and `get_state` reports it as the model.
  */
 export function selectedModel(state: Pick<PiState, "model">): PiModel | undefined {
 	const { model } = state;

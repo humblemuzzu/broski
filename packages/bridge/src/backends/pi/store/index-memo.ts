@@ -1,6 +1,6 @@
 /**
  * What the span index's builds of a file remember of its last lines (`line-memo.ts`), so an unchanged one is not parsed
- * again. Pi reads a last line with no `\n` as an entry when it is JSON and skips it otherwise (pi-coding-agent 1.9.0
+ * again. Pi reads a last line with no `\n` as an entry when it is JSON and skips it otherwise (pi-coding-agent 1.10.0
  * `dist/core/session-manager.js:316-326, 356-359`), then ends it with `\n` (`:371-372`); a writer mid-append leaves one
  * too. Such a line has no prefix to read (`entry-line.ts`), so it is parsed: once while it is unchanged, again as soon as
  * it grows or the file changes, and once ended with `\n` it is read as any other line. A file whose header is that line

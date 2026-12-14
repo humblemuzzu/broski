@@ -1,5 +1,5 @@
 /**
- * The store's reading of a session file against the pinned SDK's own: `SessionManager.list` (pi-coding-agent 1.9.0
+ * The store's reading of a session file against the pinned SDK's own: `SessionManager.list` (pi-coding-agent 1.10.0
  * `dist/core/session-manager.js:497-580, 1495-1505`) over the same directory. Title (the first prompt's line, cut where every
  * listing cuts it), creation and modification time, cwd and parent are compared field by field; the files avoid U+2028/U+2029, which the SDK's `readline` splits on.
  */

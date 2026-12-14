@@ -1,6 +1,6 @@
 /**
  * The title and origin of a session, read for the rows a page serves. The name is the latest `session_info` entry in
- * file order whatever branch it is on, and an empty name clears it (`getSessionName`, pi-coding-agent 1.9.0
+ * file order whatever branch it is on, and an empty name clears it (`getSessionName`, pi-coding-agent 1.10.0
  * `dist/core/session-manager.js:968-979`); the first prompt is the first user message with text (`buildSessionInfo`,
  * `:536-545`). Only those lines and `custom` entries are parsed. A file that only grew since it was last read is read
  * from where that read stopped: Pi appends to a session and rewrites one only to migrate it (`_rewriteFile`, `:743-746,

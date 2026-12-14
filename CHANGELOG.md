@@ -109,6 +109,16 @@ All notable changes to Broski are documented here.
 - **`broski_notify` never breaks a session**: under managed settings that refuse launches bringing their own MCP
   servers, sessions start without it and the backend status says why.
 
+### Pi 1.10.0
+
+- **Checked against Pi 1.10.0**: the Pi adapter and its notes were checked against Pi 1.10.0; Pi 1.5.1 stays the
+  oldest it supports.
+- **Provider plan limits show as quota**: OpenCode Go/free-tier usage limits and Z.ai 1308 plan limits returned as HTTP
+  429 now show as a used-up quota instead of a rate limit.
+- **More resilient hosted sessions**: a compaction that finishes without starting no longer mislabels a later automatic
+  compaction, a transient failure restarting an idle session no longer blocks later retries, and a prompt arriving
+  while an early-started prompt is still undecided is refused cleanly as busy.
+
 ### Pi 1.9.0
 
 - **Checked against Pi 1.9.0**: the Pi adapter and its notes were checked against Pi 1.9.0; Pi 1.5.1 stays the

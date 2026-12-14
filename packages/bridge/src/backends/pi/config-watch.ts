@@ -18,7 +18,7 @@ const BOTH: readonly CatalogScope[] = ["models", "commands"];
  * and the status ask it for (`catalog/catalogs.ts`, `status.ts`); the settings and `trust.json` decide which extensions,
  * skills and templates load, and an extension may register a provider; Pi finds skills in `skills/` at any depth but
  * templates only among the direct `.md` children of `prompts/`, so a change deeper there invalidates the commands for
- * nothing (pi-coding-agent 1.9.0 `dist/core/package-manager.js:282, 324-359, 2190-2195, 2233-2244`,
+ * nothing (pi-coding-agent 1.10.0 `dist/core/package-manager.js:282, 324-359, 2190-2195, 2233-2244`,
  * `dist/core/trust-manager.js:180`, `docs/prompt-templates.md:55`, `docs/skills.md:59`).
  */
 const SCOPES: ReadonlyMap<string, readonly CatalogScope[]> = new Map([

@@ -3,11 +3,11 @@
 // gets it. The questions show in the terminal and on the phone, and the first answer wins.
 //
 // The bridge's own `pi` loads this extension beside the bridge's `broski_ask`, and Pi stops at startup when two
-// extensions register one tool name as they load (pi-coding-agent 1.9.0 `dist/core/resource-loader.js:604-610`,
+// extensions register one tool name as they load (pi-coding-agent 1.10.0 `dist/core/resource-loader.js:610-616`,
 // `dist/main.js:801, 837-842`). So the tool is registered at session start, in the terminal only; a session's recorded
-// tool that registers late is still activated (`dist/core/agent-session.js:1494-1496, 3092`). Registering never
-// activates it (`defaultActive: false`, `:3101-3103`), so a branch whose recorded tools leave it out goes without it,
-// and the tools Pi restored for that branch stay as they are (`:1196-1207, 1491`).
+// tool that registers late is still activated (`dist/core/agent-session.js:1514-1516, 3112`). Registering never
+// activates it (`defaultActive: false`, `:3121-3123`), so a branch whose recorded tools leave it out goes without it,
+// and the tools Pi restored for that branch stay as they are (`:1213-1224, 1511`).
 import { getCurrentTools, type JsonObject } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { LocalDialogs, RemoteDialogs } from "./dialogs";
@@ -82,8 +82,8 @@ export class AskHandoff {
 
 	/**
 	 * At each session start and move in the session's tree: the tool is active only where the branch declared it. A
-	 * branch that records no tools keeps whatever was active (pi-coding-agent 1.9.0
-	 * `dist/core/agent-session.js:1482-1484`), so only there is it taken away, with no restored tool pending to lose.
+	 * branch that records no tools keeps whatever was active (pi-coding-agent 1.10.0
+	 * `dist/core/agent-session.js:1502-1504`), so only there is it taken away, with no restored tool pending to lose.
 	 */
 	sync(ctx: ExtensionContext): void {
 		const keep = ctx.mode === "tui" && declaresAsk(ctx);

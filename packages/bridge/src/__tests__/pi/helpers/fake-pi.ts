@@ -5,7 +5,7 @@
  * prints one record of type `record` with that many bytes of filler then `{"type":"big_done"}`, and echoes any other line as
  * `{"type":"echo","line"}`. At stdin's end it writes `$FAKE_PI_DIR/eof` and exits; with `$FAKE_PI_SHUTDOWN_MS` it takes that
  * long to, as Pi does while it waits for an OAuth refresh to be saved, writes `$FAKE_PI_DIR/shut` and exits 0, and like
- * Pi only a second SIGTERM ends that shutdown (pi-coding-agent 1.9.0 `dist/modes/rpc/rpc-mode.js:286-304`). Its pid is
+ * Pi only a second SIGTERM ends that shutdown (pi-coding-agent 1.10.0 `dist/modes/rpc/rpc-mode.js:286-304`). Its pid is
  * in `$FAKE_PI_DIR/pid` once the start records are out.
  */
 

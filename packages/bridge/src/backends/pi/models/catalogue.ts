@@ -1,6 +1,6 @@
 /**
  * `listModels` and the model a request names, from a directory's catalog (`catalog/`): the models Pi can run there now
- * (`get_available_models` lists `getAvailableSnapshot()`, pi-coding-agent 1.9.0 `dist/modes/rpc/rpc-mode.js:401-404`),
+ * (`get_available_models` lists `getAvailableSnapshot()`, pi-coding-agent 1.10.0 `dist/modes/rpc/rpc-mode.js:401-404`),
  * in Pi's order, which is the provider's own: llama.cpp's lists its models ranked
  * (`dist/extensions/llama/provider.js:30-34`, `model-kind.js:77-81`). RPC names no model Pi knows but cannot run, nor
  * why, so `includeUnavailable` adds nothing.

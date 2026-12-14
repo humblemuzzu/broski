@@ -2,9 +2,9 @@
 // confirm and input, whatever extension calls them, and the questions an extension announces on `broski:questions`.
 // The first answer wins; the other side's dialog closes.
 //
-// Pi hands every extension the same `ctx.ui` object, rebuilt at each session start (pi-coding-agent 1.9.0
+// Pi hands every extension the same `ctx.ui` object, rebuilt at each session start (pi-coding-agent 1.10.0
 // `dist/core/extensions/runner.js:362-375, 628-636`), so wrapping its methods there sees every dialog. A dialog Pi
-// shows takes an `AbortSignal` and closes when it aborts (`dist/modes/interactive/interactive-mode.js:2324-2380`); that
+// shows takes an `AbortSignal` and closes when it aborts (`dist/modes/interactive/interactive-mode.js:2330-2386`); that
 // is how a phone's answer closes the terminal's. `editor` takes no signal, so it is not mirrored: it could not be
 // closed.
 import type { ExtensionUIContext, ExtensionUIDialogOptions } from "@earendil-works/pi-coding-agent";

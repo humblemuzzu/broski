@@ -4,7 +4,7 @@
  * result's `details`: a `messages` list of Pi messages, one per sub-run, anywhere in a small tree of objects
  * (`details.messages`, `details.results[i].messages`). Pi gives the shape no name, so a sub-run is found by what it
  * holds: the messages a Pi agent emits at `message_end`, as the example pushes them. Every item is an agent message (an
- * object with a string `role` and a numeric `timestamp`: pi-ai 1.9.0 `dist/types.d.ts:379-469`, pi-coding-agent 1.9.0
+ * object with a string `role` and a numeric `timestamp`: pi-ai 1.10.0 `dist/types.d.ts:379-469`, pi-coding-agent 1.10.0
  * `dist/core/messages.d.ts:16-53`), and at least one is a user, assistant or tool result message of pi-ai's shape. A
  * list with anything else in it is another tool's data. Messages of other roles (system, custom, bash, summaries) are
  * not shown, and what the extension adds beside the list is not read.

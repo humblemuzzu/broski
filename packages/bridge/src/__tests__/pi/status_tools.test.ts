@@ -1,7 +1,7 @@
 /**
  * The status warns when a `pi` the bridge hosts could not run its find or grep tool: Pi finds fd and rg in the agent
  * dir's `bin` or on PATH, and downloads them only when it is not offline, which a hosted `pi` is unless the user set
- * `PI_OFFLINE` otherwise (pi-coding-agent 1.9.0 `dist/utils/tools-manager.js:13-18, 63-80, 289-297`).
+ * `PI_OFFLINE` otherwise (pi-coding-agent 1.10.0 `dist/utils/tools-manager.js:13-18, 63-80, 289-297`).
  */
 
 import { afterEach, describe, expect, test } from "bun:test";

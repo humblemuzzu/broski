@@ -144,7 +144,7 @@ export class PromptDesk {
 	private route(input: PromptInput, text: string): Promise<PromptResult> | PromptResult {
 		const { runs, queue } = this.deps;
 		const run = runs.current();
-		if (run && this.pending) return rejected("busy", "the prompt before this one is waiting to start");
+		if (this.pending) return rejected("busy", "the prompt before this one is waiting to start");
 		if (runs.compacting) return rejected("busy", "a compaction is under way");
 		if (run && input.mode === "start") return rejected("busy", "a run is active");
 		if (input.mode !== "start" && queue.size >= MAX_LIST_ITEMS) return rejected("busy", "the queue is full");

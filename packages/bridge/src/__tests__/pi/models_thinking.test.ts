@@ -78,6 +78,41 @@ describe("thinkingSpec", () => {
 		]);
 	});
 
+	test("matches Pi for llama.cpp chat-template effort levels and GPT-6.3 Astra", () => {
+		const llamaQwen = model(true, {
+			minimal: null,
+			low: "low",
+			medium: "medium",
+			high: null,
+			xhigh: "xhigh",
+			max: null,
+		});
+		const llamaWithNone = model(true, {
+			off: "none",
+			minimal: null,
+			low: "low",
+			medium: "medium",
+			high: null,
+			xhigh: "xhigh",
+			max: null,
+		});
+		const astra = model(true, {
+			off: null,
+			minimal: null,
+			low: "low",
+			medium: "medium",
+			high: "high",
+			xhigh: "xhigh",
+			max: "max",
+		});
+		for (const made of [llamaQwen, llamaWithNone, astra]) {
+			expect(values(thinkingSpec(made, undefined))).toEqual(getSupportedThinkingLevels(made));
+		}
+		expect(values(thinkingSpec(llamaQwen, undefined))).toEqual(["off", "low", "medium", "xhigh"]);
+		expect(values(thinkingSpec(astra, undefined))).toEqual(["low", "medium", "high", "xhigh", "max"]);
+		expect(supportedLevel(astra, "off")).toBeUndefined();
+	});
+
 	test("every spec is a valid contract ThinkingSpec whose default is one of its options", () => {
 		const models = [model(false), model(true), model(true, { off: null }), model(true, { xhigh: "x" })];
 		for (const made of models) {

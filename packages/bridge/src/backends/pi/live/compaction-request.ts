@@ -49,7 +49,9 @@ export async function compactHosted(
 		hasModel: settings.currentModel !== undefined,
 		started: () => events.nextCompactionStart(),
 	};
-	const result = await requestCompaction(child, instructions, facts);
-	if (result.status === "rejected") events.compactionRefused();
-	return result;
+	try {
+		return await requestCompaction(child, instructions, facts);
+	} finally {
+		events.compactionRefused();
+	}
 }

@@ -1,6 +1,6 @@
 /**
  * What a session file's line was found to be, kept so an index build does not parse an unchanged line again. Pi only
- * appends to a session file, except `_rewriteFile` (pi-coding-agent 1.9.0 `dist/core/session-manager.js:776-787`),
+ * appends to a session file, except `_rewriteFile` (pi-coding-agent 1.10.0 `dist/core/session-manager.js:776-787`),
  * which truncates it and writes it again under the same inode. So a finding holds while the file is the same one
  * (device and inode), was never seen shorter, and the line, at the same offset and of the same length, still ends in
  * the same bytes.

@@ -1,8 +1,8 @@
 /**
  * Pi's find and grep tools run fd and rg: `<agentDir>/bin/<name>` first, else the first of its names on PATH, else Pi
- * downloads it, which it never does offline (pi-coding-agent 1.9.0 `dist/utils/tools-manager.js:13-18, 63-80,
+ * downloads it, which it never does offline (pi-coding-agent 1.10.0 `dist/utils/tools-manager.js:13-18, 63-80,
  * 289-299`; `dist/core/tools/find.js:124`, `grep.js:61`). A `pi` in a terminal downloads both as it starts
- * (`dist/modes/interactive/interactive-mode.js:884-885`); a `pi` the bridge hosts runs offline (`childEnv`).
+ * (`dist/modes/interactive/interactive-mode.js:886-887`); a `pi` the bridge hosts runs offline (`childEnv`).
  */
 
 import { accessSync, constants, existsSync, statSync } from "node:fs";

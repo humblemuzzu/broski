@@ -1,17 +1,17 @@
 /**
  * How a Pi run ended, as a `RunOutcome`, and Pi's error strings as an
- * `ErrorInfo` (contract README §15: "error strings carry no class").
+ * `ErrorInfo` (contract README §15: Pi gives failures no class, so the adapter classifies provider text).
  */
 
 import type { ErrorCode, ErrorInfo, RunOutcome } from "../../../contract";
 import type { AssistantMessage } from "../messages";
 import { phoneText } from "../phone-text";
 
-/** Pi's own wording when a failed message has no text (pi-coding-agent 1.9.0 `dist/core/agent-session.js:3251`). */
+/** Pi's own wording when a failed message has no text (pi-coding-agent 1.10.0 `dist/core/agent-session.js:3271`). */
 const UNKNOWN_ERROR = "Unknown error";
 
 /**
- * pi-ai 1.9.0's `OVERFLOW_PATTERNS` (`dist/utils/overflow.js:38-69`), each as it is there and in its order, so a later
+ * pi-ai 1.10.0's `OVERFLOW_PATTERNS` (`dist/utils/overflow.js:38-69`), each as it is there and in its order, so a later
  * pi-ai can be compared line by line.
  */
 const OVERFLOW_PATTERNS: readonly RegExp[] = [
@@ -53,7 +53,7 @@ const OVERFLOW_PATTERNS: readonly RegExp[] = [
  * unavailable service pi-ai excludes (`overflow.js:80-84`), since Bedrock throttles with "Too many tokens", so a quota
  * or a throttle in words pi-ai would also call an overflow is the quota or the throttle.
  *
- * Pi words a Google AI Ultra plan failure as its status, Google's text and Pi's own hint (pi-ai 1.9.0
+ * Pi words a Google AI Ultra plan failure as its status, Google's text and Pi's own hint (pi-ai 1.10.0
  * `dist/api/google-interactions-errors.js:21, 38, 83, 86, 92`), and retries neither a spent allowance nor a model the
  * plan lacks (`dist/utils/retry.js:31-33`). The allowance is a quota; a model the plan lacks, or the plan switched off
  * in Pi, is not available whatever Google's text says of quotas; an account with no eligible plan is an `auth`, shown
@@ -63,7 +63,7 @@ const CLASSES: readonly (readonly [ErrorCode, RegExp])[] = [
 	["model_unavailable", /is not available on the Google AI Ultra plan|Google AI Ultra plan is currently unavailable/i],
 	[
 		"quota",
-		/insufficient[_ ]quota|quota[_ ]exceeded|exceeded your current quota|out of budget|budget[_ -]?(?:limit|exceeded)|\bbilling\b|usage[_ ]limit|credit balance|available balance|reached (?:your monthly|today's) .{0,100}?(?:allowance|limit)|Monthly Google AI Ultra allowance reached/i,
+		/insufficient[_ ]quota|quota[_ ]exceeded|exceeded your current quota|out of budget|budget[_ -]?(?:limit|exceeded)|\bbilling\b|usage[_ ]limit|GoUsageLimitError|FreeUsageLimitError|"code"\s*:\s*"?1308(?![0-9])|credit balance|available balance|reached (?:your monthly|today's) .{0,100}?(?:allowance|limit)|Monthly Google AI Ultra allowance reached/i,
 	],
 	[
 		"rate_limit",
@@ -114,7 +114,7 @@ export function errorInfo(message: AssistantMessage): ErrorInfo {
 	return { code: errorCode(text, message.provider), message: phoneText(text) };
 }
 
-/** A 400 with no body is an overflow from Cerebras alone (pi-ai 1.9.0 `dist/utils/overflow.js:70, 151`). */
+/** A 400 with no body is an overflow from Cerebras alone (pi-ai 1.10.0 `dist/utils/overflow.js:70, 151`). */
 const CEREBRAS_BODYLESS_OVERFLOW = /^4(?:00|13)\s*(?:status code)?\s*\(no body\)/i;
 
 function errorCode(text: string, provider: string | undefined): ErrorCode {

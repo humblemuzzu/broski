@@ -23,7 +23,7 @@ function mint(): string {
 
 export const mintRunId: () => RunId = mint;
 /**
- * Pi gives a message an entry id only once it is persisted, after it ends (pi-coding-agent 1.9.0
+ * Pi gives a message an entry id only once it is persisted, after it ends (pi-coding-agent 1.10.0
  * `dist/core/agent-session.js:827-846`).
  */
 export const mintMessageId: () => MessageId = mint;

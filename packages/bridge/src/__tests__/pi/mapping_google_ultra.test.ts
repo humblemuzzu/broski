@@ -1,7 +1,7 @@
 /**
  * Google AI Ultra plan failures as error classes. Each text is the one Pi's run fails with, worded by pi-ai's own
  * `classifyGoogleInteractionsError` from a response as Google sends it; its message is the run's `errorMessage` as is
- * (pi-ai 1.9.0 `dist/api/google-interactions.js:96-104, 133`, `dist/utils/error-body.js:139-143`).
+ * (pi-ai 1.10.0 `dist/api/google-interactions.js:96-104, 133`, `dist/utils/error-body.js:139-143`).
  */
 
 import { describe, expect, test } from "bun:test";

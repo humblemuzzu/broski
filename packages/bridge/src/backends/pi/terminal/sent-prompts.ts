@@ -1,8 +1,8 @@
 /**
  * The prompts the phone sent through a terminal, until the terminal echoes them as user messages: by their text, or, for
  * a template or skill, as the first user message of the run the terminal says it started (`agent_start`'s
- * `clientRequestId`, `extension/phone-run.ts`), which Pi wrote as its expansion (pi-coding-agent 1.9.0
- * `dist/core/agent-session.js:1782-1787`).
+ * `clientRequestId`, `extension/phone-run.ts`), which Pi wrote as its expansion (pi-coding-agent 1.10.0
+ * `dist/core/agent-session.js:1802-1807`).
  */
 
 import { type ClientRequestId, type ImageRef, MAX_LIST_ITEMS } from "../../../contract";

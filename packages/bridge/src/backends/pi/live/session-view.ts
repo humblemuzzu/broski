@@ -169,7 +169,7 @@ export class SessionView implements OpenSession {
 
 	/** The session's host ended and another took over: the view follows it now, not at the phone's next action. */
 	resume(): void {
-		void this.revivedIfNeeded();
+		void this.revivedIfNeeded().catch(() => undefined);
 	}
 
 	/** Undefined once the session has a running host (or moved to a terminal meanwhile); why not otherwise. */
@@ -177,19 +177,27 @@ export class SessionView implements OpenSession {
 		const mode = this.mode;
 		const needsRevive = mode.kind === "dormant" || (mode.kind === "hosted" && mode.ended());
 		if (this.closed || !needsRevive) return Promise.resolve(undefined);
-		this.reviving ??= this.deps.revive(this.sink).then((part) => {
-			this.reviving = undefined;
-			if ("status" in part) return this.mode === mode ? part : undefined;
-			if (this.closed || this.mode !== mode) {
-				void part.view.close();
-				return undefined;
-			}
-			this.mode = { kind: "hosted", ...part };
-			if (mode.kind === "hosted") void mode.view.close();
-			if (this.pendingReplace) this.resyncAndReplace();
-			else this.sink.emit({ at: this.deps.now(), event: { type: "resynced", snapshot: part.view.snapshot() } });
-			return undefined;
-		});
+		if (this.reviving === undefined) {
+			const pending = this.deps
+				.revive(this.sink)
+				.then((part) => {
+					if (this.reviving === pending) this.reviving = undefined;
+					if ("status" in part) return this.mode === mode ? part : undefined;
+					if (this.closed || this.mode !== mode) {
+						void part.view.close();
+						return undefined;
+					}
+					this.mode = { kind: "hosted", ...part };
+					if (mode.kind === "hosted") void mode.view.close();
+					if (this.pendingReplace) this.resyncAndReplace();
+					else this.sink.emit({ at: this.deps.now(), event: { type: "resynced", snapshot: part.view.snapshot() } });
+					return undefined;
+				})
+				.finally(() => {
+					if (this.reviving === pending) this.reviving = undefined;
+				});
+			this.reviving = pending;
+		}
 		return this.reviving;
 	}
 

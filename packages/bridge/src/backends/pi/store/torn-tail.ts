@@ -1,5 +1,5 @@
 /**
- * Pi skips a line that is not JSON and opens a file at the last entry it parsed (pi-coding-agent 1.9.0
+ * Pi skips a line that is not JSON and opens a file at the last entry it parsed (pi-coding-agent 1.10.0
  * `dist/core/session-manager.js:316-326, 754-765`); it ends a torn last line with `\n` as it opens the file (`:371-372`),
  * after which the line's first bytes alone, which name an entry (`entry-line.ts`), cannot tell it is torn. So the last
  * entries are parsed until one is JSON; a line too long to read is kept, as Pi reads it. What each was found to be is

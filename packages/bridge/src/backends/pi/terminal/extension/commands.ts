@@ -170,7 +170,7 @@ export class Commands {
 
 	/**
 	 * Pi runs text that names an extension command as that command, at once and with no user message, by the name
-	 * `getCommands` lists it under (pi-coding-agent 1.9.0 `dist/core/agent-session.js:1728-1734, 1822-1829, 2880-2886`).
+	 * `getCommands` lists it under (pi-coding-agent 1.10.0 `dist/core/agent-session.js:1748-1754, 1842-1849, 2900-2906`).
 	 */
 	private runsCommand(text: string): boolean {
 		if (!text.startsWith("/")) return false;

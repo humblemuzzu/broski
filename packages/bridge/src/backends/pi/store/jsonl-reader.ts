@@ -74,7 +74,7 @@ export const MAX_INDEXED_ENTRIES = 1_000_000;
 
 /**
  * The header a line holds, as Pi reads it (`parseSessionEntryLine` and `parseSessionHeaderCandidate`, pi-coding-agent
- * 1.9.0 `dist/core/session-manager.js:316-326, 380-389`): undefined for a line Pi skips, one that is blank, malformed
+ * 1.10.0 `dist/core/session-manager.js:316-326, 380-389`): undefined for a line Pi skips, one that is blank, malformed
  * or a JSON value that is false (`null`, `0`, `""`); null for a first entry that is not a session header, which ends
  * the search.
  */
@@ -97,7 +97,7 @@ function parseHeader(text: string): SessionHeader | null | undefined {
 
 /**
  * The version Pi's migration acts on. It compares the header's value with `<` and `>=` (`migrateToCurrentVersion`,
- * pi-coding-agent 1.9.0 `dist/core/session-manager.js:75-85`), which convert it as `Number()` does: `"2"` is 2, and a
+ * pi-coding-agent 1.10.0 `dist/core/session-manager.js:75-85`), which convert it as `Number()` does: `"2"` is 2, and a
  * value that converts to no number passes neither test, so nothing is migrated, as for the current version.
  */
 function versionOf(value: unknown): { version?: number } {
