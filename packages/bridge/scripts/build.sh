@@ -208,8 +208,16 @@ for binary in "$DIST"/broski-*darwin*; do
   [ -f "$binary" ] || continue
   case "$binary" in *.gz|*.xz) continue ;; esac
   name=$(basename "$binary")
-  ( cd "$DIST" && tar --no-mac-metadata --no-xattrs --options xz:compression-level=9 -cJf "${name}.tar.xz" "$name" )
-  gzip -6 -n -c "$binary" > "${binary}.gz"
+  if command -v xz >/dev/null 2>&1; then
+    ( cd "$DIST" && tar --no-mac-metadata --no-xattrs -cf - "$name" | xz -T0 -9 -c > "${name}.tar.xz" ) &
+  else
+    ( cd "$DIST" && tar --no-mac-metadata --no-xattrs --options xz:compression-level=9 -cJf "${name}.tar.xz" "$name" ) &
+  fi
+  xz_pid=$!
+  gzip -6 -n -c "$binary" > "${binary}.gz" &
+  gz_pid=$!
+  wait "$xz_pid"
+  wait "$gz_pid"
   raw_sha=$(shasum -a 256 "$binary" | awk '{print $1}')
   if [ "$(tar -xOf "${binary}.tar.xz" | shasum -a 256 | awk '{print $1}')" != "$raw_sha" ] ||
     [ "$(gzip -dc "${binary}.gz" | shasum -a 256 | awk '{print $1}')" != "$raw_sha" ]; then

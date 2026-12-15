@@ -74,8 +74,7 @@ package_swift_crate() {
 
 echo "==> Building broski-mobile and broski-push-mobile for $HOST_TARGET, $DEVICE_TARGET and ${SIMULATOR_TARGETS[*]}"
 for target in "$HOST_TARGET" "$DEVICE_TARGET" "${SIMULATOR_TARGETS[@]}"; do
-  build_core "$target"
-  build_push "$target"
+  (cd "$LINK_DIR" && cargo build --locked -p broski-mobile -p broski-push-mobile --profile "$CORE_PROFILE" --target "$target")
 done
 
 package_swift_crate "$ROOT/apps/ios/BroskiCore" BroskiCore broski_core "$(host_core_library)" mobile/bindgen.toml

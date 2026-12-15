@@ -68,12 +68,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/link
+      - uses: actions/cache@v4
+        id: cargo-ndk-cache
+        with:
+          path: ~/.cargo/bin/cargo-ndk
+          key: cargo-ndk-${{ runner.os }}-4.1.2
       - name: Install cargo-ndk
+        if: steps.cargo-ndk-cache.outputs.cache-hit != 'true'
         run: cargo install cargo-ndk --version 4.1.2 --locked
+      - uses: actions/cache@v4
+        id: android-ndk-cache
+        with:
+          path: ${{ env.ANDROID_HOME }}/ndk
+          key: android-ndk-${{ runner.os }}-${{ hashFiles('apps/android/gradle/libs.versions.toml') }}
       - name: Install Android SDK packages
         run: |
           ndk="$(sed -n 's/^android-ndk = "\(.*\)"$/\1/p' apps/android/gradle/libs.versions.toml)"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" "platforms;android-36" "platforms;android-37.0" "build-tools;36.0.0"
+          if [ -d "$ANDROID_HOME/ndk/$ndk" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "platforms;android-37.0" "build-tools;36.0.0"
+          else
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" "platforms;android-36" "platforms;android-37.0" "build-tools;36.0.0"
+          fi
       - name: Build BroskiCore for Android
         run: scripts/build-android-core.sh
       - uses: actions/cache@v4
@@ -105,10 +120,13 @@ jobs:
           else
             cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/android-dist/broski-android-arm64-unsigned.apk"
           fi
-      - name: Verify 16 KB page alignment
+      - name: Verify 16 KB page alignment and APK signature
         run: |
           apk="$(ls "$RUNNER_TEMP/android-dist/"*.apk | head -1)"
           scripts/check-android-alignment.sh "$apk"
+          if [ -n "${BROSKI_ANDROID_KEYSTORE:-}" ]; then
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: android-dist
