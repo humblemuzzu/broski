@@ -191,7 +191,7 @@ function socketConnections(core: BridgeCore, queue: Pick<SendQueue, "sendPayload
 			const known = connections.get(ws);
 			if (known) return known;
 			// The send queue holds what a congested socket cannot take and closes one that falls a window behind.
-			const connection = core.connect({ send: (frame) => queue.sendPayload(ws, frame) });
+			const connection = core.connect({ send: (frame, bytes) => queue.sendPayload(ws, frame, bytes) });
 			connections.set(ws, connection);
 			return connection;
 		},

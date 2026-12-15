@@ -7,6 +7,7 @@ type Frame = { payload: string | Uint8Array; bytes: number };
 
 type HeldFrames = {
 	frames: Frame[];
+	head: number;
 	bytes: number;
 	timer: Timer | null;
 };
@@ -45,9 +46,9 @@ export class SendQueue {
 	}
 
 	/** An already-serialised frame that must not be dropped: held while the socket is congested. */
-	sendPayload(ws: ServerWebSocket<unknown>, payload: string): void {
+	sendPayload(ws: ServerWebSocket<unknown>, payload: string, bytes?: number): void {
 		if (this.shed.has(ws)) return;
-		const frame: Frame = { payload, bytes: frameBytes(payload) };
+		const frame: Frame = { payload, bytes: bytes ?? frameBytes(payload) };
 		if (this.refusedForSize(ws, frame)) return;
 		if (!this.sender.isCongested(ws)) {
 			this.write(ws, frame);
@@ -73,24 +74,30 @@ export class SendQueue {
 
 	private flush(ws: ServerWebSocket<unknown>): void {
 		const held = this.held.get(ws);
-		if (!held || held.frames.length === 0) return;
+		if (!held || held.head >= held.frames.length) return;
 		if (held.timer) {
 			clearTimeout(held.timer);
 			held.timer = null;
 		}
-		const frames = held.frames.splice(0, held.frames.length);
-		held.bytes = 0;
-		for (let i = 0; i < frames.length; i += 1) {
+		const limits = this.limitsFor(ws);
+		while (held.head < held.frames.length) {
 			if (this.sender.isCongested(ws)) {
-				const rest = frames.slice(i);
-				held.frames.push(...rest);
-				for (const frame of rest) held.bytes += frame.bytes;
 				this.armFlush(ws, held);
 				return;
 			}
-			this.write(ws, frames[i]!);
+			const frame = held.frames[held.head]!;
+			if (limits.kind === "link" && ws.getBufferedAmount() + frame.bytes > limits.maxPendingBytes) {
+				this.armFlush(ws, held);
+				return;
+			}
+			held.head += 1;
+			held.bytes -= frame.bytes;
+			this.sender.send(ws, frame.payload);
 			if (this.shed.has(ws)) return;
 		}
+		held.frames.length = 0;
+		held.head = 0;
+		held.bytes = 0;
 	}
 
 	/**
@@ -107,16 +114,20 @@ export class SendQueue {
 	}
 
 	private mustWait(ws: ServerWebSocket<unknown>, frame: Frame, window: number): boolean {
-		const held = this.held.get(ws)?.frames.length ?? 0;
-		return held > 0 || ws.getBufferedAmount() + frame.bytes > window;
+		const held = this.held.get(ws);
+		const pending = held ? held.frames.length - held.head : 0;
+		return pending > 0 || ws.getBufferedAmount() + frame.bytes > window;
 	}
 
 	/** Holds the frame for the next flush; false when holding it sheds the socket. */
 	private hold(ws: ServerWebSocket<unknown>, frame: Frame): boolean {
 		let held = this.held.get(ws);
 		if (!held) {
-			held = { frames: [], bytes: 0, timer: null };
+			held = { frames: [], head: 0, bytes: 0, timer: null };
 			this.held.set(ws, held);
+		} else if (held.head > 0 && held.head * 2 >= held.frames.length) {
+			held.frames = held.frames.slice(held.head);
+			held.head = 0;
 		}
 		held.frames.push(frame);
 		held.bytes += frame.bytes;
@@ -131,7 +142,7 @@ export class SendQueue {
 	/** A network socket may owe its window in all; a link socket's held frames have a second window of their own. */
 	private overHeldLimit(ws: ServerWebSocket<unknown>, held: HeldFrames): boolean {
 		const limits = this.limitsFor(ws);
-		if (held.frames.length > limits.maxPendingFrames) return true;
+		if (held.frames.length - held.head > limits.maxPendingFrames) return true;
 		return held.bytes > (limits.kind === "link" ? limits.maxHeldBytes : limits.maxPendingBytes);
 	}
 
@@ -155,7 +166,7 @@ export class SendQueue {
 	}
 
 	private shedSocket(ws: ServerWebSocket<unknown>, held: HeldFrames): void {
-		const detail = `buffered=${ws.getBufferedAmount()}B held=${held.bytes}B frames=${held.frames.length}`;
+		const detail = `buffered=${ws.getBufferedAmount()}B held=${held.bytes}B frames=${held.frames.length - held.head}`;
 		this.disposeSocket(ws);
 		// Nothing else is written to this socket until it is closed and disposed.
 		this.shed.add(ws);

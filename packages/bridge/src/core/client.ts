@@ -22,7 +22,7 @@ export class CoreClient {
 	send(frame: EncodedFrame): void {
 		if (!this.connected) return;
 		try {
-			this.link.send(frame.text);
+			this.link.send(frame.text, frame.bytes);
 		} catch (error) {
 			this.log.error(`[core] sending a frame to a client failed: ${String(error)}`);
 		}

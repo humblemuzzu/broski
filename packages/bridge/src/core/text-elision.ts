@@ -14,6 +14,7 @@ export type Overshoot = (tree: JsonValue) => number;
 interface Candidate {
 	readonly text: string;
 	readonly path: JsonPath;
+	readonly keepTail: boolean;
 	/** UTF-8 bytes this string takes in JSON, per UTF-16 unit. */
 	readonly bytesPerUnit: number;
 	readonly set: (text: string) => void;
@@ -40,7 +41,7 @@ const MIN_KEPT_UNITS = MAX_NAME_CHARS;
  * copy back as the edit.
  */
 export function elide(tree: JsonValue, scope: ElisionScope, overshoot: Overshoot): boolean {
-	const candidates = scope.roots.flatMap((root) => collect(tree, root));
+	const candidates = scope.roots.flatMap((root) => collect(tree, root, scope.keepsTail));
 	const excess = overshoot(tree);
 	if (excess <= 0) return true;
 	if (candidates.length === 0) return false;
@@ -48,7 +49,7 @@ export function elide(tree: JsonValue, scope: ElisionScope, overshoot: Overshoot
 	const overAt = (limit: number): number => {
 		for (const candidate of candidates) {
 			const cut = candidate.text.length > limit;
-			candidate.set(cut ? shorten(candidate.text, limit, scope.keepsTail(candidate.path)) : candidate.text);
+			candidate.set(cut ? shorten(candidate.text, limit, candidate.keepTail) : candidate.text);
 		}
 		for (const lock of locks) {
 			const whole = lock.candidates.every((item) => item.text.length <= limit);
@@ -121,32 +122,45 @@ function cutLimit(candidates: readonly Candidate[], excess: number): number {
 	return low;
 }
 
-function collect(tree: JsonValue, root: JsonPath): Candidate[] {
+function collect(tree: JsonValue, root: JsonPath, keepsTail: (path: JsonPath) => boolean): Candidate[] {
 	const found: Candidate[] = [];
-	const visit = (value: JsonValue, path: JsonPath, set: (text: string) => void): void => {
+	const path: (string | number)[] = [...root];
+	const visit = (value: JsonValue, set: (text: string) => void): void => {
 		if (typeof value === "string") {
 			if (value.length > MAX_PATH_CHARS && !isCondition(path)) {
-				found.push({ text: value, path, bytesPerUnit: jsonBytes(value) / value.length, set });
+				const frozen = path.slice();
+				found.push({
+					text: value,
+					path: frozen,
+					keepTail: keepsTail(frozen),
+					bytesPerUnit: jsonBytes(value) / value.length,
+					set,
+				});
 			}
 			return;
 		}
 		if (Array.isArray(value)) {
-			value.forEach((item, index) => {
-				visit(item, [...path, index], (text) => {
+			for (let index = 0; index < value.length; index += 1) {
+				path.push(index);
+				visit(value[index]!, (text) => {
 					value[index] = text;
 				});
-			});
+				path.pop();
+			}
 			return;
 		}
 		if (value === null || typeof value !== "object") return;
-		for (const [key, item] of Object.entries(value)) {
-			visit(item, [...path, key], (text) => {
+		for (const key in value) {
+			if (!Object.hasOwn(value, key)) continue;
+			path.push(key);
+			visit(value[key]!, (text) => {
 				value[key] = text;
 			});
+			path.pop();
 		}
 	};
 	const start = at(tree, root);
-	if (start !== undefined) visit(start, root, () => {});
+	if (start !== undefined) visit(start, () => {});
 	return found;
 }
 

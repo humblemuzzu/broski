@@ -13,7 +13,7 @@ const REPLACEMENT_ESCAPE = "\\ufffd";
  * lost. The replacement is as long as the escape, so measured sizes stay exact.
  */
 export function wellFormedJson(value: unknown): string {
-	return JSON.stringify(value).replace(SURROGATE_ESCAPES, (match, lone?: string) =>
-		lone === undefined ? match : REPLACEMENT_ESCAPE,
-	);
+	const json = JSON.stringify(value);
+	if (json === undefined || !json.includes("\\ud")) return json;
+	return json.replace(SURROGATE_ESCAPES, (match, lone?: string) => (lone === undefined ? match : REPLACEMENT_ESCAPE));
 }

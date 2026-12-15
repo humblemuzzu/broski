@@ -28,8 +28,18 @@ export class JsonlSplitter {
 
 	push(chunk: Uint8Array): JsonlItem[] {
 		const items: JsonlItem[] = [];
+		const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
 		let start = 0;
 		for (let newline = chunk.indexOf(LF); newline !== -1; newline = chunk.indexOf(LF, start)) {
+			if (this.bytes === 0 && !this.skipping) {
+				const len = newline - start;
+				if (len <= this.maxBytes) {
+					const end = len > 0 && chunk[newline - 1] === CR ? newline - 1 : newline;
+					items.push({ kind: "line", text: len === 0 ? "" : buf.toString("utf8", start, end) });
+					start = newline + 1;
+					continue;
+				}
+			}
 			this.take(chunk.subarray(start, newline));
 			items.push(this.finish());
 			start = newline + 1;

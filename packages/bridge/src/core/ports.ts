@@ -25,7 +25,7 @@ import type { SecurePath } from "./secure-path";
 
 /** Where the frames for one client go. `send` never throws: a frame for a client that has gone is dropped. */
 export interface ClientLink {
-	send(frame: string): void;
+	send(frame: string, bytes?: number): void;
 }
 
 export interface CoreLog {

@@ -87,13 +87,18 @@ function elided(message: ServerMessage, maxBytes: number, log: CoreLog): Encoded
 	const scope = elisionScope(message);
 	if (!scope) return undefined;
 	const tree: JsonValue = JSON.parse(JSON.stringify(message));
-	if (!elide(tree, scope, (candidate) => encodeFrame(candidate).bytes - maxBytes)) return undefined;
+	let lastFrame: EncodedFrame | undefined;
+	const fits = elide(tree, scope, (candidate) => {
+		lastFrame = encodeFrame(candidate);
+		return lastFrame.bytes - maxBytes;
+	});
+	if (!fits) return undefined;
 	const checked = ServerMessage.safeParse(tree);
 	if (!checked.success) {
 		log.error(`[core] a shortened ${message.type} broke the contract: ${checked.error.message}`);
 		return undefined;
 	}
-	return encodeFrame(tree);
+	return lastFrame ?? encodeFrame(tree);
 }
 
 /**
