@@ -86,10 +86,14 @@ android {
     testOptions {
         unitTests.all { test ->
             // The host build of libbroski_core and the facade's fixtures, as :core's JVM tests use them.
+            test.inputs.dir(rootDir.resolve("core/src/test/native"))
             test.systemProperty("jna.library.path", rootDir.resolve("core/src/test/native").path)
             test.systemProperty("broski.fixtures", rootDir.resolve("../../packages/link/mobile/tests/fixtures").path)
             // The host build of libbroski_terminal, so the terminal screen's model runs a real emulator.
+            test.inputs.dir(rootDir.resolve("terminal/src/test/native"))
             test.systemProperty("java.library.path", rootDir.resolve("terminal/src/test/native").path)
+            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 8)
+            test.maxHeapSize = "1g"
             test.testLogging { events("passed", "skipped", "failed") }
         }
     }
@@ -106,7 +110,6 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
-    implementation(libs.compose.material3.navigation.suite)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.core.ktx)

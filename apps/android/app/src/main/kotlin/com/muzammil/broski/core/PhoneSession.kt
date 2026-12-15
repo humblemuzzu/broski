@@ -5,6 +5,7 @@ import com.muzammil.broski.core.vault.Vault
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uniffi.broski_contract.BackendDescriptor
 import uniffi.broski_contract.BackendStatus
 import uniffi.broski_contract.PermissionOption
@@ -238,23 +240,32 @@ class PhoneSession internal constructor(
         val id = machine.id()
         handles[id] = machine
         lanRoutes[id]?.let(machine::lanDiscovered)
-        val initial = machine.record().use { record ->
-            MachineState(
-                id = id,
-                name = MachineName.display(record.name()),
-                os = record.os(),
-                pairedAtMs = record.pairedAtMs().toLong(),
-                health = MachineHealth.Connecting,
-                lastSeenMs = null,
-                bridgeVersion = null,
-                macDialogs = machine.macDialogs(),
-                servesTerminals = machine.servesTerminals(),
-            ).with(machine.status())
+        watchers[id] = scope.launch {
+            try {
+                val initial = withContext(Dispatchers.IO) {
+                    val loaded = machine.record().use { record ->
+                        MachineState(
+                            id = id,
+                            name = MachineName.display(record.name()),
+                            os = record.os(),
+                            pairedAtMs = record.pairedAtMs().toLong(),
+                            health = MachineHealth.Connecting,
+                            lastSeenMs = null,
+                            bridgeVersion = null,
+                            macDialogs = machine.macDialogs(),
+                            servesTerminals = machine.servesTerminals(),
+                        )
+                    }
+                    loaded.with(machine.status())
+                }
+                machineStates.update { list ->
+                    (list.filterNot { it.id == id } + initial).sortedBy { it.pairedAtMs }
+                }
+                readEvents(machine)
+            } finally {
+                watchers.remove(id)
+            }
         }
-        machineStates.update { list ->
-            (list.filterNot { it.id == id } + initial).sortedBy { it.pairedAtMs }
-        }
-        watchers[id] = scope.launch { readEvents(machine) }
     }
 
     private suspend fun readEvents(machine: Machine) = coroutineScope {

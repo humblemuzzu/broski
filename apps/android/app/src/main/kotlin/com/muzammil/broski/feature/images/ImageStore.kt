@@ -115,6 +115,8 @@ class ChatImageStore(
     private val sentByRequest = Collections.synchronizedMap(LinkedHashMap<String, List<FullImagePayload>>())
     private val failed = Collections.synchronizedMap(HashMap<String, String>())
     private val inFlight = Collections.synchronizedSet(HashSet<String>())
+    private val boundRequests = Collections.synchronizedSet(HashSet<String>())
+    private val pendingConfirmed = Collections.synchronizedMap(HashMap<String, List<AttachmentRef>>())
     private val mutableRevision = MutableStateFlow(0L)
 
     val revision: StateFlow<Long> = mutableRevision.asStateFlow()
@@ -154,26 +156,40 @@ class ChatImageStore(
                         sentByRequest.remove(oldest)
                     }
                 }
+                pendingConfirmed.remove(requestId)?.let { bindConfirmed(requestId, it) }
             }
             bump()
         }
     }
 
     fun bindConfirmed(requestId: String, attachments: List<AttachmentRef>) {
-        val payloads = sentByRequest[requestId] ?: return
+        if (requestId in boundRequests) return
         val refs = attachments.filterIsInstance<AttachmentRef.ImageRef>().map { it.v1 }
         if (refs.isEmpty()) return
+        val payloads = sentByRequest[requestId]
+        if (payloads == null) {
+            // The outgoing image may still be decoding; bind once rememberOutgoing stores it.
+            pendingConfirmed[requestId] = attachments
+            return
+        }
+        if (!boundRequests.add(requestId)) return
+        pendingConfirmed.remove(requestId)
         var changed = false
         refs.forEachIndexed { index, ref ->
             val payload = payloads.getOrNull(index) ?: return@forEachIndexed
             val key = ImageTarget.Attachment(ref).key
             if (thumbnails.get(key) == null) {
-                val thumb = BitmapFactory.decodeByteArray(payload.bytes, 0, payload.bytes.size)
-                if (thumb != null) thumbnails.put(key, thumb)
+                val thumb = decodeSampledBytes(payload.bytes, THUMB_MAX_SIDE)
+                if (thumb != null) {
+                    thumbnails.put(key, thumb)
+                    changed = true
+                }
             }
-            localFull[key] = payload
-            failed.remove(key)
-            changed = true
+            if (localFull[key] == null) {
+                localFull[key] = payload
+                changed = true
+            }
+            if (failed.remove(key) != null) changed = true
         }
         if (changed) bump()
     }

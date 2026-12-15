@@ -94,7 +94,6 @@ ghostty_vt() {
 
 SHIM=("$MODULE/src/main/c/broski_terminal.c" "$MODULE/src/main/c/broski_terminal_input.c")
 
-rm -rf "$MODULE/src/main/jniLibs"
 for abi in arm64-v8a x86_64; do
   case $abi in
     arm64-v8a) triple=aarch64-linux-android ;;
@@ -103,10 +102,13 @@ for abi in arm64-v8a x86_64; do
   prefix="$(ghostty_vt "$triple.$MIN_SDK")"
   echo "==> Linking libbroski_terminal.so for $abi (API $MIN_SDK)"
   mkdir -p "$MODULE/src/main/jniLibs/$abi"
+  out="$MODULE/src/main/jniLibs/$abi/libbroski_terminal.so"
+  tmp="$MODULE/src/main/jniLibs/$abi/.libbroski_terminal.so.tmp"
   "$NDK_BIN/clang" --target="$triple$MIN_SDK" -std=c11 -O2 -fPIC -shared -Wall -Wextra -Werror \
     -I"$prefix/include" "${SHIM[@]}" "$prefix/lib/libghostty-vt.a" \
     -Wl,-z,max-page-size=16384 -Wl,--gc-sections -Wl,--no-undefined -Wl,-s -lm \
-    -o "$MODULE/src/main/jniLibs/$abi/libbroski_terminal.so"
+    -o "$tmp"
+  if [[ -f $out ]] && cmp -s "$tmp" "$out"; then rm -f "$tmp"; else mv "$tmp" "$out"; fi
 done
 
 prefix="$(ghostty_vt host)"
@@ -115,10 +117,12 @@ case "$(uname -s)" in
   *) host_library=libbroski_terminal.so jni_os=linux ;;
 esac
 echo "==> Linking $host_library for the JVM tests"
-rm -rf "$MODULE/src/test/native"
 mkdir -p "$MODULE/src/test/native"
+host_out="$MODULE/src/test/native/$host_library"
+host_tmp="$MODULE/src/test/native/.$host_library.tmp"
 "$ZIG" cc -std=c11 -O2 -fPIC -shared -Wall -Wextra -Werror \
   -I"$prefix/include" -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/$jni_os" \
-  "${SHIM[@]}" "$prefix/lib/libghostty-vt.a" -lm -o "$MODULE/src/test/native/$host_library"
+  "${SHIM[@]}" "$prefix/lib/libghostty-vt.a" -lm -o "$host_tmp"
+if [[ -f $host_out ]] && cmp -s "$host_tmp" "$host_out"; then rm -f "$host_tmp"; else mv "$host_tmp" "$host_out"; fi
 
 echo "==> Done: $MODULE/src/main/jniLibs and src/test/native"

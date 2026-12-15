@@ -38,8 +38,11 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     // The host build of libbroski_core, which JNA loads in place of the Android one.
+    inputs.dir("src/test/native")
     systemProperty("jna.library.path", file("src/test/native").path)
     systemProperty("broski.fixtures", rootDir.resolve("../../packages/link/mobile/tests/fixtures").path)
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 8)
+    maxHeapSize = "1g"
     testLogging {
         events("passed", "skipped", "failed")
     }

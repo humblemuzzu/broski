@@ -29,6 +29,8 @@ tasks.withType<Test>().configureEach {
     // The host build of libbroski_terminal, which System.loadLibrary finds in place of the Android one.
     systemProperty("java.library.path", file("src/test/native").path)
     inputs.dir("src/test/native")
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 8)
+    maxHeapSize = "1g"
     testLogging {
         events("passed", "skipped", "failed")
     }

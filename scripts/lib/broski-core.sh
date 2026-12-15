@@ -83,11 +83,22 @@ android_ndk_home() {
 }
 
 # Replaces $3 with the $2 (swift|kotlin) bindings of every UniFFI crate in the library $1, using
-# config $4 (default mobile/bindgen.toml).
+# config $4 (default mobile/bindgen.toml). Writes to a sibling staging directory and only swaps
+# when the output differs, so unchanged bindings keep their mtimes and Gradle/Swift skip work.
 generate_bindings() {
   local library=$1 language=$2 out=$3 config=${4:-mobile/bindgen.toml}
+  local staging="${out}.new"
+  rm -rf "$staging"
+  mkdir -p "$staging"
+  if ! (cd "$LINK_DIR" && cargo run --locked --quiet -p uniffi-bindgen -- generate \
+    --language "$language" --no-format --config "$config" --out-dir "$staging" "$library"); then
+    rm -rf "$staging"
+    return 1
+  fi
+  if [[ -d $out ]] && diff -rq "$staging" "$out" >/dev/null 2>&1; then
+    rm -rf "$staging"
+    return 0
+  fi
   rm -rf "$out"
-  mkdir -p "$out"
-  (cd "$LINK_DIR" && cargo run --locked --quiet -p uniffi-bindgen -- generate \
-    --language "$language" --no-format --config "$config" --out-dir "$out" "$library")
+  mv "$staging" "$out"
 }

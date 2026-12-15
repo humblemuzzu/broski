@@ -235,20 +235,21 @@ class ChatViewModel(
             }
         }
         viewModelScope.launch {
+            // Finished history changes only when the session or its pages change; binding it separately
+            // keeps every live item update from rescanning the whole conversation.
+            feed.history.collect { history -> bindConfirmedImages(history.items) }
+        }
+        viewModelScope.launch {
             val liveItems = feed.live.map { it.snapshot.run?.items.orEmpty() }.distinctUntilChanged()
-            combine(feed.history, liveItems) { history, items ->
-                history.items to items
-            }.collect { (history, items) ->
-                val bind: (TranscriptItem) -> Unit = { item ->
-                    val message = (item as? TranscriptItem.UserMessage)?.v1
-                    val requestId = message?.clientRequestId
-                    if (requestId != null && message.attachments.isNotEmpty()) {
-                        images.bindConfirmed(requestId, message.attachments)
-                    }
-                }
-                history.forEach(bind)
-                items.forEach(bind)
-            }
+            liveItems.collect { items -> bindConfirmedImages(items) }
+        }
+    }
+
+    private fun bindConfirmedImages(items: List<TranscriptItem>) {
+        for (item in items) {
+            val message = (item as? TranscriptItem.UserMessage)?.v1 ?: continue
+            val requestId = message.clientRequestId ?: continue
+            if (message.attachments.isNotEmpty()) images.bindConfirmed(requestId, message.attachments)
         }
     }
 

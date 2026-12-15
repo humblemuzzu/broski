@@ -19,9 +19,15 @@ ANDROID_NDK_HOME="$(android_ndk_home)"
 export ANDROID_NDK_HOME ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
 
 echo "==> Building the core for arm64-v8a and x86_64 (API $MIN_SDK) with $ANDROID_NDK_HOME"
+JNI_STAGE="$MODULE/src/main/jniLibs.new"
+rm -rf "$JNI_STAGE"
+if ! (cd "$LINK_DIR" && cargo ndk --platform "$MIN_SDK" -t arm64-v8a -t x86_64 \
+  -o "$JNI_STAGE" build --locked -p broski-mobile --profile "$CORE_PROFILE"); then
+  rm -rf "$JNI_STAGE"
+  exit 1
+fi
 rm -rf "$MODULE/src/main/jniLibs"
-(cd "$LINK_DIR" && cargo ndk --platform "$MIN_SDK" -t arm64-v8a -t x86_64 \
-  -o "$MODULE/src/main/jniLibs" build --locked -p broski-mobile --profile "$CORE_PROFILE")
+mv "$JNI_STAGE" "$MODULE/src/main/jniLibs"
 
 echo "==> Building the core for $HOST_TARGET"
 build_core "$HOST_TARGET"
@@ -29,8 +35,10 @@ build_core "$HOST_TARGET"
 echo "==> Generating the Kotlin bindings"
 generate_bindings "$(host_core_library)" kotlin "$MODULE/src/generated/kotlin"
 
-rm -rf "$MODULE/src/test/native"
 mkdir -p "$MODULE/src/test/native"
-cp "$(host_core_library)" "$MODULE/src/test/native/"
+HOST_LIB="$(host_core_library)"
+if ! cmp -s "$HOST_LIB" "$MODULE/src/test/native/$(basename "$HOST_LIB")"; then
+  cp "$HOST_LIB" "$MODULE/src/test/native/"
+fi
 
 echo "==> Done: $MODULE/src/main/jniLibs, src/generated/kotlin and src/test/native"

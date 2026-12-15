@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.broski_core.ClientException
 
 /**
@@ -283,7 +284,7 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
     private fun write(data: ByteArray) {
         val past = minOf(history, data.size)
         if (past > 0) {
-            vt.write(data.copyOfRange(0, past))
+            vt.write(if (past == data.size) data else data.copyOfRange(0, past))
             history -= past
         }
         if (past == data.size) return
@@ -351,13 +352,16 @@ class TerminalViewModel(open: () -> TerminalTransport) : ViewModel() {
         if (sizing.value is Sizing.Phone) transport.resize(next)
     }
 
-    /** The emulator and the transport close once every task that uses them has ended. */
+    /** The emulator and the transport close once every task that uses them has ended, or a blocked pump is let go. */
     override fun onCleared() {
         val work = viewModelScope.coroutineContext.job
         CoroutineScope(engine).launch {
-            work.join()
-            transport?.close()
-            vt.close()
+            try {
+                withTimeoutOrNull(1_000) { work.join() }
+            } finally {
+                transport?.close()
+                vt.close()
+            }
         }
     }
 
