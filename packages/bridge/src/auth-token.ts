@@ -121,12 +121,6 @@ export async function loadOrCreateAuthState(forceNew = false): Promise<AuthToken
 	return await createNewAuthState(now);
 }
 
-// Load or create persistent auth token (compat API for older callers)
-export async function loadOrCreateAuthToken(forceNew = false): Promise<string> {
-	const state = await loadOrCreateAuthState(forceNew);
-	return state.token;
-}
-
 // Security: Constant-time token comparison to prevent timing attacks
 function tokenSha256(token: string): Buffer {
 	return createHash("sha256").update(token, "utf8").digest();

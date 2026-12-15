@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { UsageCall } from "../call";
 import { n, type SqlQuery, s, sqlList } from "../sqlite";
-import { type OpencodeCounters, type OpencodeRow, opencodeCall, opencodeKey, opencodeResidual } from "./opencode";
+import { type OpencodeCounters, type OpencodeRow, opencodeCall, opencodeResidual } from "./opencode";
 
 /**
  * OpenCode's data, read by session tree: a sub-agent's session belongs to its root session, and a tree is re-read
@@ -309,20 +309,6 @@ export function opencodeLegacyStamp(home: string): string {
 	const roots = legacyRoots(home);
 	if (roots.length === 0) return "none";
 	return roots.map((root) => `${statSync(root).mtimeMs}:${readdirSync(root).length}`).join("|");
-}
-
-/** The sessions whose assistant rows carry one of `keys` (`opencodeKey`s): where a fork's copies of a call live. */
-export async function opencodeKeyHolders(query: SqlQuery, keys: readonly string[]): Promise<Set<string>> {
-	const wanted = new Set(keys);
-	const created = [...new Set(keys.map((k) => Number(k.split("|")[0])))].filter(Number.isFinite);
-	const out = new Set<string>();
-	if (created.length === 0) return out;
-	const at = `COALESCE(json_extract(data, '$.time.created'), time_created) IN (${created.join(",")})`;
-	for (const st of await storesOf(query)) {
-		for (const row of (await query(`${rowSql(st)} AND ${at}`)).map(toRow))
-			if (wanted.has(opencodeKey(row))) out.add(row.sessionId);
-	}
-	return out;
 }
 
 /** Every message id the database holds: a legacy file of the same message is a copy. */

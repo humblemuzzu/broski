@@ -20,7 +20,7 @@ import { type BridgeState, createBridgeState } from "./server/state";
 import { sweepBoundedState } from "./state/bounded-map";
 import { ensureTlsMaterial } from "./tls";
 
-export { type AuthTokenState, loadOrCreateAuthState, loadOrCreateAuthToken } from "./auth-token";
+export { type AuthTokenState, loadOrCreateAuthState } from "./auth-token";
 
 /** How often the bounded maps (the feed's tracks and requests, the file-search cache) drop idle entries. */
 const SWEEP_INTERVAL_MS = 300_000;
