@@ -74,7 +74,9 @@ function gitInit(projectDir: string, homeDir: string): void {
 }
 
 export function createClaudeHome(options: { git?: boolean } = {}): ClaudeHome {
-	const root = realpathSync(mkdtempSync(join(tmpdir(), "broski-claude-home-")));
+	// The worker pid in the name lets an orphan test under `bun test --parallel` tell its own reparented
+	// processes from another worker's live ones (spike/rig/processes.ts).
+	const root = realpathSync(mkdtempSync(join(tmpdir(), `broski-claude-home-${process.pid}-`)));
 	assertTempClaudePath(root, "root");
 	const homeDir = join(root, "home");
 	const configDir = join(homeDir, ".claude");
