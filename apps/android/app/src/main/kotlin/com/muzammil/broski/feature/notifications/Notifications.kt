@@ -31,11 +31,12 @@ class Notifications(private val context: Context, private val core: AppCore) {
     val pushToken = MutableStateFlow<String?>(null)
 
     fun start() {
-        val notifier = Notifier(context)
-        if (FirebasePush.start(context)) scope.launch { FirebasePush.token()?.let { pushToken.value = it } }
-        scope.launch { currentSession.filterNotNull().collect(notifier::cancelSession) }
-        scope.launch { currentTerminal.filterNotNull().collect(notifier::cancelTerminal) }
         scope.launch {
+            val notifier = kotlinx.coroutines.withContext(Dispatchers.IO) { Notifier(context) }
+            val pushEnabled = kotlinx.coroutines.withContext(Dispatchers.IO) { FirebasePush.start(context) }
+            if (pushEnabled) launch { FirebasePush.token()?.let { pushToken.value = it } }
+            launch { currentSession.filterNotNull().collect(notifier::cancelSession) }
+            launch { currentTerminal.filterNotNull().collect(notifier::cancelTerminal) }
             core.state.collectLatest { state ->
                 val phone = (state as? CoreState.Ready)?.session ?: return@collectLatest
                 val liveUpdates = core.settings.filterNotNull().map { it.liveUpdates }.distinctUntilChanged()

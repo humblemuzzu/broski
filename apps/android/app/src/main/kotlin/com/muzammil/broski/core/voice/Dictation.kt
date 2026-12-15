@@ -72,9 +72,9 @@ class Dictation(context: Context, private val vault: Vault, private val settings
     private var notices = 0L
 
     init {
-        DictationRecorder.removeLeftovers(this.context)
         recorder.onStoppedByItself = { scope.launch { finish() } }
-        scope.launch {
+        scope.launch(Dispatchers.IO) {
+            DictationRecorder.removeLeftovers(this@Dictation.context)
             mutableXaiKey.value = try {
                 vault.xaiKey()
             } catch (error: IOException) {

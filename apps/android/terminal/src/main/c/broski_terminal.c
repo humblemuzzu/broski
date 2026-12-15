@@ -270,6 +270,18 @@ JNIEXPORT jboolean JNICALL FN(update)(JNIEnv *env, jclass cls, jlong handle, job
       (*env)->GetArrayLength(env, dirtyArray) != rows || (*env)->GetArrayLength(env, metaArray) != META_INTS) {
     return JNI_FALSE;
   }
+  if (dirty == GHOSTTY_RENDER_STATE_DIRTY_FALSE) {
+    jint *dirty_rows = (*env)->GetIntArrayElements(env, dirtyArray, NULL);
+    jint *meta = (*env)->GetIntArrayElements(env, metaArray, NULL);
+    jboolean ok = dirty_rows && meta;
+    if (ok) {
+      memset(dirty_rows, 0, (size_t)rows * sizeof(jint));
+      fill_meta(v, meta, dirty);
+    }
+    if (meta) (*env)->ReleaseIntArrayElements(env, metaArray, meta, ok ? 0 : JNI_ABORT);
+    if (dirty_rows) (*env)->ReleaseIntArrayElements(env, dirtyArray, dirty_rows, ok ? 0 : JNI_ABORT);
+    return ok;
+  }
   Clusters *clusters = malloc(sizeof(Clusters));
   if (!clusters) return JNI_FALSE;
   clusters->count = 0;
@@ -277,6 +289,7 @@ JNIEXPORT jboolean JNICALL FN(update)(JNIEnv *env, jclass cls, jlong handle, job
   jint *dirty_rows = (*env)->GetIntArrayElements(env, dirtyArray, NULL);
   jint *meta = (*env)->GetIntArrayElements(env, metaArray, NULL);
   jboolean ok = cells && dirty_rows && meta;
+  int any_dirty = 0;
   if (ok) {
     memset(dirty_rows, 0, (size_t)rows * sizeof(jint));
     fill_meta(v, meta, dirty);
@@ -286,14 +299,15 @@ JNIEXPORT jboolean JNICALL FN(update)(JNIEnv *env, jclass cls, jlong handle, job
         if (y >= rows) continue;
         fill_row(v, cells, y, cols, clusters);
         dirty_rows[y] = 1;
+        any_dirty = 1;
       }
     }
     ghostty_render_state_clean(v->render);
   }
   if (meta) (*env)->ReleaseIntArrayElements(env, metaArray, meta, ok ? 0 : JNI_ABORT);
   if (dirty_rows) (*env)->ReleaseIntArrayElements(env, dirtyArray, dirty_rows, ok ? 0 : JNI_ABORT);
-  if (cells) (*env)->ReleaseIntArrayElements(env, cellArray, cells, ok ? 0 : JNI_ABORT);
-  if (ok) ok = hand_clusters(env, frame, clusters);
+  if (cells) (*env)->ReleaseIntArrayElements(env, cellArray, cells, (ok && any_dirty) ? 0 : JNI_ABORT);
+  if (ok && clusters->count > 0) ok = hand_clusters(env, frame, clusters);
   free(clusters);
   return ok;
 }

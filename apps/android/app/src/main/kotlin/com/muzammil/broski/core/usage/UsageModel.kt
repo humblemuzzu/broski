@@ -6,6 +6,9 @@ import com.muzammil.broski.core.PhoneSession
 import com.muzammil.broski.core.isOnline
 import com.muzammil.broski.feature.usage.widget.UsageWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,11 +50,18 @@ class UsageModel(
             if (ready.isEmpty()) return
             mutableReading.value = true
             lastReadMs = now
+            val results = coroutineScope {
+                ready.map { state ->
+                    async {
+                        val machine = phone.machine(state.id) ?: return@async null
+                        readFrom(machine, state.name)
+                    }
+                }.awaitAll()
+            }
             val collected = mutableListOf<PlanReport>()
             var answered = false
-            for (state in ready) {
-                val machine = phone.machine(state.id) ?: continue
-                val plans = readFrom(machine, state.name) ?: continue
+            for (plans in results) {
+                if (plans == null) continue
                 answered = true
                 collected += plans
             }

@@ -16,8 +16,24 @@ data class Follow(val following: Boolean = true, val unseen: Int = 0) {
 }
 
 fun newMessages(before: List<ChatRow>, after: List<ChatRow>): Int {
-    val known = before.mapTo(HashSet()) { it.key }
-    return after.count { row ->
-        row.key !in known && (row is ChatRow.User || (row is ChatRow.Text && row.first))
+    if (before === after || after.isEmpty()) return 0
+    if (before.size == after.size) {
+        var sameKeys = true
+        for (i in after.indices) {
+            if (before[i].key != after[i].key) {
+                sameKeys = false
+                break
+            }
+        }
+        if (sameKeys) return 0
     }
+    val known = HashSet<String>(before.size * 2)
+    for (row in before) known.add(row.key)
+    var added = 0
+    for (row in after) {
+        if ((row is ChatRow.User || (row is ChatRow.Text && row.first)) && row.key !in known) {
+            added += 1
+        }
+    }
+    return added
 }

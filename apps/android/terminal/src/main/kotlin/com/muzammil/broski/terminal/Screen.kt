@@ -39,6 +39,8 @@ class Screen internal constructor(
         return when {
             codepoint == -1 -> clusters[row * cols + col].orEmpty()
             codepoint == 0 -> ""
+            codepoint in 1 until 128 -> ASCII_STRINGS[codepoint]
+            codepoint <= 0xFFFF -> codepoint.toChar().toString()
             else -> String(Character.toChars(codepoint))
         }
     }
@@ -52,11 +54,32 @@ class Screen internal constructor(
     fun attrs(col: Int, row: Int): Int = cells[index(col, row) + 3]
 
     /** A row's text as drawn, trailing blanks dropped; wide characters once. */
-    fun line(row: Int): String = buildString {
-        for (col in 0 until cols) append(text(col, row).ifEmpty { if (Cell.width(attrs(col, row)) == Cell.Width.SpacerTail) "" else " " })
+    fun line(row: Int): String = buildString(cols) {
+        val base = row * cols
+        for (col in 0 until cols) {
+            val offset = (base + col) * Frame.CELL_INTS
+            val codepoint = cells[offset]
+            when {
+                codepoint == -1 -> {
+                    val cluster = clusters[base + col]
+                    if (!cluster.isNullOrEmpty()) {
+                        append(cluster)
+                    } else if (Cell.width(cells[offset + 3]) != Cell.Width.SpacerTail) {
+                        append(' ')
+                    }
+                }
+                codepoint == 0 -> {
+                    if (Cell.width(cells[offset + 3]) != Cell.Width.SpacerTail) append(' ')
+                }
+                codepoint <= 0xFFFF -> append(codepoint.toChar())
+                else -> append(Character.toChars(codepoint))
+            }
+        }
     }.trimEnd()
 
     companion object {
+        private val ASCII_STRINGS = Array(128) { code -> if (code == 0) "" else code.toChar().toString() }
+
         val Empty = Screen(
             cols = 0,
             rows = 0,
