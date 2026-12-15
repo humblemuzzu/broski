@@ -47,7 +47,8 @@ inherits = "dev"
 opt-level = 2
 debug = 0
 
-# The libraries the apps ship (scripts/build-{ios,android}-core.sh): size-optimized, stripped,
+# The libraries the apps ship (scripts/build-{ios,android}-core.sh): size-optimized, debuginfo
+# stripped (keep symtab so uniffi-bindgen reads ELF metadata on Linux; Gradle strips APK .so),
 # single LTO unit. Keep panic = "unwind" so UniFFI catches panics cleanly across FFI.
 [profile.mobile]
 inherits = "release"
@@ -55,4 +56,4 @@ opt-level = "s"
 debug = false
 lto = true
 codegen-units = 1
-strip = "symbols"
+strip = "debuginfo"
