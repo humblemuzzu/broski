@@ -127,7 +127,7 @@ final class StreamingPacer {
         if hasPending {
             guard link == nil else { return }
             let displayLink = CADisplayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.step(_:)))
-            displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
             displayLink.add(to: .main, forMode: .common)
             link = displayLink
         } else {

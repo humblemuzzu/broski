@@ -231,7 +231,9 @@ struct FormatCodeBlock: View {
     private func colour() async {
         let text = completedText
         guard !text.isEmpty, code.language != nil else { return }
-        coloured = await Highlighter.shared.highlight(text, language: code.language)
+        let result = await Highlighter.shared.highlight(text, language: code.language)
+        guard !Task.isCancelled else { return }
+        coloured = result
         colourRevision &+= 1
     }
 

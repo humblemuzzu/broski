@@ -21,6 +21,9 @@ enum FormatSpans {
     }
 
     static func text(_ spans: [FormatSpan], style: SpanStyle) -> Text {
+        if !hasChips(spans, style: style) {
+            return Text(attributed(spans, style: style))
+        }
         var text = Text(verbatim: "")
         var run = AttributedString()
         for span in spans {
@@ -80,21 +83,28 @@ enum FormatSpans {
     /// Inserts display-only break opportunities inside long inline code/path tokens so CoreText
     /// wraps near the right edge instead of stranding half a line empty before a long identifier.
     static func breakableCode(_ text: String) -> String {
-        guard text.count > 16 else { return text }
-        let chars = Array(text)
-        let lastAllowed = chars.count - 3
-        guard lastAllowed > 3 else { return text }
+        guard text.utf8.count > 16 else { return text }
+        let count = text.count
+        let lastAllowed = count - 3
+        guard count > 16, lastAllowed > 3 else { return text }
         var out = ""
-        out.reserveCapacity(text.count + 8)
-        for index in chars.indices {
-            let ch = chars[index]
+        out.reserveCapacity(text.utf8.count + 8)
+        var position = 0
+        var idx = text.startIndex
+        while idx < text.endIndex {
+            let ch = text[idx]
             out.append(ch)
-            guard index >= 2 && index < lastAllowed else { continue }
-            let next = chars[index + 1]
-            if next == " " || next == "\n" || next == ch { continue }
-            if ch == "/" || ch == "." || ch == "(" || ch == "_" || ch == "-" || ch == ":" {
-                out.append("\u{200B}")
+            let nextIdx = text.index(after: idx)
+            if position >= 2, position < lastAllowed, nextIdx < text.endIndex {
+                let next = text[nextIdx]
+                if next != " ", next != "\n", next != ch,
+                   ch == "/" || ch == "." || ch == "(" || ch == "_" || ch == "-" || ch == ":"
+                {
+                    out.append("\u{200B}")
+                }
             }
+            idx = nextIdx
+            position += 1
         }
         return out
     }

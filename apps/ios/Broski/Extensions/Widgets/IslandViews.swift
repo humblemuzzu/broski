@@ -67,14 +67,19 @@ struct CompactTrailingRun: View {
     let isStale: Bool
 
     var body: some View {
+        #if compiler(>=6.4)
         if #available(iOS 27.0, *) {
             AdaptiveCompactTrailingRun(state: state, isStale: isStale)
         } else {
             CompactTrailingBody(state: state, isStale: isStale, limitedWidth: false)
         }
+        #else
+        CompactTrailingBody(state: state, isStale: isStale, limitedWidth: false)
+        #endif
     }
 }
 
+#if compiler(>=6.4)
 @available(iOS 27.0, *)
 private struct AdaptiveCompactTrailingRun: View {
     let state: RunState
@@ -85,6 +90,7 @@ private struct AdaptiveCompactTrailingRun: View {
         CompactTrailingBody(state: state, isStale: isStale, limitedWidth: limitedWidth)
     }
 }
+#endif
 
 private struct CompactTrailingBody: View {
     let state: RunState

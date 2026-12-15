@@ -23,7 +23,9 @@ nonisolated final class ChatPerformanceTests: XCTestCase {
     func testABatchOfAThousandItemRunRebuildsWellInsideAFrame() {
         var open = "The answer streams"
         _ = rebuild(open)
-        measure(metrics: [XCTClockMetric(), XCTCPUMetric()]) {
+        let options = XCTMeasureOptions()
+        options.iterationCount = 3
+        measure(metrics: [XCTClockMetric(), XCTCPUMetric()], options: options) {
             for _ in 0..<30 {
                 open += " and grows by a few words each batch, the way a model writes."
                 _ = rebuild(open)
@@ -36,7 +38,9 @@ nonisolated final class ChatPerformanceTests: XCTestCase {
         var base = ChatTimeline()
         base.addRunItems(Self.items, tools: [])
         var open = "The answer streams"
-        measure(metrics: [XCTClockMetric(), XCTCPUMetric()]) {
+        let options = XCTMeasureOptions()
+        options.iterationCount = 3
+        measure(metrics: [XCTClockMetric(), XCTCPUMetric()], options: options) {
             for _ in 0..<30 {
                 open += " and grows by a few words each batch, the way a model writes."
                 var timeline = base
