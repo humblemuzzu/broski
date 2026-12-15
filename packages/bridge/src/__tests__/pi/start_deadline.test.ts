@@ -4,7 +4,7 @@
  * `pi` it started is stopped.
  */
 
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { STOP_BUDGET_MS } from "../../adapter-kit/stdio-child";
 import { START_DEADLINE_MS } from "../../backends/pi/live/pi-child";
@@ -12,13 +12,6 @@ import { useWatchdog } from "./helpers/use-watchdog";
 import { HostRig } from "./host_rig";
 
 useWatchdog();
-
-let t: HostRig | undefined;
-
-afterEach(async () => {
-	await t?.dispose();
-	t = undefined;
-});
 
 async function failsInTime(rig: HostRig): Promise<void> {
 	const began = performance.now();
@@ -33,23 +26,31 @@ async function failsInTime(rig: HostRig): Promise<void> {
 	expect(readdirSync(rig.rig.world.sessionsRoot, { recursive: true })).toEqual([]);
 }
 
-test(
+test.concurrent(
 	"an extension whose load never ends",
 	async () => {
-		t = await HostRig.create();
-		t.gate("loadGate");
-		await failsInTime(t);
+		const t = await HostRig.create();
+		try {
+			t.gate("loadGate");
+			await failsInTime(t);
+		} finally {
+			await t.dispose();
+		}
 	},
 	START_DEADLINE_MS + 15_000,
 );
 
-test(
+test.concurrent(
 	"an extension whose session_start never returns",
 	async () => {
-		t = await HostRig.create();
-		const gate = t.gate("startGate");
-		await failsInTime(t);
-		await gate.entered.promise;
+		const t = await HostRig.create();
+		try {
+			const gate = t.gate("startGate");
+			await failsInTime(t);
+			await gate.entered.promise;
+		} finally {
+			await t.dispose();
+		}
 	},
 	START_DEADLINE_MS + 15_000,
 );

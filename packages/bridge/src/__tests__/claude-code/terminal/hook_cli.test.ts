@@ -15,7 +15,7 @@ import { CLI_TEST_MS, QUESTION, run, TOKEN } from "./hook-cli-rig";
 expectNoOrphans();
 
 describe("the PermissionRequest hook the installer writes, in the real CLI", () => {
-	test(
+	test.concurrent(
 		"an allow from the phone runs the tool and withdraws the terminal's prompt; the token came in a header",
 		async () => {
 			const outcome = await run(async () => ({ behavior: "allow" }));
@@ -35,7 +35,7 @@ describe("the PermissionRequest hook the installer writes, in the real CLI", () 
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"AskUserQuestion answered from the phone: the CLI takes the answers in place of its own card",
 		async () => {
 			const context = { id: "i-1", runId: undefined, createdAt: 0, toolCallId: undefined };
@@ -56,7 +56,7 @@ describe("the PermissionRequest hook the installer writes, in the real CLI", () 
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"an allow given after Bun's 10 s request idle timeout still reaches the CLI over the production listener",
 		async () => {
 			const outcome = await run(async (_ask, signal) => {
@@ -71,7 +71,7 @@ describe("the PermissionRequest hook the installer writes, in the real CLI", () 
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a list whose port wildcard covers our URL lets the CLI call the hook, as allowed-urls.ts reads it",
 		async () => {
 			const pattern = "https://127.0.0.1:*/cc-terminal-hook";
@@ -83,7 +83,7 @@ describe("the PermissionRequest hook the installer writes, in the real CLI", () 
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"the bridge's own loopback certificate (platform.ts) is one the CLI calls the hook over",
 		async () => {
 			const outcome = await run(async () => ({ behavior: "allow" }), { bridgeCert: true });
@@ -94,7 +94,7 @@ describe("the PermissionRequest hook the installer writes, in the real CLI", () 
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a deny from the phone stops the tool and the model is told the reason",
 		async () => {
 			const message = humanDenial("not from my phone");
@@ -107,7 +107,7 @@ describe("the PermissionRequest hook the installer writes, in the real CLI", () 
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a deny that interrupts ends the whole run, not just the tool",
 		async () => {
 			const outcome = await run(async () => ({ behavior: "deny", message: "stop", interrupt: true }));
@@ -117,7 +117,7 @@ describe("the PermissionRequest hook the installer writes, in the real CLI", () 
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"no decision leaves the tool to the terminal: its prompt stays up and its answer rules",
 		async () => {
 			const outcome = await run(async () => undefined, { terminal: { answersAfterMs: 400, behavior: "allow" } });
@@ -128,7 +128,7 @@ describe("the PermissionRequest hook the installer writes, in the real CLI", () 
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"an ask nobody answers is held while the terminal's person decides; the CLI leaves the request open after they do",
 		async () => {
 			const outcome = await run(
@@ -147,7 +147,7 @@ describe("the PermissionRequest hook the installer writes, in the real CLI", () 
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"the CLI's own hook timeout is the only end of an unanswered ask; the terminal's prompt is there throughout",
 		async () => {
 			const outcome = await run(
