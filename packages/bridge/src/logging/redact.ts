@@ -42,8 +42,11 @@ function redactMatch(match: string, groups: string[]): string {
 	return match.replace(candidate, masked);
 }
 
+const QUICK_SENSITIVE_CHECK =
+	/key|token|secret|passw|bearer|private key|sk-|ghp_|github_pat_|xox|xapp-|gsk_|aiza|pplx-|npm_|\d{6,}:/i;
+
 export function redactSensitiveText(text: string, options?: RedactOptions): string {
-	if (!text || options?.enabled === false) return text;
+	if (!text || options?.enabled === false || !QUICK_SENSITIVE_CHECK.test(text)) return text;
 
 	let result = text;
 	for (const pattern of DEFAULT_PATTERNS) {

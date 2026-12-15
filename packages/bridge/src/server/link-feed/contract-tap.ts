@@ -54,9 +54,12 @@ export class ContractFeedTap {
 	}
 
 	private followInteractions(observed: ObservedEvent): void {
-		const before = new Set(observed.before.interactions.map((interaction) => interaction.id));
-		const after = new Set(observed.after.interactions.map((interaction) => interaction.id));
-		for (const interaction of observed.after.interactions) {
+		const beforeList = observed.before.interactions;
+		const afterList = observed.after.interactions;
+		if (beforeList === afterList || (beforeList.length === 0 && afterList.length === 0)) return;
+		const before = new Set(beforeList.map((interaction) => interaction.id));
+		const after = new Set(afterList.map((interaction) => interaction.id));
+		for (const interaction of afterList) {
 			if (!before.has(interaction.id)) this.announce(observed, interaction);
 		}
 		for (const id of before) {

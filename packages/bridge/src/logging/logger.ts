@@ -100,6 +100,7 @@ export function createBridgeLogger(options?: BridgeLoggerOptions): BridgeLogger 
 	};
 
 	const writeToFile = (level: string, message: string, isError = false): void => {
+		if (!logWriter && (!isError || !errorWriter)) return;
 		const formatted = formatFileLine(level, message);
 		logWriter?.write(formatted);
 		if (isError) errorWriter?.write(formatted);

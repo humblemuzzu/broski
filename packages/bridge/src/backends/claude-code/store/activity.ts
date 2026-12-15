@@ -15,6 +15,8 @@ const FIRST_WINDOW_BYTES = 65_536;
 const MAX_CACHED = 20_000;
 const NEWLINE = 0x0a;
 const MESSAGE_TYPE = /"type":\s*"(?:user|assistant)"/;
+const USER_TYPE_BYTES = Buffer.from('"user"');
+const ASSISTANT_TYPE_BYTES = Buffer.from('"assistant"');
 
 interface CachedTimes {
 	readonly stamp: string;
@@ -70,14 +72,14 @@ async function lastMessageTimes(path: string, size: number): Promise<FoundTimes>
 		try {
 			let at: number | undefined;
 			let promptAt: number | undefined;
-			for (let window = FIRST_WINDOW_BYTES; ; window *= 4) {
+			for (let window = FIRST_WINDOW_BYTES; ; window = Math.min(window * 4, MAX_RAW_LINE_BYTES)) {
 				const from = Math.max(0, size - window);
-				const buffer = Buffer.alloc(size - from);
+				const buffer = Buffer.allocUnsafe(size - from);
 				const { bytesRead } = await handle.read(buffer, 0, buffer.length, from);
 				const found = newestMessagesIn(buffer.subarray(0, bytesRead), from > 0);
 				at ??= found.at;
 				promptAt ??= found.promptAt;
-				if ((at !== undefined && promptAt !== undefined) || from === 0 || window > MAX_RAW_LINE_BYTES) {
+				if ((at !== undefined && promptAt !== undefined) || from === 0 || window >= MAX_RAW_LINE_BYTES) {
 					return { at, promptAt };
 				}
 			}
@@ -99,10 +101,13 @@ function newestMessagesIn(bytes: Buffer, torn: boolean): FoundTimes {
 	let start = torn ? bytes.indexOf(NEWLINE) + 1 : 0;
 	if (torn && start === 0) return { at: undefined, promptAt: undefined };
 	for (let end = bytes.indexOf(NEWLINE, start); end !== -1; end = bytes.indexOf(NEWLINE, start)) {
-		const parsed = messageTimes(bytes.toString("utf8", start, end));
-		if (parsed !== undefined) {
-			if (newest === undefined || parsed.at > newest) newest = parsed.at;
-			if (parsed.isPrompt && (newestPrompt === undefined || parsed.at > newestPrompt)) newestPrompt = parsed.at;
+		const slice = bytes.subarray(start, end);
+		if (slice.includes(USER_TYPE_BYTES) || slice.includes(ASSISTANT_TYPE_BYTES)) {
+			const parsed = messageTimes(bytes.toString("utf8", start, end));
+			if (parsed !== undefined) {
+				if (newest === undefined || parsed.at > newest) newest = parsed.at;
+				if (parsed.isPrompt && (newestPrompt === undefined || parsed.at > newestPrompt)) newestPrompt = parsed.at;
+			}
 		}
 		start = end + 1;
 	}

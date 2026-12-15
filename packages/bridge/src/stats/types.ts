@@ -112,12 +112,28 @@ export function parseMs(value: unknown): number {
 	return Number.isFinite(ms) && ms > 0 ? Math.trunc(ms) : Number.NaN;
 }
 
+let cachedLocalBucket = Number.NaN;
+let cachedLocalKey = "";
+
 export function localDayKey(ms: number): string {
+	const bucket = Math.floor(ms / 900_000);
+	if (bucket === cachedLocalBucket) return cachedLocalKey;
 	const d = new Date(ms);
-	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+	const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+	cachedLocalBucket = bucket;
+	cachedLocalKey = key;
+	return key;
 }
 
+let cachedUtcHourBucket = Number.NaN;
+let cachedUtcHourKey = "";
+
 export function utcHourKey(ms: number): string {
-	const d = new Date(Math.floor(ms / 3_600_000) * 3_600_000);
-	return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}T${String(d.getUTCHours()).padStart(2, "0")}`;
+	const bucket = Math.floor(ms / 3_600_000);
+	if (bucket === cachedUtcHourBucket) return cachedUtcHourKey;
+	const d = new Date(bucket * 3_600_000);
+	const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}T${String(d.getUTCHours()).padStart(2, "0")}`;
+	cachedUtcHourBucket = bucket;
+	cachedUtcHourKey = key;
+	return key;
 }

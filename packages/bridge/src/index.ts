@@ -134,7 +134,16 @@ async function main(): Promise<void> {
 	await runInternal(process.argv[2]);
 	const cli = parseCli(process.argv, process.env);
 
-	// Load persisted config early so ALL subcommands behave consistently.
+	if (cli.help) {
+		printHelp();
+		return;
+	}
+	if (cli.subCommand === "version") {
+		await runVersion();
+		return;
+	}
+
+	// Load persisted config early so remaining subcommands behave consistently.
 	const { readConfig } = await import("./config");
 	const config = await readConfig();
 
@@ -143,10 +152,6 @@ async function main(): Promise<void> {
 		process.env.BROSKI_TLS = config.security.tls ? "1" : "0";
 	}
 
-	if (cli.help) {
-		printHelp();
-		return;
-	}
 	if (await runSubcommand(cli)) return;
 	const { runServe } = await import("./serve");
 	await runServe(cli, config);

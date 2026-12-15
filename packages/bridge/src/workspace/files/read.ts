@@ -66,7 +66,11 @@ function encoded(bytes: Uint8Array, more: boolean): { encoding: FileEncoding; co
 			// Not UTF-8: sent as bytes.
 		}
 	}
-	return { encoding: "base64", content: Buffer.from(bytes).toString("base64"), used: bytes.length };
+	return {
+		encoding: "base64",
+		content: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
+		used: bytes.length,
+	};
 }
 
 /** How many bytes at the end begin a UTF-8 character that continues past them: 0 to 3. */

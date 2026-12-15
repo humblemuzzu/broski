@@ -58,6 +58,8 @@ const EXCLUDE_PATTERNS = [
 // File Scanning
 // =============================================================================
 
+const EXCLUDE_SET = new Set(EXCLUDE_PATTERNS);
+
 /**
  * Get files using ripgrep (fast, respects .gitignore)
  */
@@ -79,15 +81,16 @@ async function* scanWithRipgrep(rg: string, cwd: string): AsyncGenerator<string>
 			if (done) break;
 
 			buffer += decoder.decode(value, { stream: true });
-			const lines = buffer.split(/\r?\n/);
-			buffer = lines.pop() || "";
-
-			for (const line of lines) {
-				if (line) yield line;
+			let start = 0;
+			for (let nl = buffer.indexOf("\n"); nl !== -1; nl = buffer.indexOf("\n", start)) {
+				const end = nl > start && buffer.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+				if (end > start) yield buffer.slice(start, end);
+				start = nl + 1;
 			}
+			buffer = start === 0 ? buffer : buffer.slice(start);
 		}
 
-		if (buffer) yield buffer;
+		if (buffer) yield buffer.endsWith("\r") ? buffer.slice(0, -1) : buffer;
 	} finally {
 		// A scan stopped early leaves ripgrep blocked on a full pipe; it is stopped rather than waited for.
 		proc.kill();
@@ -96,32 +99,29 @@ async function* scanWithRipgrep(rg: string, cwd: string): AsyncGenerator<string>
 	}
 }
 
-/**
- * Get files using Bun's filesystem (fallback, slower)
- */
-async function* scanWithBunFs(cwd: string, relativePath: string = ""): AsyncGenerator<string> {
-	const fullPath = relativePath ? join(cwd, relativePath) : cwd;
-
-	// Load gitignore if present
+async function loadIgnoreRules(cwd: string) {
 	let ig = ignore();
 	try {
-		const gitignorePath = join(cwd, ".gitignore");
-		const gitignoreFile = Bun.file(gitignorePath);
-		if (await gitignoreFile.exists()) {
-			ig = ig.add(await gitignoreFile.text());
-		}
-
-		const ignorePath = join(cwd, ".ignore");
-		const ignoreFile = Bun.file(ignorePath);
-		if (await ignoreFile.exists()) {
-			ig = ig.add(await ignoreFile.text());
-		}
+		const gitignoreFile = Bun.file(join(cwd, ".gitignore"));
+		if (await gitignoreFile.exists()) ig = ig.add(await gitignoreFile.text());
+		const ignoreFile = Bun.file(join(cwd, ".ignore"));
+		if (await ignoreFile.exists()) ig = ig.add(await ignoreFile.text());
 	} catch {
 		// Ignore errors reading ignore files
 	}
+	return ig.add(EXCLUDE_PATTERNS);
+}
 
-	// Add default excludes
-	ig = ig.add(EXCLUDE_PATTERNS);
+/**
+ * Get files using Bun's filesystem (fallback, slower)
+ */
+async function* scanWithBunFs(
+	cwd: string,
+	relativePath = "",
+	rules?: ReturnType<typeof ignore>,
+): AsyncGenerator<string> {
+	const ig = rules ?? (await loadIgnoreRules(cwd));
+	const fullPath = relativePath ? join(cwd, relativePath) : cwd;
 
 	try {
 		const entries = await readdir(fullPath, { withFileTypes: true });
@@ -130,17 +130,12 @@ async function* scanWithBunFs(cwd: string, relativePath: string = ""): AsyncGene
 			if (entry.name.startsWith(".") && entry.name !== ".") continue;
 
 			const entryRelPath = relativePath ? join(relativePath, entry.name) : entry.name;
+			const isDir = entry.isDirectory();
 
-			// Check gitignore
-			if (ig.ignores(entry.isDirectory() ? `${entryRelPath}/` : entryRelPath)) {
-				continue;
-			}
+			if (ig.ignores(isDir ? `${entryRelPath}/` : entryRelPath)) continue;
 
-			if (entry.isDirectory()) {
-				// Recurse into directory (but skip common heavy directories)
-				if (!EXCLUDE_PATTERNS.includes(entry.name)) {
-					yield* scanWithBunFs(cwd, entryRelPath);
-				}
+			if (isDir) {
+				if (!EXCLUDE_SET.has(entry.name)) yield* scanWithBunFs(cwd, entryRelPath, ig);
 			} else {
 				yield entryRelPath;
 			}
@@ -177,9 +172,9 @@ async function scanProject(cwd: string): Promise<{ files: string[]; dirs: string
 		while (true) {
 			const dir = dirname(current);
 			if (dir === "." || dir === current) break;
-			current = dir;
-			if (dirsSet.has(dir)) continue;
+			if (dirsSet.has(dir)) break;
 			dirsSet.add(dir);
+			current = dir;
 		}
 
 		if (Date.now() - startTime > MAX_SCAN_TIME_MS || files.length >= MAX_SCANNED_FILES) break;
@@ -194,46 +189,44 @@ async function scanProject(cwd: string): Promise<{ files: string[]; dirs: string
 // Fuzzy Search
 // =============================================================================
 
+function isWordBoundaryChar(code: number): boolean {
+	// '/', '_', '-', '.'
+	return code === 47 || code === 95 || code === 45 || code === 46;
+}
+
 /**
- * Simple fuzzy score - how well does query match target?
+ * Simple fuzzy score - how well does lowerQuery match target?
  * Higher score = better match
  */
-function fuzzyScore(query: string, target: string): number {
-	const lowerQuery = query.toLowerCase();
+function fuzzyScore(lowerQuery: string, target: string): number {
 	const lowerTarget = target.toLowerCase();
 
-	// Exact match at start
 	if (lowerTarget.startsWith(lowerQuery)) {
-		return 1000 + (100 - target.length); // Prefer shorter paths
+		return 1000 + (100 - target.length);
 	}
 
-	// Exact substring match
 	const idx = lowerTarget.indexOf(lowerQuery);
 	if (idx !== -1) {
-		// Prefer matches at word boundaries
-		const isWordBoundary = idx === 0 || ["/", "_", "-", "."].includes(lowerTarget[idx - 1]!);
+		const isWordBoundary = idx === 0 || isWordBoundaryChar(lowerTarget.charCodeAt(idx - 1));
 		return 500 + (isWordBoundary ? 100 : 0) + (100 - target.length);
 	}
 
-	// Fuzzy match - each char must appear in order
 	let score = 0;
 	let targetIdx = 0;
 	let consecutive = 0;
 
-	for (const char of lowerQuery) {
-		const foundIdx = lowerTarget.indexOf(char, targetIdx);
-		if (foundIdx === -1) return -1; // No match
+	for (let q = 0; q < lowerQuery.length; q += 1) {
+		const foundIdx = lowerTarget.indexOf(lowerQuery[q]!, targetIdx);
+		if (foundIdx === -1) return -1;
 
-		// Bonus for consecutive matches
 		if (foundIdx === targetIdx) {
-			consecutive++;
+			consecutive += 1;
 			score += consecutive * 2;
 		} else {
 			consecutive = 0;
 		}
 
-		// Bonus for matches at word boundaries
-		if (foundIdx === 0 || ["/", "_", "-", "."].includes(lowerTarget[foundIdx - 1]!)) {
+		if (foundIdx === 0 || isWordBoundaryChar(lowerTarget.charCodeAt(foundIdx - 1))) {
 			score += 10;
 		}
 
@@ -241,24 +234,35 @@ function fuzzyScore(query: string, target: string): number {
 		targetIdx = foundIdx + 1;
 	}
 
-	// Prefer shorter paths
 	score += Math.max(0, 50 - target.length);
-
 	return score;
 }
 
-/**
- * Sort results by fuzzy match score
- */
-function sortByFuzzyScore(items: string[], query: string): string[] {
-	if (!query) return items;
+function topFuzzyMatches(lists: readonly (readonly string[])[], query: string, limit: number): string[] {
+	if (limit <= 0) return [];
+	if (!query) {
+		const out: string[] = [];
+		for (const list of lists) {
+			for (let i = 0; i < list.length && out.length < limit; i += 1) out.push(list[i]!);
+			if (out.length >= limit) break;
+		}
+		return out;
+	}
 
-	const scored = items
-		.map((item) => ({ item, score: fuzzyScore(query, item) }))
-		.filter((x) => x.score >= 0)
-		.sort((a, b) => b.score - a.score);
-
-	return scored.map((x) => x.item);
+	const lowerQuery = query.toLowerCase();
+	const scored: Array<{ item: string; score: number }> = [];
+	for (const list of lists) {
+		for (let i = 0; i < list.length; i += 1) {
+			const item = list[i]!;
+			const score = fuzzyScore(lowerQuery, item);
+			if (score >= 0) scored.push({ item, score });
+		}
+	}
+	scored.sort((a, b) => b.score - a.score);
+	const count = Math.min(limit, scored.length);
+	const out = new Array<string>(count);
+	for (let i = 0; i < count; i += 1) out[i] = scored[i]!.item;
+	return out;
 }
 
 // =============================================================================
@@ -278,6 +282,6 @@ export async function searchFilesAndDirs(options: FileSearchOptions): Promise<Fi
 		setCachedProject(cwd, files, dirs);
 		cached = { files, dirs, fetchedAt: Date.now() };
 	}
-	const allItems = options.includeDirs === false ? cached.files : [...cached.files, ...cached.dirs];
-	return sortByFuzzyScore(allItems, query).slice(0, limit);
+	const lists = options.includeDirs === false ? [cached.files] : [cached.files, cached.dirs];
+	return topFuzzyMatches(lists, query, limit);
 }

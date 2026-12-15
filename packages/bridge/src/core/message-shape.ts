@@ -20,27 +20,25 @@ export function shapeProblem(message: JsonValue): string | undefined {
 		if (values > MAX_CLIENT_MESSAGE_VALUES) return `the message holds more than ${MAX_CLIENT_MESSAGE_VALUES} values`;
 		if (value === null || typeof value !== "object") return undefined;
 		if (depth >= MAX_MESSAGE_DEPTH) return `the message nests deeper than ${MAX_MESSAGE_DEPTH} levels`;
-		if (Array.isArray(value) && value.length > MAX_LIST_ITEMS) {
-			return `a list holds ${value.length} entries; at most ${MAX_LIST_ITEMS}`;
+		if (Array.isArray(value)) {
+			if (value.length > MAX_LIST_ITEMS) {
+				return `a list holds ${value.length} entries; at most ${MAX_LIST_ITEMS}`;
+			}
+			for (let i = 0; i < value.length; i += 1) {
+				const problem = visit(value[i]!, depth + 1);
+				if (problem !== undefined) return problem;
+			}
+			return undefined;
 		}
-		if (!Array.isArray(value) && hasMoreKeys(value, MAX_LIST_ITEMS)) {
-			return `an object holds more than ${MAX_LIST_ITEMS} keys`;
-		}
-		for (const item of Array.isArray(value) ? value : Object.values(value)) {
-			const problem = visit(item, depth + 1);
+		let keys = 0;
+		for (const key in value) {
+			if (!Object.hasOwn(value, key)) continue;
+			keys += 1;
+			if (keys > MAX_LIST_ITEMS) return `an object holds more than ${MAX_LIST_ITEMS} keys`;
+			const problem = visit(value[key]!, depth + 1);
 			if (problem !== undefined) return problem;
 		}
 		return undefined;
 	};
 	return visit(message, 0);
-}
-
-/** Counts without listing the keys, which for a hostile object would be millions of entries. */
-function hasMoreKeys(object: { [key: string]: JsonValue }, limit: number): boolean {
-	let keys = 0;
-	for (const _key in object) {
-		keys += 1;
-		if (keys > limit) return true;
-	}
-	return false;
 }

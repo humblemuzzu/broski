@@ -106,6 +106,8 @@ export class PriceBook {
 	private catalog = new Map<string, CatalogCard>();
 	private readonly catalogById = new Map<string, Array<readonly [string, CatalogCard]>>();
 	private readonly memo = new Map<string, Source | null>();
+	private readonly resolvedStatic = new Map<Source, ResolvedPrice>();
+	private readonly resolvedCurated = new Map<string, ResolvedPrice>();
 
 	constructor(curated: readonly VendorPrices[], catalog: ReadonlyMap<string, CatalogCard>) {
 		for (const vendor of curated) {
@@ -130,6 +132,8 @@ export class PriceBook {
 			this.catalogById.set(id, rows);
 		}
 		this.memo.clear();
+		this.resolvedStatic.clear();
+		this.resolvedCurated.clear();
 	}
 
 	get catalogSize(): number {
@@ -229,15 +233,45 @@ export class PriceBook {
 	}
 
 	private at(source: Source, ms: number): ResolvedPrice | undefined {
-		const rules = this.vendors.get(source.kind === "curated" ? source.vendor.vendor : source.vendor);
+		if (source.kind !== "curated") {
+			const cached = this.resolvedStatic.get(source);
+			if (cached) return cached;
+			const rules = this.vendors.get(source.vendor);
+			const fees = { webSearchUsd: rules?.webSearchUsd ?? 0, usOnlyMultiplier: rules?.usOnlyMultiplier ?? 1 };
+			const base = source.kind === "free" ? freeBase(source) : catalogBase(source, fees);
+			const resolved = { ...base, sig: fnv1a(JSON.stringify(base)) };
+			this.resolvedStatic.set(source, resolved);
+			return resolved;
+		}
+		let periodIdx = -1;
+		for (let i = 0; i < source.periods.length; i += 1) {
+			const p = source.periods[i]!;
+			if (ms >= p.fromMs && ms < p.toMs) {
+				periodIdx = i;
+				break;
+			}
+		}
+		if (periodIdx < 0) return undefined;
+		const timeMultiplier = source.vendor.timeMultiplier?.(ms) ?? 1;
+		const cacheKey = `${source.vendor.vendor}/${source.model.id}#${periodIdx}@${timeMultiplier}`;
+		const cached = this.resolvedCurated.get(cacheKey);
+		if (cached) return cached;
+		const rules = this.vendors.get(source.vendor.vendor);
 		const fees = { webSearchUsd: rules?.webSearchUsd ?? 0, usOnlyMultiplier: rules?.usOnlyMultiplier ?? 1 };
-		const base =
-			source.kind === "free"
-				? freeBase(source)
-				: source.kind === "catalog"
-					? catalogBase(source, fees)
-					: curatedBase(source, fees, ms);
-		return base && { ...base, sig: fnv1a(JSON.stringify(base)) };
+		const period = source.periods[periodIdx]!;
+		const base: Base = {
+			vendor: source.vendor.vendor,
+			id: source.model.id,
+			level: isFreeRates(period.rates) && !period.tiers?.length ? "free" : "official",
+			rates: period.rates,
+			tiers: [...(period.tiers ?? [])].sort((a, b) => a.fromPrompt - b.fromPrompt),
+			speeds: defined({ fast: period.fast, ultrafast: period.ultrafast, flex: period.flex }),
+			...fees,
+			timeMultiplier,
+		};
+		const resolved = { ...base, sig: fnv1a(JSON.stringify(base)) };
+		this.resolvedCurated.set(cacheKey, resolved);
+		return resolved;
 	}
 }
 
@@ -257,21 +291,6 @@ function catalogBase(source: Source & { kind: "catalog" }, fees: Fees): Base {
 		s ? ratesOf(vendor, { ...s, cacheWrite5m: rates.cacheWrite5m, cacheWrite1h: rates.cacheWrite1h }) : undefined;
 	const speeds = defined({ fast: speed(card.fast), flex: speed(card.flex) });
 	return { vendor, id: source.id, level: "catalog", rates, tiers, speeds, ...fees, timeMultiplier: 1 };
-}
-
-function curatedBase(source: Source & { kind: "curated" }, fees: Fees, ms: number): Base | undefined {
-	const period = source.periods.find((p) => ms >= p.fromMs && ms < p.toMs);
-	if (!period) return undefined;
-	return {
-		vendor: source.vendor.vendor,
-		id: source.model.id,
-		level: isFreeRates(period.rates) && !period.tiers?.length ? "free" : "official",
-		rates: period.rates,
-		tiers: [...(period.tiers ?? [])].sort((a, b) => a.fromPrompt - b.fromPrompt),
-		speeds: defined({ fast: period.fast, ultrafast: period.ultrafast, flex: period.flex }),
-		...fees,
-		timeMultiplier: source.vendor.timeMultiplier?.(ms) ?? 1,
-	};
 }
 
 interface Computed {

@@ -6,7 +6,7 @@ import { rejected } from "../results";
 import { fileSystemRejection } from "./errors";
 
 /** Where a page ends: the last entry's rank (directories `0`, the rest `1`) and name, so a cursor survives inserts. */
-type Position = { readonly rank: number; readonly name: string };
+type Position = { readonly rank: number; readonly name: string; readonly folded: string };
 
 /**
  * One page of the directory `path` (canonical, past the path policy): directories first, then by name ignoring
@@ -26,11 +26,20 @@ export async function listDirectory(
 	} catch (error) {
 		return fileSystemRejection(error, path);
 	}
-	const sorted = dirents
-		.filter((dirent) => query.hidden === true || !dirent.name.startsWith("."))
-		.map((dirent) => ({ rank: dirent.isDirectory() ? 0 : 1, name: dirent.name, kind: kindOf(dirent) }))
-		.sort(compare)
-		.filter((entry) => after === undefined || compare(entry, after) > 0);
+	const includeHidden = query.hidden === true;
+	const sorted: Array<Position & { readonly kind: FileKind }> = [];
+	for (const dirent of dirents) {
+		if (!includeHidden && dirent.name.startsWith(".")) continue;
+		const entry = {
+			rank: dirent.isDirectory() ? 0 : 1,
+			name: dirent.name,
+			folded: dirent.name.toLowerCase(),
+			kind: kindOf(dirent),
+		};
+		if (after !== undefined && compare(entry, after) <= 0) continue;
+		sorted.push(entry);
+	}
+	sorted.sort(compare);
 	const page = sorted.slice(0, limit);
 	const entries = await Promise.all(page.map((entry) => described(path, entry.name, entry.kind)));
 	const last = page.at(-1);
@@ -51,7 +60,7 @@ function kindOf(dirent: Dirent): FileKind {
 
 function compare(a: Position, b: Position): number {
 	if (a.rank !== b.rank) return a.rank - b.rank;
-	const folded = byCodeUnits(a.name.toLowerCase(), b.name.toLowerCase());
+	const folded = byCodeUnits(a.folded, b.folded);
 	return folded !== 0 ? folded : byCodeUnits(a.name, b.name);
 }
 
@@ -76,5 +85,7 @@ function encodeCursor(position: Position): string {
 /** A name holds no `/`, so the first one ends the rank; null for a cursor this bridge did not write. */
 function decodeCursor(cursor: string): Position | null {
 	const match = /^([01])\/([^/]+)$/.exec(cursor);
-	return match ? { rank: Number(match[1]), name: match[2] ?? "" } : null;
+	if (!match) return null;
+	const name = match[2] ?? "";
+	return { rank: Number(match[1]), name, folded: name.toLowerCase() };
 }

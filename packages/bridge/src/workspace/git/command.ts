@@ -88,18 +88,22 @@ async function readCapped(
 ): Promise<{ text: string; cut: boolean }> {
 	const decoder = new TextDecoder();
 	const reader = stream.getReader();
-	let text = "";
+	const chunks: string[] = [];
 	let bytes = 0;
 	for (;;) {
 		const { done, value } = await reader.read();
-		if (done) return { text: text + decoder.decode(), cut: false };
+		if (done) {
+			const tail = decoder.decode();
+			if (tail) chunks.push(tail);
+			return { text: chunks.length <= 1 ? (chunks[0] ?? "") : chunks.join(""), cut: false };
+		}
 		bytes += value.length;
 		if (bytes > maxBytes) {
-			text += decoder.decode(value.subarray(0, value.length - (bytes - maxBytes)));
+			chunks.push(decoder.decode(value.subarray(0, value.length - (bytes - maxBytes))));
 			stop();
 			await reader.cancel();
-			return { text, cut: true };
+			return { text: chunks.length <= 1 ? (chunks[0] ?? "") : chunks.join(""), cut: true };
 		}
-		text += decoder.decode(value, { stream: true });
+		chunks.push(decoder.decode(value, { stream: true }));
 	}
 }

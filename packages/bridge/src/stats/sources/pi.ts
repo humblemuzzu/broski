@@ -31,9 +31,15 @@ export function initPiParser(path: string, inSubDir: boolean): PiParserState {
 }
 
 function matches(buf: Buffer): boolean {
-	const head = buf.subarray(0, Math.min(buf.length, 512)).toString("latin1").replace(/": "/g, '":"');
-	if (STATE_MARKERS.some((m) => head.includes(m))) return true;
-	return USAGE_MARKERS.some((m) => head.includes(m)) && buf.includes('"usage"');
+	const rawHead = buf.toString("latin1", 0, Math.min(buf.length, 512));
+	const head = rawHead.includes('": "') ? rawHead.replace(/": "/g, '":"') : rawHead;
+	for (let i = 0; i < STATE_MARKERS.length; i += 1) {
+		if (head.includes(STATE_MARKERS[i]!)) return true;
+	}
+	for (let i = 0; i < USAGE_MARKERS.length; i += 1) {
+		if (head.includes(USAGE_MARKERS[i]!)) return buf.includes('"usage"');
+	}
+	return false;
 }
 
 export function parsePiLine(state: PiParserState, buf: Buffer, sink: SourceSink, ctx: PiContext): void {

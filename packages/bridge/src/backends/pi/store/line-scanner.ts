@@ -46,12 +46,31 @@ export async function scanLines(handle: FileHandle, from: number, to: number, vi
 		while (cursor < bytesRead) {
 			const newline = bytes.indexOf(0x0a, cursor);
 			const end = newline === -1 ? bytesRead : newline;
-			headLength += bytes.copy(head, headLength, cursor, Math.min(end, cursor + HEAD_BYTES - headLength));
-			if (newline === -1) break;
-			const line = { offset: lineStart, length: position + newline - lineStart, head: latin1(head, headLength) };
-			if ((await visit({ ...line, terminated: true })) === "stop") return;
+			if (newline === -1) {
+				if (headLength < HEAD_BYTES) {
+					headLength += bytes.copy(head, headLength, cursor, Math.min(end, cursor + HEAD_BYTES - headLength));
+				}
+				break;
+			}
+			let lineHead: string;
+			if (headLength === 0) {
+				lineHead = bytes.toString("latin1", cursor, Math.min(end, cursor + HEAD_BYTES));
+			} else {
+				if (headLength < HEAD_BYTES) {
+					headLength += bytes.copy(head, headLength, cursor, Math.min(end, cursor + HEAD_BYTES - headLength));
+				}
+				lineHead = latin1(head, headLength);
+				headLength = 0;
+			}
+			const result = visit({
+				offset: lineStart,
+				length: position + newline - lineStart,
+				head: lineHead,
+				terminated: true,
+			});
+			const signal = result !== undefined && typeof result === "object" ? await result : result;
+			if (signal === "stop") return;
 			lineStart = position + newline + 1;
-			headLength = 0;
 			cursor = newline + 1;
 		}
 		position += bytesRead;

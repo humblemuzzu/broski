@@ -202,10 +202,12 @@ function socketConnections(core: BridgeCore, queue: Pick<SendQueue, "sendPayload
 	};
 }
 
+const frameDecoder = new TextDecoder();
+
 /** The frame as JSON; text that does not parse is `null`, which the core refuses as no contract frame. */
 function parsedFrame(raw: string | Uint8Array): JsonValue {
 	try {
-		return JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+		return JSON.parse(typeof raw === "string" ? raw : frameDecoder.decode(raw));
 	} catch {
 		return null;
 	}
