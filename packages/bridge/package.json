@@ -1,6 +1,6 @@
 {
   "name": "broski-bridge",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Bridge server connecting Broski mobile app to AI coding agents (Claude Code, Pi)",
   "author": "humblemuzzu <broskiappp@gmail.com>",
   "license": "MIT",

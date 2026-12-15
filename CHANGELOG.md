@@ -2,7 +2,7 @@
 
 All notable changes to Broski are documented here.
 
-## Unreleased
+## v0.2.0 — Antigravity, Mac Terminal Hub & Gemini Dictation (2026-12-15)
 
 ### Dictation adds Gemini Transcribe 1
 
@@ -187,6 +187,12 @@ All notable changes to Broski are documented here.
 - **Installer fixes**: a one-line install whose script download is cut short now does nothing instead of running
   half a script, and bash users get Broski on their PATH in `~/.bash_profile`, which Terminal's bash reads.
 
+### Performance & Reliability
+
+- **Faster bridge hot paths**: fast-pathed JSON framing, O(1) send queue flushing, single-pass inbound frame checks, faster workspace file search, memoized stats pricing and day/hour keys, and 2x faster CLI startup.
+- **Smaller, faster native binaries**: stripped thin-LTO `broski-link` daemon (38% smaller), size-optimized stripped mobile core, 10x fewer macOS idle power-monitor wakeups, reusable screen decode buffers, and zero-alloc Android terminal ASCII cells with clean-frame JNI fast paths.
+- **Smoother mobile streaming**: 120 Hz ProMotion text pacing and zero-copy span formatting on iOS, O(1) streaming follow checks and background startup initialization on Android.
+
 ### Fixes
 
 - **A session is done only when its background work is**: a session whose agent finished its reply but left jobs or
@@ -233,6 +239,12 @@ All notable changes to Broski are documented here.
 - **Bridge**: the unused loopback dev-server proxy (`/proxy`) is removed; loopback routes check the `Host` header;
   the Claude Code hook token is written to an owner-only `settings.json`.
 - **Builds**: shipped binaries no longer contain the build machine's file paths.
+
+### Performance & Reliability
+
+- **Faster bridge hot paths**: fast-pathed JSON framing, O(1) send queue flushing, single-pass inbound frame checks, faster workspace file search, memoized stats pricing and day/hour keys, and 2x faster CLI startup.
+- **Smaller, faster native binaries**: stripped thin-LTO `broski-link` daemon (38% smaller), size-optimized stripped mobile core, 10x fewer macOS idle power-monitor wakeups, reusable screen decode buffers, and zero-alloc Android terminal ASCII cells with clean-frame JNI fast paths.
+- **Smoother mobile streaming**: 120 Hz ProMotion text pacing and zero-copy span formatting on iOS, O(1) streaming follow checks and background startup initialization on Android.
 
 ### Fixes
 

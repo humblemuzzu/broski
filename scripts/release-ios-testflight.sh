@@ -18,7 +18,7 @@ upload=1
 wait_processing=0
 submit_review=0
 groups=""
-test_notes="Broski 0.1.2: faster resumable updates and opt-in Experimental Remote Mac Screen (off by default in Settings → Experimental)."
+test_notes="Broski 0.2.0: Antigravity (agy) backend, Mac Terminal Hub, Gemini Transcribe 1 dictation alongside xAI Grok, Claude Code SDK 0.3.346, Pi 1.10.0, and end-to-end performance improvements."
 
 while (($# > 0)); do
   case $1 in
