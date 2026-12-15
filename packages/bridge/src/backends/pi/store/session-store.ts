@@ -27,11 +27,12 @@ export interface SessionStoreDeps {
 	readonly catalog: CatalogFeed;
 	readonly now: () => number;
 	readonly fitImage?: ImageFitter;
+	readonly maxIndexedEntries?: number;
 }
 
 export function createSessionStore(deps: SessionStoreDeps): SessionStore {
 	const dirs = piSessionDirs(deps.agentDir);
-	const index = new SessionIndex(dirs);
+	const index = new SessionIndex(dirs, deps.maxIndexedEntries);
 	const toolChildren = new ToolChildren(index);
 	const reads: Reads = { index, toolChildren };
 	const mutation: MutationDeps = { index, dirs, catalog: deps.catalog, now: deps.now, itemsOf: itemsOfEntry };

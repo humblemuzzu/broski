@@ -3,8 +3,8 @@
  * after the listener binds. Every file is in a temp home.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -16,10 +16,15 @@ import { createClaudeCodeWiring } from "../../../server/claude-code-wiring";
 import { type ClaudeHome, createClaudeHome } from "../../helpers/claude-home";
 
 let home: ClaudeHome | undefined;
+const scratchDir = mkdtempSync(join(tmpdir(), "broski-server-hooks-"));
 
 afterEach(() => {
 	home?.cleanup();
 	home = undefined;
+});
+
+afterAll(() => {
+	rmSync(scratchDir, { recursive: true, force: true });
 });
 
 function wiring(terminalAsks: boolean) {
@@ -28,10 +33,10 @@ function wiring(terminalAsks: boolean) {
 		cli: () => ({ ok: false, reason: "not needed", notes: [] }),
 		version: "0.0.0-test",
 		log: () => undefined,
-		planFile: join(tmpdir(), "broski-server-hooks", "claude-plan.json"),
-		hookTokenFile: join(tmpdir(), "broski-server-hooks", "hook-token.json"),
-		stateDir: join(tmpdir(), "broski-server-hooks", "state"),
-		holdersRoot: join(tmpdir(), "broski-server-hooks", "h"),
+		planFile: join(scratchDir, "claude-plan.json"),
+		hookTokenFile: join(scratchDir, "hook-token.json"),
+		stateDir: join(scratchDir, "state"),
+		holdersRoot: join(scratchDir, "h"),
 	});
 }
 

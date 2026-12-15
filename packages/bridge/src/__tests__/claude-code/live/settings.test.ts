@@ -15,7 +15,7 @@ const CLI_TEST_MS = 30_000;
 const bodyOf = (request: { body: unknown } | undefined) => request?.body as Record<string, unknown>;
 
 describe("settings on the real CLI", () => {
-	test(
+	test.concurrent(
 		"a model, a thinking level and a mode reach the next request and show as events",
 		async () => {
 			const rig = realRig([{ text: ["a"], echoModel: true }], {
@@ -47,7 +47,7 @@ describe("settings on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a session opens in the mode and the model asked for, and the CLI's own report adds no event",
 		async () => {
 			const rig = realRig([{ text: ["a"], echoModel: true }], {
@@ -80,7 +80,7 @@ describe("settings on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"an unlisted model is not_found, a thinking value or mode it does not offer is invalid_input, and nothing is emitted",
 		async () => {
 			const rig = realRig([]);
@@ -116,7 +116,7 @@ describe("settings on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"every listed mode can be chosen in turn, bypassPermissions included",
 		async () => {
 			const rig = realRig([]);
@@ -136,7 +136,7 @@ describe("settings on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a mode the user's settings disable is refused by the CLI as invalid_input in its own words, and not shown",
 		async () => {
 			const rig = realRig([]);
@@ -163,7 +163,7 @@ describe("settings on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a model chosen while a run is under way reaches the run's next request (next_request)",
 		async () => {
 			let release: () => void = () => undefined;
@@ -190,7 +190,7 @@ describe("settings on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"model and thinking level can both be changed after a completed turn and apply to the next turn",
 		async () => {
 			const rig = realRig(

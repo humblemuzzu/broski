@@ -45,13 +45,18 @@ export class SessionIndex {
 		string,
 		{ readonly stamp: FileStamp; readonly work: Promise<SessionHead | undefined> }
 	>();
-	private readonly spans = new SpanCache();
+	private readonly spans: SpanCache;
 	private readonly misses = new Map<SessionId, { readonly generation: number; readonly at: number }>();
 	private generation = 0;
 	private watching = false;
 	private readonly news = new Map<string, PathNews>();
 
-	constructor(private readonly dirs: SessionDirs) {}
+	constructor(
+		private readonly dirs: SessionDirs,
+		maxIndexedEntries?: number,
+	) {
+		this.spans = new SpanCache(maxIndexedEntries);
+	}
 
 	/** The heads of every session file under the directories of `cwd` whose header cwd is `cwd`, one per session id. */
 	async scan(cwd: string | undefined): Promise<SessionHead[]> {

@@ -13,7 +13,7 @@ import { DEFAULT_TEARDOWN_TIMEOUT_MS } from "../../lifecycle/teardown";
 import { countOf } from "./helpers/live-steps";
 import { call, say } from "./helpers/scenarios";
 import { useWatchdog } from "./helpers/use-watchdog";
-import { HostRig, pause, until } from "./host_rig";
+import { HostRig, pause, shortenTimer, until } from "./host_rig";
 
 useWatchdog();
 
@@ -110,11 +110,18 @@ describe("a tool that ignores Stop", () => {
 		await live.prompt("go");
 		await gate.entered.promise;
 
-		const stopStarted = Date.now();
-		expect((await live.control.abort()).status).toBe("accepted");
-		const stopTook = Date.now() - stopStarted;
-		expect(stopTook).toBeGreaterThanOrEqual(ABORT_DEADLINE_MS - 200);
-		expect(stopTook).toBeLessThan(ABORT_DEADLINE_MS + 2_000);
+		const shortAbortMs = 300;
+		const restoreTimer = shortenTimer(ABORT_DEADLINE_MS, shortAbortMs);
+		let stopTook: number;
+		try {
+			const stopStarted = Date.now();
+			expect((await live.control.abort()).status).toBe("accepted");
+			stopTook = Date.now() - stopStarted;
+		} finally {
+			restoreTimer();
+		}
+		expect(stopTook).toBeGreaterThanOrEqual(shortAbortMs - 100);
+		expect(stopTook).toBeLessThan(shortAbortMs + 2_000);
 		expect(countOf(live, "run_finished")).toBe(0);
 
 		const downStarted = Date.now();

@@ -149,6 +149,7 @@ class SpanIndexer {
 		private readonly path: string,
 		private readonly stats: Stats,
 		private readonly memo: IndexMemo,
+		private readonly maxEntries = MAX_INDEXED_ENTRIES,
 	) {}
 
 	readonly visit: LineVisitor = async (line) => {
@@ -162,7 +163,7 @@ class SpanIndexer {
 			this.parsedLast = json ? span : undefined;
 		}
 		if (found !== undefined) this.records.set(found.entryId, { ...this.records.get(found.entryId), ...found.records });
-		if (this.entries.length <= MAX_INDEXED_ENTRIES) return undefined;
+		if (this.entries.length <= this.maxEntries) return undefined;
 		this.tooMany = true;
 		return "stop";
 	};
@@ -214,13 +215,14 @@ class SpanIndexer {
 export async function indexSessionFile(
 	path: string,
 	memo = new IndexMemo(),
+	maxEntries = MAX_INDEXED_ENTRIES,
 ): Promise<SessionFileIndex | "too_large" | undefined> {
 	const handle = await openRegularFile(path);
 	if (handle === undefined) return undefined;
 	try {
 		const stats = await handle.stat();
 		if (stats.size === 0) return undefined;
-		const indexer = new SpanIndexer(handle, path, stats, memo);
+		const indexer = new SpanIndexer(handle, path, stats, memo, maxEntries);
 		await scanLines(handle, 0, stats.size, indexer.visit);
 		if (indexer.tooMany) return "too_large";
 		await memo.tails.drop(handle, path, stats, indexer.entries, indexer.parsedLast);

@@ -18,12 +18,14 @@ type Built = SessionFileIndex | "too_large" | undefined;
 
 /** A larger file is refused before it is scanned; `MAX_INDEXED_ENTRIES` bounds the smaller ones by their lines. */
 const MAX_INDEXED_FILE_BYTES = 512 * 1024 ** 2;
-const MAX_CACHED_FILES = 3;
+const MAX_CACHED_FILES = 8;
 
 export class SpanCache {
 	private readonly files = new Map<string, SessionFileIndex>();
 	private readonly builds = new Map<string, { readonly stamp: FileStamp; readonly work: Promise<Built> }>();
 	private readonly memo = new IndexMemo();
+
+	constructor(private readonly maxEntries = MAX_INDEXED_ENTRIES) {}
 
 	/** The span index of the file at `path` as it is now at the latest. */
 	async fileIndex(path: string): Promise<Built> {
@@ -51,7 +53,7 @@ export class SpanCache {
 	private build(path: string, stamp: FileStamp): Promise<Built> {
 		const running = this.builds.get(path);
 		if (running !== undefined && sameStamp(running.stamp, stamp)) return running.work;
-		const work = indexSessionFile(path, this.memo);
+		const work = indexSessionFile(path, this.memo, this.maxEntries);
 		const entry = { stamp, work };
 		this.builds.set(path, entry);
 		const done = () => {

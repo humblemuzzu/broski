@@ -7,7 +7,7 @@
  * reader does not map, or none), refuses both the offer and the release, each reading the register afresh.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { pidExists } from "../../../adapter-kit/process-identity";
 import { HANDOFF_RELEASE_MS } from "../../../contract";
 import { letGo } from "../../helpers/handoff";
@@ -17,13 +17,6 @@ import { standInClaude } from "../terminal/register";
 import { CLI_TEST_MS, type IntegrationRig, startRig } from "./rig";
 
 expectNoOrphans();
-
-let world: IntegrationRig | undefined;
-
-afterEach(async () => {
-	await world?.dispose();
-	world = undefined;
-});
 
 /** A hosted session whose turn ran and whose view closed: idle, its host in the idle grace, its CLI running. */
 async function idleWithCli(world: IntegrationRig) {
@@ -43,76 +36,92 @@ async function idleWithCli(world: IntegrationRig) {
 }
 
 describe("a hosted session let go to a terminal", () => {
-	test(
+	test.concurrent(
 		"refused while its run holds, offered with its CLI running, then released once that CLI ended",
 		async () => {
-			world = await startRig();
-			const { live, pid } = await idleWithCli(world);
-			const { sessionId } = live.ref;
-			const offer = await world.rig.backend.handoff?.(live.ref);
-			if (offer?.status !== "accepted") throw new Error(`not offered: ${JSON.stringify(offer)}`);
-			expect(offer.resume).toEqual({ cwd: world.driver.cwd, argv: [world.world.cliPath, "--resume", sessionId] });
-			expect(pidExists(pid)).toBe(true);
-			expect(await offer.release()).toEqual({ status: "accepted" });
-			expect(pidExists(pid)).toBe(false);
-			expect(registerEntryOf(world.world.home.configDir, sessionId)).toBeUndefined();
-			expect(await letGo(world.rig.backend, live.ref)).toEqual({ status: "accepted", ...offer.resume });
+			const world = await startRig();
+			try {
+				const { live, pid } = await idleWithCli(world);
+				const { sessionId } = live.ref;
+				const offer = await world.rig.backend.handoff?.(live.ref);
+				if (offer?.status !== "accepted") throw new Error(`not offered: ${JSON.stringify(offer)}`);
+				expect(offer.resume).toEqual({ cwd: world.driver.cwd, argv: [world.world.cliPath, "--resume", sessionId] });
+				expect(pidExists(pid)).toBe(true);
+				expect(await offer.release()).toEqual({ status: "accepted" });
+				expect(pidExists(pid)).toBe(false);
+				expect(registerEntryOf(world.world.home.configDir, sessionId)).toBeUndefined();
+				expect(await letGo(world.rig.backend, live.ref)).toEqual({ status: "accepted", ...offer.resume });
+			} finally {
+				await world.dispose();
+			}
 		},
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a CLI that heeds neither its stdin's end nor SIGTERM is killed well within the release bound",
 		async () => {
-			world = await startRig();
-			const { live, pid } = await idleWithCli(world);
-			process.kill(pid, "SIGSTOP");
-			const started = Date.now();
-			expect(await letGo(world.rig.backend, live.ref)).toMatchObject({ status: "accepted" });
-			expect(Date.now() - started).toBeLessThan(HANDOFF_RELEASE_MS - 1_000);
-			expect(pidExists(pid)).toBe(false);
-			expect(await letGo(world.rig.backend, live.ref)).toMatchObject({ status: "accepted" });
+			const world = await startRig();
+			try {
+				const { live, pid } = await idleWithCli(world);
+				process.kill(pid, "SIGSTOP");
+				const started = Date.now();
+				expect(await letGo(world.rig.backend, live.ref)).toMatchObject({ status: "accepted" });
+				expect(Date.now() - started).toBeLessThan(HANDOFF_RELEASE_MS - 1_000);
+				expect(pidExists(pid)).toBe(false);
+				expect(await letGo(world.rig.backend, live.ref)).toMatchObject({ status: "accepted" });
+			} finally {
+				await world.dispose();
+			}
 		},
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a terminal holding the session refuses it whatever status its entry gives, read afresh at the offer and the release",
 		async () => {
-			world = await startRig();
-			const { live } = await idleWithCli(world);
-			const { backend } = world.rig;
-			const { configDir } = world.world.home;
-			expect(await letGo(backend, live.ref)).toMatchObject({ status: "accepted" });
-			const terminal = await standInClaude(configDir, live.ref.sessionId, { status: "requesting" });
+			const world = await startRig();
 			try {
-				expect(await backend.handoff?.(live.ref)).toMatchObject({ rejection: { code: "busy" } });
-				await terminal.write({ status: undefined });
-				expect(await backend.handoff?.(live.ref)).toMatchObject({ rejection: { code: "busy" } });
+				const { live } = await idleWithCli(world);
+				const { backend } = world.rig;
+				const { configDir } = world.world.home;
+				expect(await letGo(backend, live.ref)).toMatchObject({ status: "accepted" });
+				const terminal = await standInClaude(configDir, live.ref.sessionId, { status: "requesting" });
+				try {
+					expect(await backend.handoff?.(live.ref)).toMatchObject({ rejection: { code: "busy" } });
+					await terminal.write({ status: undefined });
+					expect(await backend.handoff?.(live.ref)).toMatchObject({ rejection: { code: "busy" } });
+				} finally {
+					terminal.end();
+				}
+				const offer = await backend.handoff?.(live.ref);
+				if (offer?.status !== "accepted") throw new Error(`not offered: ${JSON.stringify(offer)}`);
+				const late = await standInClaude(configDir, live.ref.sessionId, { status: "idle" });
+				try {
+					expect(await offer.release()).toMatchObject({ rejection: { code: "busy" } });
+				} finally {
+					late.end();
+				}
 			} finally {
-				terminal.end();
-			}
-			const offer = await backend.handoff?.(live.ref);
-			if (offer?.status !== "accepted") throw new Error(`not offered: ${JSON.stringify(offer)}`);
-			const late = await standInClaude(configDir, live.ref.sessionId, { status: "idle" });
-			try {
-				expect(await offer.release()).toMatchObject({ rejection: { code: "busy" } });
-			} finally {
-				late.end();
+				await world.dispose();
 			}
 		},
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a session the CLI never wrote is not found, and a subagent's conversation cannot go",
 		async () => {
-			world = await startRig();
-			const { rig } = world;
-			const missing = { backend: "claude-code", sessionId: crypto.randomUUID() };
-			expect(await rig.backend.handoff?.(missing)).toMatchObject({ rejection: { code: "not_found" } });
-			const child = { backend: "claude-code", sessionId: `${crypto.randomUUID()}/agent-1` };
-			expect(await rig.backend.handoff?.(child)).toMatchObject({ rejection: { code: "unsupported" } });
+			const world = await startRig();
+			try {
+				const { rig } = world;
+				const missing = { backend: "claude-code", sessionId: crypto.randomUUID() };
+				expect(await rig.backend.handoff?.(missing)).toMatchObject({ rejection: { code: "not_found" } });
+				const child = { backend: "claude-code", sessionId: `${crypto.randomUUID()}/agent-1` };
+				expect(await rig.backend.handoff?.(child)).toMatchObject({ rejection: { code: "unsupported" } });
+			} finally {
+				await world.dispose();
+			}
 		},
 		CLI_TEST_MS,
 	);

@@ -15,7 +15,7 @@ import { fakeRig, realRig } from "./helpers/rig";
 
 expectNoOrphans();
 
-test("a clear replaces the session inside its run; the old one keeps its history, and the next prompt starts a new conversation", async () => {
+test.concurrent("a clear replaces the session inside its run; the old one keeps its history, and the next prompt starts a new conversation", async () => {
 	const rig = realRig([{ text: ["remember PLUMBUS"] }, { text: ["a fresh start"] }]);
 	try {
 		const live = await rig.openNew(rig.home.projectDir);
@@ -49,7 +49,7 @@ test("a clear replaces the session inside its run; the old one keeps its history
 	}
 }, 30_000);
 
-test("the session a clear left opens again under a CLI and a holder of its own, beside the one the clear began", async () => {
+test.concurrent("the session a clear left opens again under a CLI and a holder of its own, beside the one the clear began", async () => {
 	const rig = realRig([{ text: ["remember PLUMBUS"] }, { text: ["the old one"] }, { text: ["the new one"] }]);
 	try {
 		const live = await rig.openNew(rig.home.projectDir);
@@ -74,7 +74,7 @@ test("the session a clear left opens again under a CLI and a holder of its own, 
 	}
 }, 45_000);
 
-test("a process that ends after a clear resumes the conversation the clear began, whose file the CLI wrote at once", async () => {
+test.concurrent("a process that ends after a clear resumes the conversation the clear began, whose file the CLI wrote at once", async () => {
 	const project = tempProject();
 	const first = new FakeQuery();
 	const rig = fakeRig([first, new FakeQuery()]);

@@ -32,7 +32,7 @@ export class ClaudeCodeConformanceDriver implements ConformanceDriver {
 	}
 
 	async seedSessions(cwd: string, count: number): Promise<void> {
-		for (let index = 0; index < count; index++) await this.seedOne(cwd);
+		await Promise.all(Array.from({ length: count }, () => this.seedOne(cwd)));
 	}
 
 	async arrange(session: SessionRef, scenario: Scenario): Promise<boolean> {
@@ -57,7 +57,7 @@ export class ClaudeCodeConformanceDriver implements ConformanceDriver {
 	}
 
 	quiesce(): Promise<void> {
-		return this.world.activity.settle(() => false);
+		return this.world.activity.settle(() => false, 120);
 	}
 
 	delivered(session: SessionRef): Promise<DeliveredInput | undefined> {

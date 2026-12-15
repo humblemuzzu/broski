@@ -11,9 +11,10 @@ import { SLOW_TEXT } from "./helpers/turns";
 expectNoOrphans();
 
 const CLI_TEST_MS = 30_000;
+const SHORT_SLOW_TEXT = { text: Array.from({ length: 16 }, (_, i) => `word${i} `), delayMs: 80 };
 
 describe("closing and reopening a session", () => {
-	test(
+	test.concurrent(
 		"a snapshot taken mid-run equals the events applied, and a reopen gives the same state",
 		async () => {
 			const rig = realRig([SLOW_TEXT]);
@@ -42,10 +43,10 @@ describe("closing and reopening a session", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"close is idempotent, silent afterwards, rejects every control call as closed, and aborts nothing",
 		async () => {
-			const rig = realRig([{ text: ["a slow answer"], delayMs: 300 }]);
+			const rig = realRig([{ text: ["a slow answer"], delayMs: 120 }]);
 			try {
 				const live = await rig.openNew(rig.home.projectDir);
 				await live.prompt("go");
@@ -81,7 +82,7 @@ describe("closing and reopening a session", () => {
 });
 
 describe("the idle grace", () => {
-	test(
+	test.concurrent(
 		"the grace starts when the last view closes and a view that attaches cancels it",
 		async () => {
 			const rig = realRig([]);
@@ -100,7 +101,7 @@ describe("the idle grace", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"an idle, detached host ends after the grace, and the session resumes in a new host with its history",
 		async () => {
 			const rig = realRig([{ text: ["first answer"] }, { text: ["second answer"] }]);
@@ -131,10 +132,10 @@ describe("the idle grace", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"an attached host, a host with a run, and a host with queued input never end; the grace starts when they settle",
 		async () => {
-			const rig = realRig([SLOW_TEXT, { text: ["queued answer"] }]);
+			const rig = realRig([SHORT_SLOW_TEXT, { text: ["queued answer"] }]);
 			try {
 				const live = await rig.openNew(rig.home.projectDir);
 				expect(rig.clock.pending).toBe(0);
@@ -160,10 +161,10 @@ describe("the idle grace", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"opening a session that does not exist is not_found, and dispose ends every host and silences the sink",
 		async () => {
-			const rig = realRig([SLOW_TEXT]);
+			const rig = realRig([SHORT_SLOW_TEXT]);
 			try {
 				const missing = await rig.live.open(
 					{ kind: "existing", session: { backend: "claude-code", sessionId: crypto.randomUUID() } },

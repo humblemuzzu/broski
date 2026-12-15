@@ -49,7 +49,7 @@ const states = (messages: readonly SDKMessage[]) =>
 	messages.flatMap((m) => (m.type === "system" && m.subtype === "session_state_changed" ? [m.state] : []));
 
 describe("MCP elicitation", () => {
-	test(
+	test.concurrent(
 		"form: onElicitation gets the schema, the accepted content reaches the server; requires_action while it waits",
 		async () => {
 			const run = await runElicitation("ask_form", { action: "accept", content: { name: "Ada" } }, "elicitation-form");
@@ -71,7 +71,7 @@ describe("MCP elicitation", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"url: onElicitation gets the url and id; the server's completion arrives as system/elicitation_complete",
 		async () => {
 			const run = await runElicitation("ask_url", { action: "accept" }, "elicitation-url");

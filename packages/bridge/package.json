@@ -47,6 +47,7 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
+    "test": "bun test --parallel",
     "bench": "bun bench/run.ts",
     "build": "sh scripts/build.sh",
     "build:mac": "sh scripts/build.sh --target darwin-arm64",

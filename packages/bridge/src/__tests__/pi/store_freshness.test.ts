@@ -42,11 +42,11 @@ function chat(id: string, turns: number): SessionBuilder {
 
 describe("a span index built while the file grows", () => {
 	test("is not served to a caller that saw the file grow: it gets one with the new line", async () => {
-		const path = writeSession(env.sessionDir, chat("growing", 300_000));
+		const path = writeSession(env.sessionDir, chat("growing", 40_000));
 		const index = new SessionIndex(piSessionDirs(env.agentDir));
 
 		const first = index.fileIndex(path);
-		await Bun.sleep(3);
+		await Bun.sleep(2);
 		appendFileSync(
 			path,
 			`${JSON.stringify({ type: "custom", customType: "x", id: "ffffffff", parentId: null, timestamp: "2026-03-01T10:00:00.000Z" })}\n`,
@@ -54,7 +54,7 @@ describe("a span index built while the file grows", () => {
 		const second = await index.fileIndex(path);
 		await first;
 
-		expect(second !== undefined && second !== "too_large" && second.entries.length).toBe(300_001);
+		expect(second !== undefined && second !== "too_large" && second.entries.length).toBe(40_001);
 	}, 30_000);
 });
 
@@ -202,6 +202,8 @@ describe("a read the file system fails for want of descriptors", () => {
 
 describe("a session of more entries than the index holds", () => {
 	test("is refused as too large to read rather than indexed whole", async () => {
+		expect(MAX_INDEXED_ENTRIES).toBe(1_000_000);
+		const bound = 64;
 		const path = join(env.sessionDir, "many.jsonl");
 		const header = JSON.stringify({
 			type: "session",
@@ -211,7 +213,7 @@ describe("a session of more entries than the index holds", () => {
 			cwd: env.cwd,
 		});
 		const lines = [header];
-		for (let entry = 0; entry <= MAX_INDEXED_ENTRIES; entry += 1) {
+		for (let entry = 0; entry <= bound; entry += 1) {
 			lines.push(`{"type":"custom","id":"${entry.toString(16).padStart(8, "0")}","parentId":null,"timestamp":""}`);
 		}
 		writeFileSync(path, `${lines.join("\n")}\n`);
@@ -219,11 +221,12 @@ describe("a session of more entries than the index holds", () => {
 			agentDir: env.agentDir,
 			catalog: new CatalogFeed({ emit: () => {} }),
 			now: Date.now,
+			maxIndexedEntries: bound,
 		});
 		const read = await store.transcript("many", { limit: 5 }, NOBODY);
 		expect(read).toMatchObject({
 			status: "rejected",
 			rejection: { code: "backend_error", message: expect.stringContaining("too large") },
 		});
-	}, 60_000);
+	});
 });

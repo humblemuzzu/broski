@@ -146,7 +146,17 @@ export function startSpike(spec: SpikeOptions): SpikeSession {
 		close: async () => {
 			inbox.end();
 			q.close();
-			await Promise.race([consumer, Bun.sleep(10_000)]);
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			try {
+				await Promise.race([
+					consumer,
+					new Promise<void>((resolve) => {
+						timer = setTimeout(resolve, 10_000);
+					}),
+				]);
+			} finally {
+				if (timer) clearTimeout(timer);
+			}
 			server.stop();
 			if (!spec.home) home.cleanup();
 		},

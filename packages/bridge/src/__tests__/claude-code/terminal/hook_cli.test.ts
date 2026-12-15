@@ -60,7 +60,7 @@ describe("the PermissionRequest hook the installer writes, in the real CLI", () 
 		"an allow given after Bun's 10 s request idle timeout still reaches the CLI over the production listener",
 		async () => {
 			const outcome = await run(async (_ask, signal) => {
-				await Bun.sleep(14_000);
+				await Bun.sleep(10_600);
 				return signal.aborted ? undefined : { behavior: "allow" };
 			});
 			expect(outcome.requestDroppedAt).toBeUndefined();

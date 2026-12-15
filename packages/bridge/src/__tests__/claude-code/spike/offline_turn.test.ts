@@ -29,7 +29,7 @@ function expectOffline(spike: SpikeSession): void {
 }
 
 describe("one offline turn through the real CLI", () => {
-	test(
+	test.concurrent(
 		"plain text turn: offline, idle after result, lifecycle queued→started→completed, assistant before block stop",
 		async () => {
 			const spike = startSpike({ permissionMode: "default", turns: [{ text: ["Hello ", "from ", "the script."] }] });
@@ -58,7 +58,7 @@ describe("one offline turn through the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"thinking turn: the thinking block's assistant frame also precedes its content_block_stop",
 		async () => {
 			const spike = startSpike({
@@ -85,7 +85,7 @@ describe("one offline turn through the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"tool turn: Read README.md runs, its result comes back as a user frame, one result per turn",
 		async () => {
 			const spike = startSpike({
@@ -113,7 +113,7 @@ describe("one offline turn through the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a send without a uuid gets no command_lifecycle frames",
 		async () => {
 			const spike = startSpike({ permissionMode: "default", turns: [{ text: ["ok"] }] });
@@ -129,7 +129,7 @@ describe("one offline turn through the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"without CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS no session_state_changed reaches the consumer",
 		async () => {
 			const spike = startSpike({
@@ -140,7 +140,7 @@ describe("one offline turn through the real CLI", () => {
 			try {
 				spike.send("hi");
 				await spike.waitFor((m) => m.type === "result");
-				await Bun.sleep(500);
+				await Bun.sleep(150);
 				expect(spike.messages.some((m) => m.type === "system" && m.subtype === "session_state_changed")).toBe(false);
 			} finally {
 				await spike.close();

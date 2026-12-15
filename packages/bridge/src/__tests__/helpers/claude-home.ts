@@ -5,7 +5,7 @@
  * `assertTempClaudePath`, and `claudeTestEnv` strips the inherited credentials, config dirs and proxies.
  */
 
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { realHomeDir } from "../../safety/real-home-guard";
@@ -62,15 +62,34 @@ export function assertTempClaudePath(path: string, what: string): void {
 	}
 }
 
-function gitInit(projectDir: string, homeDir: string): void {
-	const env = { PATH: process.env.PATH ?? "", HOME: homeDir, GIT_CONFIG_NOSYSTEM: "1" };
+let cachedGitTemplate: string | undefined;
+
+function gitTemplateDir(): string {
+	if (cachedGitTemplate) return cachedGitTemplate;
+	const tplRoot = realpathSync(mkdtempSync(join(tmpdir(), `broski-git-tpl-${process.pid}-`)));
+	assertTempClaudePath(tplRoot, "git template");
+	const tplHome = join(tplRoot, "home");
+	const tplProject = join(tplRoot, "project");
+	mkdirSync(tplHome, { recursive: true });
+	mkdirSync(tplProject, { recursive: true });
+	writeFileSync(join(tplProject, "README.md"), README_TEXT);
+	const env = { PATH: process.env.PATH ?? "", HOME: tplHome, GIT_CONFIG_NOSYSTEM: "1" };
 	const run = (args: string[]) => {
-		const result = Bun.spawnSync(["git", ...args], { cwd: projectDir, env, stdout: "ignore", stderr: "pipe" });
+		const result = Bun.spawnSync(["git", ...args], { cwd: tplProject, env, stdout: "ignore", stderr: "pipe" });
 		if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
 	};
 	run(["init", "-q", "-b", "main"]);
 	run(["-c", "user.name=Test", "-c", "user.email=test@example.com", "add", "README.md"]);
 	run(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "init"]);
+	cachedGitTemplate = join(tplProject, ".git");
+	process.once("exit", () => {
+		rmSync(tplRoot, { recursive: true, force: true });
+	});
+	return cachedGitTemplate;
+}
+
+function gitInit(projectDir: string): void {
+	cpSync(gitTemplateDir(), join(projectDir, ".git"), { recursive: true });
 }
 
 export function createClaudeHome(options: { git?: boolean } = {}): ClaudeHome {
@@ -84,7 +103,7 @@ export function createClaudeHome(options: { git?: boolean } = {}): ClaudeHome {
 	const tmpDir = join(root, "tmp");
 	for (const dir of [homeDir, configDir, projectDir, tmpDir]) mkdirSync(dir, { recursive: true });
 	writeFileSync(join(projectDir, "README.md"), README_TEXT);
-	if (options.git !== false) gitInit(projectDir, homeDir);
+	if (options.git !== false) gitInit(projectDir);
 	return {
 		root,
 		configDir,

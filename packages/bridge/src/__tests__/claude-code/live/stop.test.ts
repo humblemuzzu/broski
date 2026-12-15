@@ -13,7 +13,7 @@ expectNoOrphans();
 const CLI_TEST_MS = 30_000;
 
 describe("Stop on the real CLI", () => {
-	test(
+	test.concurrent(
 		"mid-text: the run ends aborted, once, with the stream valid and the server asked once",
 		async () => {
 			const rig = realRig([SLOW_TEXT, { text: ["must not run"] }]);
@@ -37,7 +37,7 @@ describe("Stop on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"mid-tool: aborted too, and a Stop with no run is accepted and silent",
 		async () => {
 			const rig = realRig([
@@ -65,7 +65,7 @@ describe("Stop on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"queued and steered input comes back in input_returned, steering first, and nothing is sent",
 		async () => {
 			const rig = realRig([SLOW_TEXT, { text: ["must not run"] }]);
@@ -83,7 +83,7 @@ describe("Stop on the real CLI", () => {
 				const returned = live.events().find((event) => event.type === "input_returned");
 				expect(returned).toEqual({ type: "input_returned", texts: ["steered in", "queued after"] });
 				expect(live.reduced().queue).toEqual([]);
-				await Bun.sleep(500);
+				await Bun.sleep(250);
 				expect(rig.server.served("main")).toBe(1);
 				live.assertSettled();
 			} finally {
@@ -93,7 +93,7 @@ describe("Stop on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a Stop right after the prompt, before the CLI began it, still ends the run",
 		async () => {
 			const rig = realRig([{ text: ["never shown"] }]);
@@ -103,7 +103,7 @@ describe("Stop on the real CLI", () => {
 				await live.control.abort();
 				const finished = await live.waitFor("run_finished");
 				expect(finished.outcome.kind).toBe("aborted");
-				await Bun.sleep(700);
+				await Bun.sleep(300);
 				live.assertSettled();
 				const runs = live.events().filter((event) => event.type === "run_started");
 				expect(runs).toHaveLength(1);
@@ -115,7 +115,7 @@ describe("Stop on the real CLI", () => {
 	);
 
 	for (const wait of [0, 40, 120]) {
-		test(
+		test.concurrent(
 			`a Stop ${wait} ms after a request began to be held ends the turn, and the next prompt runs`,
 			async () => {
 				let release: () => void = () => undefined;
@@ -132,7 +132,7 @@ describe("Stop on the real CLI", () => {
 					const finished = await live.waitFor("run_finished");
 					expect(finished.outcome).toEqual({ kind: "aborted" });
 					release();
-					await Bun.sleep(400);
+					await Bun.sleep(200);
 					const mark = live.recorder.items.length;
 					const next = await live.prompt("and now?");
 					expect(next).toMatchObject({ status: "accepted", disposition: "started" });

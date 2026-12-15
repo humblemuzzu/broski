@@ -13,7 +13,7 @@ import { isIdle, type SpikeSession, startSpike } from "./rig/session";
 expectNoOrphans();
 
 const CLI_TEST_MS = 30_000;
-const SLOW_TEXT = { text: Array.from({ length: 40 }, (_, i) => `word${i} `), delayMs: 100 };
+const SLOW_TEXT = { text: Array.from({ length: 24 }, (_, i) => `word${i} `), delayMs: 80 };
 
 const isTextDelta = (m: SDKMessage) =>
 	m.type === "stream_event" && m.event.type === "content_block_delta" && m.event.delta.type === "text_delta";
@@ -28,7 +28,7 @@ async function settle(spike: SpikeSession): Promise<void> {
 }
 
 describe("interrupt", () => {
-	test(
+	test.concurrent(
 		"mid-text: error_during_execution / aborted_streaming, the partial block flagged aborted, the send cancelled",
 		async () => {
 			const spike = startSpike({ permissionMode: "default", turns: [SLOW_TEXT, { text: ["after"] }] });
@@ -55,7 +55,7 @@ describe("interrupt", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"mid-tool: aborted_tools; the running Bash gets a stopped-while-running tool result",
 		async () => {
 			const spike = startSpike({
@@ -68,7 +68,7 @@ describe("interrupt", () => {
 			try {
 				spike.send("run it");
 				await spike.waitFor((m) => m.type === "assistant" && m.message.content[0]?.type === "tool_use");
-				await Bun.sleep(500);
+				await Bun.sleep(250);
 				const started = Date.now();
 				expect(await interruptQuery(spike.q)).toEqual({ still_queued: [] });
 				await settle(spike);
@@ -88,7 +88,7 @@ describe("interrupt", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"without cancelQueued: the receipt lists the queued sends, which then run as one turn before one idle",
 		async () => {
 			const spike = startSpike({
@@ -100,7 +100,7 @@ describe("interrupt", () => {
 				await spike.waitFor(isTextDelta);
 				const b = spike.send("B", { priority: "later" });
 				const c = spike.send("C", { priority: "later" });
-				await Bun.sleep(300);
+				await Bun.sleep(150);
 				expect(await interruptQuery(spike.q)).toEqual({ still_queued: [b, c] });
 				await spike.waitFor((m) => m.type === "result" && m.user_message_uuids?.includes(b) === true);
 				await spike.waitFor(isIdle, {
@@ -121,7 +121,7 @@ describe("interrupt", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"with cancelQueued: the receipt lists them as cancelled, they never run",
 		async () => {
 			const spike = startSpike({ permissionMode: "default", turns: [SLOW_TEXT, { text: ["must not run"] }] });
@@ -130,10 +130,10 @@ describe("interrupt", () => {
 				await spike.waitFor(isTextDelta);
 				const b = spike.send("B", { priority: "later" });
 				const c = spike.send("C", { priority: "later" });
-				await Bun.sleep(300);
+				await Bun.sleep(150);
 				expect(await interruptQuery(spike.q, { cancelQueued: true })).toEqual({ still_queued: [], cancelled: [b, c] });
 				await settle(spike);
-				await Bun.sleep(500);
+				await Bun.sleep(200);
 				expect(statesOf(spike.messages, b)).toEqual(["queued", "cancelled"]);
 				expect(statesOf(spike.messages, c)).toEqual(["queued", "cancelled"]);
 				expect(spike.results()).toHaveLength(1);

@@ -2,7 +2,8 @@
  * The bridge core serves Pi, Claude Code and Antigravity; a real bridge serves Pi to a phone on its link socket.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getDefaultConfig } from "../config";
@@ -15,10 +16,15 @@ import { connectPhone } from "./helpers/link-contract-client";
 import { createPiTestEnv, type PiTestEnv } from "./pi/helpers/pi-test-env";
 
 let env: PiTestEnv | undefined;
+const scratchDir = mkdtempSync(join(tmpdir(), "broski-pi-registration-"));
 
 afterEach(() => {
 	env?.dispose();
 	env = undefined;
+});
+
+afterAll(() => {
+	rmSync(scratchDir, { recursive: true, force: true });
 });
 
 const wiring = createClaudeCodeWiring({
@@ -26,10 +32,10 @@ const wiring = createClaudeCodeWiring({
 	cli: () => ({ ok: false, reason: "not needed", notes: [] }),
 	version: "0.0.0-test",
 	log: () => undefined,
-	planFile: join(tmpdir(), "broski-pi-registration", "claude-plan.json"),
-	hookTokenFile: join(tmpdir(), "broski-pi-registration", "hook-token.json"),
-	stateDir: join(tmpdir(), "broski-pi-registration", "state"),
-	holdersRoot: join(tmpdir(), "broski-pi-registration", "cc-hosts"),
+	planFile: join(scratchDir, "claude-plan.json"),
+	hookTokenFile: join(scratchDir, "hook-token.json"),
+	stateDir: join(scratchDir, "state"),
+	holdersRoot: join(scratchDir, "cc-hosts"),
 });
 
 const options = () =>
@@ -38,7 +44,7 @@ const options = () =>
 		config: getDefaultConfig(),
 		mcp: createBridgeMcp({ version: "0.0.0-test", notify: true }),
 		log: () => undefined,
-		piHoldersRoot: join(tmpdir(), "broski-pi-registration", "pi-hosts"),
+		piHoldersRoot: join(scratchDir, "pi-hosts"),
 	});
 
 describe("which backends the core serves", () => {

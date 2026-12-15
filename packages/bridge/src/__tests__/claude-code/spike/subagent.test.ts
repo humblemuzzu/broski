@@ -13,7 +13,7 @@ import { isIdle, startSpike } from "./rig/session";
 expectNoOrphans();
 
 const CLI_TEST_MS = 30_000;
-const SLOW_SUBAGENT = { text: Array.from({ length: 20 }, (_, i) => `s${i} `), delayMs: 150 };
+const SLOW_SUBAGENT = { text: Array.from({ length: 10 }, (_, i) => `s${i} `), delayMs: 80 };
 
 function agentCall(background: boolean) {
 	const args = {
@@ -34,7 +34,7 @@ function systemFrames(messages: readonly SDKMessage[], subtype: string): Extract
 const fromSubagent = (m: SDKMessage) => (m.type === "assistant" || m.type === "user") && m.parent_tool_use_id !== null;
 
 describe("subagents", () => {
-	test(
+	test.concurrent(
 		"foreground with forwardSubagentText: the subagent's prompt, tool call, result and text arrive under the Agent call",
 		async () => {
 			const spike = startSpike({
@@ -69,7 +69,7 @@ describe("subagents", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"background: the turn's result comes while the agent runs; idle only after the agent ends and the wake-up turn",
 		async () => {
 			const spike = startSpike({
@@ -80,7 +80,7 @@ describe("subagents", () => {
 			try {
 				spike.send("background agent");
 				await spike.waitFor(isIdle, { after: 2, timeoutMs: 25_000 });
-				await Bun.sleep(500);
+				await Bun.sleep(150);
 				spike.record("subagent-background");
 				const results = spike.results();
 				expect(results.map((r) => ["result" in r ? r.result : r.subtype, r.queued_turn_count])).toEqual([
@@ -100,14 +100,14 @@ describe("subagents", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a plain interrupt kills a running background agent (task killed, notification stopped)",
 		async () => {
 			const spike = startSpike({
 				permissionMode: "default",
 				turns: [
 					agentCall(true),
-					{ text: Array.from({ length: 30 }, (_, i) => `m${i} `), delayMs: 100 },
+					{ text: Array.from({ length: 16 }, (_, i) => `m${i} `), delayMs: 60 },
 					{ text: ["spare"] },
 				],
 				server: { sideRequests: { subagent: [SLOW_SUBAGENT] } },

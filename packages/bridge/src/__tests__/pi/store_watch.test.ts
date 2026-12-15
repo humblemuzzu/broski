@@ -50,7 +50,7 @@ async function until(check: () => boolean, what: string): Promise<void> {
 	}
 }
 
-const quiet = () => Bun.sleep(600);
+const quiet = () => Bun.sleep(300);
 
 /**
  * `fs.watch` on macOS starts asynchronously and misses what is written in its first moments. A session file is written

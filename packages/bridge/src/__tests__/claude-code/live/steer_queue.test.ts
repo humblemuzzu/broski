@@ -7,21 +7,21 @@ import { describe, expect, test } from "bun:test";
 import type { AgentEvent } from "../../../contract";
 import { expectNoOrphans } from "../spike/rig/orphans";
 import { realRig } from "./helpers/rig";
-import { SLOW_TEXT } from "./helpers/turns";
 
 expectNoOrphans();
 
 const CLI_TEST_MS = 30_000;
+const SHORT_SLOW_TEXT = { text: Array.from({ length: 16 }, (_, i) => `word${i} `), delayMs: 80 };
 const lastUserText = (body: unknown) => JSON.stringify((body as { messages: unknown[] }).messages.at(-1));
 const queueEvents = (events: AgentEvent[]) =>
 	events.flatMap((event) => (event.type === "queue_changed" ? [event.items.map((item) => item.delivery)] : []));
 
 describe("steer on the real CLI", () => {
-	test(
+	test.concurrent(
 		"a steer mid-tool joins the run: queued as steering until the CLI folds it in, then shown as a user message",
 		async () => {
 			const rig = realRig([
-				{ toolCalls: [{ name: "Bash", args: { command: "sleep 2", description: "wait" } }] },
+				{ toolCalls: [{ name: "Bash", args: { command: "sleep 0.6", description: "wait" } }] },
 				{ text: ["steered answer"] },
 			]);
 			try {
@@ -55,7 +55,7 @@ describe("steer on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"a steer with no run starts one",
 		async () => {
 			const rig = realRig([{ text: ["ok"] }]);
@@ -73,10 +73,10 @@ describe("steer on the real CLI", () => {
 });
 
 describe("queue on the real CLI", () => {
-	test(
+	test.concurrent(
 		"queued input shows, cancels one by one, and the rest runs after the run settles as its own run",
 		async () => {
-			const rig = realRig([SLOW_TEXT, { text: ["answer C"] }]);
+			const rig = realRig([SHORT_SLOW_TEXT, { text: ["answer C"] }]);
 			try {
 				const live = await rig.openNew(rig.home.projectDir);
 				await live.prompt("talk slowly");
@@ -109,10 +109,10 @@ describe("queue on the real CLI", () => {
 		CLI_TEST_MS,
 	);
 
-	test(
+	test.concurrent(
 		"start while a run is active is busy, a queued item cannot be cancelled when unknown, and a rejection is not remembered",
 		async () => {
-			const rig = realRig([SLOW_TEXT, { text: ["done"] }]);
+			const rig = realRig([SHORT_SLOW_TEXT, { text: ["done"] }]);
 			try {
 				const live = await rig.openNew(rig.home.projectDir);
 				await live.prompt("talk slowly");

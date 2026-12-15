@@ -59,18 +59,27 @@ describe("Stop", () => {
 	});
 
 	test("an interrupt the CLI never answers ends the process after the deadline, and the run ends aborted", async () => {
+		const shortDeadlineMs = 200;
+		const realSet = globalThis.setTimeout;
+		Reflect.set(globalThis, "setTimeout", (handler: () => void, delay?: number) =>
+			realSet(handler, delay === INTERRUPT_DEADLINE_MS ? shortDeadlineMs : delay),
+		);
 		const query = new FakeQuery({ interrupt: () => new Promise(() => undefined) });
 		const { rig, live } = await hosted(query);
-		await live.control.prompt(promptOf("work"));
-		query.push(running());
-		await flush();
-		const started = Date.now();
-		expect((await live.control.abort()).status).toBe("accepted");
-		expect(Date.now() - started).toBeGreaterThanOrEqual(INTERRUPT_DEADLINE_MS - 100);
-		await flush();
-		expect(query.closed).toBe(true);
-		expect(live.events().at(-1)).toMatchObject({ type: "run_finished", outcome: { kind: "aborted" } });
-		await rig.dispose();
+		try {
+			await live.control.prompt(promptOf("work"));
+			query.push(running());
+			await flush();
+			const started = Date.now();
+			expect((await live.control.abort()).status).toBe("accepted");
+			expect(Date.now() - started).toBeGreaterThanOrEqual(shortDeadlineMs - 80);
+			await flush();
+			expect(query.closed).toBe(true);
+			expect(live.events().at(-1)).toMatchObject({ type: "run_finished", outcome: { kind: "aborted" } });
+		} finally {
+			Reflect.set(globalThis, "setTimeout", realSet);
+			await rig.dispose();
+		}
 	}, 15_000);
 
 	test("an interrupt that fails ends the process at once", async () => {

@@ -114,11 +114,11 @@ export class Activity {
 	}
 
 	/** Resolves once nothing was emitted for `quietMs` and `busy()` is false. */
-	async settle(busy: () => boolean, quietMs = 300, limitMs = 20_000): Promise<void> {
+	async settle(busy: () => boolean, quietMs = 120, limitMs = 20_000): Promise<void> {
 		const until = Date.now() + limitMs;
 		while (Date.now() < until) {
 			if (!busy() && Date.now() - this.last >= quietMs) return;
-			await Bun.sleep(25);
+			await Bun.sleep(15);
 		}
 	}
 }
