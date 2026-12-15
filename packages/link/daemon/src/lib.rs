@@ -84,6 +84,8 @@ pub struct RunOptions {
     pub screen_port: u16,
     /// Watch for on-screen macOS system dialogs (`SecurityAgent`, `Problem Reporter`, etc.).
     pub watch_dialogs: bool,
+    /// Watch OS sleep/wake events and hold idle-sleep assertions while agents work.
+    pub watch_power: bool,
     /// Where the terminal hub finds providers: `broski_mux::sources` with the person's login shell.
     /// A test keeps to Broski terminals, so it never reaches a multiplexer the person runs.
     pub mux_sources: Vec<Box<dyn Discovery>>,

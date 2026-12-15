@@ -33,22 +33,35 @@ fn awake_assertion_is_held_then_released() {
 
     drop(assertion);
 
-    for _ in 0..20 {
+    for _ in 0..200 {
         if !assertions().contains(REASON) {
             return;
         }
-        thread::sleep(Duration::from_millis(250));
+        thread::sleep(Duration::from_millis(25));
     }
     panic!("pmset still lists it:\n{}", assertions());
 }
 
 #[test]
 fn power_status_reports_the_ac_line() {
+    let output = Command::new("pmset")
+        .args(["-g", "ps"])
+        .output()
+        .expect("pmset should run");
+    let text = String::from_utf8_lossy(&output.stdout);
+    let has_internal_battery = text.contains("InternalBattery");
     let PowerStatus { on_ac, .. } = power_status();
-    assert!(
-        on_ac.is_some(),
-        "a MacBook on a power source should report one"
-    );
+    if has_internal_battery {
+        assert!(
+            on_ac.is_some(),
+            "a MacBook on a power source should report one:\n{text}"
+        );
+    } else {
+        assert!(
+            on_ac.is_none(),
+            "a host with no internal battery should report no battery power state"
+        );
+    }
 }
 
 #[test]

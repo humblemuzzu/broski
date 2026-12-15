@@ -42,6 +42,6 @@ pub async fn await_identity(relay: &TestRelay, daemon: &TestDaemon) {
             Instant::now() < deadline,
             "the machine never published its identity"
         );
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tokio::time::sleep(Duration::from_millis(4)).await;
     }
 }

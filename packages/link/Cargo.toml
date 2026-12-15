@@ -25,15 +25,34 @@ members = [
 edition = "2021"
 license = "MIT"
 
+# Optimize heavy crypto/compression/serialization dependencies in dev & test builds so
+# `cargo test` runs at near-release speed while workspace crates keep fast incremental rebuilds.
+[profile.dev.package."*"]
+opt-level = 2
+
+# Shipped desktop daemon & relay: thin LTO, single codegen unit, symbols stripped.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
 # crypto keeps debug symbols for its benchmarks; putting it on [profile.bench] avoids
 # bloating every `cargo build --release` binary with gigabytes of DWARF info.
 [profile.bench]
 debug = true
 
-# The libraries the apps ship (scripts/build-{ios,android}-core.sh): no debug info, and one
-# optimisation unit across every crate.
+# Fast CI test profile: workspace crates and dependencies optimized, debug info omitted.
+[profile.ci-test]
+inherits = "dev"
+opt-level = 2
+debug = 0
+
+# The libraries the apps ship (scripts/build-{ios,android}-core.sh): size-optimized, stripped,
+# single LTO unit. Keep panic = "unwind" so UniFFI catches panics cleanly across FFI.
 [profile.mobile]
 inherits = "release"
+opt-level = "s"
 debug = false
 lto = true
 codegen-units = 1
+strip = "symbols"

@@ -23,6 +23,7 @@ async fn a_working_agent_holds_an_idle_sleep_assertion() {
     let daemon = TestDaemon::start(Options {
         lan: false,
         durations: quick_durations(),
+        watch_power: true,
         ..Options::default()
     })
     .await;

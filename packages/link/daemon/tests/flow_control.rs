@@ -11,7 +11,7 @@ const MIB: usize = 1024 * 1024;
 /// Everything the daemon may hold for a bridge that keeps writing while no ack comes back: the
 /// 16 MiB unacked window, the one message waiting for it, the read-ahead and the socket buffers.
 const READ_AHEAD_BOUND: usize = 32 * MIB;
-const FREEZE: Duration = Duration::from_millis(500);
+const FREEZE: Duration = Duration::from_millis(700);
 const STEP: Duration = Duration::from_millis(20);
 
 /// 48 MiB across 30 messages, mixed sizes up to the 8 MiB a single bridge message may be.

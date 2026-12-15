@@ -77,7 +77,9 @@ fn decode_packed_palette(
     fb: &mut Framebuffer,
 ) -> Result<()> {
     let cbytes = pf.cpixel_bytes();
-    let palette = read_palette(data, pos, palette_size, pf, cbytes)?;
+    let mut palette = [[0u8; 4]; 16];
+    read_palette(data, pos, &mut palette[..palette_size], pf, cbytes)?;
+    let palette = &palette[..palette_size];
     let bits: u8 = match palette_size {
         2 => 1,
         3..=4 => 2,
@@ -145,7 +147,9 @@ fn decode_palette_rle(
     fb: &mut Framebuffer,
 ) -> Result<()> {
     let cbytes = pf.cpixel_bytes();
-    let palette = read_palette(data, pos, palette_size, pf, cbytes)?;
+    let mut palette = [[0u8; 4]; 128];
+    read_palette(data, pos, &mut palette[..palette_size], pf, cbytes)?;
+    let palette = &palette[..palette_size];
     let total = usize::from(w) * usize::from(h);
     let mut written = 0usize;
     while written < total {
@@ -181,10 +185,15 @@ fn write_tile_run(
     px: [u8; 4],
 ) {
     let w_usize = usize::from(w);
-    for i in start..start + run {
-        let dx = (i % w_usize) as u16;
-        let dy = (i / w_usize) as u16;
-        fb.set_pixel(x + dx, y + dy, px);
+    let mut rem = run;
+    let mut dy = start / w_usize;
+    let mut dx = start % w_usize;
+    while rem > 0 {
+        let span = rem.min(w_usize - dx);
+        fb.fill_span(x + dx as u16, y + dy as u16, span, px);
+        rem -= span;
+        dx = 0;
+        dy += 1;
     }
 }
 
@@ -205,15 +214,14 @@ fn read_rle_length(data: &[u8], pos: &mut usize) -> Result<usize> {
 fn read_palette(
     data: &[u8],
     pos: &mut usize,
-    size: usize,
+    palette: &mut [[u8; 4]],
     pf: PixelFormat,
     cbytes: usize,
-) -> Result<Vec<[u8; 4]>> {
-    let mut palette = Vec::with_capacity(size);
-    for _ in 0..size {
-        palette.push(read_cpixel(data, pos, pf, cbytes)?);
+) -> Result<()> {
+    for entry in palette {
+        *entry = read_cpixel(data, pos, pf, cbytes)?;
     }
-    Ok(palette)
+    Ok(())
 }
 
 fn read_cpixel(data: &[u8], pos: &mut usize, pf: PixelFormat, cbytes: usize) -> Result<[u8; 4]> {

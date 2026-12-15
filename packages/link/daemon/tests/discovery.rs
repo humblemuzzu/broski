@@ -96,6 +96,7 @@ async fn start(home: &Path) -> Handle {
         scan_interfaces: false,
         screen_port: 5900,
         watch_dialogs: false,
+        watch_power: false,
         mux_sources: common::daemon::broski_terminals(home),
         mux_home: common::daemon::terminals_home(home),
         pasteboard: None,

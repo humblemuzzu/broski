@@ -92,7 +92,9 @@ impl Tasks {
         ));
         spawn_fusion(options, &parts, &feed, runs, &shutdown, &mut joined_set);
         let letters = spawn_letters(options, &parts, feed, shutdown.clone(), &mut joined_set);
-        joined_set.spawn(joined(spawn_power(options, &parts, shutdown.clone())));
+        if options.watch_power {
+            joined_set.spawn(joined(spawn_power(options, &parts, shutdown.clone())));
+        }
         joined_set.spawn(parts.hub.clone().run(shutdown.clone()));
         if options.watch_dialogs {
             joined_set.spawn(joined(dialogs::watcher::spawn(

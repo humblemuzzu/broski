@@ -27,6 +27,7 @@ pub struct Options {
     pub mux_sources: Option<Vec<Box<dyn Discovery>>>,
     /// What `mux.clipboard_set` writes; never the person's pasteboard in a test.
     pub pasteboard: Option<Arc<dyn Pasteboard>>,
+    pub watch_power: bool,
 }
 
 impl Default for Options {
@@ -42,6 +43,7 @@ impl Default for Options {
             durations: broski_link_daemon::durations::Durations::default(),
             mux_sources: None,
             pasteboard: None,
+            watch_power: false,
         }
     }
 }
@@ -71,6 +73,7 @@ async fn launch(home: &Path, temp: &Path, options: &mut Options) -> Handle {
         scan_interfaces: options.scan_interfaces,
         screen_port: 5900,
         watch_dialogs: false,
+        watch_power: options.watch_power,
         mux_sources: options
             .mux_sources
             .take()

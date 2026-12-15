@@ -70,13 +70,34 @@ const SHELL_BUILTINS: &[&str] = &[
 /// Whether `term` can go to the model at all: one to three words, at most [`MAX_TERM_CHARS`], no
 /// syntax.
 pub(crate) fn sendable(term: &str) -> bool {
-    let length = term.chars().count();
-    (2..=MAX_TERM_CHARS).contains(&length)
-        && term.split_whitespace().count() <= 3
-        && term.chars().any(|c| c.is_alphabetic())
-        && !term.contains(FORBIDDEN)
-        && !term.contains("://")
-        && !term.chars().any(char::is_control)
+    if term.len() < 2 || term.contains("://") {
+        return false;
+    }
+    let mut length = 0usize;
+    let mut words = 0usize;
+    let mut in_word = false;
+    let mut has_alpha = false;
+    for c in term.chars() {
+        length += 1;
+        if length > MAX_TERM_CHARS || c.is_control() || FORBIDDEN.contains(&c) {
+            return false;
+        }
+        if c.is_whitespace() {
+            in_word = false;
+        } else {
+            if !in_word {
+                words += 1;
+                if words > 3 {
+                    return false;
+                }
+                in_word = true;
+            }
+            if c.is_alphabetic() {
+                has_alpha = true;
+            }
+        }
+    }
+    length >= 2 && has_alpha
 }
 
 /// The kind of name `word` reads as, if any. `word` is one token, without spaces.

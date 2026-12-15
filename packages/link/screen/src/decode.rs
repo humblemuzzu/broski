@@ -7,10 +7,13 @@ use crate::error::{Error, Result};
 use crate::framebuffer::{Framebuffer, Rect};
 use crate::wire::{enc, PixelFormat, MAX_ZLIB_RECT_BYTES};
 
-/// Persistent streaming zlib decompressors (RFC 6143 keeps one zlib stream per encoding per conn).
+/// Persistent streaming zlib decompressors (RFC 6143 keeps one zlib stream per encoding per conn)
+/// plus reusable output/scratch buffers to avoid per-rect allocations.
 pub struct Decoders {
     zlib: Box<InflateState>,
     zrle: Box<InflateState>,
+    out: Vec<u8>,
+    scratch: Box<[u8; 32 * 1024]>,
 }
 
 impl Default for Decoders {
@@ -18,6 +21,8 @@ impl Default for Decoders {
         Self {
             zlib: InflateState::new_boxed(DataFormat::Zlib),
             zrle: InflateState::new_boxed(DataFormat::Zlib),
+            out: Vec::new(),
+            scratch: Box::new([0u8; 32 * 1024]),
         }
     }
 }
@@ -77,8 +82,8 @@ pub fn decode_rect(
         enc::RAW => decode_raw(header, payload, pf, fb),
         enc::COPY_RECT => decode_copy_rect(header, payload, fb),
         enc::HEXTILE => decode_hextile(header, payload, pf, fb),
-        enc::ZLIB => decode_zlib(header, payload, pf, fb, &mut decoders.zlib),
-        enc::ZRLE => decode_zrle(header, payload, pf, fb, &mut decoders.zrle),
+        enc::ZLIB => decode_zlib(header, payload, pf, fb, decoders),
+        enc::ZRLE => decode_zrle(header, payload, pf, fb, decoders),
         enc::DESKTOP_SIZE => {
             fb.resize(header.width, header.height)?;
             Ok(Some((
@@ -148,15 +153,21 @@ fn decode_zlib(
     payload: &[u8],
     pf: PixelFormat,
     fb: &mut Framebuffer,
-    state: &mut InflateState,
+    decoders: &mut Decoders,
 ) -> Result<Option<(usize, RectOutcome)>> {
     fb.check_rect(h.x, h.y, h.width, h.height)?;
     let Some((consumed, compressed)) = read_u32_framed(payload)? else {
         return Ok(None);
     };
     let expected = usize::from(h.width) * usize::from(h.height) * pf.bytes_per_pixel();
-    let raw = inflate_exact(state, compressed, expected)?;
-    fb.blit_raw(h.x, h.y, h.width, h.height, pf, &raw);
+    inflate_exact(
+        &mut decoders.zlib,
+        compressed,
+        expected,
+        &mut decoders.out,
+        &mut decoders.scratch[..],
+    )?;
+    fb.blit_raw(h.x, h.y, h.width, h.height, pf, &decoders.out);
     fb.mark_dirty(Rect {
         x: h.x,
         y: h.y,
@@ -171,7 +182,7 @@ fn decode_zrle(
     payload: &[u8],
     pf: PixelFormat,
     fb: &mut Framebuffer,
-    state: &mut InflateState,
+    decoders: &mut Decoders,
 ) -> Result<Option<(usize, RectOutcome)>> {
     fb.check_rect(h.x, h.y, h.width, h.height)?;
     let Some((consumed, compressed)) = read_u32_framed(payload)? else {
@@ -186,8 +197,14 @@ fn decode_zrle(
                 .saturating_mul(pf.cpixel_bytes() + 1),
         )
         .min(MAX_ZLIB_RECT_BYTES);
-    let data = inflate_chunk(state, compressed, max_out)?;
-    apply_zrle_tiles(h, &data, pf, fb)?;
+    inflate_chunk(
+        &mut decoders.zrle,
+        compressed,
+        max_out,
+        &mut decoders.out,
+        &mut decoders.scratch[..],
+    )?;
+    apply_zrle_tiles(h, &decoders.out, pf, fb)?;
     fb.mark_dirty(Rect {
         x: h.x,
         y: h.y,
@@ -292,23 +309,38 @@ fn read_u32_framed(payload: &[u8]) -> Result<Option<(usize, &[u8])>> {
     Ok(Some((4 + len, &payload[4..4 + len])))
 }
 
-fn inflate_exact(state: &mut InflateState, input: &[u8], expected: usize) -> Result<Vec<u8>> {
-    let out = inflate_chunk(state, input, expected)?;
+fn inflate_exact(
+    state: &mut InflateState,
+    input: &[u8],
+    expected: usize,
+    out: &mut Vec<u8>,
+    scratch: &mut [u8],
+) -> Result<()> {
+    out.clear();
+    if out.capacity() < expected {
+        out.reserve(expected - out.len());
+    }
+    inflate_chunk(state, input, expected, out, scratch)?;
     if out.len() != expected {
         return Err(Error::Decompress(format!(
             "zlib length mismatch: got {}, expected {expected}",
             out.len()
         )));
     }
-    Ok(out)
+    Ok(())
 }
 
-fn inflate_chunk(state: &mut InflateState, input: &[u8], max_out: usize) -> Result<Vec<u8>> {
-    let mut out = Vec::with_capacity(max_out.min(64 * 1024));
-    let mut scratch = vec![0u8; 32 * 1024];
+fn inflate_chunk(
+    state: &mut InflateState,
+    input: &[u8],
+    max_out: usize,
+    out: &mut Vec<u8>,
+    scratch: &mut [u8],
+) -> Result<()> {
+    out.clear();
     let mut in_pos = 0usize;
     loop {
-        let res = inflate(state, &input[in_pos..], &mut scratch, MZFlush::Sync);
+        let res = inflate(state, &input[in_pos..], scratch, MZFlush::Sync);
         in_pos += res.bytes_consumed;
         if res.bytes_written > 0 {
             if out.len() + res.bytes_written > max_out {
@@ -337,5 +369,5 @@ fn inflate_chunk(state: &mut InflateState, input: &[u8], max_out: usize) -> Resu
             }
         }
     }
-    Ok(out)
+    Ok(())
 }

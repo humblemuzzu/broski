@@ -97,6 +97,7 @@ impl RunArgs {
             scan_interfaces: true,
             screen_port: broski_screen::DEFAULT_SCREEN_PORT,
             watch_dialogs: true,
+            watch_power: true,
             mux_home: shell.home.clone(),
             mux_sources: broski_mux::sources(shell),
             pasteboard: Some(std::sync::Arc::new(crate::Pbcopy)),

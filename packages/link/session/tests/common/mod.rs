@@ -30,6 +30,7 @@ pub fn quick() -> Timings {
         probe_interval: Duration::from_millis(200),
         backoff_min: Duration::from_millis(50),
         backoff_max: Duration::from_millis(500),
+        network_probe: Duration::from_millis(500),
         ..Timings::default()
     }
 }

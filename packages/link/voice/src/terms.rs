@@ -101,6 +101,7 @@ struct Entry {
 #[derive(Default)]
 struct Tally {
     entries: HashMap<String, Entry>,
+    lower_buf: String,
 }
 
 impl Tally {
@@ -108,20 +109,40 @@ impl Tally {
         if !words::sendable(term) {
             return;
         }
+        self.lower_buf.clear();
+        if term.is_ascii() {
+            self.lower_buf.push_str(term);
+            self.lower_buf.make_ascii_lowercase();
+        } else {
+            for c in term.chars() {
+                for lc in c.to_lowercase() {
+                    self.lower_buf.push(lc);
+                }
+            }
+        }
+        if let Some(entry) = self.entries.get_mut(self.lower_buf.as_str()) {
+            entry.score += weight;
+            return;
+        }
         let first = self.entries.len();
-        self.entries
-            .entry(term.to_lowercase())
-            .or_insert_with(|| Entry {
+        self.entries.insert(
+            self.lower_buf.clone(),
+            Entry {
                 term: term.to_owned(),
-                score: 0.0,
+                score: weight,
                 first,
-            })
-            .score += weight;
+            },
+        );
     }
 
     fn ranked(self) -> Vec<String> {
         let mut entries: Vec<Entry> = self.entries.into_values().collect();
-        entries.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.first.cmp(&b.first)));
+        let cmp = |a: &Entry, b: &Entry| b.score.total_cmp(&a.score).then(a.first.cmp(&b.first));
+        if entries.len() > MAX_TERMS {
+            entries.select_nth_unstable_by(MAX_TERMS, cmp);
+            entries.truncate(MAX_TERMS);
+        }
+        entries.sort_unstable_by(cmp);
         entries.into_iter().map(|entry| entry.term).collect()
     }
 

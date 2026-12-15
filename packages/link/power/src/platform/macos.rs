@@ -30,7 +30,7 @@ const MAX_CAPACITY_KEY: &str = "Max Capacity";
 const SOURCE_TYPE_KEY: &str = "Type";
 const INTERNAL_BATTERY_TYPE: &str = "InternalBattery";
 const AC_POWER_VALUE: &str = "AC Power";
-const RUN_PASS: Duration = Duration::from_millis(500);
+const RUN_PASS: Duration = Duration::from_secs(5);
 
 pub(crate) struct MonitorInner {
     notify: Option<mpsc::Sender<Notification>>,

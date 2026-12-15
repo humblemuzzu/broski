@@ -95,6 +95,7 @@ impl TestDaemon {
             scan_interfaces: false,
             screen_port,
             watch_dialogs: false,
+            watch_power: false,
             mux_sources: home.mux_sources(),
             mux_home: home.terminals_home(),
             pasteboard: None,

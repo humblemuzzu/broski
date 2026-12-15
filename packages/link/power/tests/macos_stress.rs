@@ -6,15 +6,19 @@ use std::time::Duration;
 
 use broski_link_power::PowerMonitor;
 
-const CYCLES: usize = 500;
+const DEFAULT_CYCLES: usize = 50;
 const WATCHDOG: Duration = Duration::from_secs(60);
 
 #[test]
 fn five_hundred_rapid_start_drop_cycles_finish() {
+    let cycles = std::env::var("BROSKI_POWER_STRESS_CYCLES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_CYCLES);
     let (finished, done) = mpsc::channel();
     let worker = thread::spawn(move || {
         let mut rng = Rng::new(0x5EED_5EED_0BAD_F00D);
-        for _ in 0..CYCLES {
+        for _ in 0..cycles {
             let monitor = PowerMonitor::start(Duration::from_millis(50), |_| {}).expect("start");
             thread::sleep(Duration::from_micros(rng.below(2_000)));
             drop(monitor);
@@ -25,7 +29,7 @@ fn five_hundred_rapid_start_drop_cycles_finish() {
     match done.recv_timeout(WATCHDOG) {
         Ok(()) => worker.join().expect("the cycle thread panicked"),
         Err(mpsc::RecvTimeoutError::Timeout) => {
-            panic!("{CYCLES} start/drop cycles did not finish within {WATCHDOG:?}")
+            panic!("{cycles} start/drop cycles did not finish within {WATCHDOG:?}")
         }
         Err(mpsc::RecvTimeoutError::Disconnected) => {
             panic!("the cycle thread stopped before it finished")

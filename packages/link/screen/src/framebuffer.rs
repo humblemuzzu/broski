@@ -55,9 +55,9 @@ impl Framebuffer {
         validate_dims(width, height)?;
         self.width = width;
         self.height = height;
-        self.pixels
-            .resize(usize::from(width) * usize::from(height) * 4, 0);
-        self.pixels.fill(0);
+        let len = usize::from(width) * usize::from(height) * 4;
+        self.pixels.clear();
+        self.pixels.resize(len, 0);
         self.dirty = Some(Rect {
             x: 0,
             y: 0,
@@ -118,13 +118,22 @@ impl Framebuffer {
         self.pixels[idx..idx + 4].copy_from_slice(&rgba);
     }
 
+    pub fn fill_span(&mut self, x: u16, y: u16, count: usize, rgba: [u8; 4]) {
+        let start = (usize::from(y) * usize::from(self.width) + usize::from(x)) * 4;
+        let slice = &mut self.pixels[start..start + count * 4];
+        for px in slice.as_chunks_mut::<4>().0 {
+            *px = rgba;
+        }
+    }
+
     pub fn fill_rect(&mut self, x: u16, y: u16, w: u16, h: u16, rgba: [u8; 4]) {
         let stride = usize::from(self.width) * 4;
+        let row_len = usize::from(w) * 4;
+        let x_bytes = usize::from(x) * 4;
         for dy in 0..usize::from(h) {
-            let row = (usize::from(y) + dy) * stride + usize::from(x) * 4;
-            for dx in 0..usize::from(w) {
-                let idx = row + dx * 4;
-                self.pixels[idx..idx + 4].copy_from_slice(&rgba);
+            let row = (usize::from(y) + dy) * stride + x_bytes;
+            for px in self.pixels[row..row + row_len].as_chunks_mut::<4>().0 {
+                *px = rgba;
             }
         }
     }
@@ -167,15 +176,19 @@ impl Framebuffer {
         self.check_rect(dst_x, dst_y, w, h)?;
         let row_bytes = usize::from(w) * 4;
         let stride = usize::from(self.width) * 4;
-        let mut scratch = Vec::with_capacity(row_bytes * usize::from(h));
-        for dy in 0..usize::from(h) {
-            let start = (usize::from(src_y) + dy) * stride + usize::from(src_x) * 4;
-            scratch.extend_from_slice(&self.pixels[start..start + row_bytes]);
-        }
-        for dy in 0..usize::from(h) {
-            let dst = (usize::from(dst_y) + dy) * stride + usize::from(dst_x) * 4;
-            let src = dy * row_bytes;
-            self.pixels[dst..dst + row_bytes].copy_from_slice(&scratch[src..src + row_bytes]);
+        let h_usize = usize::from(h);
+        if dst_y <= src_y {
+            for dy in 0..h_usize {
+                let src = (usize::from(src_y) + dy) * stride + usize::from(src_x) * 4;
+                let dst = (usize::from(dst_y) + dy) * stride + usize::from(dst_x) * 4;
+                self.pixels.copy_within(src..src + row_bytes, dst);
+            }
+        } else {
+            for dy in (0..h_usize).rev() {
+                let src = (usize::from(src_y) + dy) * stride + usize::from(src_x) * 4;
+                let dst = (usize::from(dst_y) + dy) * stride + usize::from(dst_x) * 4;
+                self.pixels.copy_within(src..src + row_bytes, dst);
+            }
         }
         Ok(())
     }
